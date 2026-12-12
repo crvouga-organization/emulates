@@ -7,11 +7,11 @@
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join, relative } from "node:path"
-import { root } from "./release/lib.ts"
+import { REPO, root } from "./release/lib.ts"
 
 const servicesDir = join(root, "packages/service")
 const check = process.argv.includes("--check")
-const REPORTING = "https://github.com/crvouga/mockingbird/blob/main/docs/REPORTING_ISSUES.md"
+const REPORTING = `https://github.com/${REPO}/blob/main/docs/REPORTING_ISSUES.md`
 
 type Json = Record<string, unknown>
 type Discovery = {

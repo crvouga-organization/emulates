@@ -6,7 +6,7 @@
 
 **In-process emulators**
 
-[![CI](https://github.com/crvouga/mockingbird/actions/workflows/pr.yml/badge.svg)](https://github.com/crvouga/mockingbird/actions/workflows/pr.yml) [![License](https://img.shields.io/badge/license-MIT-2563eb)](#license)
+[![CI](https://github.com/crvouga-organization/mockingbird/actions/workflows/pr.yml/badge.svg)](https://github.com/crvouga-organization/mockingbird/actions/workflows/pr.yml) [![License](https://img.shields.io/badge/license-MIT-2563eb)](#license)
 
 [Catalog](https://mockingbird.codes/services) · [Quick start](#quick-start) · [Fleets](#run-several-emulators-as-a-fleet) · [Notifications](#notifications) · [Why](docs/WHY.md) · [Guides](#guides) · [llms.txt](llms.txt)
 
@@ -394,7 +394,7 @@ Run the emulators as a fleet: install `@crvouga/mockingbird-fleet` and the servi
 ## Contributing
 
 ```bash
-git clone https://github.com/crvouga/mockingbird.git && cd mockingbird
+git clone https://github.com/crvouga-organization/mockingbird.git && cd mockingbird
 bun run setup   # install, build every package, create .env.local
 bun test
 ```
