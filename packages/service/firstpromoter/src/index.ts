@@ -19,6 +19,9 @@ import type { Hono } from "hono"
 import { listCampaigns, listRewards } from "./campaigns.js"
 import { Commissions, type CommissionWebhook } from "./commissions.js"
 import { document, type SupportedOperationId } from "./generated/openapi.js"
+import { Payouts } from "./payouts.js"
+import { listPromoters, referralLinks, referralUrl } from "./promoters.js"
+import { promoterReport } from "./reports.js"
 import {
   type CampaignReward,
   type CommissionUnit,
@@ -158,6 +161,7 @@ export class FirstPromoterAPI implements FetchAPI {
   readonly app: Hono
   readonly sqlite: SqliteClient
   readonly state: FirstPromoterState
+  readonly payouts: Payouts
   readonly commissions: Commissions
   /** The legacy v1 API (`X-API-KEY`) over the same store. */
   readonly v1: V1
@@ -171,12 +175,29 @@ export class FirstPromoterAPI implements FetchAPI {
     this.now = options.now ?? (() => Date.now())
     this.onWebhook = options.onWebhook
     this.state = new FirstPromoterState(sqlite, namespace, options.settings ?? {})
+    this.payouts = new Payouts(this.state, this.now)
     this.commissions = new Commissions(this.state, this.now, options.onCommissionWebhook)
     this.v1 = new V1(this)
     const handlers = defineOperations<SupportedOperationId>({
       TrackSignup: (context) => this.trackSignup(context),
       TrackSale: (context) => this.trackSale(context),
-      ListPromoters: (context) => this.listPromoters(context),
+      TrackRefund: (context) => this.trackAdjustment(context, "refund"),
+      TrackCancellation: (context) => this.trackAdjustment(context, "cancellation"),
+      ListPromoters: (context) =>
+        listPromoters(this.state, context.url.searchParams, (promoter) => this.render(promoter)),
+      GetPromoterReferralLinks: (context) => {
+        const promoter = this.state.find(context.params.id ?? "", "id")
+        return promoter
+          ? jsonRes(200, referralLinks(this.state, promoter))
+          : jsonRes(404, { message: "Record not found", code: "not_found" })
+      },
+      RestorePromoters: (context) => {
+        const body = record(context)
+        const invalid = validation(context)
+        if (invalid) return invalid
+        const batch = this.commissions.submit(body.ids as number[], "restore", false)
+        return jsonRes(batch.status === "pending" ? 202 : 200, batch)
+      },
       CreatePromoter: (context) => this.createPromoter(context),
       ArchivePromoters: (context) => this.archivePromoters(context),
       GetPromoter: (context) => this.getPromoter(context),
@@ -185,6 +206,10 @@ export class FirstPromoterAPI implements FetchAPI {
       ListReferrals: (context) => this.listReferrals(context),
       GetReferral: (context) => this.getReferral(context),
       ListCampaigns: (context) => listCampaigns(this.state, context.url.searchParams, rewardJson),
+      PromoterChart: (context) => promoterReport(this.state, context, "chart"),
+      PromoterOverview: (context) => promoterReport(this.state, context, "overview"),
+      PromoterSources: (context) => promoterReport(this.state, context, "source"),
+      PromoterUrls: (context) => promoterReport(this.state, context, "url"),
       ListRewards: (context) => listRewards(this.state, context.url.searchParams),
       V1ListPromoters: (context) => this.v1.list(context),
       V1ShowPromoter: (context) => this.v1.show(context),
@@ -193,6 +218,11 @@ export class FirstPromoterAPI implements FetchAPI {
       V1DeletePromoter: (context) => this.v1.remove(context),
       V1TrackSignup: (context) => this.v1.trackSignup(context),
       V1CampaignsReport: (context) => this.v1.campaignsReport(context),
+      ListPayouts: (context) => this.payouts.read(context.url.searchParams, "list"),
+      PayoutStats: (context) => this.payouts.read(context.url.searchParams, "stats"),
+      PayoutDueStats: (context) => this.payouts.read(context.url.searchParams, "due"),
+      PayoutsByPromoter: (context) => this.payouts.read(context.url.searchParams, "group"),
+      UnfulfillCommissions: (context) => this.commissionBatch(context, "mark_unfulfilled"),
       ListCommissions: (context) => this.commissions.list(context.url.searchParams),
       UpdateCommission: (context) => this.updateCommission(context),
       FulfillCommissions: (context) => this.commissionBatch(context, "mark_fulfilled"),
@@ -304,7 +334,7 @@ export class FirstPromoterAPI implements FetchAPI {
 
   private commissionBatch(
     context: OperationContext,
-    action: "mark_fulfilled" | "destroy",
+    action: "mark_fulfilled" | "mark_unfulfilled" | "destroy",
   ): Response {
     const body = record(context)
     const invalid = validation(context)
@@ -332,6 +362,7 @@ export class FirstPromoterAPI implements FetchAPI {
       entry_source: referral.tid ? "cookie" : "api",
       created_at: referral.created_at,
       customer_since: referral.customer_since,
+      cancelled_at: referral.cancelled_at ?? null,
       promoter_campaign:
         enrolment && promoter
           ? {
@@ -370,6 +401,11 @@ export class FirstPromoterAPI implements FetchAPI {
     const promoter = query.get("filters[promoter_id]")
     const state = query.get("filters[state]")
     const type = query.get("filters[type]")
+    for (const key of ["filters[cancelled_at][from]", "filters[cancelled_at][to]"]) {
+      const day = query.get(key)
+      if (day !== null && (!/^\d{4}-\d\d-\d\d$/.test(day) || !Number.isFinite(Date.parse(day)) || new Date(day).toISOString().slice(0, 10) !== day))
+        return error(422, "Invalid cancellation date")
+    }
     const withinDates = (value: string | null, field: string) => {
       const from = query.get(`filters[${field}][from]`)
       const to = query.get(`filters[${field}][to]`)
@@ -394,7 +430,8 @@ export class FirstPromoterAPI implements FetchAPI {
               ? referral.customer_since !== null
               : type === "lead" && referral.customer_since === null)) &&
           withinDates(referral.created_at, "created_at") &&
-          withinDates(referral.customer_since, "customer_since"),
+          withinDates(referral.customer_since, "customer_since") &&
+          withinDates(referral.cancelled_at ?? null, "cancelled_at"),
       })
       .map((row) => row.value)
     const page = Math.max(1, Math.floor(Number(query.get("page")) || 1))
@@ -439,11 +476,7 @@ export class FirstPromoterAPI implements FetchAPI {
       state: promoter.state,
       stats: {
         clicks_count: promoter.clicks,
-        referrals_count: promoter.referrals,
-        sales_count: promoter.customers,
-        customers_count: promoter.customers,
-        revenue_amount: 0,
-        active_customers_count: promoter.customers,
+        ...this.state.salesTotals(promoter.id),
       },
       is_customized: false,
       fraud_suspicions: [],
@@ -487,7 +520,7 @@ export class FirstPromoterAPI implements FetchAPI {
                 name: campaign?.name ?? `Campaign ${enrolment.campaign_id}`,
                 color: campaign?.color ?? "#000000",
               },
-              ref_link: `${settings.website}?fpr=${enrolment.ref_token}`,
+              ref_link: referralUrl(settings.website, enrolment.ref_token),
               ref_token: enrolment.ref_token,
               coupon: null,
               display_coupon: null,
@@ -499,10 +532,7 @@ export class FirstPromoterAPI implements FetchAPI {
               rewards_for_referrals: (campaign?.referralRewards ?? []).map(rewardJson),
               stats: {
                 clicks_count: promoter.clicks,
-                referrals_count: promoter.referrals,
-                sales_count: promoter.customers,
-                customers_count: promoter.customers,
-                revenue_amount: 0,
+                ...this.state.salesTotals(promoter.id, enrolment.campaign_id),
               },
               promo_codes: [],
             }
@@ -514,19 +544,6 @@ export class FirstPromoterAPI implements FetchAPI {
     const noCampaign = faultEffect(context.request, "no_campaign") !== undefined
     return annotateResponse(jsonRes(status, this.render(promoter, { noCampaign })), {
       ids: { promoterId: String(promoter.id) },
-    })
-  }
-
-  private listPromoters(context: OperationContext): Response {
-    const page = Math.max(1, Number(context.url.searchParams.get("page") ?? "1") || 1)
-    const perPage = Math.min(
-      100,
-      Math.max(1, Number(context.url.searchParams.get("per_page") ?? "20") || 20),
-    )
-    const live = this.state.all().filter((p) => p.state !== "archived")
-    return jsonRes(200, {
-      data: live.slice((page - 1) * perPage, page * perPage).map((p) => this.render(p)),
-      meta: { pending_count: live.filter((p) => p.state === "pending").length },
     })
   }
 
@@ -643,6 +660,7 @@ export class FirstPromoterAPI implements FetchAPI {
       this.state.promoters.update(String(id), {
         ...promoter,
         state: "archived",
+        state_before_archive: promoter.state,
         archived_at: now,
         updated_at: now,
       })
@@ -799,6 +817,149 @@ export class FirstPromoterAPI implements FetchAPI {
     return undefined
   }
 
+  private trackAdjustment(context: OperationContext, type: "refund" | "cancellation"): Response {
+    const body = record(context)
+    if (!String(body.email ?? "").trim() && !String(body.uid ?? "").trim())
+      return error(400, "Error. Email and uid can not be blank!")
+    const amount = Number(body.amount)
+    if (type === "refund") {
+      if (
+        typeof body.amount !== "string" ||
+        !/^\d+$/.test(body.amount) ||
+        !Number.isSafeInteger(amount) ||
+        amount <= 0
+      )
+        return error(400, "Error. Amount blank or invalid.")
+      if (typeof body.event_id !== "string" || !body.event_id.trim())
+        return error(400, "Error. Event id blank or invalid.")
+    }
+    const invalid = validation(context)
+    if (invalid) return invalid
+    const eventId = String(body.event_id)
+    if (type === "refund" && this.state.refunds.has(eventId))
+      return error(409, `The 'refund' event with the id '${eventId}' already exists.`)
+    const referral = this.state.referrals.list({
+      where: (row) =>
+        typeof body.uid === "string"
+          ? row.uid === body.uid
+          : row.email.toLowerCase() === String(body.email).toLowerCase(),
+    })[0]?.value
+    const promoter = referral?.promoter_id ? this.state.byId(referral.promoter_id) : undefined
+    if (!referral?.customer_since || !promoter || promoter.state === "archived")
+      return type === "refund"
+        ? new Response(null, { status: 204 })
+        : error(400, "Customer not found")
+    if (type === "cancellation") {
+      const cancelled = this.sqlite.transaction(() => {
+        if (referral.state === "cancelled") return referral
+        const next: ReferralRecord = {
+          ...referral,
+          state: "cancelled",
+          cancelled_at: this.iso(),
+          cancellation_id: 94_000_000 + this.state.next("cancellation"),
+        }
+        this.state.referrals.update(String(referral.id), next)
+        return next
+      })
+      return jsonRes(200, {
+        id: cancelled.cancellation_id,
+        type,
+        amount_cents: null,
+        reward: null,
+        lead: this.renderReferral(cancelled),
+        promoter: this.v1.summary(promoter),
+      })
+    }
+
+    // When no event is named, apply the refund to the buyer's latest sale.
+    const sale = this.state.sales.list({
+      order: "newest",
+      where: (row) =>
+        row.referral_id === referral.id &&
+        (body.sale_event_id === undefined || row.event_id === body.sale_event_id),
+    })[0]?.value
+    if (!sale) return new Response(null, { status: 204 })
+    const previous = this.state.refunds.list({
+      where: (row) => row.sale_event_id === sale.event_id,
+    })
+    const refunded = previous.reduce((sum, { value }) => sum - value.sale_amount, 0)
+    if (amount > sale.sale_amount - refunded)
+      return error(400, "Refund exceeds remaining sale amount.")
+    const original =
+      sale.commission_ids[0] === undefined
+        ? undefined
+        : this.state.commissions.get(String(sale.commission_ids[0]))
+    // Round the cumulative reward so that splitting a full refund reverses exactly the original credit.
+    const credit = original?.amount ?? 0
+    const debit =
+      Math.round(credit * ((refunded + amount) / sale.sale_amount)) -
+      Math.round(credit * (refunded / sale.sale_amount))
+    const { id, commission, updated } = this.sqlite.transaction(() => {
+      const currency =
+        typeof body.currency === "string" ? body.currency : sale.original_sale_currency
+      const commission = original
+        ? this.commissions.seed({
+            promoter_campaign_id: original.promoter_campaign_id,
+            referral_id: referral.id,
+            status: "approved",
+            fulfilled: false,
+            is_paid: false,
+            commission_type: "sale",
+            unit: original.unit,
+            amount: -debit,
+            sale_amount: -amount,
+            original_sale_currency: currency,
+            event_id: eventId,
+            plan_id: sale.plan_id,
+          })
+        : undefined
+      const id = 95_000_000 + this.state.next("refund")
+      const now = this.iso()
+      this.state.refunds.insert(eventId, {
+        id,
+        event_id: eventId,
+        sale_event_id: sale.event_id,
+        referral_id: referral.id,
+        commission_ids: commission ? [commission.id] : [],
+        sale_amount: -amount,
+        original_sale_currency: currency,
+        plan_id: sale.plan_id,
+        created_at: now,
+      })
+      const updated = {
+        ...promoter,
+        earnings_cash:
+          promoter.earnings_cash + (commission?.unit === "cash" ? commission.amount : 0),
+        updated_at: now,
+      }
+      this.state.promoters.update(String(promoter.id), updated)
+      return { id, commission, updated }
+    })
+    if (commission) this.commissions.publishAutoApproved(commission)
+    const lead = this.renderReferral(referral)
+    return jsonRes(200, {
+      id,
+      type,
+      amount_cents: -amount,
+      lead,
+      promoter: this.v1.summary(updated),
+      reward: commission
+        ? {
+            id: commission.id,
+            status: commission.status,
+            amount: commission.amount,
+            unit: commission.unit,
+            created_at: commission.created_at,
+            lead,
+            event_id: eventId,
+            conversion_amount: -amount,
+            tier_level: 1,
+            split_type: null,
+          }
+        : null,
+    })
+  }
+
   private trackSale(context: OperationContext): Response {
     const body = record(context)
     if (!Number.isSafeInteger(body.amount) || Number(body.amount) <= 0)
@@ -933,11 +1094,15 @@ export class FirstPromoterAPI implements FetchAPI {
   }
 
   /** A promoter's link was clicked: the `tid` a browser would carry into checkout. */
-  click(refToken: string): { tid: string; promoterId: number } | undefined {
+  click(
+    refToken: string,
+    attribution: { source?: string; url?: string } = {},
+  ): { tid: string; promoterId: number } | undefined {
     const promoter = this.state.find(refToken, "ref_token")
     if (!promoter) return undefined
     const tid = `${opaqueToken(`tid:${refToken}:${this.state.next("click")}`, 8)}-${this.state.next("click")}`
     this.state.clicks.insert(tid, {
+      ...attribution,
       tid,
       promoter_id: promoter.id,
       ref_token: refToken,
@@ -968,10 +1133,12 @@ export class FirstPromoterAPI implements FetchAPI {
     const campaign =
       referral.campaign_id !== null ? this.state.campaign(referral.campaign_id) : undefined
     const now = this.iso()
-    const first = referral.state !== "active"
+    const first = referral.customer_since === null
     const next: ReferralRecord = {
       ...referral,
       state: "active",
+      cancelled_at: null,
+      cancellation_id: null,
       customer_since: referral.customer_since ?? now,
     }
     this.state.referrals.update(String(referral.id), next)

@@ -33,6 +33,7 @@ export type PromoterRecord = {
   /** Campaign enrolments: `[campaignId, enrolmentId, refToken]`. */
   campaigns: { campaign_id: number; id: number; ref_token: string; created_at: string }[]
   archived_at: string | null
+  state_before_archive?: "accepted" | "pending"
   created_at: string
   updated_at: string
   /** Counters that stats and the webhook report. */
@@ -46,7 +47,9 @@ export type ReferralRecord = {
   id: number
   email: string
   uid: string | null
-  state: "signup" | "active"
+  state: "signup" | "active" | "cancelled"
+  cancelled_at?: string | null
+  cancellation_id?: number | null
   promoter_id: number | null
   campaign_id: number | null
   ref_token: string | null
@@ -56,7 +59,14 @@ export type ReferralRecord = {
 }
 
 /** A click on a promoter's link: the `tid` the browser carries into checkout. */
-export type ClickRecord = { tid: string; promoter_id: number; ref_token: string; at: string }
+export type ClickRecord = {
+  tid: string
+  promoter_id: number
+  ref_token: string
+  at: string
+  source?: string
+  url?: string
+}
 
 export type CommissionUnit =
   | "cash"
@@ -84,6 +94,18 @@ export type CommissionRecord = {
   internal_note?: string | null
   external_note?: string | null
 }
+export type PayoutRecord = {
+  id: number
+  promoter_id: number
+  campaign_id: number
+  amount: number
+  status: "pending" | "completed" | "failed" | "processing" | "cancelled"
+  period_start: string
+  period_end: string
+  due_date: string
+  paid_at: string | null
+  created_at: string
+}
 export type CommissionBatch = {
   id: number
   status: "pending" | "in_progress" | "completed"
@@ -101,7 +123,7 @@ export type CommissionBatch = {
 export type CommissionTask = {
   batch_id: number
   ids: number[]
-  action: "mark_fulfilled" | "destroy"
+  action: "mark_fulfilled" | "mark_unfulfilled" | "destroy" | "restore"
   started_at: number
   due_at: number
   fail_id: number | null
@@ -193,15 +215,23 @@ const PROMOTER_ID_BASE = 4_800_000
 const REFERRAL_ID_BASE = 91_000_000
 
 export class FirstPromoterState {
+  readonly referralLinks: Collection<{
+    promoter_campaign_id: number
+    name: string
+    url: string
+    sub_id: string | null
+  }>
   readonly promoters: Collection<PromoterRecord>
   readonly referrals: Collection<ReferralRecord>
   readonly clicks: Collection<ClickRecord>
   readonly settings: Collection<Settings>
   readonly counters: Collection<{ value: number }>
   readonly commissions: Collection<CommissionRecord>
+  readonly payouts: Collection<PayoutRecord>
   readonly batches: Collection<CommissionBatch>
   readonly commissionTasks: Collection<CommissionTask>
   readonly sales: Collection<SaleRecord>
+  readonly refunds: Collection<SaleRecord & { sale_event_id: string }>
   /** Seeded promo codes, keyed by {@link promoCodeKey} (case-folded); `code` keeps the seeded case. */
   readonly promoCodes: Collection<{ promoter_campaign_id: number; code?: string }>
 
@@ -211,14 +241,17 @@ export class FirstPromoterState {
     private readonly seed: Partial<Settings>,
   ) {
     this.promoters = new Collection(sqlite, namespace, "promoters")
+    this.referralLinks = new Collection(sqlite, namespace, "referral_links")
     this.referrals = new Collection(sqlite, namespace, "referrals")
     this.clicks = new Collection(sqlite, namespace, "clicks")
     this.settings = new Collection(sqlite, namespace, "settings")
     this.counters = new Collection(sqlite, namespace, "counters")
     this.commissions = new Collection(sqlite, namespace, "commissions")
+    this.payouts = new Collection(sqlite, namespace, "payouts")
     this.batches = new Collection(sqlite, namespace, "batch_processes")
     this.commissionTasks = new Collection(sqlite, namespace, "commission_tasks")
     this.sales = new Collection(sqlite, namespace, "sales")
+    this.refunds = new Collection(sqlite, namespace, "refunds")
     this.promoCodes = new Collection(sqlite, namespace, "promo_codes")
     this.ensureSeeded()
   }
@@ -264,6 +297,31 @@ export class FirstPromoterState {
 
   byId(id: number): PromoterRecord | undefined {
     return this.promoters.get(String(id))
+  }
+
+  /** Gross sales survive refunds and cancellations. Each buyer counts once per enrolment. */
+  salesTotals(promoterId: number, campaignId?: number) {
+    const referrals = this.referrals.list({
+      where: (row) =>
+        row.promoter_id === promoterId &&
+        (campaignId === undefined || row.campaign_id === campaignId),
+    })
+    const ids = new Set(referrals.map(({ value }) => value.id))
+    const where = (row: SaleRecord) => ids.has(row.referral_id)
+    const sales = this.sales.list({ where })
+    const refunds = this.refunds.list({ where })
+    const revenue = sales.reduce((sum, { value }) => sum + value.sale_amount, 0)
+    return {
+      referrals_count: referrals.length,
+      customers_count: referrals.filter(({ value }) => value.customer_since !== null).length,
+      active_customers_count: referrals.filter(({ value }) => value.state === "active").length,
+      cancelled_customers_count: referrals.filter(({ value }) => value.state === "cancelled")
+        .length,
+      sales_count: sales.length,
+      revenue_amount: revenue,
+      refunds_count: refunds.length,
+      net_revenue_amount: refunds.reduce((sum, { value }) => sum + value.sale_amount, revenue),
+    }
   }
 
   /** The opaque dashboard auth token of a promoter (`find_by=auth_token`); derived, never stored. */

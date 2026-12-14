@@ -1,4 +1,6 @@
 import { jsonRes } from "@crvouga/mockingbird-service"
+import { restorePromoter } from "./promoters.js"
+import { sortRows } from "./sorting.js"
 import type {
   CommissionBatch,
   CommissionRecord,
@@ -203,6 +205,15 @@ export class Commissions {
         },
       })
       .map((row) => row.value)
+    if (
+      !sortRows(rows, query, {
+        amount: (row) => row.amount,
+        sale_amount: (row) => row.sale_amount,
+        created_at: (row) => row.created_at,
+        referral: (row) => row.referral_id ?? 0,
+      })
+    )
+      return jsonRes(422, { message: "Invalid sorting", code: "invalid_params" })
     const page = Math.max(1, Math.floor(Number(query.get("page")) || 1))
     const size = Math.min(100, Math.max(1, Math.floor(Number(query.get("per_page")) || 20)))
     return jsonRes(
@@ -227,7 +238,7 @@ export class Commissions {
       selected_total: unique.length,
       processed_count: 0,
       failed_count: 0,
-      action_label: `commission/${action}`,
+      action_label: action === "restore" ? "restore" : `commission/${action}`,
       created_at: timestamp,
       updated_at: timestamp,
       meta: {},
@@ -271,17 +282,26 @@ export class Commissions {
     const errors: string[] = []
     let processed = 0
     for (const id of task.ids) {
+      if (task.action === "restore") {
+        const failure = restorePromoter(this.state, id, new Date(this.now()).toISOString())
+        if (failure) errors.push(failure)
+        else processed++
+        continue
+      }
       const row = this.state.commissions.get(String(id))
       if (id === task.fail_id) errors.push(`Commission ${id}: injected batch failure`)
       else if (!row) errors.push(`Commission ${id} not found`)
-      else if (task.action === "mark_fulfilled" && row.unit === "cash")
+      else if (
+        (task.action === "mark_fulfilled" || task.action === "mark_unfulfilled") &&
+        row.unit === "cash"
+      )
         errors.push(`Commission ${id} is monetary`)
       else {
         if (task.action === "destroy") this.state.commissions.delete(String(id))
-        else if (!row.fulfilled) {
-          const next = { ...row, fulfilled: true }
+        else if (row.fulfilled !== (task.action === "mark_fulfilled")) {
+          const next = { ...row, fulfilled: !row.fulfilled }
           this.state.commissions.update(String(id), next)
-          this.publish("updated", next, { fulfilled: [false, true] }, "api")
+          this.publish("updated", next, { fulfilled: [row.fulfilled, next.fulfilled] }, "api")
         }
         processed++
       }

@@ -75,7 +75,9 @@ await server.close()
 | Route | Behaviour |
 | --- | --- |
 | `POST /v2/company/promoters` | `{email, cust_id?, profile?: {first_name, last_name}, drip_emails?, initial_campaign_id?}` → the promoter (`FirstPromoterV2ResponseSchema`), enrolled in the default campaign with a `ref_token` (first name + digits) and `ref_link` `https://acme.example/referrals?fpr=<token>`. A live promoter with the same email or `cust_id` is 422 `{message, errors: {email: ["has already been taken"]}}`. |
-| `GET /v2/company/promoters?page=&per_page=` | `{data: [promoter], meta: {pending_count}}`; archived promoters are left out. |
+| `GET /v2/company/promoters?page=&per_page=` | `{data: [promoter], meta: {pending_count}}` defaults to live promoters. Search name, email or ref token with `q`, select repeated `ids[]`, or request archived promoters with `filters[archived]=true`. |
+| `POST /v2/company/promoters/restore` | Submit `{ids: [...]}` to restore identities and enrolments. More than five IDs queue a batch. Missing IDs and reused identifiers appear in processing errors. |
+| `GET /v2/company/promoters/{id}/referral_links` | Campaign defaults and promoter destinations with the enrolment token and optional sub-ID. |
 | `GET /v2/company/promoters/{value}?find_by=id\|cust_id\|auth_token\|ref_token\|promo_code\|email` | One promoter (archived ones too, with `archived_at`), or 404 `{message: "Promoter not found"}`. `promo_code` resolves codes seeded through `POST /__admin/promo-codes` to the promoter owning that campaign enrolment, matching case-insensitively (`save20` finds `SAVE20`): a **best guess** from a reporter's live observation (#970), which FirstPromoter's v2 docs do not address and we have not verified against the live API. Seeded codes are unique case-insensitively too, so seeding `save20` after `SAVE20` replaces it, and `promo_code` on `POST /v2/track/sale` compares the same way. Other `find_by` values keep their exact matching (`email` ignores case). `auth_token` is a deterministic per-promoter token that `POST` / `GET /__admin/promoters` report as `auth_token` (the vendor's promoter schema has no such field, so the promoter body does not carry it). Any other `find_by` is 400. |
 | `PUT /v2/company/promoters/{id}` | `{cust_id?, email?, note?, profile?}` → the promoter; 404 / 422 as above. |
 | `POST /v2/company/promoters/archive` | `{ids: [..]}` → a completed batch `{id, status, total, selected_total, processed_count, failed_count, action_label, progress, processing_errors, …}`. |
@@ -160,7 +162,9 @@ event for an auto-approved sale.
 | --- | --- |
 | `POST /__admin/promoters` | Seed a promoter `{email, cust_id?, first_name?, last_name?, ref_token?, campaign_id?}`. |
 | `GET /__admin/promoters` | The namespace's promoters (stored form). |
-| `POST /__admin/clicks` | `{ref_token}` → `{tid, promoterId}`: a click on the promoter's link. |
+| `POST /__admin/clicks` | `{ref_token, source?, url?}` → `{tid, promoterId}`. The optional HTTP(S) landing URL is stored without making a request. |
+| `POST /__admin/referral-links` | Seed another destination with `{promoter_campaign_id, name, url, sub_id?}`. |
+| `POST /__admin/payouts` | Seed a cash payout with `{promoter_id, campaign_id, amount, period_start, period_end, status?, due_date?, paid_at?}`. Dates use `YYYY-MM-DD`. |
 | `GET /__admin/referrals` | Tracked signups. |
 | `POST /__admin/referrals/:id/convert` | `{saleAmount?}`: the lead paid; credits the promoter (percent reward × amount) and posts the webhook. |
 | `POST /__admin/commissions` | Seed a commission against an existing `{promoter_campaign_id, amount, unit?, status?, fulfilled?, is_paid?, referral_id?, sale_amount?, event_id?}`. Defaults: approved, points, unfulfilled/unpaid. A referral must belong to that promoter and campaign. |
@@ -178,8 +182,10 @@ Commission reconciliation follows FirstPromoter's [published contract](https://g
 `GET /v2/company/commissions` returns a bare array, newest first, with `q`, repeated `ids[]`,
 `page` / `per_page` (1 / 20 by default, maximum 100), and filters for `status`, nonmonetary
 `fulfilled=yes|no`, monetary `paid=yes|no`, `promoter_id`, `campaign_id`, amount / sale-amount
-ranges and creation-date ranges. `POST …/commissions/mark_fulfilled` fulfills nonmonetary
-commissions; `DELETE …/commissions/destroy` deletes selected commissions. Both take `{ids}`.
+ranges and creation-date ranges. `POST …/commissions/mark_fulfilled` and
+`POST …/commissions/mark_unfulfilled` change nonmonetary fulfillment in either direction.
+Only transitions emit updates. `DELETE …/commissions/destroy` deletes selected commissions.
+All three accept `{ids}`.
 Batches of at most five IDs return 200/completed; larger batches return 202/pending. In the
 emulator they move to in_progress after the clock advances and complete at 1,000 ms, on the next
 authenticated API call. The batch collections and pending work participate in reset and snapshots.
@@ -236,7 +242,7 @@ Bearer token or, for v1 calls, the `X-API-KEY` value.
   sales/refund/cancellation tracking, rewards, payouts, promoter and overview reports,
   `move_to_campaign`, `add_to_campaign`, `refresh_token`), v1 pagination headers, and the v1
   options listed above as 501.
-- Refunds, standalone commission creation/editing/approval, cash payouts and commission filters
+- Standalone commission creation/editing/approval, sending payments and commission filters
   beyond those listed above; fraud checks;
   public promo-code provisioning; the hosted affiliate portal behind the iframe token.
 - Creating a lead from `promo_code` alone is off by default (`promoCodeCreatesReferral`): the vendor documents the one-step bypass only for `tid` and `ref_id`, so the opt-in behavior is a best guess, not oracle-verified.
@@ -244,7 +250,7 @@ Bearer token or, for v1 calls, the `X-API-KEY` value.
   calculations, multiple reward tiers, split commissions and notification emails are unmodelled.
   Commission rounding and immediate approval are deterministic emulator policies, not live-verified
   campaign policy. The default campaign reward remains 10 percent, as before.
-- Referral editing/deletion, username/website profile provisioning, cancelled-date filters and split attribution.
+- Referral editing/deletion, username/website profile provisioning and split attribution.
 - Promoter ids are sequential from 4800001 per namespace.
 
 ## API
