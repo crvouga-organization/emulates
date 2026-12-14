@@ -22,7 +22,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     name: Deploy docs and hosted fleets to Cloudflare
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
         with:
@@ -41,6 +41,9 @@ jobs:
 
       - name: Build static docs site
         run: bun run docs:build
+
+      - name: Verify the PostgreSQL gateway and declarative infrastructure
+        run: bash infra/postgres/check.sh
 
       - name: Validate static asset limits
         run: |
@@ -61,17 +64,36 @@ jobs:
           fi
           echo "Validated $count static assets in $dir"
 
+      - name: Reconcile the managed PostgreSQL gateway
+        id: gateway
+        env:
+          DIGITALOCEAN_TOKEN: ${{ secrets.DIGITALOCEAN_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [[ -z "$DIGITALOCEAN_TOKEN" ]]; then
+            echo "::notice::DIGITALOCEAN_TOKEN is absent. PostgreSQL hosting disabled."
+            echo 'enabled=0' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          bun infra/postgres/deploy.ts --apply
+          jq -r 'if .state == "present" then "enabled=1" else "enabled=0" end' infra/postgres/lifecycle.json >> "$GITHUB_OUTPUT"
+
       - name: Deploy the shared mockingbird Worker
         working-directory: sites/docs
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: bun run deploy --var "HOSTED_REVISION:$GITHUB_SHA"
+          POSTGRES_ENABLED: ${{ steps.gateway.outputs.enabled }}
+        run: bun run deploy --var "HOSTED_REVISION:$GITHUB_SHA" --var "POSTGRES_ENABLED:$POSTGRES_ENABLED"
 
       - name: Exercise deployed Durable Objects over HTTPS
         env:
           EXPECTED_HOSTED_REVISION: ${{ github.sha }}
         run: bun run --cwd sites/fleet smoke
+
+      - name: Verify PostgreSQL over the public TLS endpoint
+        if: steps.gateway.outputs.enabled == '1'
+        run: node infra/postgres/smoke.mjs
 
       - name: Verify fleet creation and deletion from the public site
         working-directory: sites/docs

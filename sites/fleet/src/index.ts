@@ -10,6 +10,7 @@ type Objects = { getByName(id: string): { fetch(request: Request): Promise<Respo
 type Env = {
   ASSETS: { fetch(request: Request): Promise<Response> }
   HOSTED_REVISION?: string
+  POSTGRES_ENABLED?: string
   FLEETS: Objects
   BUDGET: Objects
 }
@@ -58,6 +59,28 @@ async function gateway(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url)
   const { method } = request
   const input = request.headers
+  if (
+    url.pathname === "/v1/postgres" &&
+    env.POSTGRES_ENABLED === "1" &&
+    input.get("upgrade")?.toLowerCase() === "websocket"
+  ) {
+    const key = input.get("x-mockingbird-fleet")
+    if (
+      method !== "GET" ||
+      url.protocol !== "https:" ||
+      input.has("origin") ||
+      !key ||
+      !/^[a-f0-9]{64}$/.test(key)
+    )
+      return fail(403)
+    const denied = await admit(env)
+    if (denied) return denied
+    return env.FLEETS.getByName(key).fetch(
+      new Request(`${origin}/v1/postgres`, {
+        headers: { upgrade: "websocket", "x-mockingbird-service": "postgres" },
+      }),
+    )
+  }
   if (url.protocol !== "https:" || input.has("upgrade") || input.has("content-encoding"))
     return fail(400)
   const browser = input.get("origin")
@@ -129,7 +152,11 @@ async function gateway(request: Request, env: Env): Promise<Response> {
   if (!adminToken || !response.ok) return response
   await response.body?.cancel()
   const urls = Object.fromEntries(names.map((name) => [name, `${origin}/f/${id}/${name}`]))
-  return Response.json({ id, adminToken, urls }, { status: 201 })
+  const databaseUrl =
+    env.POSTGRES_ENABLED === "1"
+      ? `postgresql://postgres:${route.id}@db.mockingbird.codes:5432/postgres?sslmode=verify-full`
+      : undefined
+  return Response.json({ id, adminToken, urls, databaseUrl }, { status: 201 })
 }
 
 export default {
@@ -137,6 +164,7 @@ export default {
     const url = new URL(request.url)
     if (url.hostname !== hostname) return env.ASSETS.fetch(request)
     const response = await gateway(request, env).catch(() => fail(503))
+    if (response.status === 101) return response
     // Never let an emulator serve active content or set cookies on the parent domain.
     const headers = new Headers({
       "cache-control": "private, no-store",
@@ -153,6 +181,8 @@ export default {
     })
     if (url.pathname === "/healthz" && env.HOSTED_REVISION)
       headers.set("x-mockingbird-revision", env.HOSTED_REVISION)
+    if (url.pathname === "/healthz" && env.POSTGRES_ENABLED === "1")
+      headers.set("x-mockingbird-postgres", "enabled")
     for (const key of ["retry-after", "request-id", "stripe-version", "x-request-id"]) {
       const value = response.headers.get(key)
       if (value) headers.set(key, value)

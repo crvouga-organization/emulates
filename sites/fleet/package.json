@@ -14,6 +14,7 @@
     "@crvouga/mockingbird-core": "workspace:*",
     "@crvouga/mockingbird-runtime": "workspace:*",
     "@crvouga/mockingbird-service": "workspace:*",
+    "@crvouga/mockingbird-service-postgres": "workspace:*",
     "@crvouga/mockingbird-service-stripe": "workspace:*",
     "@crvouga/mockingbird-service-airtable": "workspace:*",
     "@crvouga/mockingbird-service-slack": "workspace:*",
