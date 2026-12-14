@@ -42,3 +42,21 @@ Across 1,000 fresh forks the median open and first lookup took 14.34 µs and 21.
 with caching off, then 13.10 µs and 19.05 µs sharing the warmed template cache.
 Weak references to a closed fork and its bound bytes both cleared while the template
 remained live. Timing and collection observations are machine-specific and do not gate tests.
+
+## Prepared UPDATE with unrelated foreign keys (#1252)
+
+Run `bun run build` then `node benchmarks/prepared-update.js` in this package. Each batch
+checks all 1,000 returned values from the same prepared UPDATE. The extra tables reference
+a different parent. These local Node 22.23.4 Linux x64 timings are medians of the last five
+of six batches per database, in run order. The final empty control follows JIT warmup.
+
+| Unrelated tables | Before (ms) | With the foreign key index (ms) |
+| ---: | ---: | ---: |
+| 0 | 20.3 | 23.6 |
+| 50 | 16.2 | 11.1 |
+| 250 | 19.6 | 9.6 |
+| 500 | 35.4 | 10.2 |
+| 0 | 11.6 | 9.1 |
+
+The engine now looks up the referencing tables in each schema. The regression test
+checks whether a warm update scans unrelated tables without relying on timing.
