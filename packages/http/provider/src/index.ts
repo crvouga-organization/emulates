@@ -369,8 +369,8 @@ export {
   clerkPlugin,
   seedFromConfig as seedClerk,
 } from "./vendor/clerk/index.js"
-export { formatPullRequest, formatRepo, generateNodeId } from "./vendor/github/helpers.js"
 export { pullCommitShas } from "./vendor/github/git-helpers.js"
+export { formatPullRequest, formatRepo, generateNodeId } from "./vendor/github/helpers.js"
 export type {
   GitHubCommit,
   GitHubIssue,
