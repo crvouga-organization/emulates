@@ -94,6 +94,16 @@ provider purchase. Compare the larger of verified costs and fixed plus reported 
 add lag, and divide by the funded allowance. Take the worse of that ratio and either
 provider policy's utilization. A zero budget pauses service.
 
+An optional verified **gbSeconds** integer on FLEET_REPORT supplies cumulative
+account-wide Durable Object duration for the current UTC month. Use the provider
+total including other applications. The dashboard shows the daily share remaining
+before 360,000 GB-s. Crossing that target pauses new hosted work, leaving 40,000
+GB-s for delayed reports and other activity. At 320,000 the controller limits
+admission to 25%, at 340,000 to 10%, and a projected overrun halves admission
+earlier. The strictest limit wins. Missing duration is unknown and leaves the
+monetary and daily caps in force. Refresh the aggregate as consumption changes.
+The spend-policy API alone cannot signal an impending duration overage.
+
 | Pressure | HTTP and TCP daily caps | New connections per fleet | Effect |
 | --- | ---: | ---: | --- |
 | Below 75%, on pace | 100% | 3 | Seven idle days or 45 with the extended profile |
@@ -135,7 +145,8 @@ account usage blocks, monitor provider invoices and leave headroom for rounding.
 - Publish only verified aggregate values via FLEET_REPORT, a JSON object with asOf
   (UTC epoch milliseconds), spent (month-to-date infrastructure cost), reserve
   (current closing cash balance), active (distinct active environments this month),
-  donations (net monthly receipts) and recurring (their recurring portion). Omit
+  donations (net monthly receipts), recurring (their recurring portion) and
+  gbSeconds (cumulative account duration). Omit
   unknown fields. Active counts are operator supplied to avoid tracking users.
 - For settlement, reconcile the provider statement privately, then replace the
   FLEET_PAYOUTS Actions secret with a complete project-only monthly JSON object
@@ -185,15 +196,16 @@ Linux host, separated by layer, gave the following results.
   cut payloads from 13.51 to 7.20 and 4.04 MB. A 256-frame trial also used 4.04 MB
   with six more changed rows. Keep 128 frames and a separate 256 KiB bound. These are Bun in-memory SQLite measurements. The harness verifies recovery,
   injects an index failure and rejects corrupted bytes. Bound bytes are not billed rows.
-- One pinned relay CPU accepted 10,000 TLS sessions in 16.08 s at 6.41 CPU seconds.
-  Idle group memory was 221,852 KiB including accounted sockets, or 22.2 KiB per
-  session. RSS was 147,656 KiB idle. 160,000 local 4 KiB echo exchanges took
-  10.18 s and 6.06 CPU seconds. Reconnecting 512 clients took about 2 s and
-  0.79 CPU seconds. Group peak was 276,884 KiB, peak RSS 167,432 KiB. The client,
+- One pinned relay CPU reached 10,000 TLS sessions at 17.48 s and 7.88 CPU seconds.
+  Idle group memory was 222,976 KiB including accounted sockets, or 22.3 KiB per
+  session. RSS was 147,544 KiB idle. 160,000 local 4 KiB echo exchanges took
+  11.72 s and 7.16 CPU seconds. Reconnecting 512 clients took about 1.8 s and
+  0.93 CPU seconds. Group peak was 271,496 KiB, peak RSS 168,384 KiB. The client,
   mock upstream, OS baseline and other daemons were outside that group. The 400 MiB
   whole-machine goal and real Droplet capacity remain unverified. The separate local
-  Worker test used 30 PostgreSQL sessions on 10 fleets. It reached 2,371–3,298 small
-  reads/s and 482–515 commits/s. Test a real region before setting expectations.
+  Worker test used 30 PostgreSQL sessions on 10 fleets. The latest two runs reached 526–934 small
+  reads/s and 98–121 commits/s. Prior runs reached 2,371–3,298 and 482–515 respectively.
+  Shared-host results vary substantially. Test a real region before setting expectations.
 
 ### Illustrative 30-day budget
 
@@ -227,7 +239,7 @@ at most 500 times daily. Prefer local CI and use public URLs for integration smo
 ### One million mostly idle environments
 
 The [idle model](bench/idle.ts) uses one million existing databases, a 45-day
-average replacement interval, 150,000 extra visits/month, one hour hot at 600 KB,
+average replacement interval, 150,000 extra visits/month, one hour hot for new data at 600 KB, up to 24 hours hot per changed revisit,
 16 KB of retained SQLite metadata per fleet, and 256 KiB of relay output per session.
 Budget two billed seconds across all objects per visit, three Worker calls at 2 ms
 CPU each, ten Durable Object requests, 100 row reads and 30 writes. Include 500,000
@@ -238,10 +250,13 @@ arrival rate it increases stored data. It does not automatically reduce the bill
 
 | Assumed average compressed data | Monthly total | Conditions |
 | --- | ---: | --- |
-| 100 KB | $14.27 | 816,667 visits, 209,067 GB-s, 199 GiB outbound |
-| 25 KB | $12.88 | Same workload with smaller data |
-| 25 KB | $16.08 | 31 days, 32 KB metadata, 3 seconds per visit |
-| 25 KB | $25.38 | 4 seconds per visit, before automatic throttling |
+| 100 KB | $14.87 | 816,667 visits, 209,067 GB-s, 199 GiB outbound |
+| 100 KB | $14.27 | All revisits read-only |
+| 397 KB | $20.38 | Less-compressible benchmark fixture |
+| 25 KB | $13.48 | Same workload with smaller data |
+| 25 KB | $16.68 | 31 days, 32 KB metadata, 3 seconds per visit |
+| 100 KB | $27.37 | 4 seconds per visit, before automatic throttling |
+| 25 KB | $25.98 | 4 seconds per visit, before automatic throttling |
 
 The earlier $277.60 scenario in bench:cost assumes **six million** replacements a
 month to maintain one million cold objects with five cold days, two hot days and
@@ -281,7 +296,27 @@ For the largest, allocated SQLite page bytes excluding free pages dropped from
 901,120 to 8,192. That excludes provider metadata. Ten fresh read-only engine opens
 per fixture produced no blob rewrites and no additional PUTs. These tests used real
 gzip and a memory substitute for R2. The 25 KB case is a target, not an observed
-customer average. Test representative less-compressible data before enabling it.
+customer average. Adding --varied generates deterministic high-entropy hex values.
+The 1,000 and 5,000 row fixtures then compressed to 84,142 and 397,019 bytes.
+The larger dropped from 884,736 to 8,192 allocated local bytes.
+
+### Reproducible regression checks
+
+Run bun test ./test/cost.test.ts from sites/fleet. The test gates storage and
+wire bytes, avoiding timing assertions on shared CI. One local run opened 100
+empty engines sequentially and ran 10,000 simple queries in 794 ms wall time
+(1,129 ms CPU, 120,268 KiB process peak, 660,000 response bytes, zero data
+writes). The same fixture used 2,113 changed rows and 3,021,157 bound bytes for
+1,000 small commits in 1,084 ms. Ten cold opens reused one upload and made zero
+SQLite changes. Local timings exclude remote calls, runtime billing and network
+latency. The issuance helper generated a million unique signed grants and verified
+1% in 5.304 s wall time, 9.178 s CPU. This measures local cryptography only.
+No million-object provider test was performed.
+
+A 90% local shift takes the modeled 10,000 daily developers down to 1,000
+hosted. That cuts duration from 388,096 to 39,040 GB-s. The corresponding cost
+falls from $9.60 to $9.00 because both scenarios fit the included duration in
+a 30-day month. Fixed costs remain. At the $25 ceiling a year's reserve is $300.
 
 Pricing inputs from [Workers](https://developers.cloudflare.com/workers/platform/pricing/),
 [Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/),
@@ -289,3 +324,54 @@ Pricing inputs from [Workers](https://developers.cloudflare.com/workers/platform
 $0.0185/GB-month rate), [Droplets](https://www.digitalocean.com/pricing/droplets)
 and [transfer](https://docs.digitalocean.com/platform/billing/bandwidth/).
 Recheck rates, invoices and actual usage before changing any cap.
+
+A three-run local comparison on the same 10,000 reads measured median peak
+process RSS of 125,864 KiB with 2 KiB response buffers, 116,056 KiB with 256-byte
+initial buffers and 128,532 KiB with 128-byte buffers. The 256-byte variant grows
+to 2 KiB only when needed. Median read CPU was 1,094, 1,021 and 1,055 ms
+respectively. These timings are noisy. The emulator still runs in a provider
+isolate with its own memory accounting.
+
+Lowering the journal threshold from 32 KiB to 8 KiB with an 8 KiB delta cap
+reduced the 100-row fixture's bound bytes from 16.53 MB to 4.83 MB. It increased
+changed rows from 2,000 to 2,199 and compressed size from 2,157 to 2,963 bytes.
+Retain the existing threshold for small fixtures since writes and stored bytes
+are billed and this trial also used more CPU.
+
+### Interactive capacity planning from the terminal
+
+From the repository root, run the following offline commands.
+
+```sh
+bun run cost:simulate --environments 1000000 --daily-active 5000 --storage 100kb --retention 45d
+bun run cost:simulate --daily-active 10000 --local-percent 90 --days 31 --json
+bun run cost:simulate --seconds 4 --changed-percent 25 --shared-gbs 50000 --budget-cents 2500
+```
+
+The defaults reproduce the $14.87 example. Storage uses decimal KB. Retention
+is the modeled average lifetime, independent of the deployed URL policy.
+Daily active is additional returning visits per day. Local share applies only
+to those visits. The duration input sums work across objects. Shared GB-s
+consume included duration once and previously billed duration blocks are
+excluded from incremental charges. Other shared-account costs are outside
+this estimate. The budget input changes the headroom display only.
+
+At 10,000 daily returning visits with every visit changing its database,
+turnover plus changes demand about 32,222 uploads daily, 3,422 more than
+the extended profile allows. Deferral retains hot data. The model does not
+price an accumulating backlog. At a 90% local shift the same population
+needs about 23,222 uploads per day. JSON output includes the shortfall,
+the upper bound for balanced shards and the first capacity constraint.
+Additional skew, retries, blocked reservations and delayed metering can
+all reduce useful capacity. A persistent activation shortfall means the
+target population cannot be maintained at that lifetime.
+
+For a future authorized trial, start with a bounded synthetic cohort, a
+dedicated prefix and no customer traffic. Confirm the account spending
+blocks and record current month-to-date totals before admitting traffic.
+Compare measured SQLite size, R2 object counts and billed duration after
+the reporting delay with the model. Stop new admissions if totals cannot
+be read, any integrity check fails, projected spend exceeds the funded
+ceiling or duration approaches the 320,000 GB-s reduction threshold.
+Keep rollback credentials and the archive binding until cleanup is verified.
+No live trial is part of local verification.

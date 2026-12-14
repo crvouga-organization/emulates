@@ -11,7 +11,7 @@
  * Every command except `logs` prints exactly one JSON object on stdout.
  * `logs` prints a plain-text excerpt. Human/child noise never reaches stdout.
  *
- * Required merge checks are Commitlint and Check (Biome) from pr.yml, plus SQL verification
+ * Required merge checks are Commitlint, Check (Biome) and Hosted TCP E2E from pr.yml, plus SQL verification
  * from sql-verification.yml. Each is pinned to GitHub Actions in REQUIRED_CHECKS; keep the
  * workflow job names and that list aligned. Other release checks (build, tests, smoke, …)
  * run on main after merge and hold publishing.
@@ -33,6 +33,7 @@ const ACTIONS_INTEGRATION_ID = 15368
 const REQUIRED_CHECKS: RequiredStatusCheck[] = [
   { context: "Commitlint", integration_id: ACTIONS_INTEGRATION_ID },
   { context: "Check", integration_id: ACTIONS_INTEGRATION_ID },
+  { context: "Hosted TCP E2E", integration_id: ACTIONS_INTEGRATION_ID },
   { context: "SQL verification", integration_id: ACTIONS_INTEGRATION_ID },
 ]
 const REQUIRED_CHECK_CONTEXTS = REQUIRED_CHECKS.map((check) => check.context)

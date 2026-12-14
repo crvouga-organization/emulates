@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react"
 
 type Snapshot = {
+  durationPerDay?: number
   dailyCents?: number
   projected?: number
   retentionDays?: number
@@ -28,7 +29,10 @@ type Snapshot = {
 }
 const modes = {
   100: ["Normal", "Up to three database connections per fleet."],
-  50: ["Reduced", "Projected costs exceed this month’s budget. Daily admission limits are halved."],
+  50: [
+    "Reduced",
+    "Spending or compute usage is ahead of budget. Daily admission limits are halved.",
+  ],
   25: [
     "Limited",
     "Two database connections per fleet. New signed URLs get three days of idle retention.",
@@ -126,6 +130,12 @@ export function Funding() {
                     ["Operating budget", money(data.budget)],
                     ["Available per day", money(data.dailyCents)],
                     ["Projected monthly spend", money(data.projected)],
+                    [
+                      "Daily compute headroom",
+                      data.durationPerDay === undefined
+                        ? "Unknown"
+                        : `${data.durationPerDay.toLocaleString("en-US")} GB-s`,
+                    ],
                     [
                       "Remaining after buffer",
                       money(Math.max(0, data.budget - data.estimate - data.lag)),

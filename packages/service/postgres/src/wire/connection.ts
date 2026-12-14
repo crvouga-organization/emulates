@@ -460,7 +460,7 @@ export class Connection implements Session {
     this.databaseName = cluster.defaultDatabaseName;
     const saved: IdleState | undefined = options.sleep?.resume ? JSON.parse(options.sleep.resume) : undefined;
     this.pid = saved?.pid ?? cluster.newPid();
-    this.secret = saved?.secret ?? Math.floor(Math.random() * 0x7fffffff);
+    this.secret = saved?.secret ?? crypto.getRandomValues(new Int32Array(1))[0]!;
     if (saved) {
       if (saved.version !== 1 || saved.database !== this.databaseName || cluster.sessions.has(this.pid))
         throw Error("Invalid wire checkpoint");

@@ -197,3 +197,25 @@ cannot meter provider bytes exactly. TCP retransmissions, unaccepted traffic,
 protocol overhead and process restarts affect the actual bill. These limits
 are shared in process and disappear on restart. No per-query identity lookup
 or persistent application state is required on the gateway.
+
+### Blocking preflight
+
+Both the Hosted TCP E2E PR job and the production workflow run check.sh.
+Production runs the suite on the checked-out main commit before the first
+artifact staging upload, provider reconciliation or final Worker deployment.
+Each of those steps requires the preflight's success outcome. Run
+`bun infra/tcp/check-gate.ts` to check workflow ordering and negative fixtures
+for a premature write, an unconditional write and a suppressed failure.
+The repository's desired merge rules include Hosted TCP E2E. Enforcing it
+on GitHub requires the repository operator to sync the ruleset separately.
+
+The 10k load harness uses a synthetic WSS upstream. The separate end-to-end
+test starts workerd with an isolated local Worker bundle. Its test-only control
+changes the listener list returned over the same WSS polling path used
+by the release relay. A stock pg client keeps the same backend while the relay
+adds two ports, receives malformed and conflicting configurations, then removes
+the ports. Both direct TLS and server-first TLS upgrade use Fleet objects. The
+test checks identity, invalid credentials, budget rejection and recovery, and
+continued service on existing sockets. The temporary handler and generated
+credentials live outside the deployment directory. This tests a configuration
+refresh locally. It does not simulate provider routing during a Worker rollout.

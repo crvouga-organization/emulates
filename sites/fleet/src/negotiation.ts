@@ -33,8 +33,8 @@ function* postgres(): Handshake {
   return { route, startup }
 }
 
-const protocols = new Map<string, () => Handshake>([["postgres", postgres]])
-const listeners = routes.listeners.map(({ service, port }) => ({ service, port }))
+export const protocols = new Map<string, () => Handshake>([["postgres", postgres]])
+export const listeners = routes.listeners.map(({ service, port }) => ({ service, port }))
 
 export function control(service: string) {
   const listener = routes.listeners.find((entry) => entry.service === service)

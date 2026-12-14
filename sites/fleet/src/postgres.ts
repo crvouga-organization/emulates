@@ -240,7 +240,9 @@ export async function openPostgres(ctx: DurableObjectState, archive?: Archive) {
           if (used + bytes.length > 2048) flush()
           if (bytes.length >= 2048) return peer.write(bytes)
           if (!pending) {
-            pending = new Uint8Array(2048)
+            // Most toy queries fit in 256 bytes. Keep the same frame limit
+            // for large replies without allocating it for every small one.
+            pending = new Uint8Array(bytes.length <= 256 ? 256 : 2048)
             if (!queued) {
               queued = true
               queueMicrotask(() => {
@@ -248,6 +250,11 @@ export async function openPostgres(ctx: DurableObjectState, archive?: Archive) {
                 flush()
               })
             }
+          }
+          if (used + bytes.length > pending.length) {
+            const larger = new Uint8Array(2048)
+            larger.set(pending.subarray(0, used))
+            pending = larger
           }
           pending.set(bytes, used)
           used += bytes.length

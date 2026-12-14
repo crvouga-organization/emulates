@@ -1,6 +1,6 @@
 import type { DurableObjectState } from "@cloudflare/workers-types"
 
-import { TCP_CALLS, TCP_SECONDS } from "./tcp-budget.js"
+import { EXTENDED, TCP_CALLS, TCP_SECONDS } from "./tcp-budget.js"
 
 const HOUR = 3600000
 const DAY = 24 * HOUR
@@ -52,7 +52,7 @@ export class Budget {
   constructor(ctx: DurableObjectState, env?: { FLEET_RETENTION_DAYS?: string }) {
     // With extended retention, leave 20% of included duration for HTTP,
     // admission, archiving, expiry and other non-session activity.
-    this.seconds = env?.FLEET_RETENTION_DAYS === "45" ? 5040 : TCP_SECONDS
+    this.seconds = env?.FLEET_RETENTION_DAYS === "45" ? EXTENDED.seconds : TCP_SECONDS
     this.sql = ctx.storage.sql
     this.sql.exec("CREATE TABLE IF NOT EXISTS allowance(id INTEGER PRIMARY KEY, percent INTEGER)")
     this.sql.exec(
@@ -136,7 +136,7 @@ export class Budget {
     const hour = Math.floor(now / HOUR)
     if (path === "/archive" || path === "/activate") {
       const kind = path === "/archive" ? "uploads" : "activations"
-      const limit = kind === "uploads" ? 1800 : 1560
+      const limit = EXTENDED[kind]
       // 16 shards x 1800 grants x 31 days leaves 107,200 PUTs for
       // other account traffic. Persist blocks before issuing permits.
       if (this.percent <= 10) return new Response(null, { status: 429 })

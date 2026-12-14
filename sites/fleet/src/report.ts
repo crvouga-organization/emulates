@@ -1,5 +1,13 @@
 // Only these numeric aggregates ever leave the control plane.
-const fields = ["asOf", "donations", "recurring", "spent", "active", "reserve"] as const
+const fields = [
+  "asOf",
+  "donations",
+  "recurring",
+  "spent",
+  "active",
+  "reserve",
+  "gbSeconds",
+] as const
 type Totals = Partial<Record<(typeof fields)[number], number>>
 export const month = (ms: number) => new Date(ms).toISOString().slice(0, 7)
 function amount(value: unknown) {
@@ -70,8 +78,29 @@ export function report(input: Record<string, unknown>, now = Date.now()) {
   const pace = input.pace === true
   const elapsed = Math.max(86400000, updated - start)
   const projected = fixed + Math.ceil((metered * (end - start)) / elapsed)
+  // The first duration overage purchases another full million GB-s.
+  // Keep a 10% safety margin for account activity and reporting delay.
+  const duration = verified.gbSeconds
+  // Pace against time elapsed at measurement, so replaying an old usage
+  // sample cannot loosen its restriction later in the same UTC month.
+  const measured = Math.max(86400000, Math.min(updated, verified.asOf ?? updated) - start)
+  const durationLeft = duration === undefined ? undefined : Math.max(0, 360000 - duration)
+  const durationPerDay =
+    durationLeft === undefined ? undefined : Math.floor(durationLeft / daysLeft)
+  const durationPressure =
+    duration === undefined
+      ? 100
+      : duration >= 360000
+        ? 0
+        : duration >= 340000
+          ? 10
+          : duration >= 320000
+            ? 25
+            : duration * (end - start) > 360000 * measured
+              ? 50
+              : 100
   const overPace = pace && projected + lag > budget
-  const percent =
+  const spending =
     fraction >= 1 ? 0 : fraction >= 0.9 ? 10 : fraction >= 0.75 ? 25 : overPace ? 50 : 100
   return {
     pace,
@@ -91,6 +120,7 @@ export function report(input: Record<string, unknown>, now = Date.now()) {
     product,
     budget,
     estimate,
-    percent,
+    durationPerDay,
+    percent: Math.min(spending, durationPressure),
   }
 }

@@ -1,6 +1,7 @@
 // Each of the 16 shards has a hard, independent share of both daily limits.
 // The selector comes from the Worker, never a caller-provided object name.
 export const TCP_CALLS = 16_384
+export const EXTENDED = { activations: 1560, uploads: 1800, seconds: 5040 } as const
 export const TCP_SECONDS = 21_600
 export type Objects = { getByName(id: string): { fetch(request: Request): Promise<Response> } }
 export const shardFor = (id: string) => `tcp-${id.slice(0, 1)}`
