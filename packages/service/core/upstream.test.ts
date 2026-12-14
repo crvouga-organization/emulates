@@ -4,7 +4,7 @@ import { createRuntime, DroppedConnectionError } from "./src/index.js"
 const request = (path: string, method = "GET", body?: unknown, namespace = "default") =>
   new Request(`http://mock${path}`, {
     method,
-    headers: { "content-type": "application/json", "x-mockingbird-namespace": namespace },
+    headers: { "content-type": "application/json", "x-emulates-namespace": namespace },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
 
@@ -36,7 +36,7 @@ test("forwarding is opt-in, namespace-scoped, journaled, resettable and streams"
   expect(await result.text()).toBe("upstream")
   expect(sent[0]?.url).toBe("https://vendor.example/base/send?q=1")
   expect(sent[0]?.headers.get("authorization")).toBe("fixture-upstream")
-  expect(sent[0]?.headers.has("x-mockingbird-namespace")).toBe(false)
+  expect(sent[0]?.headers.has("x-emulates-namespace")).toBe(false)
   expect(await sent[0]?.json()).toEqual({ text: "fixture" })
   expect(await (await runtime.fetch(request("/send", "GET", undefined, "other"))).text()).toBe(
     "emulated",
@@ -127,8 +127,8 @@ test("upstream override validates and respects the admin key without persisting"
     runtime.fetch(
       new Request("http://mock/send", {
         headers: {
-          "x-mockingbird-upstream": mode,
-          ...(key ? { "x-mockingbird-admin-key": key } : {}),
+          "x-emulates-upstream": mode,
+          ...(key ? { "x-emulates-admin-key": key } : {}),
         },
       }),
     )
@@ -140,7 +140,7 @@ test("upstream override validates and respects the admin key without persisting"
   expect(calls).toBe(1)
   expect(() =>
     runtime.snapshots.import({
-      format: "mockingbird.snapshot/v1",
+      format: "emulates.snapshot/v1",
       records: [],
       upstream: { mode: "forward", baseUrl: "https://user:password@vendor.example" },
     }),

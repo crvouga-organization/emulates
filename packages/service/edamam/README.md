@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-edamam
+# emulates/edamam
 
-> **Edamam emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/edamam).
+> **Edamam emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/edamam).
 
 Stateful emulator of the **Edamam** APIs our apps call, answering from a built-in food and recipe
 corpus: the Food Database v2 parser (text and UPC), nutrients and image recognition, Nutrition
@@ -9,17 +9,17 @@ Analysis (`nutrition-data`, `nutrition-details`), Recipe Search v2 (search with 
 logging, barcode scans, photo logging, recipe search, meal plans and grocery lists then work in
 tests without Edamam keys, quotas or network.
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/edamam/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/edamam/SUPPORT.md)
 - The contract covers the documented requests and responses for these endpoints. [Edamam developer documentation](https://developer.edamam.com/)
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-edamam
+npm install -D emulates
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-edamam serve`, `createServer` from `./server` (Node), or `createRuntime` with
+`npx emulates-edamam serve`, `createServer` from `./server` (Node), or `createRuntime` with
 any Fetch server.
 
 ## Usage
@@ -27,11 +27,11 @@ any Fetch server.
 Point your HTTP client at the emulator and supply test values for `app_id` and `app_key`.
 
 ```bash
-npx mockingbird-edamam serve --port 8824
+npx emulates-edamam serve --port 8824
 ```
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-edamam/server"
+import { createServer } from "emulates/edamam/server"
 
 // Test setup: the emulator. The application gets EDAMAM_BASE_URL = server.url.
 const server = await createServer()
@@ -93,7 +93,7 @@ Fault presets (`POST /__admin/faults {"preset": "<name>", "count"?: n}`): `rate_
 
 ### Namespaces
 
-`x-mockingbird-namespace`, a `/__admin/ns/<name>` prefix on the base URL, or by application id:
+`x-emulates-namespace`, a `/__admin/ns/<name>` prefix on the base URL, or by application id:
 `PUT /__admin/credentials {"credentials": {"<app_id>": "<namespace>"}}`.
 
 ### Deliberately not modelled
@@ -136,4 +136,4 @@ Fault presets (`POST /__admin/faults {"preset": "<name>", "count"?: n}`): `rate_
 | `document`, `operationIds`, `supportedOperationIds` | values | The OpenAPI contract and its operation ids. |
 | `createServer`, `serveTarget`, `DEFAULT_PORT` (`./server`) | Node | Serve over `node:http`; the `serve` CLI target (`--app`, `--require-account-user`); port 8824. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).

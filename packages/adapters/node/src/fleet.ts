@@ -1,14 +1,14 @@
 import { AsyncLocalStorage } from "node:async_hooks"
 import { createHash, randomUUID } from "node:crypto"
 import { chmod, readFile, rename, rm, writeFile } from "node:fs/promises"
-import type { FetchAPI } from "@crvouga/mockingbird-core"
+import type { FetchAPI } from "@crvouga/emulates-core"
 import type {
   Clock,
   RequestLog,
   ServiceInstance,
   ServiceRuntime,
   UpstreamOptions,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 import {
   createClock,
   normalizeBootControls,
@@ -16,9 +16,9 @@ import {
   parseDuration,
   resolveAdminPrefix,
   restoreClock,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 import { checkSettings } from "./boot-settings.js"
-import type { CommonServeOptions, ConfigService, MockingbirdConfig, ServeTarget } from "./cli.js"
+import type { CommonServeOptions, ConfigService, EmulatesConfig, ServeTarget } from "./cli.js"
 import { FleetManagement, type ManagementOptions } from "./fleet-management.js"
 import type { EndpointManifest } from "./fleet-manifest.js"
 import { preflightFleet } from "./fleet-preflight.js"
@@ -112,7 +112,7 @@ export type FleetOptions = ManagementOptions & {
   onReady?(manifest: EndpointManifest): void
   /**
    * Start a dashboard once the fleet is up; its URL becomes `manifest.dashboard` and it closes
-   * with the fleet. `@crvouga/mockingbird-fleet` supplies one (`fleetDashboard`): this package
+   * with the fleet. `@crvouga/emulates-fleet` supplies one (`fleetDashboard`): this package
    * only knows how to host it.
    */
   dashboard?: FleetDashboardStarter
@@ -136,7 +136,7 @@ export type FleetDashboard = { url: string; close(): Promise<void> }
 export type FleetDashboardStarter = (context: {
   /** The live manifest: `adminBase` is where the fleet controller answers. */
   manifest: EndpointManifest
-  config: MockingbirdConfig
+  config: EmulatesConfig
 }) => Promise<FleetDashboard>
 
 const EMPTY: FleetDiagnostics = {
@@ -162,7 +162,7 @@ const json = (status: number, value: unknown) => {
       {
         ...value,
         error: {
-          type: "mockingbird_admin",
+          type: "emulates_admin",
           code:
             (
               {
@@ -332,7 +332,7 @@ const httpChild = async (
         const reader = response.body.getReader()
         const headers = new Headers(response.headers)
         const epoch = generation(namespace)
-        if (epoch) headers.set("x-mockingbird-generation", epoch)
+        if (epoch) headers.set("x-emulates-generation", epoch)
         return new Response(
           new ReadableStream<Uint8Array>({
             async pull(controller) {
@@ -387,7 +387,7 @@ const httpChild = async (
     url: server.url,
     healthUrl: `${server.url}${adminPrefix}/health`,
     adminUrl: `${server.url}${adminPrefix}`,
-    namespaces: { header: "x-mockingbird-namespace", path: `${adminPrefix}/ns/{name}` },
+    namespaces: { header: "x-emulates-namespace", path: `${adminPrefix}/ns/{name}` },
     ready: async () => {
       try {
         return (
@@ -455,8 +455,8 @@ const httpChild = async (
           method: settings ? "PUT" : "GET",
           headers: {
             "content-type": "application/json",
-            "x-mockingbird-namespace": namespace,
-            ...(entry.adminKey ? { "x-mockingbird-admin-key": entry.adminKey } : {}),
+            "x-emulates-namespace": namespace,
+            ...(entry.adminKey ? { "x-emulates-admin-key": entry.adminKey } : {}),
           },
           ...(settings ? { body: JSON.stringify(settings) } : {}),
         }),
@@ -502,7 +502,7 @@ export type Fleet = {
 }
 
 /** Resolves only after every child and the aggregate control listener are healthy. */
-export async function startFleet(config: MockingbirdConfig, options: FleetOptions): Promise<Fleet> {
+export async function startFleet(config: EmulatesConfig, options: FleetOptions): Promise<Fleet> {
   if (config.cors && options.cors === undefined) options = { ...options, cors: config.cors }
   const targets = await preflightFleet(config, options)
   const id = randomUUID()
@@ -728,7 +728,7 @@ export async function startFleet(config: MockingbirdConfig, options: FleetOption
       }
       return json(200, { status: "ok", namespace, services: results })
     } catch (error) {
-      if ((error as { code?: string }).code === "MOCKINGBIRD_WORKLOAD_UNCERTAIN") keepFence = true
+      if ((error as { code?: string }).code === "EMULATES_WORKLOAD_UNCERTAIN") keepFence = true
       const rollback: Record<string, string> = {}
       // Roll back even the child whose mutation failed; it may have partially changed state.
       for (const [name, point] of before) {
@@ -815,7 +815,7 @@ export async function startFleet(config: MockingbirdConfig, options: FleetOption
         namespace = route
           ? decodeURIComponent(route[1] as string)
           : (url.searchParams.get("namespace") ??
-            request.headers.get("x-mockingbird-namespace") ??
+            request.headers.get("x-emulates-namespace") ??
             config.namespace ??
             "default")
       } catch {
@@ -976,7 +976,7 @@ export async function startFleet(config: MockingbirdConfig, options: FleetOption
       try {
         if (entry.protocol && entry.protocol !== ("protocol" in target ? target.protocol : "http"))
           throw new Error("configured protocol does not match target")
-        const adminKey = entry.adminKey ?? config.adminKey ?? process.env.MOCKINGBIRD_ADMIN_KEY
+        const adminKey = entry.adminKey ?? config.adminKey ?? process.env.EMULATES_ADMIN_KEY
         const child =
           "start" in target
             ? await target.start({
@@ -1089,7 +1089,7 @@ export async function startFleet(config: MockingbirdConfig, options: FleetOption
           options.initialize({
             manifest,
             connections,
-            headers: { "x-mockingbird-initializer": management.initializationToken },
+            headers: { "x-emulates-initializer": management.initializationToken },
             signal,
           }),
           new Promise<never>((_, reject) =>

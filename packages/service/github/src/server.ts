@@ -5,7 +5,7 @@ import {
   providerServeOptions,
   providerServeValues,
   type ServeTarget,
-} from "@crvouga/mockingbird-adapter-node"
+} from "@crvouga/emulates-adapter-node"
 import { createRuntime, type GitHubRuntime, type GitHubRuntimeOptions } from "./runtime.js"
 
 export const DEFAULT_PORT = 8828

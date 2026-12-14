@@ -1,5 +1,5 @@
-import { Collection } from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+import { Collection } from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import type { DecodedSpan, WireResource, WireScope, WireSpan } from "./otlp.js"
 
 /** Tempo's tenant when multi-tenancy is off (`util.FakeTenantID`). */

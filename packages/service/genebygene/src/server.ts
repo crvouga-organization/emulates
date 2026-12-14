@@ -1,11 +1,11 @@
 /// <reference types="node" />
 import { readFileSync } from "node:fs"
-import { type Listening, listen, type ServeTarget } from "@crvouga/mockingbird-adapter-node"
+import { type Listening, listen, type ServeTarget } from "@crvouga/emulates-adapter-node"
 import { DEFAULT_CORPUS, type GeneByGeneCorpus } from "./corpus.js"
 import { createRuntime, type GeneByGeneRuntime, type GeneByGeneRuntimeOptions } from "./runtime.js"
 import { validateShippingOverrides } from "./shipping.js"
 
-/** Port `mockingbird-genebygene serve` listens on when none is given. */
+/** Port `emulates-genebygene serve` listens on when none is given. */
 export const DEFAULT_PORT = 8788
 
 export type GeneByGeneServerOptions = GeneByGeneRuntimeOptions & {
@@ -156,6 +156,6 @@ export const serveTarget: ServeTarget = {
   banner: () => [
     "auth: POST /connect/token (form: grant_type=client_credentials, client_id, client_secret) on this same port",
     "api:  /api/v2/* with Authorization: Bearer <token>",
-    "namespaces: x-mockingbird-namespace, /__admin/ns/<name>/… (API and token URL), or PUT /__admin/credentials {<client_id>: <ns>}",
+    "namespaces: x-emulates-namespace, /__admin/ns/<name>/… (API and token URL), or PUT /__admin/credentials {<client_id>: <ns>}",
   ],
 }

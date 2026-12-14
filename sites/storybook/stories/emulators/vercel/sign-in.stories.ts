@@ -1,4 +1,4 @@
-import { createRuntime } from "@crvouga/mockingbird-service-vercel"
+import { createRuntime } from "@crvouga/emulates-service-vercel"
 import type { Meta, StoryObj } from "@storybook/html-vite"
 import { expect } from "storybook/test"
 import { page } from "../../../src/story.js"

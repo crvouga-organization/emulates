@@ -48,8 +48,8 @@ requireFile("package.json");
 
 const pkg = await Bun.file(join(root, "package.json")).json();
 
-if (pkg.name !== "@crvouga/mockingbird-service-postgres") {
-  fail(`package.json name must be "@crvouga/mockingbird-service-postgres" (got ${JSON.stringify(pkg.name)})`);
+if (pkg.name !== "@crvouga/emulates-service-postgres") {
+  fail(`package.json name must be "@crvouga/emulates-service-postgres" (got ${JSON.stringify(pkg.name)})`);
 }
 
 if (!pkg.exports?.["."]?.import || !pkg.exports?.["."]?.types) {
@@ -82,8 +82,8 @@ if (!pkg.repository?.url) {
   fail('package.json must set "repository.url" for npm and GitHub releases');
 }
 
-if (!pkg.publishConfig?.access) {
-  fail('package.json must set publishConfig.access (expected "public")');
+if (!pkg.private || !pkg.emulatesEntry) {
+  fail("Expected a private distribution component");
 }
 
 if (pkg.type !== "module") {

@@ -6,13 +6,13 @@ Mount the notification [devices](DEVICES.md) inside your own page, for example a
 
 ## Mount it
 
-`@crvouga/mockingbird-notifications/ui` mounts the same UI the harness page serves:
+`emulates/notifications/ui` mounts the same UI the harness page serves:
 
 ```ts
-import { createNotificationHarness } from "@crvouga/mockingbird-notifications"
-import { mountNotifications } from "@crvouga/mockingbird-notifications/ui"
-import { createRuntime as resend } from "@crvouga/mockingbird-service-resend"
-import { createRuntime as twilio } from "@crvouga/mockingbird-service-twilio"
+import { createNotificationHarness } from "emulates/notifications"
+import { mountNotifications } from "emulates/notifications/ui"
+import { createRuntime as resend } from "emulates/resend"
+import { createRuntime as twilio } from "emulates/twilio"
 
 const harness = createNotificationHarness({ services: { twilio: twilio(), resend: resend() } })
 const panel = document.getElementById("notifications") as HTMLElement
@@ -46,10 +46,10 @@ The handle has `ready`, `show`, `setNamespace`, `setSound`, `setScale`, `render`
 
 ## The dashboard
 
-`mountDashboard` puts the Mockingbird shell (the top bar with the bird, your title and the light/dark switch) and a set of tabs over the notifications UI and an emulators panel you draw, so a development shell gets both in one element. Tabs are your own `tabs`, then **Emulators**, then **Notifications**; a tab is drawn the first time it is shown and stays mounted, and the Notifications tab counts what arrives while another tab is open.
+`mountDashboard` puts the Emulates shell (the top bar with the puzzle piece, your title and the light/dark switch) and a set of tabs over the notifications UI and an emulators panel you draw, so a development shell gets both in one element. Tabs are your own `tabs`, then **Emulators**, then **Notifications**; a tab is drawn the first time it is shown and stays mounted, and the Notifications tab counts what arrives while another tab is open.
 
 ```ts
-import { mountDashboard } from "@crvouga/mockingbird-notifications/ui"
+import { mountDashboard } from "emulates/notifications/ui"
 
 const dashboard = mountDashboard(document.getElementById("lab") as HTMLElement, {
   title: "Acme lab",
@@ -66,7 +66,7 @@ dashboard.destroy()
 | `emulators` | `{ mount(panel), label? }`: the Emulators tab. `mount` draws into `panel` and may return, or resolve to, a dispose function. |
 | `notifications` | `mountNotifications` options plus `label`: the Notifications tab. |
 | `tabs` | Your own tabs, shown first: `{ id, label, mount(panel) }`. |
-| `title` | The product name in the top bar, beside the bird. |
+| `title` | The product name in the top bar, beside the puzzle piece. |
 | `initialTab` | The tab to open. Default: the first. |
 | `syncUrl` | Read `?tab=` and keep it current. |
 | `onTabChange` | Called with the tab id on each switch. |
@@ -77,8 +77,8 @@ The handle has `show(id)`, `active()`, `tabs()`, `aside` (an empty element in th
 
 ## Styles
 
-The UI is built with React and [HeroUI](https://heroui.com), Mockingbird's design system, and ships prebuilt inside the package, so your app needs neither. It adds two stylesheets once to the document, or to the shadow root that holds the element: Mockingbird's (`MOCKINGBIRD_CSS` from `@crvouga/mockingbird-ui/styles`, the theme every Mockingbird UI shares) and the device skins (`STYLES`, every rule scoped to the UI's root, `.mb-notifications`). To ship them yourself, for example under a Content-Security-Policy that blocks `<style>` elements added at runtime, pass `injectStyles: false` and serve `@crvouga/mockingbird-ui/styles.css` and `STYLES` as files.
+The UI is built with React and [HeroUI](https://heroui.com), Emulates’ design system, and ships prebuilt inside the package, so your app needs neither. It adds two stylesheets once to the document, or to the shadow root that holds the element: Emulates’ (`EMULATES_CSS` from `emulates/ui/styles`, the theme every Emulates UI shares) and the device skins (`STYLES`, every rule scoped to the UI's root, `.mb-notifications`). To ship them yourself, for example under a Content-Security-Policy that blocks `<style>` elements added at runtime, pass `injectStyles: false` and serve `emulates/ui/styles.css` and `STYLES` as files.
 
 ## A working example
 
-The [lab ordering example](https://github.com/crvouga/mockingbird/tree/main/packages/examples/medical-testing) mounts it as its **Notifications** tab, with Twilio, Resend and FCM emulators in the same tab. [Launch it](https://mockingbird.codes/examples/medical-testing) and place an order.
+The [lab ordering example](https://github.com/crvouga-organization/emulates/tree/main/packages/examples/medical-testing) mounts it as its **Notifications** tab, with Twilio, Resend and FCM emulators in the same tab. [Launch it](https://emulates.dev/examples/medical-testing) and place an order.

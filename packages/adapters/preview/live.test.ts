@@ -254,7 +254,9 @@ describe("createLivePreview", () => {
   })
 
   test("start mounts current, connects, and maps the snapshot", async () => {
-    const h = harness({ pr: { number: 12, url: "https://github.com/crvouga/mockingbird/pull/12" } })
+    const h = harness({
+      pr: { number: 12, url: "https://github.com/crvouga-organization/emulates/pull/12" },
+    })
     await h.live.start()
     expect(h.loads).toEqual([V1.version])
     expect(h.socket().url).toBe("https://lab-pr-12.example.workers.dev/__preview/live")
@@ -297,7 +299,7 @@ describe("createLivePreview", () => {
       connection: "live",
       checkedAt: new Date(T0).toISOString(),
       update: { available: false, applying: false, auto: true },
-      pr: { number: 12, url: "https://github.com/crvouga/mockingbird/pull/12" },
+      pr: { number: 12, url: "https://github.com/crvouga-organization/emulates/pull/12" },
     })
     expect(Object.isFrozen(state)).toBe(true)
     expect(Object.isFrozen(state.update)).toBe(true)

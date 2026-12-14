@@ -10,7 +10,7 @@ const harness = () => {
         headers: {
           authorization: path === "/v1/identify" ? `Basic ${btoa("fixture:")}` : "Bearer fixture",
           "content-type": "application/json",
-          "x-mockingbird-namespace": namespace,
+          "x-emulates-namespace": namespace,
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       }),

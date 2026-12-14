@@ -3,7 +3,7 @@
   "info": {
     "title": "Vercel Blob API",
     "version": "0.1.0",
-    "x-mockingbird-upstream": {
+    "x-emulates-upstream": {
       "note": "Official @vercel/blob 2.8.0 wire source, Vercel Blob documentation and vercel-labs/emulate e4cd051330282a2ffc615f23d0f03c57bbd65a1e."
     }
   },
@@ -124,7 +124,7 @@
             "storeToken": []
           }
         ],
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": false,
             "enabled": false,
@@ -419,7 +419,7 @@
             "storeToken": []
           }
         ],
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": false
           }
@@ -528,7 +528,7 @@
             "storeToken": []
           }
         ],
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": false
           }
@@ -604,7 +604,7 @@
                         },
                         "uploadId": {
                           "type": "string",
-                          "x-mockingbird-volatile": {
+                          "x-emulates-volatile": {
                             "kind": "id"
                           }
                         }
@@ -718,7 +718,7 @@
             "storeToken": []
           }
         ],
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": false,
             "enabled": false,
@@ -907,7 +907,7 @@
             "description": "Requested range is unsatisfiable"
           }
         },
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": true,
             "enabled": false,
@@ -1049,7 +1049,7 @@
             "description": "Unchanged object"
           }
         },
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": true,
             "enabled": false,
@@ -1058,7 +1058,7 @@
           "reason": "Private store transport is a best guess, not oracle-verified."
         }
       },
-      "x-mockingbird-internal": true
+      "x-emulates-internal": true
     }
   },
   "components": {
@@ -1102,13 +1102,13 @@
           },
           "url": {
             "type": "string",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "url"
             }
           },
           "downloadUrl": {
             "type": "string",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "url"
             }
           },
@@ -1140,13 +1140,13 @@
           },
           "url": {
             "type": "string",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "url"
             }
           },
           "downloadUrl": {
             "type": "string",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "url"
             }
           },
@@ -1165,7 +1165,7 @@
           },
           "uploadedAt": {
             "type": "string",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "timestamp"
             }
           },
@@ -1196,13 +1196,13 @@
               "properties": {
                 "url": {
                   "type": "string",
-                  "x-mockingbird-volatile": {
+                  "x-emulates-volatile": {
                     "kind": "url"
                   }
                 },
                 "downloadUrl": {
                   "type": "string",
-                  "x-mockingbird-volatile": {
+                  "x-emulates-volatile": {
                     "kind": "url"
                   }
                 },
@@ -1215,7 +1215,7 @@
                 },
                 "uploadedAt": {
                   "type": "string",
-                  "x-mockingbird-volatile": {
+                  "x-emulates-volatile": {
                     "kind": "timestamp"
                   }
                 },

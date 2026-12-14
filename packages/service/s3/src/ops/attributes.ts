@@ -253,12 +253,12 @@ const selectObjectContent = async (ctx: Ctx): Promise<Response> => {
     },
   })
   // MinIO streams the event stream straight to the connection, without its common headers
-  // (`x-mockingbird-s3-unrouted: streamed` tells the pipeline, see `api.ts`).
+  // (`x-emulates-s3-unrouted: streamed` tells the pipeline, see `api.ts`).
   return new Response(body, {
     status: 200,
     headers: {
       "content-type": "application/octet-stream",
-      "x-mockingbird-s3-unrouted": "streamed",
+      "x-emulates-s3-unrouted": "streamed",
     },
   })
 }

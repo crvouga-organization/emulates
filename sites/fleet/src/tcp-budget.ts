@@ -17,7 +17,7 @@ export const STORAGE = 225_000_000
 export const MESSAGE_CPU_MS = 100
 export type Objects = { getByName(id: string): { fetch(request: Request): Promise<Response> } }
 export const shardFor = (id: string) => `tcp-${id.slice(0, 1)}`
-const origin = "https://fleet.mockingbird.codes"
+const origin = "https://fleet.emulates.dev"
 
 // Use a separate negative cache for each shard. No HTTP lockout on TCP exhaustion.
 // A spent per-source share is cached per source, never for the whole shard.

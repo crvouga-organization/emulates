@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Amazon SQS (Mockingbird subset)
+  title: Amazon SQS (Emulates subset)
   version: "2012-11-05"
   description: >-
     SQS contract used by AWS SDKs. AWS JSON (AWS SDK v3 and current SDKs) names the operation in
@@ -12,7 +12,7 @@ paths:
   /:
     post:
       operationId: SqsRpc
-      x-mockingbird:
+      x-emulates:
         supported: true
         reason: SendMessageBatch total size validation is a best guess, not oracle-verified. See README.
         parity: { enabled: true, safe: false }
@@ -45,7 +45,7 @@ paths:
     post:
       operationId: SqsQueryQueue
       description: AWS query protocol request addressed to a queue by its URL path instead of a QueueUrl parameter.
-      x-mockingbird: { supported: true, parity: { enabled: false, reason: "Query protocol is covered by package tests. SendMessageBatch total size validation is a best guess, not oracle-verified. See README." } }
+      x-emulates: { supported: true, parity: { enabled: false, reason: "Query protocol is covered by package tests. SendMessageBatch total size validation is a best guess, not oracle-verified. See README." } }
       parameters:
         - { name: AccountId, in: path, required: true, schema: { type: string } }
         - { name: QueueName, in: path, required: true, schema: { type: string } }

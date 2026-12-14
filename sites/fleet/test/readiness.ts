@@ -11,7 +11,7 @@ export async function ready(
     if (delay) await sleep(delay)
     const health = await send(`${api}/healthz`).catch(() => undefined)
     if (!health) continue
-    const current = health.headers.get("x-mockingbird-revision")
+    const current = health.headers.get("x-emulates-revision")
     if (health.status === 200 && (!revision || revision === current)) {
       const body = (await health.json().catch(() => null)) as { ok?: unknown } | null
       if (body?.ok === true) return true

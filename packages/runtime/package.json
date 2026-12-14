@@ -1,7 +1,7 @@
 {
-  "name": "@crvouga/mockingbird-runtime",
+  "name": "@crvouga/emulates-runtime",
   "version": "0.0.0-development",
-  "description": "The shared Mockingbird runtime every emulator service depends on: router, admin API and page, snapshots, faults and clock, installed once however many emulators an application uses.",
+  "description": "The shared Emulates runtime every emulator service depends on: router, admin API and page, snapshots, faults and clock, installed once however many emulators an application uses.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -88,22 +88,18 @@
       "default": "./dist/preview/harness.js"
     }
   },
-  "publishConfig": {
-    "access": "public",
-    "provenance": true
-  },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/crvouga-organization/mockingbird.git",
+    "url": "git+https://github.com/crvouga-organization/emulates.git",
     "directory": "packages/runtime"
   },
-  "homepage": "https://github.com/crvouga-organization/mockingbird/tree/main/packages/runtime#readme",
+  "homepage": "https://github.com/crvouga-organization/emulates/tree/main/packages/runtime#readme",
   "keywords": [
-    "mockingbird",
+    "emulates",
     "emulator",
     "runtime"
   ],
-  "mockingbird": {
+  "emulates": {
     "runtime": "portable",
     "entries": {
       "adapter-node": "node",
@@ -121,25 +117,27 @@
     "pack:check": "bun ../../scripts/pack-check.ts"
   },
   "dependencies": {
-    "@crvouga/mockingbird-service-sqlite": "workspace:*",
+    "@crvouga/emulates-service-sqlite": "workspace:*",
     "@noble/hashes": "2.4.0",
     "buffer": "6.0.3",
     "graphql": "17.0.0",
     "hono": "4.13.11",
     "jose": "6.2.2",
-    "@crvouga/mockingbird-ui": "workspace:*",
-    "@crvouga/mockingbird-preview": "workspace:*"
+    "@crvouga/emulates-ui": "workspace:*",
+    "@crvouga/emulates-preview": "workspace:*"
   },
   "devDependencies": {
-    "@crvouga/mockingbird-adapter-node": "workspace:*",
-    "@crvouga/mockingbird-core": "workspace:*",
-    "@crvouga/mockingbird-http-codec": "workspace:*",
-    "@crvouga/mockingbird-http-provider": "workspace:*",
-    "@crvouga/mockingbird-mqtt-broker": "workspace:*",
-    "@crvouga/mockingbird-openapi": "workspace:*",
-    "@crvouga/mockingbird-openapi-metadata": "workspace:*",
-    "@crvouga/mockingbird-service": "workspace:*",
-    "@crvouga/mockingbird-sqlite": "workspace:*",
+    "@crvouga/emulates-adapter-node": "workspace:*",
+    "@crvouga/emulates-core": "workspace:*",
+    "@crvouga/emulates-http-codec": "workspace:*",
+    "@crvouga/emulates-http-provider": "workspace:*",
+    "@crvouga/emulates-mqtt-broker": "workspace:*",
+    "@crvouga/emulates-openapi": "workspace:*",
+    "@crvouga/emulates-openapi-metadata": "workspace:*",
+    "@crvouga/emulates-service": "workspace:*",
+    "@crvouga/emulates-sqlite": "workspace:*",
     "@playwright/test": "1.65.0"
-  }
+  },
+  "private": true,
+  "emulatesEntry": true
 }

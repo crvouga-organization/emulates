@@ -1,4 +1,4 @@
-import { getTwilioStore, type ProviderExpansion } from "@crvouga/mockingbird-http-provider"
+import { getTwilioStore, type ProviderExpansion } from "@crvouga/emulates-http-provider"
 import type { MessageRecord, TwilioState } from "./state.js"
 
 export function syncToExpanded(state: TwilioState, expansion: ProviderExpansion): void {

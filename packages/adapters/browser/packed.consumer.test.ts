@@ -14,7 +14,7 @@ const run = (args: string[], cwd: string) => {
 }
 
 test("external packed preview packages typecheck, bundle and run without workspace source paths", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "mockingbird-preview-consumer-"))
+  const dir = mkdtempSync(join(tmpdir(), "emulates-preview-consumer-"))
   try {
     const dependencies: Record<string, string> = {}
     for (const relative of [
@@ -34,8 +34,8 @@ test("external packed preview packages typecheck, bundle and run without workspa
     for (const name of Object.keys(dependencies)) {
       const tarball = dependencies[name]?.slice("file:".length) ?? ""
       const manifest = JSON.parse(run(["tar", "-xOzf", tarball, "package/package.json"], dir))
-      expect(manifest.private).toBeUndefined()
-      expect(manifest.publishConfig?.access).toBe("public")
+      expect(manifest.private).toBe(true)
+      expect(manifest.emulatesEntry).toBe(true)
       expect(JSON.stringify(manifest)).not.toContain("workspace:")
     }
     writeFileSync(
@@ -56,10 +56,10 @@ test("external packed preview packages typecheck, bundle and run without workspa
     writeFileSync(
       join(dir, "entry.js"),
       `
-      import { installBrowserRuntime } from '@crvouga/mockingbird-adapter-browser';
-      import { mountSystemHarness } from '@crvouga/mockingbird-ui/system';
-      import { createPreviewHost, createPreviewClient } from '@crvouga/mockingbird-preview';
-      import '@crvouga/mockingbird-ui/reset.css';
+      import { installBrowserRuntime } from '@crvouga/emulates-adapter-browser';
+      import { mountSystemHarness } from '@crvouga/emulates-ui/system';
+      import { createPreviewHost, createPreviewClient } from '@crvouga/emulates-preview';
+      import '@crvouga/emulates-ui/reset.css';
       import { writeFileSync, readFileSync } from 'node:fs';
       import { createServer } from 'node:http';
       globalThis.result = (async () => {
@@ -120,7 +120,7 @@ test("external packed preview packages typecheck, bundle and run without workspa
       join(dir, "build.mjs"),
       `
       import { build } from 'esbuild';
-      import { browserRuntimeBuildOptions } from '@crvouga/mockingbird-adapter-browser/build';
+      import { browserRuntimeBuildOptions } from '@crvouga/emulates-adapter-browser/build';
       await build({...browserRuntimeBuildOptions(), entryPoints:['entry.js'], bundle:true,
         format:'iife', outfile:'bundle.js'});
     `,
@@ -129,10 +129,10 @@ test("external packed preview packages typecheck, bundle and run without workspa
     writeFileSync(
       join(dir, "consumer.ts"),
       `
-      import { installBrowserRuntime, UnsupportedRuntimeError } from "@crvouga/mockingbird-adapter-browser"
-      import { browserRuntimeBuildOptions } from "@crvouga/mockingbird-adapter-browser/build"
-      import { mountSystemHarness, type SystemHarness, type SystemSurface } from "@crvouga/mockingbird-ui/system"
-      import { CSS_RESET } from "@crvouga/mockingbird-ui"
+      import { installBrowserRuntime, UnsupportedRuntimeError } from "@crvouga/emulates-adapter-browser"
+      import { browserRuntimeBuildOptions } from "@crvouga/emulates-adapter-browser/build"
+      import { mountSystemHarness, type SystemHarness, type SystemSurface } from "@crvouga/emulates-ui/system"
+      import { CSS_RESET } from "@crvouga/emulates-ui"
       const dispose: () => void = installBrowserRuntime()
       const options = browserRuntimeBuildOptions()
       const surface: SystemSurface = { id: "app", label: "App", mount(host) { host.textContent = CSS_RESET; return () => {} } }

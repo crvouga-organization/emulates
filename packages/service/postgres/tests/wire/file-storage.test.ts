@@ -17,7 +17,7 @@ afterEach(async () => {
 });
 
 const newRoot = async (): Promise<string> => {
-  const root = await mkdtemp(join(tmpdir(), "mockingbird-postgres-durable-"));
+  const root = await mkdtemp(join(tmpdir(), "emulates-postgres-durable-"));
   roots.push(root);
   return root;
 };
@@ -137,7 +137,7 @@ describe("behavior 3: an interrupted write leaves the previous state or the new 
     const next = snapshotBytes(9);
     await writeFile(join(root, `${"a".repeat(64)}.pgmm.4242.0.tmp`), next.subarray(0, next.length >> 1));
     await writeFile(join(root, `${"b".repeat(64)}.pgmm`), next);
-    await writeFile(join(root, "MANIFEST.json.4242.1.tmp"), '{"format":"mockingbird-postgres-durable","ver');
+    await writeFile(join(root, "MANIFEST.json.4242.1.tmp"), '{"format":"emulates-postgres-durable","ver');
 
     const read = await fileStorage(root).read();
     expect(rowsIn(read?.get("postgres"))).toBe(1);
@@ -190,10 +190,10 @@ describe("behavior 3: an interrupted write leaves the previous state or the new 
     const root = await newRoot();
     const cases: [string, RegExp][] = [
       ["{", /not valid JSON/],
-      ['{"format":"something-else","version":1,"databases":[]}', /not a mockingbird-postgres-durable manifest/],
-      ['{"format":"mockingbird-postgres-durable","version":2,"databases":[]}', /format version 2/],
+      ['{"format":"something-else","version":1,"databases":[]}', /not a emulates-postgres-durable manifest/],
+      ['{"format":"emulates-postgres-durable","version":2,"databases":[]}', /format version 2/],
       [
-        '{"format":"mockingbird-postgres-durable","version":1,"databases":[{"name":"postgres","file":"../x.pgmm","bytes":1}]}',
+        '{"format":"emulates-postgres-durable","version":1,"databases":[{"name":"postgres","file":"../x.pgmm","bytes":1}]}',
         /malformed database entry/,
       ],
     ];

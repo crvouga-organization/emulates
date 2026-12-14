@@ -1,4 +1,4 @@
-import type { FetchAPI } from "@crvouga/mockingbird-core"
+import type { FetchAPI } from "@crvouga/emulates-core"
 import {
   type APIOptions,
   annotateResponse,
@@ -13,8 +13,8 @@ import {
   type OperationContext,
   opaqueToken,
   type Service,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import type { Hono } from "hono"
 import { listCampaigns, listRewards } from "./campaigns.js"
 import { Commissions, type CommissionWebhook } from "./commissions.js"
@@ -33,8 +33,8 @@ import {
 } from "./state.js"
 import { V1 } from "./v1.js"
 
-export type { FetchAPI } from "@crvouga/mockingbird-core"
-export type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+export type { FetchAPI } from "@crvouga/emulates-core"
+export type { SqliteClient } from "@crvouga/emulates-sqlite"
 export type { OperationId, SupportedOperationId } from "./generated/openapi.js"
 export { document, operationIds, supportedOperationIds } from "./generated/openapi.js"
 export type {
@@ -269,8 +269,8 @@ export class FirstPromoterAPI implements FetchAPI {
       // Declared but unmodelled operations (v1 iframe_login): an explicit emulator limitation.
       unsupported: (_request, operation) =>
         jsonRes(501, {
-          message: `Mockingbird: ${operation.operationId} is not implemented`,
-          code: "mockingbird_unsupported",
+          message: `Emulates: ${operation.operationId} is not implemented`,
+          code: "emulates_unsupported",
         }),
       onError: (thrown) => {
         if (thrown instanceof HttpError) return thrown.toResponse()

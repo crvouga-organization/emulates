@@ -1,4 +1,4 @@
-import { createRuntime } from "@crvouga/mockingbird-service-persona"
+import { createRuntime } from "@crvouga/emulates-service-persona"
 import type { Meta, StoryObj } from "@storybook/html-vite"
 import { expect } from "storybook/test"
 import { hands } from "../../../src/interact.js"
@@ -71,7 +71,7 @@ export const OnAPhone: StoryObj = {
 }
 
 /**
- * Dark, as a visitor who chose it with Mockingbird's theme switch sees it: the page applies the
+ * Dark, as a visitor who chose it with Emulates’ theme switch sees it: the page applies the
  * remembered choice (`mb:theme`) to its root before first paint.
  */
 const darkAppearance = async ({ canvasElement }: { canvasElement: HTMLElement }) => {

@@ -53,7 +53,7 @@ test("S3 release preserves verified latest across a lost response and fences a r
     const lease = await writer.acquire("first", 1000)
     const id = await repository.put(
       sealArchive({
-        format: "mockingbird.fleet/v1",
+        format: "emulates.fleet/v1",
         createdAt: new Date(0).toISOString(),
         sourceId: "synthetic",
         namespaces: {},

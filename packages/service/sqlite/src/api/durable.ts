@@ -4,7 +4,7 @@ import {
   IndexedDBDurabilityBackend,
   isDurableJournal,
   openDurable,
-} from "@crvouga/mockingbird-core";
+} from "@crvouga/emulates-core";
 import { SqliteError } from "../errors/index.ts";
 import { decodeBufferedDatabase, encodeBufferedCheckpoint } from "./buffered.ts";
 import { Database, type DatabaseOptions } from "./database.ts";

@@ -7,7 +7,7 @@ import { filesystemRepository, s3Repository } from "./src/fleet-repository.js"
 
 const archive = (now = 1) =>
   sealArchive({
-    format: "mockingbird.fleet/v1",
+    format: "emulates.fleet/v1",
     createdAt: new Date(now).toISOString(),
     sourceId: "synthetic",
     namespaces: {

@@ -230,7 +230,7 @@ export const InTheShell: StoryObj = {
   render: () => {
     stop?.()
     updates.length = 0
-    for (const key of [ROTATION_KEY, ORDER_KEY, "mockingbird.system-switcher.dock"])
+    for (const key of [ROTATION_KEY, ORDER_KEY, "emulates.system-switcher.dock"])
       localStorage.removeItem(key)
     control = scripted(building)
     const feed: FreshnessFeed = control.watch

@@ -4,7 +4,7 @@
  * The shell reads `GET <adminPrefix>/ui/brands.json` from the emulator itself; the record
  * comes from `sites/docs/src/data/brands.json` (`bun run brands:sync`) with the logo file
  * inlined as a `data:` URI, so opening the admin makes no request to another host.
- * Builds pass the result to esbuild as `define: { __MOCKINGBIRD_ADMIN_BRAND__: … }`
+ * Builds pass the result to esbuild as `define: { __EMULATES_ADMIN_BRAND__: … }`
  * (see `packages/service/core/src/admin-ui.ts`).
  */
 import { existsSync, readFileSync } from "node:fs"
@@ -66,8 +66,8 @@ export const INLINE_LOGO_CHARS = 4 * 1024
 /**
  * esbuild `define` entries for a service build; empty when the package has no brand.
  *
- * With `lazyLogo`, a large logo is left out of the record and `__MOCKINGBIRD_ADMIN_LOGO_LAZY__`
- * is `true`: the build supplies it through the `mockingbird-admin-logo` module instead
+ * With `lazyLogo`, a large logo is left out of the record and `__EMULATES_ADMIN_LOGO_LAZY__`
+ * is `true`: the build supplies it through the `emulates-admin-logo` module instead
  * ({@link adminLogoModule}), imported only when the brand is first requested.
  */
 export function adminBrandDefine(
@@ -78,13 +78,13 @@ export function adminBrandDefine(
   if (!brand) return {}
   if (options.lazyLogo && brand.logo.length > INLINE_LOGO_CHARS)
     return {
-      __MOCKINGBIRD_ADMIN_BRAND__: JSON.stringify({ ...brand, logo: "" }),
-      __MOCKINGBIRD_ADMIN_LOGO_LAZY__: "true",
+      __EMULATES_ADMIN_BRAND__: JSON.stringify({ ...brand, logo: "" }),
+      __EMULATES_ADMIN_LOGO_LAZY__: "true",
     }
-  return { __MOCKINGBIRD_ADMIN_BRAND__: JSON.stringify(brand) }
+  return { __EMULATES_ADMIN_BRAND__: JSON.stringify(brand) }
 }
 
-/** The source of the `mockingbird-admin-logo` module: the logo that {@link adminBrandDefine} left out, or `""`. */
+/** The source of the `emulates-admin-logo` module: the logo that {@link adminBrandDefine} left out, or `""`. */
 export function adminLogoModule(packageDir: string): string {
   const logo = adminBrandFor(packageDir)?.logo ?? ""
   return `export default ${JSON.stringify(logo.length > INLINE_LOGO_CHARS ? logo : "")}\n`

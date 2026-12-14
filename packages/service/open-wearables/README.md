@@ -1,16 +1,16 @@
-# @crvouga/mockingbird-service-open-wearables
+# emulates/open-wearables
 
-> **Open Wearables emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/open-wearables).
+> **Open Wearables emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/open-wearables).
 
 Work-in-progress emulator of the public Open Wearables API. Users, provider settings,
 connections and asynchronous sync tasks run locally, including inside a browser worker.
 This does **not** implement the deployment-specific application API described in issue #780.
-Unsupported routes answer an explicit `501` with `detail.code: mockingbird_unsupported`.
+Unsupported routes answer an explicit `501` with `detail.code: emulates_unsupported`.
 
 ## Install
 
 ```sh
-bun add @crvouga/mockingbird-service-open-wearables
+bun add emulates
 ```
 
 ## Usage
@@ -20,7 +20,7 @@ initial fixture key is `open_wearables_test`; set `settings.apiKeys` for other t
 There is no official JavaScript SDK required by this consumer.
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-open-wearables/server"
+import { createServer } from "emulates/open-wearables/server"
 
 const server = await createServer()
 try {
@@ -35,7 +35,7 @@ try {
 ```
 
 For workers, import `createRuntime` from the package root and inject its Fetch handler
-into the application's HTTP client. Configure namespaces through `x-mockingbird-namespace`,
+into the application's HTTP client. Configure namespaces through `x-emulates-namespace`,
 `/__admin/ns/<name>/…`, or a credential mapping in `PUT /__admin/credentials`.
 
 ## Supported contract and evidence
@@ -78,7 +78,7 @@ states 404. No external provider or credential is contacted.
 
 `GET /users/{user_id}/pair?redirect_url=<url>` lists enabled cloud providers. Its provider
 links (`/users/{user_id}/pair/{provider}`) open the same consent flow. The upstream frontend
-has a user pairing page, but this provider shortcut and `/mockingbird/oauth/{state}` are
+has a user pairing page, but this provider shortcut and `/emulates/oauth/{state}` are
 **emulator-only helpers**, not claims about vendor callback wire behavior. These public
 preview pages deliberately require no API key. Browser links carry the namespace prefix;
 state, expiry and connections stay in that namespace. Use isolated preview hosts, not real
@@ -127,4 +127,4 @@ Root exports: `WearablesAPI`, `createRuntime`, `WEARABLES_NAMESPACE`, `apiKeyCre
 clock and settings; `createRuntime` adds namespaces and the standard admin contract.
 
 `/server` exports: `createServer`, `serveTarget`, `DEFAULT_PORT` (8928). The CLI is
-`mockingbird-open-wearables serve`. Server transports are Node-only; the root is portable.
+`emulates-open-wearables serve`. Server transports are Node-only; the root is portable.

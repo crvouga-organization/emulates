@@ -379,7 +379,7 @@ const DROP_REQUEST = new Set([
   "x-real-ip",
   "true-client-ip",
 ])
-const DROP_REQUEST_PREFIX = ["x-mockingbird-", "cf-", "x-forwarded-", "sec-fetch-", "sec-ch-"]
+const DROP_REQUEST_PREFIX = ["x-emulates-", "cf-", "x-forwarded-", "sec-fetch-", "sec-ch-"]
 
 /** Response headers never returned to the caller (the body is already decoded by fetch). */
 const DROP_RESPONSE = new Set([

@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-aws-iot
+# emulates/aws-iot
 
-> **AWS IoT Core emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/aws-iot).
+> **AWS IoT Core emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/aws-iot).
 
 Stateful emulator of the **AWS IoT Core data plane** for test suites and local development:
 IoTDataPlane `Publish` over HTTP with Signature Version 4 verification, and the MQTT 5 message
@@ -9,7 +9,7 @@ session rules and its documented departures from the MQTT specification. It runs
 process on OS-assigned ports with no AWS account, and session expiry follows a clock the suite
 moves instead of waiting.
 
-- Operation coverage (HTTP): [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/aws-iot/SUPPORT.md)
+- Operation coverage (HTTP): [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/aws-iot/SUPPORT.md)
 - No AWS account was used as an oracle. Behaviour follows the
   [Publish API reference](https://docs.aws.amazon.com/iot/latest/apireference/API_iotdata_Publish.html),
   the [MQTT](https://docs.aws.amazon.com/iot/latest/developerguide/mqtt.html),
@@ -18,16 +18,16 @@ moves instead of waiting.
   [quota](https://docs.aws.amazon.com/general/latest/gr/iot-core.html#message-broker-limits)
   pages, and AWS's SDK signer. What those do not settle is listed under [Unverified](#unverified).
 - It is not the EMQX emulator with another name: where the two vendors differ
-  (`@crvouga/mockingbird-service-emqx`), each follows its own.
+  (`emulates/emqx`), each follows its own.
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-aws-iot
+npm install -D emulates
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-aws-iot serve` or `createServer` from `./server` (Node and Bun). `createRuntime`
+`npx emulates-aws-iot serve` or `createServer` from `./server` (Node and Bun). `createRuntime`
 (the default entry) is portable: it serves `Publish` over `fetch` and MQTT through
 `runtime.attach`, with no listener.
 
@@ -37,7 +37,7 @@ Point the app's IoT data endpoint at `url` and its MQTT URL at `mqttUrl` or `wsU
 TLS: use the `http://`, `mqtt://` and `ws://` URLs as given.
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-aws-iot/server"
+import { createServer } from "emulates/aws-iot/server"
 import { IoTDataPlaneClient, PublishCommand } from "@aws-sdk/client-iot-data-plane"
 import mqtt from "mqtt"
 
@@ -90,7 +90,7 @@ await iot.close() // closes every listener and drops every client
 ```
 
 ```bash
-npx mockingbird-aws-iot serve --port 8851 --mqtt-port 8883 \
+npx emulates-aws-iot serve --port 8851 --mqtt-port 8883 \
   --credential test-key:test-secret --settings ./aws-iot-settings.json
 ```
 
@@ -110,10 +110,10 @@ mapping itself; the emulator, like AWS, never sees the first form.
 | Route | Behaviour |
 | --- | --- |
 | `POST /topics/{topic}?qos=0\|1` | IoTDataPlane `Publish`. The body is the payload, taken as the bytes sent. The topic is percent-decoded once (`user%2Fexample` is `user/example`; `a%252Fb` is the literal `a%2Fb`); unencoded slashes are accepted too, as in AWS's own examples. `200 {"message": "OK", "traceId": "…"}` whether or not anyone subscribes. Also read: `retain`, `contentType`, `responseTopic`, `messageExpiry` (adjusted into 1…604800), and the `x-amz-mqtt5-user-properties`, `x-amz-mqtt5-payload-format-indicator` and `x-amz-mqtt5-correlation-data` headers, which reach subscribers as MQTT 5 properties. |
-| errors | `{"message": "…", "traceId": "…"}` with `x-amzn-ErrorType`. `400 InvalidRequestException` for a topic that is empty, has wildcards, exceeds 256 bytes or 7 slashes, or starts with `$`; a `qos` other than 0 or 1; a bad `retain`, `messageExpiry` or MQTT 5 header; a malformed percent escape; a payload over 128 KB. `401 UnauthorizedException` when the signing identity's policy does not allow `iot:Publish` on the topic. `403` (`Forbidden`) when the request is unsigned or its signature does not verify. `405 MethodNotAllowedException` for any other verb or path. An `x-mockingbird-reason` header says which check failed. |
+| errors | `{"message": "…", "traceId": "…"}` with `x-amzn-ErrorType`. `400 InvalidRequestException` for a topic that is empty, has wildcards, exceeds 256 bytes or 7 slashes, or starts with `$`; a `qos` other than 0 or 1; a bad `retain`, `messageExpiry` or MQTT 5 header; a malformed percent escape; a payload over 128 KB. `401 UnauthorizedException` when the signing identity's policy does not allow `iot:Publish` on the topic. `403` (`Forbidden`) when the request is unsigned or its signature does not verify. `405 MethodNotAllowedException` for any other verb or path. An `x-emulates-reason` header says which check failed. |
 
 **SigV4.** With `credentials` empty, any request carrying a well-formed
-`Authorization: AWS4-HMAC-SHA256 …` header is accepted unverified (as Mockingbird's other AWS
+`Authorization: AWS4-HMAC-SHA256 …` header is accepted unverified (as Emulates’ other AWS
 emulators do), and an unsigned request is still refused. With credentials configured the
 signature must verify: service `iotdata`, the configured region, `host` and `x-amz-date` signed,
 the path encoded a second time in the canonical request (as every service but S3), the payload
@@ -162,7 +162,7 @@ code can be forced: `{"operationId": "MqttConnect", "effect": "connack", "params
 
 ### Namespaces
 
-Parallel workers isolate themselves by namespace. HTTP: `x-mockingbird-namespace`, a
+Parallel workers isolate themselves by namespace. HTTP: `x-emulates-namespace`, a
 `/__admin/ns/<name>` prefix on the endpoint, or by access key id
 (`PUT /__admin/credentials {"credentials": {"<AWS_ACCESS_KEY_ID>": "<namespace>"}}`). MQTT: the
 WebSocket URL `ws://…/__admin/ns/<name>/mqtt`, or the same credential map keyed by the CONNECT's
@@ -234,4 +234,4 @@ mistake it for the vendor's:
 | `document`, `operationIds`, `supportedOperationIds` | values | The HTTP contract and its operation ids. |
 | `createServer`, `connectStream`, `loadSettingsFile`, `serveTarget`, `DEFAULT_PORT`, `DEFAULT_MQTT_PORT` (`./server`) | Node | Serve HTTP, WebSocket and TCP (`{url, mqttUrl, mqttPort, wsUrl, runtime, close()}`; options add `port`, `mqttPort`, `host`, `sweepMs`); an in-process MQTT stream; read a `--settings` file; the `serve` CLI target; ports 8851 and 8883. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).

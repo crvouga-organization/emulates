@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { buildPreview, stampPreviewVersion } from "./src/build.js"
 
-const root = mkdtempSync(join(tmpdir(), "mockingbird-preview-build-"))
+const root = mkdtempSync(join(tmpdir(), "emulates-preview-build-"))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 
 writeFileSync(

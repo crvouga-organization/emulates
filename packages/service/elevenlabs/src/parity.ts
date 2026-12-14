@@ -1,5 +1,5 @@
-import { CredentialError } from "@crvouga/mockingbird-credentials"
-import { type InstalledParity, installedParity } from "@crvouga/mockingbird-parity"
+import { CredentialError } from "@crvouga/emulates-credentials"
+import { type InstalledParity, installedParity } from "@crvouga/emulates-parity"
 import { elevenLabsCredentialFields, elevenLabsParityOptions } from "./parity-options.js"
 
 export const runParity: InstalledParity = async ({ env, includeUnsafe, seed }) => {

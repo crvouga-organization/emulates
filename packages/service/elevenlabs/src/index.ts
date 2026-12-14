@@ -1,4 +1,4 @@
-import type { FetchAPI } from "@crvouga/mockingbird-core"
+import type { FetchAPI } from "@crvouga/emulates-core"
 import {
   type APIOptions,
   annotateResponse,
@@ -12,8 +12,8 @@ import {
   jsonRes,
   type OperationContext,
   type Service,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import type { Hono } from "hono"
 import {
   DEFAULT_OUTPUT_FORMAT,
@@ -43,8 +43,8 @@ import {
 } from "./state.js"
 import { createVaultKey, Vault } from "./vault.js"
 
-export type { FetchAPI } from "@crvouga/mockingbird-core"
-export type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+export type { FetchAPI } from "@crvouga/emulates-core"
+export type { SqliteClient } from "@crvouga/emulates-sqlite"
 export type { Codec, FormatInfo, OutputFormat } from "./audio.js"
 export {
   DEFAULT_OUTPUT_FORMAT,
@@ -469,9 +469,9 @@ export class ElevenLabsAPI implements FetchAPI {
     if (!audio) {
       return fail(
         501,
-        "mockingbird_not_modelled",
+        "emulates_not_modelled",
         "no_fixture_for_output_format",
-        `Mockingbird does not generate ${format} audio. Queue a script for it: POST /__admin/scripts {"match": {"output_format": "${format}"}, "audio_base64": "…"}.`,
+        `Emulates does not generate ${format} audio. Queue a script for it: POST /__admin/scripts {"match": {"output_format": "${format}"}, "audio_base64": "…"}.`,
         { param: "output_format" },
       )
     }

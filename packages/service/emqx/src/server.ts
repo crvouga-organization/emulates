@@ -1,12 +1,12 @@
 /// <reference types="node" />
 import type { Duplex } from "node:stream"
-import { type Listening, listen, type ServeTarget } from "@crvouga/mockingbird-adapter-node"
-import { memoryStream, serveMqtt } from "@crvouga/mockingbird-mqtt-broker/node"
+import { type Listening, listen, type ServeTarget } from "@crvouga/emulates-adapter-node"
+import { memoryStream, serveMqtt } from "@crvouga/emulates-mqtt-broker/node"
 import { createRuntime, type EmqxRuntime, type EmqxRuntimeOptions } from "./runtime.js"
 
-/** HTTP port `mockingbird-emqx serve` listens on when none is given. */
+/** HTTP port `emulates-emqx serve` listens on when none is given. */
 export const DEFAULT_PORT = 8850
-/** MQTT over TCP port `mockingbird-emqx serve` listens on when none is given. */
+/** MQTT over TCP port `emulates-emqx serve` listens on when none is given. */
 export const DEFAULT_MQTT_PORT = 1883
 
 /** `supported_subprotocols` of EMQX's WebSocket listener. */
@@ -169,7 +169,7 @@ export const serveTarget: ServeTarget = {
       `mqtt: ${endpoints.mqtt ?? "(not bound)"}  (MQTT 5 over TCP)`,
       `websocket: ${endpoints.websocket ?? "(not bound)"}  (subprotocol mqtt)`,
       "rest: Authorization: Basic <api key>:<secret> on POST /api/v5/publish and DELETE /api/v5/clients/{clientid}",
-      "namespaces: x-mockingbird-namespace, /__admin/ns/<name>/…, or PUT /__admin/credentials {<api key | mqtt username | client id>: <ns>}",
+      "namespaces: x-emulates-namespace, /__admin/ns/<name>/…, or PUT /__admin/credentials {<api key | mqtt username | client id>: <ns>}",
     ]
   },
 }

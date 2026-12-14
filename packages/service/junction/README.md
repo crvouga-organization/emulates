@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-junction
+# emulates/junction
 
-> **Junction emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/junction).
+> **Junction emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/junction).
 
 Stateful emulator of the [Junction (formerly Vital) API](https://docs.junction.com/): users
 (`/v2/user`), the lab-testing catalog, lab orders (create, cancel, simulate, results,
@@ -15,13 +15,13 @@ cap (the emulator enforces no sandbox limit unless a test [asks for one](#sandbo
 cross-suite interference. Serve it as a local origin with one command, or run it in-process.
 
 ```bash
-npx mockingbird-junction serve   # http://127.0.0.1:8787, synthetic example catalog loaded
+npx emulates-junction serve   # http://127.0.0.1:8787, synthetic example catalog loaded
 ```
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/junction/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/junction/SUPPORT.md)
 - Drop-in readiness and the sandbox quirks the emulator mirrors:
-  [docs/drop-in.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/junction/docs/drop-in.md)
-- Behaviour notes: [docs/behavior.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/junction/docs/behavior.md)
+  [docs/drop-in.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/junction/docs/drop-in.md)
+- Behaviour notes: [docs/behavior.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/junction/docs/behavior.md)
 - **What the emulator does not model:** [below](#what-is-and-is-not-modelled). Read it before trusting a
   green suite.
 
@@ -32,7 +32,7 @@ When upgrading, supply explicit lab accounts if your tests depend on a particula
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-junction
+npm install -D emulates
 ```
 
 ESM only; Node >= 22 or Bun >= 1.2 (CommonJS callers on Node >= 22.12 can `require()` it). No
@@ -40,20 +40,20 @@ native dependencies: state lives in an in-memory SQLite engine written in TypeSc
 
 | Entry point | Runtime | What it is |
 | --- | --- | --- |
-| `@crvouga/mockingbird-service-junction` | any (Node, Bun, Workers, browsers) | `JunctionAPI`, `createRuntime`, corpus and verify tools |
-| `@crvouga/mockingbird-service-junction/server` | Node | `createServer()` — a listening HTTP server |
-| `@crvouga/mockingbird-service-junction/corpus` | any | `defaultCorpus` — the synthetic example shipped in the package (a separate entry, so importing the emulator never parses it) |
-| `mockingbird-junction` (bin) | Node | `serve`, `corpus pull`, `corpus diff`, `verify` |
+| `emulates/junction` | any (Node, Bun, Workers, browsers) | `JunctionAPI`, `createRuntime`, corpus and verify tools |
+| `emulates/junction/server` | Node | `createServer()` — a listening HTTP server |
+| `emulates/junction/corpus` | any | `defaultCorpus` — the synthetic example shipped in the package (a separate entry, so importing the emulator never parses it) |
+| `emulates-junction` (bin) | Node | `serve`, `corpus pull`, `corpus diff`, `verify` |
 
 ## Usage
 
-### `mockingbird-junction serve`
+### `emulates-junction serve`
 
 ```bash
-npx mockingbird-junction serve --port 8787
-npx mockingbird-junction serve --corpus ./test/junction-corpus.json --lab-accounts ./test/lab-accounts.json
-npx mockingbird-junction serve --webhook-url http://127.0.0.1:3100/webhooks/junction --webhook-secret whsec_...
-npx mockingbird-junction serve --help
+npx emulates-junction serve --port 8787
+npx emulates-junction serve --corpus ./test/junction-corpus.json --lab-accounts ./test/lab-accounts.json
+npx emulates-junction serve --webhook-url http://127.0.0.1:3100/webhooks/junction --webhook-secret whsec_...
+npx emulates-junction serve --help
 ```
 
 | Flag | Default | Meaning |
@@ -73,15 +73,15 @@ npx mockingbird-junction serve --help
 | `--default-billing-type <lab=type,…>` | `client_bill` | The `billing_type` an order for that lab gets when it omits one ([billing](#default-billing-type)) |
 | `--fixtures <file>` | — | [Users and orders](#fixtures-and-identity) every namespace starts with |
 | `--journal-size <n>` | `1000` | Requests each namespace's [journal](#is-this-the-emulator) keeps |
-| `--webhook-url <url>` / `--webhook-secret <whsec_…>` | off | Deliver [signed webhooks](#webhooks) (secret also from `MOCKINGBIRD_JUNCTION_WEBHOOK_SECRET`) |
+| `--webhook-url <url>` / `--webhook-secret <whsec_…>` | off | Deliver [signed webhooks](#webhooks) (secret also from `EMULATES_JUNCTION_WEBHOOK_SECRET`) |
 | `--webhook-retry-delays <ms,…>` | Svix's schedule | Delay before each delivery attempt, e.g. `0,1000,5000` in tests |
-| `--webhook-scope <scope>` | — | Sent as `x-mockingbird-scope` on every delivery |
-| `--admin-key <key>` | open | Require `x-mockingbird-admin-key` on `/__admin/*` (also `MOCKINGBIRD_ADMIN_KEY`) |
+| `--webhook-scope <scope>` | — | Sent as `x-emulates-scope` on every delivery |
+| `--admin-key <key>` | open | Require `x-emulates-admin-key` on `/__admin/*` (also `EMULATES_ADMIN_KEY`) |
 | `--seed <seed>` | `0` | Seeds fault rates and retry jitter |
 | `--log <pretty\|json\|off>` | `pretty` | One line per request: operation id, status, duration, namespace, fault |
 | `--log-requests` | — | Same as `--log json`: one JSON line per request with the ids it touched, never bodies |
 | `--seed-url <url>` / `--seed-key <key>` | — | Pull a corpus from a live team at boot. Slow and a live dependency; prefer a committed `corpus pull` file |
-| `--config <file>` | — | Serve every service in a `mockingbird.json` instead ([below](#many-services-from-one-config)) |
+| `--config <file>` | — | Serve every service in a `emulates.json` instead ([below](#many-services-from-one-config)) |
 
 At startup it prints the listen address, the loaded corpus (its version label, observation, ZIP,
 lab-test and lab-account counts, recording date and source), the geo mode, the team id, the
@@ -90,9 +90,9 @@ webhook delivery is on.
 
 ### Many services from one config
 
-Any Mockingbird service's CLI can boot every service in a config file, so a stack adds a config
+Any Emulates service's CLI can boot every service in a config file, so a stack adds a config
 entry per vendor instead of a wrapper process per vendor. Each service named must be installed
-(`junction` loads `@crvouga/mockingbird-service-junction`).
+(`junction` loads `emulates/junction`).
 
 ```json
 {
@@ -109,7 +109,7 @@ entry per vendor instead of a wrapper process per vendor. Each service named mus
 ```
 
 ```bash
-npx mockingbird-junction serve --config mockingbird.json
+npx emulates-junction serve --config emulates.json
 ```
 
 `options` takes the service's own `serve` flags by long name.
@@ -118,12 +118,12 @@ npx mockingbird-junction serve --config mockingbird.json
 
 ```ts
 import { VitalClient } from "@tryvital/vital-node"
-import { createServer } from "@crvouga/mockingbird-service-junction/server"
+import { createServer } from "emulates/junction/server"
 
 const server = await createServer() // shipped corpus, any free port
 
 // The Vital SDK your application already uses. Only `environment` changes.
-const junction = new VitalClient({ apiKey: "sk_us_mockingbird", environment: server.url })
+const junction = new VitalClient({ apiKey: "sk_us_emulates", environment: server.url })
 const user = await junction.user.create({ clientUserId: "app-user-1" })
 console.log(user.userId) // "<uuid>"
 
@@ -141,8 +141,8 @@ single runtime-neutral `fetch(request)`. Hand it to `Bun.serve`, a Worker, or an
 
 ```ts
 import { VitalClient } from "@tryvital/vital-node"
-import { createRuntime } from "@crvouga/mockingbird-service-junction"
-import { defaultCorpus } from "@crvouga/mockingbird-service-junction/corpus"
+import { createRuntime } from "emulates/junction"
+import { defaultCorpus } from "emulates/junction/corpus"
 
 const junction = createRuntime({ corpus: defaultCorpus })
 const server = Bun.serve({ port: 0, fetch: (request) => junction.fetch(request) })
@@ -150,7 +150,7 @@ const server = Bun.serve({ port: 0, fetch: (request) => junction.fetch(request) 
 // One SDK client per worker. The URL prefix isolates that worker's data.
 const as = (worker: string) =>
   new VitalClient({
-    apiKey: "sk_us_mockingbird",
+    apiKey: "sk_us_emulates",
     environment: `${server.url.origin}/__admin/ns/${worker}`,
   })
 
@@ -170,7 +170,7 @@ accepts a `fetch` can call `createRuntime().fetch` in-process instead.
 
 ```ts
 import { VitalClient } from "@tryvital/vital-node"
-import { createServer } from "@crvouga/mockingbird-service-junction/server"
+import { createServer } from "emulates/junction/server"
 
 // Test setup: the emulator, with its clock set.
 const server = await createServer()
@@ -180,7 +180,7 @@ await fetch(`${server.url}/__admin/clock`, {
 })
 
 // The application's calls, through the SDK.
-const junction = new VitalClient({ apiKey: "sk_us_mockingbird", environment: server.url })
+const junction = new VitalClient({ apiKey: "sk_us_emulates", environment: server.url })
 const user = await junction.user.create({ clientUserId: "app-user-1" })
 
 const labTests = await junction.labTests.get()
@@ -225,21 +225,21 @@ while keeping the production and sandbox guards intact.
 
 ## The service contract
 
-Every Mockingbird service answers the same control surface, outside the vendor's auth gate:
+Every Emulates service answers the same control surface, outside the vendor's auth gate:
 
 - `GET /__admin/health` — unauthenticated readiness probe:
   `{ "status": "ok", "service": "junction", "corpus": "<label>", "geo": "corpus", … }`.
 - `/__admin/*` — the control plane. Open by default; with `--admin-key` / `adminKey` it requires
-  `x-mockingbird-admin-key`, which is separate from any vendor key. Admin errors have one shape,
-  `{ "error": { "type": "mockingbird_admin", "message": "…" } }`, so they can never be confused
+  `x-emulates-admin-key`, which is separate from any vendor key. Admin errors have one shape,
+  `{ "error": { "type": "emulates_admin", "message": "…" } }`, so they can never be confused
   with a Junction error. `GET /__admin` lists every route.
-- `x-mockingbird-namespace: <name>` — isolates a request's data (`[A-Za-z0-9_.-]{1,64}`). Each
+- `x-emulates-namespace: <name>` — isolates a request's data (`[A-Za-z0-9_.-]{1,64}`). Each
   namespace is a separate team over one shared database, so parallel workers share one process
   without seeing each other. The corpus is shared read-only; creating a namespace is cheap. Admin
   routes take the namespace from `?namespace=`, then the header, then `default`. Configuration set
   through the admin API (lab accounts, limits, identity, geo) belongs to one namespace and survives
   that namespace's `POST /__admin/reset`; data does not.
-- `x-mockingbird: junction@<version>; ns=<namespace>` — on **every** response: vendor answers,
+- `x-emulates: junction@<version>; ns=<namespace>` — on **every** response: vendor answers,
   errors, faults, admin and health. Junction never sends it, so it tells the emulator from the vendor
   (see [Is this the emulator?](#is-this-the-emulator)).
 
@@ -290,10 +290,10 @@ parameter-stable reads, and the emulator answers them byte for byte.
 The package ships a synthetic example catalog and coverage for ZIPs 85004 and 02108. With the bundled example, the server generates coverage for other ZIPs. A private corpus defaults to strict coverage. To reproduce your team's catalog, lab accounts, and coverage, keep its recording in private storage and pass the path using `--corpus`.
 
 ```bash
-npx mockingbird-junction corpus pull --real-key "$JUNCTION_SANDBOX_KEY" --out test/junction-corpus.json
-npx mockingbird-junction corpus pull --real-key "$JUNCTION_SANDBOX_KEY" --base test/junction-corpus.json \
+npx emulates-junction corpus pull --real-key "$JUNCTION_SANDBOX_KEY" --out test/junction-corpus.json
+npx emulates-junction corpus pull --real-key "$JUNCTION_SANDBOX_KEY" --base test/junction-corpus.json \
   --zip 10001,94105 --coverage-only --out test/junction-corpus.json   # add ZIPs to it
-npx mockingbird-junction corpus diff test/junction-corpus.json /tmp/fresh.json   # exit 1 when they differ
+npx emulates-junction corpus diff test/junction-corpus.json /tmp/fresh.json   # exit 1 when they differ
 ```
 
 `corpus pull` only issues GETs, refuses non-sandbox keys (`sk_us_…` / `sk_eu_…`) unless given
@@ -310,8 +310,8 @@ availability) answer **only** for ZIPs the corpus covers. Any other well-formed 
 ```json
 {
   "detail": {
-    "error_type": "MOCKINGBIRD_UNKNOWN_ZIP",
-    "error_message": "ZIP 00501 is not in the loaded Junction corpus (2 ZIPs covered). Record it with `mockingbird-junction corpus pull --zip 00501`, or serve with --geo synthetic to invent coverage.",
+    "error_type": "EMULATES_UNKNOWN_ZIP",
+    "error_message": "ZIP 00501 is not in the loaded Junction corpus (2 ZIPs covered). Record it with `emulates-junction corpus pull --zip 00501`, or serve with --geo synthetic to invent coverage.",
     "zip_code": "00501",
     "corpus": "example"
   }
@@ -370,7 +370,7 @@ ones the catalog already holds, with no network access, to every namespace at bo
 every `reset()`:
 
 ```ts
-import { createRuntime } from "@crvouga/mockingbird-service-junction"
+import { createRuntime } from "emulates/junction"
 
 createRuntime({
   catalogOverlays: [
@@ -439,7 +439,7 @@ Set `{ labAccountOmissionPolicies: { bioreference: "platform" } }` at runtime cr
 `GET` reads the effective overrides. Overrides are namespace isolated and kept across reset.
 
 Explicit ids naming another lab's account remain accepted, matching the sandbox probe in
-[#138](https://github.com/crvouga/mockingbird/issues/138).
+[#138](https://github.com/crvouga-organization/emulates/issues/138).
 Delegation alone does not change account selection.
 
 Requisition PDFs are synthetic and contain labelled `Account number:` evidence copied from
@@ -459,7 +459,7 @@ corpus carries your team's real accounts), else built-in fixtures. Configure the
 `ClientFacingLabAccount`s, with `states` as shorthand for client-bill states:
 
 ```ts
-import { createRuntime, US_STATES } from "@crvouga/mockingbird-service-junction"
+import { createRuntime, US_STATES } from "emulates/junction"
 
 const junction = createRuntime({
   labAccounts: [
@@ -489,7 +489,7 @@ instead (whether that is a team, lab or account setting is not visible from outs
 default is configurable per lab slug:
 
 ```ts
-import { createRuntime } from "@crvouga/mockingbird-service-junction"
+import { createRuntime } from "emulates/junction"
 
 const junction = createRuntime({ defaultBillingTypes: { bioreference: "patient_bill_passthrough" } })
 console.log(junction.instance().defaultBillingTypes) // { bioreference: "patient_bill_passthrough" }
@@ -620,7 +620,7 @@ not been checked against the sandbox. Admin hard deletes cannot be undone.
 An emulator 404 and a sandbox 404 are byte-identical, which is how a backend half-pointed at the sandbox
 goes unnoticed. Three things make it visible:
 
-- **`x-mockingbird` on every response.** Assert on it in a test helper:
+- **`x-emulates` on every response.** Assert on it in a test helper:
 
   ```ts
   import { expect } from "vitest"
@@ -630,7 +630,7 @@ goes unnoticed. Three things make it visible:
     (inner: typeof fetch = fetch): typeof fetch =>
     async (input, init) => {
       const response = await inner(input, init)
-      expect(response.headers.get("x-mockingbird"), `${String(input)} did not reach the Junction emulator`).toMatch(
+      expect(response.headers.get("x-emulates"), `${String(input)} did not reach the Junction emulator`).toMatch(
         /^junction@/,
       )
       return response
@@ -642,8 +642,8 @@ goes unnoticed. Three things make it visible:
   lab-account ids it touched, and when (emulator clock). `GET /__admin/requests?operationId=create_order_v3_order_post`
   proves an order was placed here; an empty answer proves it was not. Never bodies.
 - **Miss headers on 404s.** A missing user or order keeps Junction's body byte for byte and adds
-  `x-mockingbird-miss: order <id>` (or `user <id>`, `user client:<client_user_id>`) and
-  `x-mockingbird-known: users=<n> orders=<n>`.
+  `x-emulates-miss: order <id>` (or `user <id>`, `user client:<client_user_id>`) and
+  `x-emulates-known: users=<n> orders=<n>`.
 
 `--log-requests` prints the same fields as one JSON line per request.
 
@@ -770,7 +770,7 @@ Faults reproduce the sandbox's failure modes on demand, for retry paths and erro
 | `server_error` / `bad_gateway` / `unavailable` | 500 / 502 / 503 | shape-plausible, not verified |
 
 ```ts
-import { createRuntime, FAULT_PRESETS } from "@crvouga/mockingbird-service-junction"
+import { createRuntime, FAULT_PRESETS } from "emulates/junction"
 
 const junction = createRuntime()
 junction.faults.add({ ...FAULT_PRESETS.sandbox_user_quota, id: "quota", count: 1 }) // next create_user only
@@ -855,7 +855,7 @@ emulator controls (#934). Junction documents signed delivery and retries in its
 
 ```ts
 import { Webhook } from "svix"
-import { createRuntime } from "@crvouga/mockingbird-service-junction"
+import { createRuntime } from "emulates/junction"
 
 const secret = "whsec_bW9ja2luZ2JpcmQtdGVzdC1zZWNyZXQ="
 const junction = createRuntime({
@@ -939,8 +939,8 @@ SDK, so there is no payload to model: they are refused with `400`.
 and reports every divergence.
 
 ```bash
-npx mockingbird-junction verify --real-key "$JUNCTION_SANDBOX_KEY" --corpus test/junction-corpus.json
-npx mockingbird-junction verify --real-key "$JUNCTION_SANDBOX_KEY" --corpus test/junction-corpus.json --orders --sample 50 --json
+npx emulates-junction verify --real-key "$JUNCTION_SANDBOX_KEY" --corpus test/junction-corpus.json
+npx emulates-junction verify --real-key "$JUNCTION_SANDBOX_KEY" --corpus test/junction-corpus.json --orders --sample 50 --json
 ```
 
 - **Drift**: re-fetches each recorded observation (or `--sample n` of them) and reports any that no
@@ -1008,19 +1008,19 @@ signal, and a transport failure behaves like a dropped connection. Forwarded res
 relayed as-is and **not mirrored into emulator state** (there is no forwarded-response journal
 hook for this service), so switching back to emulated resumes the emulator's own records. Tested
 with injected transports only; this is not live-vendor parity evidence. In a browser preview,
-`createDevResources(...).upstream("junction")` from `@crvouga/mockingbird-preview` supplies the transport
+`createDevResources(...).upstream("junction")` from `emulates/preview` supplies the transport
 and the dev proxy attaches the real Junction sandbox credentials server side.
 
 ## API
 
-Main entry (`@crvouga/mockingbird-service-junction`, runtime-neutral):
+Main entry (`emulates/junction`, runtime-neutral):
 
 | Export | Description |
 | --- | --- |
 | `createRuntime` | `(options?: JunctionRuntimeOptions) => JunctionRuntime` — the served emulator (health, admin, namespaces, clock, faults, metrics, journal, webhooks) as one `fetch`. Options: `corpus`, `geo`, `zipOverlays`, `catalogOverlays`, `markerCatalog`, `addOnSourceMarkers`, `labAccounts`, `teamId`, `limits`, `availabilityWindowDays`, `identity`, `defaultBillingTypes`, `labAccountBehavior`, `quirks`, `fixtures`, `journalSize`, `webhooks`, `onWebhook`, `sqlite`, `clock`, `seed`, `adminKey`, `onLog`. |
 | `JunctionAPI` | Class. `new JunctionAPI(options?)`: one namespace's emulator, implementing `fetch(request: Request): Promise<Response>`. |
 | `JUNCTION_NAMESPACE` | `"junction"` — the default namespace's storage key when sharing a `sqlite` client. |
-| `document` | The vendored Junction OpenAPI document (Mockingbird subset) that drives routing. |
+| `document` | The vendored Junction OpenAPI document (Emulates subset) that drives routing. |
 | `operationIds` | Every `operationId` in `document`. |
 | `supportedOperationIds` | The `operationId`s the emulator implements (all of them). |
 | `pullCorpus` | `(options: PullCorpusOptions) => Promise<SealedCorpus>` — record a corpus from a real team (GETs only). |
@@ -1046,11 +1046,11 @@ Main entry (`@crvouga/mockingbird-service-junction`, runtime-neutral):
 | `IDENTITY_MODES` | `["strict", "adopt-users"]`. |
 | `FixtureError` | Thrown by the fixture inserts; `status` is 400, 404 or 409. |
 | `ORDER_NOT_FOUND` | Junction's unknown-order `detail`, by operation id. |
-| `MISS_HEADER` / `KNOWN_HEADER` | `"x-mockingbird-miss"` / `"x-mockingbird-known"`. |
+| `MISS_HEADER` / `KNOWN_HEADER` | `"x-emulates-miss"` / `"x-emulates-known"`. |
 | `verifyAgainstReal` | `(options: VerifyOptions) => Promise<VerifyReport>` — the `verify` command as a function. |
 | `DEFAULT_JUNCTION_BASE_URL` | `"https://api.sandbox.tryvital.io"`. |
 | `isSandboxKey` / `SANDBOX_KEY_PREFIXES` | Whether a key is a sandbox team key (`sk_us_` / `sk_eu_`). |
-| `UNKNOWN_ZIP_STATUS` / `UNKNOWN_ZIP_ERROR_TYPE` | `424` / `"MOCKINGBIRD_UNKNOWN_ZIP"` — the corpus-mode unknown-ZIP error. |
+| `UNKNOWN_ZIP_STATUS` / `UNKNOWN_ZIP_ERROR_TYPE` | `424` / `"EMULATES_UNKNOWN_ZIP"` — the corpus-mode unknown-ZIP error. |
 | `labAccountFromInput` | `(input: LabAccountInput) => LabAccountRecord` — normalize (and validate) a configured account. |
 | `TEAM_LAB_ACCOUNTS` | The built-in lab-account fixtures. |
 | `US_STATES` | The 50 `USState` codes Junction accepts. |
@@ -1155,7 +1155,7 @@ type OperationId / SupportedOperationId  // string unions of operationIds / supp
 Seeding from the real sandbox (needs network and a real key):
 
 ```ts
-import { JunctionAPI } from "@crvouga/mockingbird-service-junction"
+import { JunctionAPI } from "emulates/junction"
 
 const junction = new JunctionAPI()
 const report = await junction.seedFrom({
@@ -1168,17 +1168,17 @@ console.log(report.users, report.orders)
 
 ## Development
 
-For contributors to the mockingbird repo only.
+For contributors to the emulates repo only.
 
 ```bash
 bun test                                   # offline suites, incl. scheduling state space
 bun test junction.runtime.property.test.ts # service contract, corpus, lab accounts, faults, webhooks, verify
 bun test junction.sdk.property.test.ts     # drives the served emulator through @tryvital/vital-node
 
-bun run emulator:serve                         # env-configured `serve`: HOST, PORT, MOCKINGBIRD_JUNCTION_CORPUS,
-                                           # MOCKINGBIRD_JUNCTION_WEBHOOK_URL / _SECRET / _SCOPE
+bun run emulator:serve                         # env-configured `serve`: HOST, PORT, EMULATES_JUNCTION_CORPUS,
+                                           # EMULATES_JUNCTION_WEBHOOK_URL / _SECRET / _SCOPE
 bun run corpus:record -- --out /private/junction.json  # private sandbox capture (JUNCTION_API_KEY)
-bun run verify -- --real-key "$KEY"        # `mockingbird-junction verify` from source
+bun run verify -- --real-key "$KEY"        # `emulates-junction verify` from source
 ```
 
 Live parity (primary proof is seedParity: warmup N on the sandbox, `seedFrom`, then lockstep M):
@@ -1207,7 +1207,7 @@ explicitly delayed simulations and unsuccessful requests are not treated as sett
 The USSL testkit result metadata follows the observed sandbox fixture (null specimen dates
 and CLIA `05D2130115`); other laboratories retain their existing metadata behavior.
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird) — agent integration guide: [README](https://github.com/crvouga/mockingbird#readme) · [llms.txt](https://github.com/crvouga/mockingbird/blob/main/llms.txt) · [report an issue or request a feature](https://github.com/crvouga/mockingbird/blob/main/docs/REPORTING_ISSUES.md).
+Part of [emulates](https://github.com/crvouga-organization/emulates) — agent integration guide: [README](https://github.com/crvouga-organization/emulates#readme) · [llms.txt](https://github.com/crvouga-organization/emulates/blob/main/llms.txt) · [report an issue or request a feature](https://github.com/crvouga-organization/emulates/blob/main/docs/REPORTING_ISSUES.md).
 
 ### Lab-account behavior profiles
 
@@ -1219,14 +1219,14 @@ from the public contract, **not measured production parity**. Both `expected-con
 and `sandbox-observed` return the persisted account association in POST/GET; a synthetic
 requisition uses that same stored provider account number.
 
-For [#440](https://github.com/crvouga/mockingbird/issues/440), the scoped account-owned
+For [#440](https://github.com/crvouga-organization/emulates/issues/440), the scoped account-owned
 billing control is a **best guess, not oracle-verified**. The reporter observed an explicit
 `client_bill` refusal for a root-selected delegated BioReference account even though its listing
 allowed that billing in AZ. They reported `400 {"detail":"Lab 13 does not support billing type patient_bill_passthrough"}`
 in the sandbox and the same error with `Lab 14` in production, including sandbox panel/add-on,
 home/walk-in and physician-present controls. These are report-derived errors; neither their
 cause nor a general vendor billing rule has been established. The repository's
-[2026-10-20 sanitized probe](https://github.com/crvouga/mockingbird/actions/runs/39397939244)
+[2026-10-20 sanitized probe](https://github.com/crvouga-organization/emulates/actions/runs/39397939244)
 could not find matching account/test inventory, recorded no order observations and created no
 user or orders. This evidence limit does not prevent a suite from testing the explicit fallback.
 
@@ -1234,7 +1234,7 @@ Configure the reported refusal against the ID of a synthetic account loaded by `
 or your corpus. For example:
 
 ```ts
-import { createRuntime } from "@crvouga/mockingbird-service-junction"
+import { createRuntime } from "emulates/junction"
 
 const delegatedAccountId = "11111111-1111-4111-8111-111111111111"
 const runtime = createRuntime({
@@ -1325,7 +1325,7 @@ The native profile keeps its existing panel-only contract.
 
 ### Explicit NY/NJ customer-account billing (#441)
 
-The positive control for [#441](https://github.com/crvouga/mockingbird/issues/441) is a
+The positive control for [#441](https://github.com/crvouga-organization/emulates/issues/441) is a
 **best guess, not oracle-verified**. The reporter observed a non-delegated customer-owned
 BioReference account accepting explicit `client_bill` in NY despite advertising only
 `patient_bill_passthrough` for NY/NJ. The reported POST and independent GET both retained
@@ -1333,7 +1333,7 @@ the requested account ID and `client_bill`. The
 [public billing rules](https://docs.junction.com/lab/overview/lab-accounts#billing-types)
 require the requested billing type and patient state to be listed; they do not establish this
 account-specific exception. The repository's
-[2026-10-20 sandbox probe](https://github.com/crvouga/mockingbird/actions/runs/39397939244)
+[2026-10-20 sandbox probe](https://github.com/crvouga-organization/emulates/actions/runs/39397939244)
 returned `complete: false` with `matching account inventory unavailable`, no observations and
 no resources created. No vendor acceptance was verified by that run.
 
@@ -1401,7 +1401,7 @@ unchanged (it still lists `client_bill` for no state). Set `omittedAccountBillin
 "listed" }` to turn it off. For any other profile, opt in per lab:
 
 ```ts
-import { createRuntime } from "@crvouga/mockingbird-service-junction"
+import { createRuntime } from "emulates/junction"
 
 createRuntime({
   labAccountBehavior: {

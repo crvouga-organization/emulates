@@ -13,8 +13,8 @@
  * `--include-unsafe`. The MQTT surface is not covered here: `aws-iot.sdk.test.ts` drives it
  * with the consumer's client library.
  */
-import { CredentialError, createRedactor, loadCredentials } from "@crvouga/mockingbird-credentials"
-import { parity } from "@crvouga/mockingbird-parity"
+import { CredentialError, createRedactor, loadCredentials } from "@crvouga/emulates-credentials"
+import { parity } from "@crvouga/emulates-parity"
 import { AwsClient } from "aws4fetch"
 import { AwsIotAPI, document, SIGNING_NAME } from "../src/index.js"
 

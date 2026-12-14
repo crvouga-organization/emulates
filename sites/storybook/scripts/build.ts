@@ -21,7 +21,7 @@ if (build.exitCode !== 0) process.exit(build.exitCode ?? 1)
 for (const [name, dir] of Object.entries(REFS)) {
   if (!existsSync(join(dir, "index.json"))) {
     console.error(
-      `${dir} is missing: run its storybook:build first (turbo does: turbo run build --filter=@crvouga/mockingbird-storybook)`,
+      `${dir} is missing: run its storybook:build first (turbo does: turbo run build --filter=@crvouga/emulates-storybook)`,
     )
     process.exit(1)
   }

@@ -122,7 +122,7 @@ export function runSltFile(path: string, label: string, queryLimit = Number.POSI
   const records = parseSlt(readFileSync(path, "utf8"));
   const registered = skip.records.filter((entry) => entry.file === label);
   for (const entry of registered) {
-    if (!/^https:\/\/github.com\/crvouga\/mockingbird\/issues\/\d+$/.test(entry.issue))
+    if (!/^https:\/\/github.com\/crvouga\/emulates\/issues\/\d+$/.test(entry.issue))
       throw new Error(`SLT skip must link an issue: ${label}:${entry.line}`);
     if (!records.some((record) => record.line === entry.line))
       throw new Error(`Stale SLT skip: ${label}:${entry.line}`);

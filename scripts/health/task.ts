@@ -6,7 +6,7 @@ import { safeError } from "./io.ts"
 import { type HealthReport, needsAttention, renderHealth, report } from "./report.ts"
 
 const id = process.argv[2]
-const directory = process.env.MOCKINGBIRD_HEALTH_REPORT_DIR
+const directory = process.env.EMULATES_HEALTH_REPORT_DIR
 if (id === "--summary") {
   if (!directory || !existsSync(directory))
     throw new Error(

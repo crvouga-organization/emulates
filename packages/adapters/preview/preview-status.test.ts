@@ -13,8 +13,8 @@ const ORIGIN = "https://lab-pr-12.example.workers.dev"
 const SHA = "a".repeat(40)
 const T0 = Date.parse("2026-11-20T12:00:00Z")
 const AT = "2026-11-20T11:59:00.000Z"
-const RUN = "https://github.com/crvouga/mockingbird/actions/runs/1"
-const PR = { number: 12, url: "https://github.com/crvouga/mockingbird/pull/12" }
+const RUN = "https://github.com/crvouga-organization/emulates/actions/runs/1"
+const PR = { number: 12, url: "https://github.com/crvouga-organization/emulates/pull/12" }
 
 const setup = (overrides: Partial<PreviewStatusOptions> = {}) => {
   const env: Record<string, unknown> = {
@@ -23,7 +23,7 @@ const setup = (overrides: Partial<PreviewStatusOptions> = {}) => {
       state: "running",
       version: SHA,
       at: AT,
-      runUrl: "https://github.com/crvouga/mockingbird/actions/runs/2",
+      runUrl: "https://github.com/crvouga-organization/emulates/actions/runs/2",
     }),
     PREVIEW_PR: JSON.stringify(PR),
     ASSETS: { fetch: () => Promise.reject(new Error("unused")) },
@@ -63,7 +63,7 @@ describe("createPreviewStatus: snapshot from the Worker env", () => {
         state: "running",
         version: SHA,
         at: AT,
-        runUrl: "https://github.com/crvouga/mockingbird/actions/runs/2",
+        runUrl: "https://github.com/crvouga-organization/emulates/actions/runs/2",
       },
       deployed: { version: SHA, at: "2026-11-20T11:58:00.000Z", runUrl: RUN },
       pr: PR,

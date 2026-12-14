@@ -1,4 +1,4 @@
-import type { FetchAPI } from "@crvouga/mockingbird-core"
+import type { FetchAPI } from "@crvouga/emulates-core"
 import {
   type APIOptions,
   annotateResponse,
@@ -11,8 +11,8 @@ import {
   type OperationContext,
   opaqueToken,
   type Service,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { execute, type GraphQLError, parse, validate } from "graphql"
 import type { Hono } from "hono"
 import { document, type SupportedOperationId } from "./generated/openapi.js"
@@ -20,8 +20,8 @@ import { type GraphContext, type HealthieEvent, HealthieGraph } from "./graph.js
 import { healthieSchema, Upload } from "./schema.js"
 import { HealthieState, type Settings, type UserRecord } from "./state.js"
 
-export type { FetchAPI } from "@crvouga/mockingbird-core"
-export type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+export type { FetchAPI } from "@crvouga/emulates-core"
+export type { SqliteClient } from "@crvouga/emulates-sqlite"
 export type { OperationId, SupportedOperationId } from "./generated/openapi.js"
 export { document, operationIds, supportedOperationIds } from "./generated/openapi.js"
 export type { HealthieEvent } from "./graph.js"

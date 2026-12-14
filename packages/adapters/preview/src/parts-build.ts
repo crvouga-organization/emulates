@@ -22,7 +22,7 @@ import {
   type PreviewPartBudgets,
 } from "./parts-load.js"
 
-/** One part to build: structurally `PreviewSystem.parts()` from `@crvouga/mockingbird-ui`. */
+/** One part to build: structurally `PreviewSystem.parts()` from `@crvouga/emulates-ui`. */
 export type PreviewPartSource = {
   id: string
   mount?: "inline" | "iframe"
@@ -70,7 +70,7 @@ export type BuildPreviewPartsOptions = {
 export const PREVIEW_SHARED_DEPS_PART = "shared-deps"
 
 /** The global the parts register CommonJS dependencies under (`dependencies: "shared"`). */
-const REGISTRY = "__mockingbirdSharedDeps"
+const REGISTRY = "__emulatesSharedDeps"
 
 /** What a build produced: the load manifest and every content-addressed part it built. */
 export type BuiltPreviewParts = {
@@ -132,7 +132,7 @@ const sharedDepsPlugin = (
   scan: DepsScan,
   urlOf: (file: string) => string,
 ) => ({
-  name: "mockingbird-shared-dependencies",
+  name: "emulates-shared-dependencies",
   setup(build: {
     onResolve(
       options: { filter: RegExp },
@@ -153,7 +153,7 @@ const sharedDepsPlugin = (
       options: { kind: string; resolveDir: string; importer: string; pluginData?: unknown },
     ): Promise<{ path: string; namespace: string; external: boolean; errors: unknown[] }>
   }) {
-    const skip = Symbol.for("mockingbird-shared-dependencies")
+    const skip = Symbol.for("emulates-shared-dependencies")
     build.onResolve({ filter: /.*/ }, async (args) => {
       if (args.kind === "entry-point" || args.kind === "require-resolve") return undefined
       if ((args.pluginData as Record<symbol, unknown> | undefined)?.[skip]) return undefined
@@ -175,9 +175,9 @@ const sharedDepsPlugin = (
       if (!dep.cjs && (args.kind === "import-statement" || args.kind === "dynamic-import"))
         return { path: urlOf(dep.file), external: true }
       scan.registered.add(resolved.path)
-      return { path: resolved.path, namespace: "mockingbird-shared-dep" }
+      return { path: resolved.path, namespace: "emulates-shared-dep" }
     })
-    build.onLoad({ filter: /.*/, namespace: "mockingbird-shared-dep" }, (args) => ({
+    build.onLoad({ filter: /.*/, namespace: "emulates-shared-dep" }, (args) => ({
       contents: `module.exports = globalThis[${literal(REGISTRY)}][${literal(deps?.modules.get(args.path)?.file ?? "")}]`,
       loader: "js",
     }))

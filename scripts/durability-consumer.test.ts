@@ -5,7 +5,7 @@ import { join, resolve } from "node:path"
 
 test("database durability declarations work without DOM types or private workspace dependencies", async () => {
   const root = resolve(import.meta.dir, "..")
-  const directory = await mkdtemp(join(tmpdir(), "mockingbird-durability-types-"))
+  const directory = await mkdtemp(join(tmpdir(), "emulates-durability-types-"))
   try {
     const imports = ["sqlite", "postgres"].map((service, index) => {
       const entry = JSON.stringify(join(root, "packages", "service", service, "dist", "index.js"))
@@ -52,7 +52,7 @@ test("database durability declarations work without DOM types or private workspa
         cwd: join(root, "packages", "service", service, "dist"),
         absolute: true,
       })) {
-        expect(await Bun.file(file).text()).not.toContain('from "@crvouga/mockingbird-core"')
+        expect(await Bun.file(file).text()).not.toContain('from "@crvouga/emulates-core"')
       }
     }
   } finally {

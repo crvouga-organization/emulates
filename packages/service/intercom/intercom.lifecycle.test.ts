@@ -37,7 +37,7 @@ function setup() {
             authorization: "Bearer fixture",
             "content-type": "application/json",
             "intercom-version": "2.11",
-            "x-mockingbird-namespace": namespace,
+            "x-emulates-namespace": namespace,
           },
           body: JSON.stringify(body),
         }),

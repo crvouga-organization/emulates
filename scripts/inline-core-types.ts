@@ -20,9 +20,9 @@ export async function inlineCoreTypes(packageDir: string): Promise<void> {
   const files = new Bun.Glob("**/*.d.ts")
   for await (const file of files.scan({ cwd: dist, absolute: true })) {
     const source = await readFile(file, "utf8")
-    if (!source.includes('"@crvouga/mockingbird-core"')) continue
+    if (!source.includes('"@crvouga/emulates-core"')) continue
     let target = relative(dirname(file), join(destination, "index.js")).replaceAll("\\", "/")
     if (!target.startsWith(".")) target = `./${target}`
-    await writeFile(file, source.replaceAll('"@crvouga/mockingbird-core"', JSON.stringify(target)))
+    await writeFile(file, source.replaceAll('"@crvouga/emulates-core"', JSON.stringify(target)))
   }
 }

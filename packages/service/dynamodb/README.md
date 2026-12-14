@@ -1,13 +1,13 @@
-# @crvouga/mockingbird-service-dynamodb
+# emulates/dynamodb
 
-> **Amazon DynamoDB emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/dynamodb).
+> **Amazon DynamoDB emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/dynamodb).
 
 Stateful Amazon DynamoDB emulator for the AWS SDK v3 low-level client and `DynamoDBDocumentClient`. It preserves DynamoDB attribute types while modelling CRUD, expressions, indexes, pagination, batches, transactions, TTL, streams, and conditional writes without contacting AWS.
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-dynamodb
+npm install -D emulates
 ```
 
 ESM only. Node 22+ or Bun 1.2+.
@@ -19,7 +19,7 @@ Point the SDK's `endpoint` option at the emulator. Fixture SigV4 credentials are
 ```ts
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb"
 import { DynamoDBDocumentClient, GetCommand } from "@aws-sdk/lib-dynamodb"
-import { createServer } from "@crvouga/mockingbird-service-dynamodb/server"
+import { createServer } from "emulates/dynamodb/server"
 
 // Test setup: seed the emulator and point the AWS SDK client your application uses at it.
 const emulator = await createServer({
@@ -55,7 +55,7 @@ Supported operations are CreateTable, DescribeTable, GetItem, PutItem, UpdateIte
 - Advance the shared emulator clock to expire TTL items without sleeps.
 - Fault presets are `throttled` and one-shot `unavailable`; generic fault rules can model unprocessed batch responses or eventual-read failures.
 
-The shared runtime also provides reset, timeline, request journal, metrics, faults, and namespace isolation through `x-mockingbird-namespace`, `/__admin/ns/<name>`, or SigV4 access-key mappings.
+The shared runtime also provides reset, timeline, request journal, metrics, faults, and namespace isolation through `x-emulates-namespace`, `/__admin/ns/<name>`, or SigV4 access-key mappings.
 
 ### Deliberately not modelled
 
@@ -65,7 +65,7 @@ PartiQL, control-plane operations outside Create/Describe, local/global table re
 
 - `DynamoAPI`, `DynamoAPIOptions`, `DynamoSeedTable`: AWS JSON handler and fixtures.
 - `AttributeValue`, `Item`, `KeySchemaElement`, `DynamoIndex`, `DynamoItem`, `DynamoTable`, `StreamRecord`: typed state.
-- `createRuntime`, `DynamoRuntime`, `DynamoRuntimeOptions`: full Mockingbird runtime.
+- `createRuntime`, `DynamoRuntime`, `DynamoRuntimeOptions`: full Emulates runtime.
 - `DYNAMODB_NAMESPACE`, `DYNAMODB_PRESETS`, `accessKeyCredential`: constants and controls.
 - `document`, `operationIds`, `supportedOperationIds`: generated OpenAPI metadata.
 - `createServer`, `DynamoServerOptions`, `DEFAULT_PORT`, `serveTarget` from `./server`: Node HTTP adapter and CLI integration.

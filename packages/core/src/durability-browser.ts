@@ -39,7 +39,7 @@ export class IndexedDBDurabilityBackend implements DurabilityBackend {
   constructor(options: IndexedDBDurabilityOptions = {}) {
     this.factory = (options.indexedDB ?? globalThis.indexedDB) as IDBFactory
     if (!this.factory) throw new Error("IndexedDB is unavailable; inject a durability backend")
-    this.name = options.name ?? "mockingbird"
+    this.name = options.name ?? "emulates"
     this.durability = options.durability ?? "strict"
   }
 
@@ -195,7 +195,7 @@ export class LocalStorageDurabilityBackend implements DurabilityBackend {
   constructor(options: LocalStorageDurabilityOptions = {}) {
     this.storage = options.storage ?? globalThis.localStorage
     if (!this.storage) throw new Error("localStorage is unavailable; inject a durability backend")
-    this.prefix = options.prefix ?? "mockingbird:"
+    this.prefix = options.prefix ?? "emulates:"
     this.locks = options.locks ?? globalThis.navigator?.locks
   }
 

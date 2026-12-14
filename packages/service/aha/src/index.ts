@@ -1,4 +1,4 @@
-import type { FetchAPI } from "@crvouga/mockingbird-core"
+import type { FetchAPI } from "@crvouga/emulates-core"
 import {
   type APIOptions,
   annotateResponse,
@@ -16,16 +16,16 @@ import {
   requestFingerprint,
   type Service,
   timingSafeEqual,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import type { Hono } from "hono"
 import { document, type SupportedOperationId } from "./generated/openapi.js"
 import { AhaState, type OrderRecord, type Settings } from "./state.js"
 import { drawStatus, isDrawn, isScheduling, ORDER_PLACED, orderStatus } from "./statuses.js"
 import { isTimeZone, zonedParts, zonedToEpoch } from "./time.js"
 
-export type { FetchAPI } from "@crvouga/mockingbird-core"
-export type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+export type { FetchAPI } from "@crvouga/emulates-core"
+export type { SqliteClient } from "@crvouga/emulates-sqlite"
 export type { OperationId, SupportedOperationId } from "./generated/openapi.js"
 export { document, operationIds, supportedOperationIds } from "./generated/openapi.js"
 export type { ApiCredential, AutoSchedule, OrderRecord, Settings } from "./state.js"

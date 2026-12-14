@@ -32,10 +32,10 @@ export type DevServiceSpec = {
   unsupported?: string
 }
 
-/** Structurally identical to `SystemServiceMode` in `@crvouga/mockingbird-ui`. */
+/** Structurally identical to `SystemServiceMode` in `@crvouga/emulates-ui`. */
 export type SystemServiceModeLike = "emulated" | "dev"
 
-/** Structurally identical to `SystemService` in `@crvouga/mockingbird-ui`. */
+/** Structurally identical to `SystemService` in `@crvouga/emulates-ui`. */
 export type SystemServiceLike = {
   id: string
   label: string
@@ -47,7 +47,7 @@ export type SystemServiceLike = {
   lastCall?: { at: string; ok: boolean; status?: number }
 }
 
-/** Structurally identical to `SystemDevStatus` in `@crvouga/mockingbird-ui`. */
+/** Structurally identical to `SystemDevStatus` in `@crvouga/emulates-ui`. */
 export type SystemDevStatusLike = {
   state: "ready" | "unreachable" | "none"
   /** One sentence shown in the access panel. */
@@ -56,7 +56,7 @@ export type SystemDevStatusLike = {
   endpoint?: string
 }
 
-/** Structurally identical to `SystemServices` in `@crvouga/mockingbird-ui`. */
+/** Structurally identical to `SystemServices` in `@crvouga/emulates-ui`. */
 export type SystemServicesLike = {
   list(): Promise<{ dev: SystemDevStatusLike; services: readonly SystemServiceLike[] }>
   setMode(id: string, mode: SystemServiceModeLike): Promise<void>
@@ -98,7 +98,7 @@ export type DevResourcesOptions = {
 
 /** Storage keys (per origin). */
 export const DEV_STORAGE_KEYS = {
-  modes: "mockingbird.dev.modes",
+  modes: "emulates.dev.modes",
 } as const
 
 export const DEV_MESSAGES = {
@@ -188,7 +188,7 @@ const errorMessage = async (response: Response, fallback: string) => {
 /** Read an emulator's upstream mode. */
 const readMode = async (spec: DevServiceSpec): Promise<DevMode> => {
   try {
-    const response = await spec.admin(new Request("http://mockingbird.local/__admin/upstream"))
+    const response = await spec.admin(new Request("http://emulates.local/__admin/upstream"))
     if (!response.ok) return "emulated"
     const body = (await response.json()) as { mode?: unknown }
     return body.mode === "forward" ? "dev" : "emulated"
@@ -199,7 +199,7 @@ const readMode = async (spec: DevServiceSpec): Promise<DevMode> => {
 
 const writeMode = (spec: DevServiceSpec, mode: DevMode) =>
   spec.admin(
-    new Request("http://mockingbird.local/__admin/upstream", {
+    new Request("http://emulates.local/__admin/upstream", {
       method: "PUT",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ mode: mode === "dev" ? "forward" : "emulated" }),

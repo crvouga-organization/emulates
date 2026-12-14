@@ -3,7 +3,7 @@ import {
   createDevProxy,
   devProviders,
   NON_PROD_PATTERNS,
-} from "@crvouga/mockingbird-preview/dev-proxy"
+} from "@crvouga/emulates-preview/dev-proxy"
 import { api, setFetcher } from "./src/client/api.js"
 import { buildDemo, type Demo } from "./src/composition/build.js"
 import { createLabDevResources } from "./src/composition/dev.js"
@@ -101,7 +101,7 @@ test("switching Resend to Dev sends the app's email through the proxy with the d
   expect(request.method).toBe("POST")
   expect(request.url).toBe("https://api.resend.com/emails")
   expect(request.headers.get("authorization")).toBe(`Bearer ${RESEND_KEY}`)
-  expect([...request.headers.keys()].filter((name) => name.startsWith("x-mockingbird"))).toEqual([])
+  expect([...request.headers.keys()].filter((name) => name.startsWith("x-emulates"))).toEqual([])
   const body = (await request.json()) as { to: string[]; subject: string }
   expect(body.to).toEqual(["grace@example.test"])
   expect(body.subject).toMatch(/sign-in code/)

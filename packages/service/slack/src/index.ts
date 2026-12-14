@@ -1,4 +1,4 @@
-import type { FetchAPI } from "@crvouga/mockingbird-core"
+import type { FetchAPI } from "@crvouga/emulates-core"
 import {
   ProviderExpansion,
   type ProviderOptions,
@@ -6,7 +6,7 @@ import {
   seedSlack,
   selectOperations,
   slackPlugin,
-} from "@crvouga/mockingbird-http-provider"
+} from "@crvouga/emulates-http-provider"
 import {
   ADMIN_PREFIX,
   type APIOptions,
@@ -22,8 +22,8 @@ import {
   type OperationContext,
   opaqueToken,
   type Service,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { Hono } from "hono"
 import { attachmentBlockIssues, blockIssues } from "./blocks.js"
 import { syncFromExpanded, syncToExpanded } from "./expanded-state.js"
@@ -43,8 +43,8 @@ import {
   type SlackUser,
 } from "./state.js"
 
-export type { FetchAPI } from "@crvouga/mockingbird-core"
-export type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+export type { FetchAPI } from "@crvouga/emulates-core"
+export type { SqliteClient } from "@crvouga/emulates-sqlite"
 export type { OperationId, SupportedOperationId } from "./generated/openapi.js"
 export { document, operationIds, supportedOperationIds } from "./generated/openapi.js"
 export type {
@@ -67,7 +67,7 @@ export type SlackAPIOptions = APIOptions &
     /** Initial per-namespace settings (workspace identity, accepted tokens, strict channels). */
     settings?: Partial<Settings>
     /**
-     * Public namespace (`default`, or the `x-mockingbird-namespace` value). Socket records are
+     * Public namespace (`default`, or the `x-emulates-namespace` value). Socket records are
      * keyed by this, which is what `/__admin` selects. `namespace` is the storage key.
      */
     publicNamespace?: string
@@ -765,7 +765,7 @@ export class SlackAPI implements FetchAPI {
       ok: true,
       url: `https://${settings.teamDomain}.slack.com/`,
       team: settings.teamName,
-      user: bot?.name ?? "mockingbird",
+      user: bot?.name ?? "emulates",
       team_id: settings.teamId,
       user_id: settings.botUserId,
       bot_id: settings.botId,

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { createClock } from "@crvouga/mockingbird-service"
+import { createClock } from "@crvouga/emulates-service"
 import { createRuntime, META_PRESETS } from "./src/index.js"
 import { createServer } from "./src/server.js"
 import {
@@ -33,7 +33,7 @@ const harness = () => {
   const send = (events: ConversionEvent[], accessToken = TOKEN) =>
     sendConversionEvents({
       baseUrl: API,
-      pixelId: "pixel_mockingbird",
+      pixelId: "pixel_emulates",
       accessToken,
       events,
       testEventCode: "TEST42",
@@ -49,7 +49,7 @@ describe("Meta acceptance", () => {
     expect(await send([event()])).toMatchObject({ events_received: 1, messages: [] })
     expect(runtime.instance().events()).toHaveLength(1)
     expect(runtime.instance().events()[0]).toMatchObject({
-      pixelId: "pixel_mockingbird",
+      pixelId: "pixel_emulates",
       event_name: "Purchase",
       event_id: "order_42",
       action_source: "website",
@@ -100,7 +100,7 @@ describe("Meta acceptance", () => {
     const { fetchImpl } = harness()
     const first = await listInsights({
       baseUrl: API,
-      accountId: "act_mockingbird",
+      accountId: "act_emulates",
       accessToken: TOKEN,
       since: "2026-01-01",
       until: "2026-01-03",
@@ -113,7 +113,7 @@ describe("Meta acceptance", () => {
     expect(first.paging.next).toContain("after=2")
     const second = await listInsights({
       baseUrl: API,
-      accountId: "act_mockingbird",
+      accountId: "act_emulates",
       accessToken: TOKEN,
       since: "2026-01-01",
       until: "2026-01-03",
@@ -128,7 +128,7 @@ describe("Meta acceptance", () => {
   // Meta's Insights and Graph error documentation, not oracle-verified.
   const insights = async (fetchImpl: Fetch, query: Record<string, string>) => {
     const response = await fetchImpl(
-      `${API}/v26.0/act_mockingbird/insights?${new URLSearchParams({ access_token: TOKEN, ...query })}`,
+      `${API}/v26.0/act_emulates/insights?${new URLSearchParams({ access_token: TOKEN, ...query })}`,
     )
     return {
       status: response.status,
@@ -152,7 +152,7 @@ describe("Meta acceptance", () => {
     expect(total.status).toBe(200)
     expect(total.body.data).toEqual([
       {
-        account_id: "act_mockingbird",
+        account_id: "act_emulates",
         spend: "75",
         impressions: "600",
         actions: [{ action_type: "purchase", value: "6" }],
@@ -169,16 +169,16 @@ describe("Meta acceptance", () => {
     })
     expect(twoDay.body.data).toEqual([
       {
-        adset_id: "set_mockingbird",
-        ad_id: "ad_mockingbird",
+        adset_id: "set_emulates",
+        ad_id: "ad_emulates",
         ad_name: "Synthetic creative",
         date_start: "2026-01-01",
         date_stop: "2026-01-02",
         clicks: "30",
       },
       {
-        adset_id: "set_mockingbird",
-        ad_id: "ad_mockingbird",
+        adset_id: "set_emulates",
+        ad_id: "ad_emulates",
         ad_name: "Synthetic creative",
         date_start: "2026-01-03",
         date_stop: "2026-01-03",
@@ -194,7 +194,7 @@ describe("Meta acceptance", () => {
     })
     expect(daily.body.data).toEqual([
       {
-        campaign_id: "cmp_mockingbird",
+        campaign_id: "cmp_emulates",
         spend: "12.5",
         date_start: "2026-01-01",
         date_stop: "2026-01-01",
@@ -234,7 +234,7 @@ describe("Meta acceptance", () => {
   test("rate-limit presets answer codes 17 and 80004 and an expired token carries its subcode", async () => {
     const { runtime, fetchImpl } = harness()
     const read = async () =>
-      (await (await fetchImpl(`${API}/v26.0/cmp_mockingbird?access_token=${TOKEN}`)).json()) as {
+      (await (await fetchImpl(`${API}/v26.0/cmp_emulates?access_token=${TOKEN}`)).json()) as {
         error: Record<string, unknown>
       }
     runtime.applyPreset("user_request_limit", "default", { count: 1 })
@@ -259,16 +259,16 @@ describe("Meta acceptance", () => {
     expect(
       await getMarketingObject({
         baseUrl: API,
-        id: "cmp_mockingbird",
+        id: "cmp_emulates",
         accessToken: TOKEN,
         fetchImpl,
       }),
-    ).toMatchObject({ id: "cmp_mockingbird", status: "ACTIVE" })
+    ).toMatchObject({ id: "cmp_emulates", status: "ACTIVE" })
     const namespaced = (namespace: string, id: string) =>
       runtime.fetch(
-        new Request(`${API}/v26.0/pixel_mockingbird/events?access_token=${TOKEN}`, {
+        new Request(`${API}/v26.0/pixel_emulates/events?access_token=${TOKEN}`, {
           method: "POST",
-          headers: { "content-type": "application/json", "x-mockingbird-namespace": namespace },
+          headers: { "content-type": "application/json", "x-emulates-namespace": namespace },
           body: JSON.stringify({ data: [event({ event_id: id })] }),
         }),
       )
@@ -306,13 +306,13 @@ describe("Meta acceptance", () => {
     try {
       const response = await sendConversionEvents({
         baseUrl: server.url,
-        pixelId: "pixel_mockingbird",
+        pixelId: "pixel_emulates",
         accessToken: TOKEN,
         events: [event()],
         fetchImpl: fetch,
       })
       expect(response.events_received).toBe(1)
-      expect((await fetch(`${server.url}/__admin/health`)).headers.get("x-mockingbird")).toMatch(
+      expect((await fetch(`${server.url}/__admin/health`)).headers.get("x-emulates")).toMatch(
         /^meta@/,
       )
     } finally {

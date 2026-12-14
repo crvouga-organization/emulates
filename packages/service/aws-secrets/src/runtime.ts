@@ -6,8 +6,8 @@ import {
   type RequestLog,
   type ServiceRuntime,
   createRuntime as serviceRuntime,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { document } from "./generated/openapi.js"
 import {
   AWS_SECRETS_NAMESPACE,
@@ -50,7 +50,7 @@ export type AwsSecretsRuntimeOptions = {
 }
 export type AwsSecretsRuntime = ServiceRuntime<AwsSecretsAPI>
 const error = (status: number, message: string) =>
-  Response.json({ error: { type: "mockingbird_admin", message } }, { status })
+  Response.json({ error: { type: "emulates_admin", message } }, { status })
 const admin = (runtime: ServiceRuntime<AwsSecretsAPI>): AdminRoutes => ({
   "GET /secrets": ({ namespace }) =>
     Response.json({

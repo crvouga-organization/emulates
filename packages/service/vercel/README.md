@@ -1,13 +1,13 @@
-# @crvouga/mockingbird-service-vercel
+# emulates/vercel
 
-> **Vercel emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/vercel).
+> **Vercel emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/vercel).
 
-projects, deployments, domains, env vars, users, teams, file uploads, protection bypass, blob storage. Runs through Mockingbird's portable Fetch runtime with SQLite persistence, namespaces, checkpoints, faults and admin controls.
+projects, deployments, domains, env vars, users, teams, file uploads, protection bypass, blob storage. Runs through Emulates’ portable Fetch runtime with SQLite persistence, namespaces, checkpoints, faults and admin controls.
 
 ## Install
 
 ```sh
-npm install @crvouga/mockingbird-service-vercel
+npm install emulates
 ```
 
 ## Usage
@@ -15,7 +15,7 @@ npm install @crvouga/mockingbird-service-vercel
 ```ts
 import { Vercel } from "@vercel/sdk"
 import { HTTPClient } from "@vercel/sdk/lib/http.js"
-import { createRuntime } from "@crvouga/mockingbird-service-vercel"
+import { createRuntime } from "emulates/vercel"
 
 // Test setup: the emulator, seeded with one synthetic project.
 const emulator = createRuntime({ fixtures: { projects: [{ name: "fixture-app", framework: "nextjs" }] } })
@@ -44,7 +44,7 @@ user, team and deployment-list calls pass; `createProject`, `getProjects`, `filt
 ## Failed deployment fixtures
 
 ```ts
-import { createRuntime } from "@crvouga/mockingbird-service-vercel"
+import { createRuntime } from "emulates/vercel"
 
 export function failureTest(sink: (request: Request) => Promise<Response>) {
   const runtime = createRuntime({ deploymentWebhook: { signingSecret: "fixture", sink } })

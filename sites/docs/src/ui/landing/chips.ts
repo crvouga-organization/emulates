@@ -9,7 +9,7 @@ type ChipColor = "default" | "accent" | "success" | "warning" | "danger"
 export const chipClass = (color: ChipColor): string =>
   chipVariants({ color, variant: "soft", size: "sm" }).base()
 
-/** An HTTP method's color, as every Mockingbird surface draws one. */
+/** An HTTP method's color, as every Emulates surface draws one. */
 export const methodColor = (method: string): ChipColor =>
   (({ GET: "success", POST: "accent", PUT: "warning", PATCH: "warning", DELETE: "danger" })[
     method.toUpperCase()

@@ -5,7 +5,7 @@ import {
   providerServeOptions,
   providerServeValues,
   type ServeTarget,
-} from "@crvouga/mockingbird-adapter-node"
+} from "@crvouga/emulates-adapter-node"
 import { type AwsRuntime, type AwsRuntimeOptions, createRuntime } from "./runtime.js"
 export const DEFAULT_PORT = 8900
 export type AwsServerOptions = AwsRuntimeOptions & { port?: number; host?: string }
@@ -29,5 +29,5 @@ export const serveTarget: ServeTarget = {
       ...(common.adminControls !== undefined ? { adminControls: common.adminControls } : {}),
       ...(common.onLog ? { onLog: common.onLog } : {}),
     }),
-  banner: () => ["Native Mockingbird namespaces and /__admin controls"],
+  banner: () => ["Native Emulates namespaces and /__admin controls"],
 }

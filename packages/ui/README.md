@@ -1,29 +1,29 @@
-# @crvouga/mockingbird-ui
+# emulates/ui
 
-> Local emulators. Real API contracts. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on, written in isomorphic TypeScript.
+> Local emulators. Real API contracts. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on, written in isomorphic TypeScript.
 
 ## Install
 
 ```sh
-npm install @crvouga/mockingbird-ui
+npm install emulates
 ```
 
 ## Usage
 
-The design system: every Mockingbird UI (the admin, the System harness, the notifications harness, the docs site, the example apps and the pages emulators serve) is React and [HeroUI v3](https://heroui.com/docs/react/getting-started), themed once here, so they all read as one product. Only a page that imitates another product (Stripe Checkout, a vendor's own screen) breaks from it.
+The design system: every Emulates UI (the admin, the System harness, the notifications harness, the docs site, the example apps and the pages emulators serve) is React and [HeroUI v3](https://heroui.com/docs/react/getting-started), themed once here, so they all read as one product. Only a page that imitates another product (Stripe Checkout, a vendor's own screen) breaks from it.
 
 The rules:
 
 - **Prefer HeroUI.** Import `Button`, `Card`, `Table`, `Tabs`, `TextField`, `Modal`, `Alert`, `Chip`, … from `@heroui/react` directly (compound parts: `Card.Header`, `Table.Row`; events: `onPress`). Icons come from `@gravity-ui/icons`, the set HeroUI's docs use.
 - **Use the shared components** below for the patterns every surface repeats; do not rebuild a top bar, a page header, an empty or error state, a code block or a status chip.
 - **Every full-page surface has the same frame**: `AppShell` (the surface's name, its nav, then its actions ending in `ThemeSwitch`) over a `PageHeader` (the screen's title) and the content. Secondary navigation and settings go in a sidebar under the bar, never in a second bar.
-- **Keep the branding out.** Name the surface (`product="Emulators"`), not Mockingbird.
+- **Keep the branding out.** Name the surface (`product="Emulators"`), not Emulates.
 - **Style with the theme's tokens**, never raw colors: `bg-background`, `bg-surface`, `text-foreground`, `text-muted`, `border-border`, `bg-accent`, `text-danger`, … They follow light and dark on their own, so `dark:` variants are not needed.
 - **Put utility classes in `.tsx` files.** The precompiled stylesheet only scans `.tsx`.
 
 ### Theme
 
-`src/tokens.css` sets HeroUI's tokens to the docs site's identity (`docs/DESIGN.md`): neutral GitHub-like surfaces (`#f6f8fa` / `#0d1117` page, white / `#161b22` cards), blue `#2563eb` / `#58a6ff` for actions, links, focus and the current page, green, amber and pink-red for status, a 1px border ring on cards, bordered fields, a 6px base radius, and the system sans and mono font stacks (no web fonts). The mark is the 🐦‍⬛ emoji (`MOCKINGBIRD.icon`).
+`src/tokens.css` sets HeroUI's tokens to the docs site's identity (`docs/DESIGN.md`): neutral GitHub-like surfaces (`#f6f8fa` / `#0d1117` page, white / `#161b22` cards), blue `#2563eb` / `#58a6ff` for actions, links, focus and the current page, green, amber and pink-red for status, a 1px border ring on cards, bordered fields, a 6px base radius, and the system sans and mono font stacks (no web fonts). The mark is the 🧩 emoji (`EMULATES.icon`).
 
 Light and dark follow the system preference by default. `class="dark"` or `data-theme="dark"` (or `light`) on `<html>`, or on any element, pins that subtree: the switch HeroUI itself reads. `ThemeSwitch` (or `renderDocument({ rememberTheme: true })`) stores the visitor's choice under `mb:theme`, the key the docs site uses.
 
@@ -31,20 +31,20 @@ Light and dark follow the system preference by default. `class="dark"` or `data-
 
 | Import | What |
 | --- | --- |
-| `@crvouga/mockingbird-ui/styles.css` | Precompiled: Tailwind CSS v4 + HeroUI + the theme, with every utility the `.tsx` files of the Mockingbird surfaces use (see `src/stylesheet.css`). For bundlers and `<link>`. |
-| `@crvouga/mockingbird-ui/styles` | The same as a string, `MOCKINGBIRD_CSS`, for pages that inline it. |
-| `@crvouga/mockingbird-ui/theme.css` | The source, for a consumer with its own Tailwind v4 pipeline (the docs site, through `@tailwindcss/vite`): `@import "@crvouga/mockingbird-ui/theme.css"; @source "../";` |
-| `@crvouga/mockingbird-ui/tokens.css` | Only the tokens (plain CSS custom properties). |
+| `emulates/ui/styles.css` | Precompiled: Tailwind CSS v4 + HeroUI + the theme, with every utility the `.tsx` files of the Emulates surfaces use (see `src/stylesheet.css`). For bundlers and `<link>`. |
+| `emulates/ui/styles` | The same as a string, `EMULATES_CSS`, for pages that inline it. |
+| `emulates/ui/theme.css` | The source, for a consumer with its own Tailwind v4 pipeline (the docs site, through `@tailwindcss/vite`): `@import "emulates/ui/theme.css"; @source "../";` |
+| `emulates/ui/tokens.css` | Only the tokens (plain CSS custom properties). |
 
 A surface that adds a UI directory adds an `@source` line to `src/stylesheet.css` and the same glob to `turbo.json`'s build inputs.
 
 ### Shared React components
 
-From `@crvouga/mockingbird-ui/react` (peer dependencies: `react`, `react-dom`, `@heroui/react`, `@gravity-ui/icons`):
+From `emulates/ui/react` (peer dependencies: `react`, `react-dom`, `@heroui/react`, `@gravity-ui/icons`):
 
 | Component | Props |
 | --- | --- |
-| `MockingbirdProvider` | `theme?: "system" \| "light" \| "dark"`, `locale?`, `navigate?(href)` (client-side routing for HeroUI links), `className?`. One per React root; `mount` and `renderPage` add it. |
+| `EmulatesProvider` | `theme?: "system" \| "light" \| "dark"`, `locale?`, `navigate?(href)` (client-side routing for HeroUI links), `className?`. One per React root; `mount` and `renderPage` add it. |
 | `AppShell` | `product?`, `brandHref?`, `nav?: { label, href, current?, icon? }[]`, `actions?`, `footer?`, `mainProps?` (attributes for its `<main>`), `children`. Sticky top bar with the product's name; nav scrolls in its own row on a phone. One centered width (`SHELL_MAX_WIDTH`, 1536px) on every surface, so switching between them never moves the bar or the content (`fluid` is deprecated and ignored). |
 | `PageHeader` | `title`, `description?`, `actions?`, `eyebrow?`, `level?: 1 \| 2` |
 | `CenteredCard` | `title`, `description?`, `children`, `footer?`, `product?`, `notice?`, `size?: "sm" \| "md" \| "lg"`. Sign-in, consent, pairing and error pages: the brand over one card; the title is the page's `h1`. |
@@ -55,19 +55,19 @@ From `@crvouga/mockingbird-ui/react` (peer dependencies: `react`, `react-dom`, `
 | `JsonView` | `value`, plus `CodeBlock`'s `label`, `copyable`, `maxHeight`, `wrap` |
 | `KeyValueList` | `items: { label, value, mono?, id? }[]` (a `<dl>`, two columns, stacked on a phone) |
 | `StatusChip` | `status: "ok" \| "warning" \| "error" \| "info" \| "neutral"`, `children`, `size?`, `dot?`. The one mapping from meaning to color. |
-| `Brand`, `Logo` | `product?`, `href?`, `size?` / `size?`. With a `product`, just that name, no Mockingbird mark: surfaces read like any other app. Without one, the Mockingbird lockup, which only the docs site shows. |
-| `ThemeSwitch`, `useMockingbirdTheme()` | Light / dark / system, for `AppShell`'s `actions`. |
+| `Brand`, `Logo` | `product?`, `href?`, `size?` / `size?`. With a `product`, just that name, no Emulates mark: surfaces read like any other app. Without one, the Emulates lockup, which only the docs site shows. |
+| `ThemeSwitch`, `useEmulatesTheme()` | Light / dark / system, for `AppShell`'s `actions`. |
 
-`MOCKINGBIRD` (name, icon, tagline, docs and repo URLs) is exported from here and from the root.
+`EMULATES` (name, icon, tagline, docs and repo URLs) is exported from here and from the root.
 
 TypeScript: HeroUI's declarations use extensionless imports, so a package that imports `@heroui/react` sets `"module": "ESNext", "moduleResolution": "Bundler", "jsx": "react-jsx"` in its tsconfig (the surface packages already do).
 
 ### A client-side surface (SPA)
 
 ```tsx
-import { AppShell, PageHeader, StatusChip, ThemeSwitch } from "@crvouga/mockingbird-ui/react"
-import { mount } from "@crvouga/mockingbird-ui/react/client"
-import "@crvouga/mockingbird-ui/styles.css" // or <link> it, or inline MOCKINGBIRD_CSS
+import { AppShell, PageHeader, StatusChip, ThemeSwitch } from "emulates/ui/react"
+import { mount } from "emulates/ui/react/client"
+import "emulates/ui/styles.css" // or <link> it, or inline EMULATES_CSS
 import { Button } from "@heroui/react"
 
 function App() {
@@ -81,7 +81,7 @@ function App() {
 mount(document.getElementById("root") as HTMLElement, <App />)
 ```
 
-`mount(container, element, { theme?, locale?, navigate? })` wraps the element in `MockingbirdProvider`, and hydrates instead of rendering when the container is a server-rendered page's root (`[data-mockingbird-root]`, from `renderPage`) that already holds its markup; any other container is rendered into fresh.
+`mount(container, element, { theme?, locale?, navigate? })` wraps the element in `EmulatesProvider`, and hydrates instead of rendering when the container is a server-rendered page's root (`[data-emulates-root]`, from `renderPage`) that already holds its markup; any other container is rendered into fresh.
 
 ### Pages served as strings (portable runtimes)
 
@@ -91,9 +91,9 @@ An emulator serves its pages as strings from a runtime that must stay portable (
 
    ```tsx
    // src/ui/server.tsx
-   import { CenteredCard } from "@crvouga/mockingbird-ui/react"
-   import { renderPage } from "@crvouga/mockingbird-ui/react/server"
-   import { MOCKINGBIRD_CSS } from "@crvouga/mockingbird-ui/styles"
+   import { CenteredCard } from "emulates/ui/react"
+   import { renderPage } from "emulates/ui/react/server"
+   import { EMULATES_CSS } from "emulates/ui/styles"
    import { Button } from "@heroui/react"
 
    export function consentPage(props: { client: string; action: string }): string {
@@ -101,7 +101,7 @@ An emulator serves its pages as strings from a runtime that must stay portable (
        <CenteredCard product="Google" title={`Allow ${props.client}?`}>
          <form method="post" action={props.action}><Button type="submit" fullWidth>Allow</Button></form>
        </CenteredCard>,
-       { title: "Consent", css: MOCKINGBIRD_CSS },
+       { title: "Consent", css: EMULATES_CSS },
      )
    }
    ```
@@ -116,7 +116,7 @@ An emulator serves its pages as strings from a runtime that must stay portable (
    }
    ```
 
-   `scripts/bundle.ts --ssr` writes `dist-ui/server.js`: the entry with React, `react-dom/server`, HeroUI and the shared components as one minified ES module with no Node API, no `process` and no CommonJS, so it passes `bun run portability`, and with the license notices inside. `@crvouga/mockingbird-ui/styles` stays an import (one copy of the CSS per install), so the package lists `@crvouga/mockingbird-ui` in `dependencies`; React and HeroUI are build-time only (`devDependencies` in a published package). `dist-ui/` is gitignored and a turbo build output.
+   `scripts/bundle.ts --ssr` writes `dist-ui/server.js`: the entry with React, `react-dom/server`, HeroUI and the shared components as one minified ES module with no Node API, no `process` and no CommonJS, so it passes `bun run portability`, and with the license notices inside. `emulates/ui/styles` stays an import (one copy of the CSS per install), so the package lists `emulates/ui` in `dependencies`; React and HeroUI are build-time only (`devDependencies` in a published package). `dist-ui/` is gitignored and a turbo build output.
 
 3. Load it lazily where the page is served:
 
@@ -133,13 +133,13 @@ An emulator serves its pages as strings from a runtime that must stay portable (
 
    ```tsx
    // src/ui/client.tsx: the IIFE assigns these exports to the --global name
-   import { mount } from "@crvouga/mockingbird-ui/react/client"
+   import { mount } from "emulates/ui/react/client"
    export const mountInspector = (root: HTMLElement, props: InspectorProps) => mount(root, <Inspector {...props} />)
    ```
 
-   `bun ../../../packages/ui/scripts/bundle.ts --ssr src/ui/server.tsx --client src/ui/client.tsx --global MockingbirdOAuth` adds `dist-ui/client.bundle.js` (`export const BUNDLE: string`). Map it with `"#ui/client-bundle": { "types": "./src/ui/client-bundle.d.ts", "default": "./dist-ui/client.bundle.js" }` (a committed one-line `export declare const BUNDLE: string`), import it lazily beside the server module, and pass `script: { source: BUNDLE, call: "MockingbirdOAuth.mountInspector", props }` to `renderPage`.
+   `bun ../../../packages/ui/scripts/bundle.ts --ssr src/ui/server.tsx --client src/ui/client.tsx --global EmulatesOAuth` adds `dist-ui/client.bundle.js` (`export const BUNDLE: string`). Map it with `"#ui/client-bundle": { "types": "./src/ui/client-bundle.d.ts", "default": "./dist-ui/client.bundle.js" }` (a committed one-line `export declare const BUNDLE: string`), import it lazily beside the server module, and pass `script: { source: BUNDLE, call: "EmulatesOAuth.mountInspector", props }` to `renderPage`.
 
-`@crvouga/mockingbird-ui/document` is the framework-free half, safe on any request path: `renderDocument({ title, css, body?, head?, script?, theme?, rememberTheme?, lang?, rootId?, nonce? })` returns the `<!doctype html>` document (viewport, color scheme, `<title>… · Mockingbird`, the bird favicon, the stylesheet, a root `<div id="root">`, the bundle and its start call with JSON props escaped for `<script>`), plus `escapeHtml`, `scriptJson` and `scriptSource`. `renderPage(element, options)` from `@crvouga/mockingbird-ui/react/server` is `renderDocument` with `body` rendered by `renderToString`; `renderToHtml(element)` renders a fragment.
+`emulates/ui/document` is the framework-free half, safe on any request path: `renderDocument({ title, css, body?, head?, script?, theme?, rememberTheme?, lang?, rootId?, nonce? })` returns the `<!doctype html>` document (viewport, color scheme, `<title>… · Emulates`, the puzzle piece favicon, the stylesheet, a root `<div id="root">`, the bundle and its start call with JSON props escaped for `<script>`), plus `escapeHtml`, `scriptJson` and `scriptSource`. `renderPage(element, options)` from `emulates/ui/react/server` is `renderDocument` with `body` rendered by `renderToString`; `renderToHtml(element)` renders a fragment.
 
 ### The docs site (Astro)
 
@@ -147,20 +147,20 @@ An emulator serves its pages as strings from a runtime that must stay portable (
 
 ```css
 /* src/styles/app.css */
-@import "@crvouga/mockingbird-ui/theme.css";
+@import "emulates/ui/theme.css";
 @source "../";
 ```
 
 ```astro
 ---
 import "../styles/app.css"
-import { PageHeader, StatusChip } from "@crvouga/mockingbird-ui/react"
+import { PageHeader, StatusChip } from "emulates/ui/react"
 ---
-<PageHeader title="Emulators" description="Every API Mockingbird emulates." />
+<PageHeader title="Emulators" description="Every API Emulates emulates." />
 <StatusChip status="ok">Featured</StatusChip>
 ```
 
-A component with no client directive renders to HTML only; add `client:load` (or `client:visible`) to one that needs JavaScript, inside a `MockingbirdProvider`.
+A component with no client directive renders to HTML only; add `client:load` (or `client:visible`) to one that needs JavaScript, inside a `EmulatesProvider`.
 
 ### Catalog
 
@@ -168,10 +168,10 @@ Storybook's `Admin/Design system/Components` (`sites/storybook/stories/admin/des
 
 ### System preview shell
 
-Install `@crvouga/mockingbird-ui` to reuse the preview shell. Its API is framework-independent (plain DOM elements and callbacks); its UI is React and HeroUI like every other Mockingbird surface, prebuilt into `dist/system-view.js` with React and HeroUI inside, so a host app needs neither installed. The package ships JavaScript and TypeScript declarations; no workspace source paths are required.
+Install `emulates/ui` to reuse the preview shell. Its API is framework-independent (plain DOM elements and callbacks); its UI is React and HeroUI like every other Emulates surface, prebuilt into `dist/system-view.js` with React and HeroUI inside, so a host app needs neither installed. The package ships JavaScript and TypeScript declarations; no workspace source paths are required.
 
 ```ts
-import { mountSystemHarness, type SystemSurface } from "@crvouga/mockingbird-ui/system"
+import { mountSystemHarness, type SystemSurface } from "emulates/ui/system"
 
 const surfaces: SystemSurface[] = [{
   id: "example",
@@ -194,7 +194,7 @@ Switching preserves mounted surfaces. Failed mounts expose retry; destroying the
 #### Lifecycle, host URLs and preferences
 
 ```ts
-import { mountSystemHarness, type SystemHarnessStorage } from "@crvouga/mockingbird-ui"
+import { mountSystemHarness, type SystemHarnessStorage } from "emulates/ui"
 
 declare const host: HTMLElement
 declare const stream: MediaStream
@@ -227,25 +227,25 @@ const harness = mountSystemHarness(host, [{
 - **`evictHiddenAfterMs`** unmounts a surface hidden that long: its signal aborts, its disposer runs and its panel empties. Showing it again mounts it afresh, with the usual Retry if that fails. Showing it before the time is up cancels the eviction. System is never evicted. Default: never.
 - **`onShow(id)` in the options** tells the host the shown surface changed (`"system"` for System), whether by `show()`, the bar's arrows, a System row's Open or back/forward. It is called once per change, synchronously, after the address bar is written and **before** the surface's mount resolves. It is not called for the surface shown when the harness mounts (read `active()`), nor when the shown surface is shown again.
 - **`url: { read, write }`** maps surfaces to the host's own URLs instead of `syncUrl`'s `?surface=` and `route`s, and turns URL sync on. `read(location)` names the surface an address opens (`undefined` means `initial`); it runs on mount and on back/forward. After a switch, when `read` says the current address opens another surface, `write(id, location)` returns the new address (absolute or relative), which is pushed onto history; `undefined` leaves the address bar. A deep link into a surface (`/care-hub/patients/7`) is therefore left as it is.
-- **`storage`** is where the switcher's preferences live: `ROTATION_KEY`, `INCLUDED_KEY` and `ORDER_KEY`. It defaults to `localStorage`, which a same-origin app may clear on sign-out, resetting the shell; pass any `{ getItem, setItem }` (a cookie, a namespaced store the apps never clear) and nothing is written to `localStorage`. (The theme the System screen's switch picks is Mockingbird's origin-wide `mb:theme` and stays in `localStorage`.)
+- **`storage`** is where the switcher's preferences live: `ROTATION_KEY`, `INCLUDED_KEY` and `ORDER_KEY`. It defaults to `localStorage`, which a same-origin app may clear on sign-out, resetting the shell; pass any `{ getItem, setItem }` (a cookie, a namespaced store the apps never clear) and nothing is written to `localStorage`. (The theme the System screen's switch picks is Emulates’ origin-wide `mb:theme` and stays in `localStorage`.)
 - **`defaultExcluded`** leaves surfaces out of the switcher until a person switches them on, as a surface's `defaultEnabled: false` does; use it instead of seeding `ROTATION_KEY`. A missing or cleared store means these defaults, not everything on.
 
-Each surface mounts into its own panel, `section[data-surface="<id>"]` (the one shown is the one without `hidden`), and its content there is styled by the host page alone: the shell sets no background, color or font, so an app looks as it does without the harness. Each panel sits in a stage (`div.msh-stage`) with layout containment, which is what `position: fixed` inside the app is placed against: a fixed header starts under the bar, a fixed bottom navigation ends at the bottom of the app's area, neither scrolls with it, and nothing of the app can cover the bar. (An app sized with `100vh` is taller than its area by the bar; size it with `--mb-app-height` or `100%`, or give it `mount: "iframe"`.) The switcher is a 24px bar across the top of the shell (`SWITCHER_BAR_HEIGHT`), kept as quiet as possible: icons only, faint until hovered or focused, and no border. It has arrows through the surfaces at the left and a System button at the right; the shown surface's name is there for assistive technology only. It is part of the layout, so each panel starts below it and it never covers a surface; an `AppShell` inside a panel fills the panel's height (`--mb-app-height`), not the viewport's. The shell's own UI (the switcher bar, its tooltip and update toast, each panel's loading and error state, and the System screen) loads lazily on mount, so importing the module costs no React; `show()` settles once that UI has drawn. It uses Mockingbird's stylesheet scoped to its own containers (`.msh-ui`, every selector wrapped in `:where(.msh-ui)`, added to the document once as `<style id="mockingbird-system-ui">`), so Preflight and HeroUI's classes restyle nothing else on the page; only the stylesheet's `@keyframes` and `@property` registrations are global. It follows a light or dark theme pinned on `<html>` (`class` or `data-theme`, as the System screen's theme switch sets it). Without a pin it reads the page it is in: the nearest ancestor that paints a background decides light or dark, and the bar is transparent over that background (`data-blend`), so in a purple app the bar is purple and its icons are light, whatever the operating system is set to, and it follows the page when the page changes theme. A page that paints no background gets the system's theme. The test hooks: `data-testid` `system-switcher` (with `system-switcher-previous` and `-next`), `system-build-dot`, `system-update-toast`, `system-preview` (its rows `[data-row]`), `system-dev-proxy`, `system-services-summary`, the service rows `[data-service]` (`data-mode`, `data-pending`), and the app rows `ol.msh-apps > li[data-app]`.
+Each surface mounts into its own panel, `section[data-surface="<id>"]` (the one shown is the one without `hidden`), and its content there is styled by the host page alone: the shell sets no background, color or font, so an app looks as it does without the harness. Each panel sits in a stage (`div.msh-stage`) with layout containment, which is what `position: fixed` inside the app is placed against: a fixed header starts under the bar, a fixed bottom navigation ends at the bottom of the app's area, neither scrolls with it, and nothing of the app can cover the bar. (An app sized with `100vh` is taller than its area by the bar; size it with `--mb-app-height` or `100%`, or give it `mount: "iframe"`.) The switcher is a 24px bar across the top of the shell (`SWITCHER_BAR_HEIGHT`), kept as quiet as possible: icons only, faint until hovered or focused, and no border. It has arrows through the surfaces at the left and a System button at the right; the shown surface's name is there for assistive technology only. It is part of the layout, so each panel starts below it and it never covers a surface; an `AppShell` inside a panel fills the panel's height (`--mb-app-height`), not the viewport's. The shell's own UI (the switcher bar, its tooltip and update toast, each panel's loading and error state, and the System screen) loads lazily on mount, so importing the module costs no React; `show()` settles once that UI has drawn. It uses Emulates’ stylesheet scoped to its own containers (`.msh-ui`, every selector wrapped in `:where(.msh-ui)`, added to the document once as `<style id="emulates-system-ui">`), so Preflight and HeroUI's classes restyle nothing else on the page; only the stylesheet's `@keyframes` and `@property` registrations are global. It follows a light or dark theme pinned on `<html>` (`class` or `data-theme`, as the System screen's theme switch sets it). Without a pin it reads the page it is in: the nearest ancestor that paints a background decides light or dark, and the bar is transparent over that background (`data-blend`), so in a purple app the bar is purple and its icons are light, whatever the operating system is set to, and it follows the page when the page changes theme. A page that paints no background gets the system's theme. The test hooks: `data-testid` `system-switcher` (with `system-switcher-previous` and `-next`), `system-build-dot`, `system-update-toast`, `system-preview` (its rows `[data-row]`), `system-dev-proxy`, `system-services-summary`, the service rows `[data-service]` (`data-mode`, `data-pending`), and the app rows `ol.msh-apps > li[data-app]`.
 
 Application entrypoints, seeds, routing and credentials belong to the consumer. This shell supplies presentation and lifecycle only; it does not isolate untrusted code or protect secrets.
 
-The root export also provides `CSS_RESET` and `scopeReset`. Bundlers may import `@crvouga/mockingbird-ui/reset.css` as a stylesheet.
+The root export also provides `CSS_RESET` and `scopeReset`. Bundlers may import `emulates/ui/reset.css` as a stylesheet.
 
-The built-in System screen is an `AppShell` (with `ThemeSwitch`) and a `PageHeader`, and lists every surface, System included, in the order the switcher's arrows go through them. Each row (a HeroUI `Card`) shows the surface's `icon` and optional `description`, an Open button, and a HeroUI `Switch` for whether the arrows stop there; clicking anywhere on the row flips it. Drag a row by its grip, or focus the grip and use the arrow keys, Home and End, to reorder. The order persists under `ORDER_KEY`, the ids left out under `ROTATION_KEY`, and the pill's position under `DOCK_KEY`, all in `localStorage` (or the `storage` option), so a reload keeps them. An `icon` is inline SVG (`{ svg }`, trusted markup from your code), an image (`{ src }`), or a site's favicon (`{ favicon: url }`, trying `/favicon.ico` then `/apple-touch-icon.png`). Anything that fails to load falls back to the label's first letter, and no third-party icon service is asked. `SYSTEM_ICONS` has Mockingbird's own icons for `system`, `emulators` and `notifications`. Pass `services` (a `SystemServices`, such as `createDevResources(...).controls(...)` from `@crvouga/mockingbird-preview`) to list each emulated service with an Emulated | Dev switch (a HeroUI `ToggleButtonGroup`; pressing either half, or an arrow key, flips it), which sends its requests to a real non-production resource (a vendor's test mode or sandbox, a dev instance) through the dev proxy, plus a read-only Dev proxy status card (the proxy runs on the app's own origin and adds non-production credentials server-side, so the browser never sees one); services the proxy blocks show the host's reason and cannot be switched. Pass `docsUrl` for a "How dev resources work" link.
+The built-in System screen is an `AppShell` (with `ThemeSwitch`) and a `PageHeader`, and lists every surface, System included, in the order the switcher's arrows go through them. Each row (a HeroUI `Card`) shows the surface's `icon` and optional `description`, an Open button, and a HeroUI `Switch` for whether the arrows stop there; clicking anywhere on the row flips it. Drag a row by its grip, or focus the grip and use the arrow keys, Home and End, to reorder. The order persists under `ORDER_KEY`, the ids left out under `ROTATION_KEY`, and the pill's position under `DOCK_KEY`, all in `localStorage` (or the `storage` option), so a reload keeps them. An `icon` is inline SVG (`{ svg }`, trusted markup from your code), an image (`{ src }`), or a site's favicon (`{ favicon: url }`, trying `/favicon.ico` then `/apple-touch-icon.png`). Anything that fails to load falls back to the label's first letter, and no third-party icon service is asked. `SYSTEM_ICONS` has Emulates’ own icons for `system`, `emulators` and `notifications`. Pass `services` (a `SystemServices`, such as `createDevResources(...).controls(...)` from `emulates/preview`) to list each emulated service with an Emulated | Dev switch (a HeroUI `ToggleButtonGroup`; pressing either half, or an arrow key, flips it), which sends its requests to a real non-production resource (a vendor's test mode or sandbox, a dev instance) through the dev proxy, plus a read-only Dev proxy status card (the proxy runs on the app's own origin and adds non-production credentials server-side, so the browser never sees one); services the proxy blocks show the host's reason and cannot be switched. Pass `docsUrl` for a "How dev resources work" link.
 
-Pass `build` (a `SystemBuild`, such as `createLivePreview(...)` from `@crvouga/mockingbird-preview`) on a live PR preview. The switcher bar gets a status dot beside its System button, the same size whatever it shows: green, small and faint, when this tab is up to date, amber and spinning while a newer commit builds, blue when an update is ready, red when a build or update failed, grey when offline. The dot is a button labelled "Preview status: …"; hovering or focusing it shows the status, and clicking it opens System. While an update is available, a toast under the bar's right end (never over it) says "New version abc1234 ready · updating in 8s" with Update now and Not now, then "Updating…", or the error with Retry. An update that applies at once and is done within 400 ms (a dev server's, `APPLYING_TOAST_DELAY_MS`) shows no toast at all: only the dot moves. The System screen gains a Preview card above Apps: this tab's version and age, the latest deployed version, the build and the CI checks with links to their runs, the connection, an Auto-update switch and Update now. Relative times tick in place (every second under a minute, then every 15 s), each a `<time>` with the absolute time as its title. Without `build`, none of this renders. Animations stop when the person prefers reduced motion.
+Pass `build` (a `SystemBuild`, such as `createLivePreview(...)` from `emulates/preview`) on a live PR preview. The switcher bar gets a status dot beside its System button, the same size whatever it shows: green, small and faint, when this tab is up to date, amber and spinning while a newer commit builds, blue when an update is ready, red when a build or update failed, grey when offline. The dot is a button labelled "Preview status: …"; hovering or focusing it shows the status, and clicking it opens System. While an update is available, a toast under the bar's right end (never over it) says "New version abc1234 ready · updating in 8s" with Update now and Not now, then "Updating…", or the error with Retry. An update that applies at once and is done within 400 ms (a dev server's, `APPLYING_TOAST_DELAY_MS`) shows no toast at all: only the dot moves. The System screen gains a Preview card above Apps: this tab's version and age, the latest deployed version, the build and the CI checks with links to their runs, the connection, an Auto-update switch and Update now. Relative times tick in place (every second under a minute, then every 15 s), each a `<time>` with the absolute time as its title. Without `build`, none of this renders. Animations stop when the person prefers reduced motion.
 
 ```ts
-import { mountSystemHarness, type SystemBuild, type SystemSurface } from "@crvouga/mockingbird-ui"
+import { mountSystemHarness, type SystemBuild, type SystemSurface } from "emulates/ui"
 
 declare const host: HTMLElement
 declare const surfaces: SystemSurface[]
-declare const livePreview: SystemBuild // e.g. createLivePreview(...) from @crvouga/mockingbird-preview
+declare const livePreview: SystemBuild // e.g. createLivePreview(...) from emulates/preview
 
 mountSystemHarness(host, surfaces, { build: livePreview })
 ```
@@ -255,7 +255,7 @@ mountSystemHarness(host, surfaces, { build: livePreview })
 A surface can be a same-origin page in an iframe: give it `frame` in place of `mount`. The harness creates the `<iframe>` (with the surface's label as its `title`, and your `name` and `allow`), removes it when the surface is disposed, and returns it from `harness.frame(id)` while it is mounted, for hosts that call into the page.
 
 ```ts
-import { mountSystemHarness, type SystemSurface } from "@crvouga/mockingbird-ui"
+import { mountSystemHarness, type SystemSurface } from "emulates/ui"
 
 declare const host: HTMLElement
 const page = (id: string, start: string): SystemSurface => ({
@@ -292,14 +292,14 @@ harness.frame("shop")?.contentWindow // the shop page's window, once it is mount
 
 ### Your own System sections and the Data card
 
-Operator screens of your own (the feature flags the build runs with, each backend's start-up steps) belong on System. Don't add them as another surface. Pass them as `sections`. They draw after the built-in sections (Preview, Apps, Backends, Services, Data), in the order given. Each `mount(host, signal)` runs once, when System first draws, and returns its disposer (a promise of one also works). A mount that throws shows its error with Retry in that section only. The content sits inside the harness's scoped stylesheet, so it inherits Mockingbird's base styles. Section ids must be unique, made of letters, digits, `-` and `_`, and not one of `SYSTEM_SECTION_IDS`; `mountSystemHarness` throws otherwise.
+Operator screens of your own (the feature flags the build runs with, each backend's start-up steps) belong on System. Don't add them as another surface. Pass them as `sections`. They draw after the built-in sections (Preview, Apps, Backends, Services, Data), in the order given. Each `mount(host, signal)` runs once, when System first draws, and returns its disposer (a promise of one also works). A mount that throws shows its error with Retry in that section only. The content sits inside the harness's scoped stylesheet, so it inherits Emulates’ base styles. Section ids must be unique, made of letters, digits, `-` and `_`, and not one of `SYSTEM_SECTION_IDS`; `mountSystemHarness` throws otherwise.
 
-Pass `snapshot` (`save()`, `load(file)`, `reset()`, optional `fileName()`) for a Data card. Save downloads the `Blob` (default name `mockingbird-state-<time>.json`). Load (after picking a file) and Reset both ask for confirmation first, inline. A promise that rejects shows its message in the card, such as "This file was saved by another build". The same `snapshot.save` also backs the Preview card's Save before an update that resets the preview's data.
+Pass `snapshot` (`save()`, `load(file)`, `reset()`, optional `fileName()`) for a Data card. Save downloads the `Blob` (default name `emulates-state-<time>.json`). Load (after picking a file) and Reset both ask for confirmation first, inline. A promise that rejects shows its message in the card, such as "This file was saved by another build". The same `snapshot.save` also backs the Preview card's Save before an update that resets the preview's data.
 
 With `sections` or `snapshot`, System shows a section nav. Each link is a deep link, `?system=<id>` (`SYSTEM_SECTION_PARAM`), built-in ids included. With `syncUrl`, choosing a section writes it to the URL with `replaceState`. A load or reload at that URL (`?surface=system&system=flags`) opens System with that section current (`aria-current="location"` on its link, `data-current` on `[data-system-section]`) and scrolled into view. Leaving System removes the parameter.
 
 ```ts
-import { mountSystemHarness, type SystemSnapshot, type SystemSurface } from "@crvouga/mockingbird-ui"
+import { mountSystemHarness, type SystemSnapshot, type SystemSurface } from "emulates/ui"
 
 declare const host: HTMLElement
 declare const surfaces: SystemSurface[]
@@ -319,7 +319,7 @@ mountSystemHarness(host, surfaces, {
 A section that only lists facts (the feature flags a build runs with, grouped by app, with why some are off) needs no drawing code: pass a `SystemFactsSection` in `sections`, beside mount-based ones, with `load()` in place of `mount`. `load()` runs once, when System first draws, and answers groups of rows: `{ group, rows: { label, value, tone?, note? }[] }[]`. The screen draws one card per group, with a filter box (`Filter <label>`) that keeps the rows matching every word typed, in a row's label, value or note or in its group's name, and a count of the rows matched. `tone: "on"` and `"off"` draw the value as a chip, `"muted"` as faint text; `note` sits under the row. A rejected `load()` shows its error with Retry in that section only. Its id follows the same rules as any section's, and it deep-links the same way.
 
 ```ts
-import { mountSystemHarness, type SystemSurface } from "@crvouga/mockingbird-ui"
+import { mountSystemHarness, type SystemSurface } from "emulates/ui"
 
 declare const host: HTMLElement
 declare const surfaces: SystemSurface[]
@@ -348,7 +348,7 @@ While any service's `mode` is not `emulated`, the switcher bar gets a triangle b
 
 `SystemServices` takes three optional additions:
 
-- `subscribe(listener)`: call it when a mode or an availability changes outside the screen, such as in another tab, from a test harness, or when the proxy starts refusing a service. System lists again, and the bar follows. `controls()` from `@crvouga/mockingbird-preview` fires it on its own switches and, through the `storage` event, on another tab's. Every open tab of one preview is marked within a second.
+- `subscribe(listener)`: call it when a mode or an availability changes outside the screen, such as in another tab, from a test harness, or when the proxy starts refusing a service. System lists again, and the bar follows. `controls()` from `emulates/preview` fires it on its own switches and, through the `storage` event, on another tab's. Every open tab of one preview is marked within a second.
 - `lastCall` on a `SystemService` (`{ at, ok, status? }`): each row shows "Last call 42 s ago · HTTP 200" with an OK or Failed chip (`data-testid="system-service-last-call"`, `data-ok`).
 - `test(id)`: each row gets a Test button that shows the result (`{ ok, message? }`) under the row (`system-service-test-result`, `data-ok`). A rejection counts as a failed test.
 
@@ -362,10 +362,10 @@ The bar's System button (`data-testid="system-switcher-system"`) opens System fr
 
 ## App registry
 
-Declare each app once with `defineSystem` and mount the registry with `mountSystem`. The switcher order, the System screen's Apps and Backends lists, the routes and the build's part list (`system.parts()`, which `buildPreviewParts` in `@crvouga/mockingbird-preview/node` turns into `parts.json`) all come from that one declaration, so adding an app is one more entry.
+Declare each app once with `defineSystem` and mount the registry with `mountSystem`. The switcher order, the System screen's Apps and Backends lists, the routes and the build's part list (`system.parts()`, which `buildPreviewParts` in `emulates/preview/node` turns into `parts.json`) all come from that one declaration, so adding an app is one more entry.
 
 ```ts
-import { defineSystem, mountSystem } from "@crvouga/mockingbird-ui"
+import { defineSystem, mountSystem } from "emulates/ui"
 
 const system = defineSystem({
   apps: [
@@ -377,7 +377,7 @@ const system = defineSystem({
 })
 
 declare const host: HTMLElement
-declare const manifest: import("@crvouga/mockingbird-ui").PreviewLoadManifestLike // parts.json
+declare const manifest: import("emulates/ui").PreviewLoadManifestLike // parts.json
 const preview = mountSystem(host, system, { manifest, syncUrl: true })
 ```
 
@@ -386,7 +386,7 @@ const preview = mountSystem(host, system, { manifest, syncUrl: true })
 - **Off by default.** `defaultEnabled: false` keeps an app out of the arrows' rotation until it is switched on in System. The choice is kept per browser under `INCLUDED_KEY`, beside `ROTATION_KEY`.
 - **Routes.** With `syncUrl`, a deep link (`/clinician/patients/7`) opens the app that owns the path, apps without a route keep `?surface=`, and switching away and back restores each app's last path (in memory, for the tab). Routes are absolute paths on the page's origin.
 - **Lazy loading.** An app's part and the backends it names (`ensureBackends`, such as `backendControls(...).ensure`) load on its first open; the shell's first paint costs the shell and that one app. Parts marked `prefetch` load at idle priority (`requestIdleCallback`) only after the first app is up. A part loads once per pin; a failed load shows Retry in that app only and is fetched again on retry.
-- **Iframe apps** get their own document and globals. Each time the frame loads it receives a `MessagePort` (`PREVIEW_FRAME_CONNECT`) that the shell hands to `bridge`, so it reaches the same backends as inline apps; inside the frame, `acceptPreviewFrame()` from `@crvouga/mockingbird-preview` turns it into a `fetch`.
+- **Iframe apps** get their own document and globals. Each time the frame loads it receives a `MessagePort` (`PREVIEW_FRAME_CONNECT`) that the shell hands to `bridge`, so it reaches the same backends as inline apps; inside the frame, `acceptPreviewFrame()` from `emulates/preview` turns it into a `fetch`.
 - **Updating one app in place.** `preview.applyManifest(next)` compares pins (`planPartUpdate`) and swaps only what changed: backends first through `replaceBackend`, then each changed app is disposed and mounted again with its new code while every other app keeps its DOM, scroll position and state. A change to the shared runtime (the `runtime` pin), or apps or backends added or removed, is refused with a notice that says why and offers Reload. A backend whose new code fails to boot leaves the old one serving and shows the error with Retry. Feed it from `followPartUpdates` for the dev loop, or from your freshness signal in a deployed preview.
 
 `mountSystemHarness` keeps working with plain `SystemSurface`s; the registry's fields (`defaultEnabled`, `route`, `backends`, `version`, `health`) are optional there too, and `harness.update(id, next?)` and `harness.notify(notice)` are available on any harness.
@@ -396,7 +396,7 @@ const preview = mountSystem(host, system, { manifest, syncUrl: true })
 Pass the full list to `setApps` whenever a client joins, a server stops, or an emulator becomes available. Give each instance a stable ID and its own route.
 
 ```ts
-import { defineSystem, mountSystem, type PreviewApp } from "@crvouga/mockingbird-ui"
+import { defineSystem, mountSystem, type PreviewApp } from "emulates/ui"
 
 declare const host: HTMLElement
 const preview = mountSystem(host, defineSystem({ apps: [] }), { syncUrl: true })
@@ -418,7 +418,7 @@ The low-level harness accepts the same pattern through `harness.setSurfaces(surf
 
 ## Launcher page
 
-`@crvouga/mockingbird-ui/launcher` is the page a pull request links to before anything is built. It polls an on-demand build relay (`GET <relay>?pr=<n>` answers a `PreviewLaunch`; `@crvouga/mockingbird-preview`'s `createBuildRelay()` is one), starts the build of the head commit with `POST <relay>?pr=<n>`, shows it live and opens the preview when it is ready, with no refresh. It is dependency-free and needs no worker, backends or emulators.
+`emulates/ui/launcher` is the page a pull request links to before anything is built. It polls an on-demand build relay (`GET <relay>?pr=<n>` answers a `PreviewLaunch`; `emulates/preview`'s `createBuildRelay()` is one), starts the build of the head commit with `POST <relay>?pr=<n>`, shows it live and opens the preview when it is ready, with no refresh. It is dependency-free and needs no worker, backends or emulators.
 
 - **Starting**: an `idle` state sends exactly one start request per head commit, across rerenders, a second mount (React StrictMode) and repeated polls; a failed start (network error, HTTP 429 or any non-2xx) is forgotten so the next poll retries.
 - **Building**: a Queued → Building → Publishing → Ready stepper, the CI steps with friendly labels ("Run actions/checkout@v4" reads "Getting the code"; unknown names lose a leading "Run "), elapsed time ticking every second from the run's start, a progress bar from `estimateSeconds` that stops at 95% until the preview is live (indeterminate without an estimate), and a link to the build log. When an older commit is live it offers "Open the current version (abc1234)".
@@ -446,7 +446,7 @@ A static page served at `/pr/<number>` (the prefix is configurable; `/pr/0`, lea
 
 ```ts
 // launcher.js
-import { startPreviewLauncher } from "@crvouga/mockingbird-ui/launcher"
+import { startPreviewLauncher } from "emulates/ui/launcher"
 
 startPreviewLauncher({ relay: "/api/preview-launch", prefix: "/pr/" })
 ```
@@ -454,7 +454,7 @@ startPreviewLauncher({ relay: "/api/preview-launch", prefix: "/pr/" })
 Or mount it into your own page:
 
 ```ts
-import { mountPreviewLauncher } from "@crvouga/mockingbird-ui/launcher"
+import { mountPreviewLauncher } from "emulates/ui/launcher"
 
 declare const host: HTMLElement
 const launcher = mountPreviewLauncher(host, { pullRequest: 42, relay: "/api/preview-launch", stay: true })
@@ -466,14 +466,14 @@ Inject `fetch`, `now` and `timers` to drive it in tests; `launcherView(input, no
 
 ## API
 
-- `@crvouga/mockingbird-ui/react`, `/react/server`, `/react/client`, `/document`, `/styles`, `/styles.css`, `/theme.css`, `/tokens.css`: the design system, above.
-- `MOCKINGBIRD`: the project's name, mark, tagline and URLs.
+- `emulates/ui/react`, `/react/server`, `/react/client`, `/document`, `/styles`, `/styles.css`, `/theme.css`, `/tokens.css`: the design system, above.
+- `EMULATES`: the project's name, mark, tagline and URLs.
 - `mountSystemHarness`: mounts lazy application surfaces and manages switching and teardown.
 - `SystemSurface`, `SystemHarness`, `SystemHarnessOptions`: TypeScript lifecycle contracts (`onShow`/`onHide`, `evictHiddenAfterMs`, the host's `onShow(id)`, `url`, `storage`, `defaultExcluded`).
 - `SystemHarnessUrl`, `SystemHarnessStorage`: the `url` mapping and the preferences store.
 - `SystemServices`, `SystemService`, `SystemServiceMode`, `SystemDevStatus`: what the System screen lists and switches.
 - `SystemBuild`, `SystemBuildState`: a live preview's build, checks, connection and pending update, and the actions on it (`applyUpdate`, `postpone`, `setAutoUpdate`), for the switcher's status dot, the update toast and System's Preview card. `update.resetsData: true` marks an update that resets the preview's in-tab data (its `stateVersion` differs): the toast says "New version abc1234 resets this preview's data" without a countdown (`data-resets-data="true"`), and the Preview card says it too (`data-testid="system-preview-resets-data"`) with **Save** before **Update now** when the System screen has a snapshot to save (`{ save(): Promise<Blob> }`, downloaded as `preview-data-<sha>`). Such an update applies only when the person presses Update now.
-- `SystemIcon`, `SYSTEM_ICONS`: a surface's icon, and Mockingbird's icons for the surfaces it provides.
+- `SystemIcon`, `SYSTEM_ICONS`: a surface's icon, and Emulates’ icons for the surfaces it provides.
 - `ROTATION_KEY`, `ORDER_KEY`, `INCLUDED_KEY`: the storage keys of the surfaces left out of the switcher, of its order, and of the off-by-default surfaces switched on. `DOCK_KEY` is deprecated: the switcher is a fixed bar and keeps no position.
 - `SWITCHER_BAR_HEIGHT`: the height of the switcher bar, in CSS pixels.
 - `FRAME_PATHS_KEY`, `DEFAULT_FRAME_READY_TIMEOUT_MS`: the storage key of each `frame` surface's last inner path, and how long a `frame` surface may take to become ready unless `readyTimeoutMs` says otherwise (30 s).
@@ -491,6 +491,6 @@ Inject `fetch`, `now` and `timers` to drive it in tests; `launcherView(input, no
 - `DEFAULT_PREVIOUS_SHORTCUT`, `DEFAULT_NEXT_SHORTCUT`: the shortcuts that step through the apps unless `switchShortcuts` says otherwise.
 - `CSS_RESET`: stylesheet string for a document.
 - `scopeReset`: scopes the reset to a widget.
-- `@crvouga/mockingbird-ui/reset.css`: stylesheet asset for bundlers.
-- `@crvouga/mockingbird-ui/launcher`: `mountPreviewLauncher`, `startPreviewLauncher`, `matchLauncherPath`, `launcherView`, `parseLaunch`, `createLauncherController`, `PREVIEW_LAUNCHER_HEAD`, `PREVIEW_LAUNCHER_CSS` and the `PreviewLaunch` type (also exported from the root).
-- `@crvouga/mockingbird-ui/freshness` (also exported from the root): `mountFreshnessIndicator(host, { freshness, onUpdate?, compareUrl?, now? })` draws a quiet dot and one line saying whether a newer build is building, live or failed, with **Update now** (one app's part, or a reload), **What changed** (the commit range) and **Keep this version**. `freshnessBuild({ freshness, onUpdate?, pr?, auto? })` turns the same signal into a `SystemBuild` for `mountSystemHarness(…, { build })`: the switcher's dot, the update toast and System's Preview card. `freshnessView(value, now, kept?)` is the pure view model and `FRESHNESS_CSS` its stylesheet. A `FreshnessIdentity` may carry `stateVersion`; a newer live build with a different one is `resetsData` on the `SystemBuild`, says "Updating resets this preview's data." in the indicator, and is never applied on its own, even with `auto`. `freshness` is `watchFreshness()` from `@crvouga/mockingbird-preview/freshness` (structurally a `FreshnessFeed` of `FreshnessValue`s). The default update is `location.reload()`, which keeps no in-memory state: pass `onUpdate` to swap one app's code in place or to restore a snapshot.
+- `emulates/ui/reset.css`: stylesheet asset for bundlers.
+- `emulates/ui/launcher`: `mountPreviewLauncher`, `startPreviewLauncher`, `matchLauncherPath`, `launcherView`, `parseLaunch`, `createLauncherController`, `PREVIEW_LAUNCHER_HEAD`, `PREVIEW_LAUNCHER_CSS` and the `PreviewLaunch` type (also exported from the root).
+- `emulates/ui/freshness` (also exported from the root): `mountFreshnessIndicator(host, { freshness, onUpdate?, compareUrl?, now? })` draws a quiet dot and one line saying whether a newer build is building, live or failed, with **Update now** (one app's part, or a reload), **What changed** (the commit range) and **Keep this version**. `freshnessBuild({ freshness, onUpdate?, pr?, auto? })` turns the same signal into a `SystemBuild` for `mountSystemHarness(…, { build })`: the switcher's dot, the update toast and System's Preview card. `freshnessView(value, now, kept?)` is the pure view model and `FRESHNESS_CSS` its stylesheet. A `FreshnessIdentity` may carry `stateVersion`; a newer live build with a different one is `resetsData` on the `SystemBuild`, says "Updating resets this preview's data." in the indicator, and is never applied on its own, even with `auto`. `freshness` is `watchFreshness()` from `emulates/preview/freshness` (structurally a `FreshnessFeed` of `FreshnessValue`s). The default update is `location.reload()`, which keeps no in-memory state: pass `onUpdate` to swap one app's code in place or to restore a snapshot.

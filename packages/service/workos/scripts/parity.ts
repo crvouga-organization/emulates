@@ -1,4 +1,4 @@
-import { CredentialError, loadCredentials } from "@crvouga/mockingbird-credentials"
+import { CredentialError, loadCredentials } from "@crvouga/emulates-credentials"
 import { WorkOSAPI } from "../src/index.js"
 
 let key: string

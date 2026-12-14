@@ -7,8 +7,8 @@ import {
   type MockControls,
   type RequestLog,
   type ServiceRuntime,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { document } from "./generated/openapi.js"
 import { apiKeyCredential, WEARABLES_NAMESPACE, WearablesAPI } from "./index.js"
 import type { Settings } from "./state.js"

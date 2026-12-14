@@ -1,1 +1,1 @@
-export * from "@crvouga/mockingbird-mqtt-broker"
+export * from "@crvouga/emulates-mqtt-broker"

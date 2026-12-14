@@ -362,7 +362,7 @@ test("seeded decisions replay across instances, reset and snapshot; behavior adm
   ).toBe(401)
   const scenarios = await runtime.fetch(
     new Request(`${origin}/__admin/scenarios`, {
-      headers: { "x-mockingbird-admin-key": "fixture" },
+      headers: { "x-emulates-admin-key": "fixture" },
     }),
   )
   expect(Object.keys(await scenarios.json())).toEqual(Object.keys(OAUTH_SCENARIOS))
@@ -490,7 +490,7 @@ test("ID-token faults compose through the behavior admin route and presets", asy
     runtime.fetch(
       new Request(`${origin}/__admin${path}`, {
         ...init,
-        headers: { "content-type": "application/json", "x-mockingbird-admin-key": "fixture" },
+        headers: { "content-type": "application/json", "x-emulates-admin-key": "fixture" },
       }),
     )
   const put = await admin("/behavior", {
@@ -673,12 +673,12 @@ test("only Google skips consent after choosing an account; other providers keep 
   }
 })
 
-test("Mockingbird UI remembers the appearance and Apple form-post scripts share one CSP nonce", async () => {
+test("Emulates UI remembers the appearance and Apple form-post scripts share one CSP nonce", async () => {
   const api = make("apple")
   const { result, html, consent } = await login(api)
-  // Mockingbird's own chrome, not an imitation of the provider's sign-in page.
-  expect(consent).toContain("<title>Review access · OAuth · Mockingbird</title>")
-  expect(consent).toContain("data-mockingbird-brand")
+  // Emulates’ own chrome, not an imitation of the provider's sign-in page.
+  expect(consent).toContain("<title>Review access · OAuth · Emulates</title>")
+  expect(consent).toContain("data-emulates-brand")
   // The visitor's light or dark choice (`mb:theme`) applies before first paint.
   expect(consent).toContain('localStorage.getItem("mb:theme")')
   const csp = result.headers.get("content-security-policy") ?? ""

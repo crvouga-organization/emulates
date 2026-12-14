@@ -1,4 +1,4 @@
-/*! Adapted from vercel-labs/emulate (Apache-2.0), modified for Mockingbird. See port.json, LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
+/*! Adapted from vercel-labs/emulate (Apache-2.0), modified for Emulates. See port.json, LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
 import type { InspectorTab, RouteContext, WebhookDelivery, WebhookSubscription } from "../../core/index.js";
 import { chip, renderInspectorPage, section, table, type Block, type Inline, type Rich } from "../../core/index.js";
 import { getSlackStore } from "../store.js";

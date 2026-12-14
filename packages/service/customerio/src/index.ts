@@ -1,4 +1,4 @@
-import type { FetchAPI } from "@crvouga/mockingbird-core"
+import type { FetchAPI } from "@crvouga/emulates-core"
 import {
   type APIOptions,
   annotateResponse,
@@ -15,8 +15,8 @@ import {
   jsonRes,
   type OperationContext,
   type Service,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import type { Hono } from "hono"
 import { archivedMessage } from "./archive.js"
 import { newsletterMetadata, prepareContent, registerContent } from "./content.js"
@@ -44,8 +44,8 @@ import {
   type TransactionalMessage,
 } from "./state.js"
 
-export type { FetchAPI } from "@crvouga/mockingbird-core"
-export type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+export type { FetchAPI } from "@crvouga/emulates-core"
+export type { SqliteClient } from "@crvouga/emulates-sqlite"
 export type { OperationId, SupportedOperationId } from "./generated/openapi.js"
 export { document, operationIds, supportedOperationIds } from "./generated/openapi.js"
 export type {
@@ -685,7 +685,7 @@ export class CustomerIoAPI implements FetchAPI {
       return appError(400, "platform: values other than all require web push")
     }
     if (body.queue_draft === true) {
-      return appError(400, "queue_draft: drafts are not modelled by the Mockingbird emulator")
+      return appError(400, "queue_draft: drafts are not modelled by the Emulates emulator")
     }
     const customData = isRecord(body.custom_data) ? body.custom_data : null
     for (const [key, value] of Object.entries(customData ?? {})) {

@@ -1,6 +1,6 @@
 ---
-import catalog from "virtual:mockingbird/catalog"
-import { ThemeSwitch } from "@crvouga/mockingbird-ui/react"
+import catalog from "virtual:emulates/catalog"
+import { ThemeSwitch } from "@crvouga/emulates-ui/react"
 import InlineScript from "../components/InlineScript.astro"
 import { IDENTITY, MARK_HREF, RISK_DISCLAIMER, SOCIAL_CARD } from "../lib/content.ts"
 import { inline } from "../lib/inline.ts"
@@ -21,7 +21,7 @@ interface Props {
   noindex?: boolean
   /** The address to index when this content is also served elsewhere; defaults to this page's own. */
   canonicalPath?: string
-  /** The full `<title>`, without the " · Mockingbird" suffix `title` gets. For the homepage. */
+  /** The full `<title>`, without the " · Emulates" suffix `title` gets. For the homepage. */
   fullTitle?: string
   /** schema.org nodes for this page, written as one JSON-LD `@graph` (src/lib/structured-data.ts). */
   jsonLd?: JsonLdNode[]

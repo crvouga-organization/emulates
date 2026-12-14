@@ -85,7 +85,7 @@ const setup = (options: SlackRuntimeOptions = {}) => {
         method: get ? "GET" : "POST",
         headers: {
           "content-type": "application/json; charset=utf-8",
-          "x-mockingbird-namespace": namespace,
+          "x-emulates-namespace": namespace,
           ...(token ? { authorization: `Bearer ${token}` } : {}),
         },
         ...(!get ? { body: JSON.stringify(params) } : {}),
@@ -283,7 +283,7 @@ test("seed human messages in a DM and channel without sending or impersonating t
     runtime.fetch(
       new Request(`http://mock.local/__admin/${path}`, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-mockingbird-namespace": namespace },
+        headers: { "content-type": "application/json", "x-emulates-namespace": namespace },
         body: JSON.stringify(body),
       }),
     )

@@ -12,7 +12,7 @@ import {
   type TransportInfo,
   takeConnackFault,
   webSocketNamespace,
-} from "@crvouga/mockingbird-mqtt-broker"
+} from "@crvouga/emulates-mqtt-broker"
 import {
   type AdminRoutes,
   type Clock,
@@ -24,8 +24,8 @@ import {
   resolveAdminPrefix,
   runtimeClock,
   type ServiceRuntime,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { document } from "./generated/openapi.js"
 import { apiKeyCredential, EMQX_NAMESPACE, EmqxAPI } from "./index.js"
 import type { SettingsPatch } from "./state.js"
@@ -106,7 +106,7 @@ export type EmqxRuntime = ServiceRuntime<EmqxAPI> & {
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
 const adminError = (status: number, message: string) =>
-  json(status, { error: { type: "mockingbird_admin", message } })
+  json(status, { error: { type: "emulates_admin", message } })
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
@@ -198,7 +198,7 @@ const adminRoutes = (runtime: ServiceRuntime<EmqxAPI>): AdminRoutes => ({
 })
 
 /**
- * The EMQX emulator with Mockingbird's full service contract: `/__admin/health`, `/__admin/*`,
+ * The EMQX emulator with Emulates’ full service contract: `/__admin/health`, `/__admin/*`,
  * namespaces by header, by `/__admin/ns/<name>` path prefix, or by API key
  * (`PUT /__admin/credentials {"credentials": {"<api key>": "<namespace>"}}`), clock control,
  * fault presets and a request journal. MQTT clients reach it through `attach`.

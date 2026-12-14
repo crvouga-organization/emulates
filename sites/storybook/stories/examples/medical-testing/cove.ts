@@ -9,7 +9,7 @@
  * the docs site embeds it, with the design system's stylesheet in the document. So its `play`
  * functions use `person()` here rather than `hands()`, which reaches into a frame.
  */
-import { MOCKINGBIRD_CSS } from "@crvouga/mockingbird-ui/styles"
+import { EMULATES_CSS } from "@crvouga/emulates-ui/styles"
 import type { StoryObj } from "@storybook/html-vite"
 import { userEvent } from "storybook/test"
 import {
@@ -121,10 +121,10 @@ export async function start(setup: Setup = {}): Promise<Demo> {
 
 /** The design system's stylesheet, once per preview document, as `composition/browser.ts` adds it. */
 function styles(): void {
-  if (document.getElementById("mockingbird-example-styles")) return
+  if (document.getElementById("emulates-example-styles")) return
   const style = document.createElement("style")
-  style.id = "mockingbird-example-styles"
-  style.textContent = MOCKINGBIRD_CSS
+  style.id = "emulates-example-styles"
+  style.textContent = EMULATES_CSS
   document.head.append(style)
 }
 
@@ -142,7 +142,7 @@ export function draw(demo: Demo, route?: Route): HTMLElement {
   }
   if (route && route !== "dashboard") {
     const observer = new MutationObserver(() => {
-      if (!root.querySelector("[data-mockingbird-shell]")) return
+      if (!root.querySelector("[data-emulates-shell]")) return
       observer.disconnect()
       navigate(route)
     })

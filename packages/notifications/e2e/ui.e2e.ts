@@ -8,10 +8,10 @@
  * It is not part of `bun test`, which runs without a browser.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { createServer as fcm } from "@crvouga/mockingbird-service-fcm/server"
-import { createServer as resend } from "@crvouga/mockingbird-service-resend/server"
-import { createServer as slack } from "@crvouga/mockingbird-service-slack/server"
-import { createServer as twilio } from "@crvouga/mockingbird-service-twilio/server"
+import { createServer as fcm } from "@crvouga/emulates-service-fcm/server"
+import { createServer as resend } from "@crvouga/emulates-service-resend/server"
+import { createServer as slack } from "@crvouga/emulates-service-slack/server"
+import { createServer as twilio } from "@crvouga/emulates-service-twilio/server"
 import { type Browser, chromium, type Page } from "@playwright/test"
 import { NotificationClient, selectors, TEST_IDS } from "../src/index.js"
 import { createServer, type NotificationServer } from "../src/server.js"
@@ -150,7 +150,7 @@ describe("harness UI through its test ids", () => {
     expect(await message.getAttribute("data-service")).toBe("slack")
     expect(await message.getAttribute("data-method")).toBe("chat.postMessage")
     await expect(message.getByTestId(TEST_IDS.chatMessageAuthor).textContent()).resolves.toBe(
-      "Mockingbird Bot",
+      "Emulates Bot",
     )
     await expect(message.getByTestId(TEST_IDS.chatMessageBlocks).innerHTML()).resolves.toContain(
       "<b>#1042</b>",

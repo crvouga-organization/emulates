@@ -231,13 +231,13 @@ test("unsupported schema keywords and synthesis limits are explicit, while a val
     response_format: response_format({ type: "string", not: { const: "wrong" } }),
   })
   expect(unsupported.status).toBe(400)
-  expect((await unsupported.json()).error.code).toBe("mockingbird_unsupported")
+  expect((await unsupported.json()).error.code).toBe("emulates_unsupported")
   expect(runtime.instance("default").state.scripts.list()[0]?.value.consumed).toBe(false)
   const regex = response_format({ type: "string", pattern: "^xyz!$" })
   expect((await c.chat({ ...request, response_format: regex })).status).toBe(200)
   const absent = await c.chat({ ...request, response_format: regex })
   expect(absent.status).toBe(400)
-  expect((await absent.json()).error.code).toBe("mockingbird_unsupported")
+  expect((await absent.json()).error.code).toBe("emulates_unsupported")
 })
 
 test("strict schemas validate nested requirements and malformed bounds before consumption", async () => {

@@ -1,7 +1,7 @@
 {
-  "name": "@crvouga/mockingbird-fleet",
+  "name": "@crvouga/emulates-fleet",
   "version": "0.0.0-development",
-  "description": "Vendor-neutral fleet lifecycle, discovery, archives and control client for Mockingbird emulators.",
+  "description": "Vendor-neutral fleet lifecycle, discovery, archives and control client for Emulates emulators.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -29,26 +29,22 @@
     }
   },
   "bin": {
-    "mockingbird-fleet": "./dist/cli.js",
-    "mockingbird": "./dist/cli.js"
-  },
-  "publishConfig": {
-    "access": "public",
-    "provenance": true
+    "emulates-fleet": "./dist/cli.js",
+    "emulates": "./dist/cli.js"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/crvouga-organization/mockingbird.git",
+    "url": "git+https://github.com/crvouga-organization/emulates.git",
     "directory": "packages/adapters/fleet"
   },
-  "homepage": "https://github.com/crvouga-organization/mockingbird/tree/main/packages/adapters/fleet#readme",
+  "homepage": "https://github.com/crvouga-organization/emulates/tree/main/packages/adapters/fleet#readme",
   "keywords": [
-    "mockingbird",
+    "emulates",
     "fleet",
     "emulator",
     "testing"
   ],
-  "mockingbird": {
+  "emulates": {
     "runtime": "node",
     "layer": "adapter",
     "entries": {
@@ -65,24 +61,26 @@
     "portability": "bun ../../../scripts/portability.ts"
   },
   "dependencies": {
-    "@crvouga/mockingbird-notifications": "workspace:*",
+    "@crvouga/emulates-notifications": "workspace:*",
     "yaml": "2.9.0",
-    "@crvouga/mockingbird-runtime": "workspace:*"
+    "@crvouga/emulates-runtime": "workspace:*"
   },
   "devDependencies": {
-    "@crvouga/mockingbird-adapter-node": "workspace:*",
-    "@crvouga/mockingbird-service-twilio": "workspace:*",
+    "@crvouga/emulates-adapter-node": "workspace:*",
+    "@crvouga/emulates-service-twilio": "workspace:*",
     "@types/node": "22.20.1",
     "esbuild": "0.28.2",
     "miniflare": "5.20261006.1-alpha",
-    "@crvouga/mockingbird-service-postgres": "workspace:*",
-    "@crvouga/mockingbird-service-redis": "workspace:*",
-    "@crvouga/mockingbird-service-cognito": "workspace:*",
-    "@crvouga/mockingbird-service-sqlite": "workspace:*",
-    "@crvouga/mockingbird-service": "workspace:*",
-    "@crvouga/mockingbird-core": "workspace:*",
-    "@crvouga/mockingbird-service-oauth": "workspace:*",
-    "@crvouga/mockingbird-parity": "workspace:*",
-    "@crvouga/mockingbird-service-elevenlabs": "workspace:*"
-  }
+    "@crvouga/emulates-service-postgres": "workspace:*",
+    "@crvouga/emulates-service-redis": "workspace:*",
+    "@crvouga/emulates-service-cognito": "workspace:*",
+    "@crvouga/emulates-service-sqlite": "workspace:*",
+    "@crvouga/emulates-service": "workspace:*",
+    "@crvouga/emulates-core": "workspace:*",
+    "@crvouga/emulates-service-oauth": "workspace:*",
+    "@crvouga/emulates-parity": "workspace:*",
+    "@crvouga/emulates-service-elevenlabs": "workspace:*"
+  },
+  "private": true,
+  "emulatesEntry": true
 }

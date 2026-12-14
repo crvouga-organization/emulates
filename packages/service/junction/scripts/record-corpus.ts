@@ -1,6 +1,6 @@
 /** Record a private Junction sandbox corpus with JUNCTION_API_KEY. */
 import { access, writeFile } from "node:fs/promises"
-import { loadCredentials } from "@crvouga/mockingbird-credentials"
+import { loadCredentials } from "@crvouga/emulates-credentials"
 import { DEFAULT_JUNCTION_BASE_URL, isSandboxKey, pullCorpus } from "../src/corpus-tools.js"
 
 const argv = Bun.argv.slice(2)

@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-postgres
+# emulates/postgres
 
-> **PostgreSQL emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/postgres).
+> **PostgreSQL emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/postgres).
 
 Pure TypeScript, completely in-memory PostgreSQL engine aiming for **PostgreSQL 18 SQL dialect
 parity** (same statements, same results). Use it in tests (or the browser) wherever you want real
@@ -17,12 +17,12 @@ isolation.
 - **Synchronous**, ESM-only API (no Promises, no `require`)
 - **SQL dialect verified** against real PostgreSQL 18.3 (PGlite by default; optional native server)
   via differential contracts and a fail-closed gate
-- In-process it is **not** a drop-in for the `pg` / `postgres.js` client APIs or on-disk clusters, but it also ships an **optional wire-protocol server** (`@crvouga/mockingbird-service-postgres/wire`, Node/Bun) that unmodified clients connect to over TCP, or over injected streams in a browser or worker (`/transport`)
+- In-process it is **not** a drop-in for the `pg` / `postgres.js` client APIs or on-disk clusters, but it also ships an **optional wire-protocol server** (`emulates/postgres/wire`, Node/Bun) that unmodified clients connect to over TCP, or over injected streams in a browser or worker (`/transport`)
 - Intentional differences: deterministic `random()` / `now()` by default, and a custom snapshot
   format (not `pg_dump`)
 
-It is not a Mockingbird HTTP emulator and is not the storage engine Mockingbird's HTTP emulators use (they
-use the SQLite-dialect [`@crvouga/mockingbird-service-sqlite`](https://github.com/crvouga/mockingbird/tree/main/packages/service/sqlite#readme)
+It is not an Emulates HTTP emulator and is not the storage engine Emulates’ HTTP emulators use (they
+use the SQLite-dialect [`emulates/sqlite`](https://github.com/crvouga-organization/emulates/tree/main/packages/service/sqlite#readme)
 through the `SqliteClient` port). Use this package as the database for your own code under test.
 
 ### Documentation
@@ -34,21 +34,21 @@ Files marked (shipped) are included in the npm package next to this README.
 | [COMPATIBILITY.md](./COMPATIBILITY.md) (shipped) | Feature matrix + verify commands |
 | [COMPATIBILITY-AUDIT.md](./COMPATIBILITY-AUDIT.md) (shipped) | Audit evidence |
 | [AGENTS.md](./AGENTS.md) (shipped) | Contributor docs: architecture, how to change code, test/compat gates |
-| [DROP-IN-CONTRACT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/postgres/docs/DROP-IN-CONTRACT.md) | Falsifiable drop-in claim (what "same" means) |
-| [PROOF.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/postgres/docs/PROOF.md) | Evidence argument + what is not proven |
-| [GAP-ANALYSIS.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/postgres/docs/GAP-ANALYSIS.md) | Gap analysis vs the full PostgreSQL surface |
-| [GAP-CATALOG.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/postgres/docs/GAP-CATALOG.md) | Current unproven / thin / intentional inventory |
-| [DIVERGENCES.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/postgres/DIVERGENCES.md) | Auto-generated intentional divergences (machine-readable: `compat/divergences.json`, shipped) |
-| [PERFORMANCE.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/postgres/benchmarks/PERFORMANCE.md) | Performance notes |
+| [DROP-IN-CONTRACT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/postgres/docs/DROP-IN-CONTRACT.md) | Falsifiable drop-in claim (what "same" means) |
+| [PROOF.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/postgres/docs/PROOF.md) | Evidence argument + what is not proven |
+| [GAP-ANALYSIS.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/postgres/docs/GAP-ANALYSIS.md) | Gap analysis vs the full PostgreSQL surface |
+| [GAP-CATALOG.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/postgres/docs/GAP-CATALOG.md) | Current unproven / thin / intentional inventory |
+| [DIVERGENCES.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/postgres/DIVERGENCES.md) | Auto-generated intentional divergences (machine-readable: `compat/divergences.json`, shipped) |
+| [PERFORMANCE.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/postgres/benchmarks/PERFORMANCE.md) | Performance notes |
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-postgres
-# or: bun add -d @crvouga/mockingbird-service-postgres
+npm install -D emulates
+# or: bun add -d emulates
 ```
 
-Requires Node.js >= 20 or Bun >= 1.1 (`engines`); the rest of Mockingbird targets Node >= 22 /
+Requires Node.js >= 20 or Bun >= 1.1 (`engines`); the rest of Emulates targets Node >= 22 /
 Bun >= 1.2. The package is **ESM only** and has no runtime dependencies. Install it as a regular
 dependency instead of `-D` if you ship it to the browser.
 
@@ -56,8 +56,8 @@ dependency instead of `-D` if you ship it to the browser.
 
 ```ts
 import pg from "pg"
-import { Snapshot } from "@crvouga/mockingbird-service-postgres"
-import { serve } from "@crvouga/mockingbird-service-postgres/wire"
+import { Snapshot } from "emulates/postgres"
+import { serve } from "emulates/postgres/wire"
 
 // Test setup: start the emulator on a free port.
 const server = await serve({ port: 0 })
@@ -105,7 +105,7 @@ wire server) runs until the statement returns. One slow statement therefore look
 process. To find it, register a statement observer and log what crosses a threshold:
 
 ```ts
-import { Database } from "@crvouga/mockingbird-service-postgres"
+import { Database } from "emulates/postgres"
 
 const db = new Database({
   // called after each statement that took at least slowStatementMs (0, the default, reports all)
@@ -123,7 +123,7 @@ reported one statement at a time. Bound parameter values are left out unless you
 that throws is ignored, and branches or snapshots opened from the database do not inherit it. The
 wire server takes the same options, `serve({ onStatement, slowStatementMs, includeParams })` (events
 add the connection's `pid`; the duration includes time spent waiting for the engine or a lock), and
-the CLI prints them with `mockingbird-postgres serve --slow-ms 250`. The admin surface keeps the most
+the CLI prints them with `emulates-postgres serve --slow-ms 250`. The admin surface keeps the most
 recent slow statements of each namespace for its "Slow queries" view:
 `createAdmin({ database, slowStatementMs: 250, slowStatementLimit: 50 })` serves them, newest first and
 without parameters, at `GET /__admin/sql/slow-statements` (and `admin.slowStatements(namespace?)`).
@@ -139,8 +139,8 @@ writes); with the embedded `Database`, `seed.open()` is the same fork without a 
 ```ts
 import { afterEach, beforeEach, expect, test } from "bun:test"
 import pg from "pg"
-import { Database } from "@crvouga/mockingbird-service-postgres"
-import { type PostgresServer, serve } from "@crvouga/mockingbird-service-postgres/wire"
+import { Database } from "emulates/postgres"
+import { type PostgresServer, serve } from "emulates/postgres/wire"
 
 // Test setup: build the template once, then boot a server from it for every test.
 const template = new Database()
@@ -182,7 +182,7 @@ strings, as they do against a real server:
 
 ```ts
 import pg from "pg"
-import { serve } from "@crvouga/mockingbird-service-postgres/wire"
+import { serve } from "emulates/postgres/wire"
 
 // Test setup: start the emulator and give the pool its connection string.
 const server = await serve({ port: 0 })
@@ -217,7 +217,7 @@ in a local multi-service stack — start the frontend/backend v3 server. It need
 `node:net`, so it is a separate Node/Bun entry (`/wire`) and the main package stays browser-safe.
 
 ```ts
-import { serve } from "@crvouga/mockingbird-service-postgres/wire"
+import { serve } from "emulates/postgres/wire"
 
 const server = await serve({ port: 0 }) // 0 → a free port, reported as server.port
 // server.connectionString — postgres://postgres@127.0.0.1:<port>/postgres
@@ -236,12 +236,12 @@ seed` forks `seed` through the same copy-on-write snapshot path as `Snapshot.ope
 are available through `pg_database` and `server.databaseNames()`, while
 `server.getDatabase(name)` and `server.snapshot(name)` provide programmatic test controls.
 
-Or from the command line (installs a `mockingbird-postgres` bin):
+Or from the command line (installs a `emulates-postgres` bin):
 
 ```bash
-mockingbird-postgres serve --port 55432            # trust auth
-mockingbird-postgres serve postgres://postgres:secret@0.0.0.0:55432/app --log
-mockingbird-postgres serve --port 55432 --durable ./.postgres   # commits survive a restart
+emulates-postgres serve --port 55432            # trust auth
+emulates-postgres serve postgres://postgres:secret@0.0.0.0:55432/app --log
+emulates-postgres serve --port 55432 --durable ./.postgres   # commits survive a restart
 ```
 
 **Authentication.** With `password` (or a URL password) the server asks for SCRAM-SHA-256, as a
@@ -255,13 +255,13 @@ of connections pays the PBKDF2 cost once rather than per connection.
 
 `serve({ database })` shares an existing `Database`, and `serve({ database: snapshot })` boots every
 server from one frozen template, so a seeded stack starts from the same bytes each time.
-`createAdmin` from `@crvouga/mockingbird-service-postgres/admin` serves the same `/__admin`
+`createAdmin` from `emulates/postgres/admin` serves the same `/__admin`
 surface as every other emulator, including the table explorer (`GET /sql/tables`, `POST /sql/query`)
 and the recent slow statements (`GET /sql/slow-statements`, see
 [finding a statement that blocks the thread](#finding-a-statement-that-blocks-the-thread)).
 The wire server does not speak that HTTP API.
 
-`mockingbird-postgres serve --config mockingbird.json` also supervises a mixed HTTP/Postgres/Redis
+`emulates-postgres serve --config emulates.json` also supervises a mixed HTTP/Postgres/Redis
 fleet through the Node `/server` entry. See [fleet configuration and controls](../../../docs/FLEETS.md)
 for ephemeral discovery, namespace endpoints, aggregate health, snapshots and clocks. Each declared
 namespace has an independent cluster. Fleet checkpoints restore its entire catalog, including created
@@ -322,7 +322,7 @@ therefore wins).
 
 ```ts
 import pg from "pg"
-import { serve } from "@crvouga/mockingbird-service-postgres/wire"
+import { serve } from "emulates/postgres/wire"
 
 const server = await serve({ port: 0 })
 const client = new pg.Client({
@@ -380,7 +380,7 @@ emulator does not analyse is reported as `text` (PostgreSQL would raise `42P18` 
 
 #### Without a listener (browser, worker, edge)
 
-`createWireServer(options?)` from `@crvouga/mockingbird-service-postgres/transport` is the same
+`createWireServer(options?)` from `emulates/postgres/transport` is the same
 server with no TCP listener and no `node:` import (SCRAM-SHA-256 is pure TypeScript), so it bundles
 for a browser, a SharedWorker or an edge runtime. `server.accept(stream)` serves one client
 connection given as `{ readable, writable }` web byte streams or a Node `Duplex`, and resolves when
@@ -391,11 +391,11 @@ exactly as TCP connections to `serve()` do: turn-taking, read-committed visibili
 `/wire`. Options are those of `serve()` minus the TCP ones (`port`, `host`, `url`, `user`); durable
 mode takes an injected `DurableStorage` (a directory path needs `fileStorage`, which stays in
 `/wire`). The connection shape is the same as `createRespServer` from
-`@crvouga/mockingbird-service-redis/transport`.
+`emulates/redis/transport`.
 
 ```ts
 import { duplexPair } from "node:stream"
-import { createWireServer } from "@crvouga/mockingbird-service-postgres/transport"
+import { createWireServer } from "emulates/postgres/transport"
 import pg from "pg"
 
 const server = await createWireServer({ password: "secret" })
@@ -426,7 +426,7 @@ a killed process must not lose acknowledged work, `durable` persists the cluster
 commit is acknowledged:
 
 ```ts
-import { serve } from "@crvouga/mockingbird-service-postgres/wire"
+import { serve } from "emulates/postgres/wire"
 
 const server = await serve({ port: 55432, durable: "./.postgres" }) // a directory
 // … the process is SIGKILLed …
@@ -472,12 +472,12 @@ Boundaries of durable mode:
   can see it before it is durable.
 - `nextval()` and `setval()` are persisted at once. The random position consumed by a statement
   that wrote nothing (`SELECT gen_random_uuid()`) is stored with the next commit of that database.
-- `mockingbird-postgres serve --config` (the fleet) has no durable option.
+- `emulates-postgres serve --config` (the fleet) has no durable option.
 
 The storage is a port, so a test can model failure and crashes without a filesystem:
 
 ```ts
-import { type ClusterImage, type DurableStorage, fileStorage, serve } from "@crvouga/mockingbird-service-postgres/wire"
+import { type ClusterImage, type DurableStorage, fileStorage, serve } from "emulates/postgres/wire"
 
 let image: ClusterImage | null = null
 let failing = false
@@ -554,7 +554,7 @@ the PostgreSQL wire convention).
   outside int8, invalid `Date`s.
 
 ```ts
-import { Database } from "@crvouga/mockingbird-service-postgres"
+import { Database } from "emulates/postgres"
 
 const db = new Database()
 console.log(db.query(`SELECT $1::int AS a, $2 AS b`, [1, "Alice"])) // [{ a: 1, b: "Alice" }]
@@ -623,7 +623,7 @@ The engine is deterministic by default:
 
 Goal: **SQL dialect** behavioural parity vs PostgreSQL **18.3** for the sync API. Full matrix:
 [COMPATIBILITY.md](./COMPATIBILITY.md). Contract:
-[DROP-IN-CONTRACT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/postgres/docs/DROP-IN-CONTRACT.md).
+[DROP-IN-CONTRACT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/postgres/docs/DROP-IN-CONTRACT.md).
 
 The in-process API has no async client, no connection pooling and no `pg_dump` codec; the optional
 [wire-protocol server](#wire-protocol-server-separate-processes) adds a TCP listener, per-session
@@ -685,7 +685,7 @@ search, `ON CONFLICT DO NOTHING/UPDATE`, `RETURNING`, `PREPARE`/`EXECUTE`/`DEALL
 8. **`int8` comes back as `bigint` by default** (`count(*)` included); `{ int8: "number" | "string" }` opts out. `numeric`, dates and JSON come back as **text**; parse them explicitly if you need JS numbers/objects.
 9. **A failed statement does not abort the transaction**: real PostgreSQL rejects everything after an error inside `BEGIN` until `ROLLBACK`; this engine keeps executing (documented divergence).
 10. **Unquoted identifiers fold to lowercase** (the PostgreSQL rule, not uppercase like the SQL standard).
-11. **Do not import `@crvouga/mockingbird-service-postgres/unstable` in application code** unless you accept breakage in any release.
+11. **Do not import `emulates/postgres/unstable` in application code** unless you accept breakage in any release.
 
 ## API
 
@@ -701,7 +701,7 @@ It returns a `Durable<Database>` handle: `.value` is the existing synchronous da
 SQL operations in `db.transaction()` when they need rollback as well as persistence.
 
 ```ts
-import { openDurableDatabase, IndexedDBDurabilityBackend } from "@crvouga/mockingbird-service-postgres";
+import { openDurableDatabase, IndexedDBDurabilityBackend } from "emulates/postgres";
 
 const backend = new IndexedDBDurabilityBackend({ name: "my-app" });
 const durable = await openDurableDatabase({ key: "main", backend });
@@ -726,16 +726,16 @@ can be retried. Saved data remains subject to the browser's storage quota and ev
 `openDurable({ backend, key, codec, pageSize? })` works with any emulator using an injected
 `DurabilityCodec<T>`. The `DurabilityBackend` port exposes `load` and atomic `commit` of a
 `DurablePatch` against an expected revision. `DurableImage` carries the binary image, revision
-and page size. The port and adapters are shared with `@crvouga/mockingbird-core`.
+and page size. The port and adapters are shared with `@crvouga/emulates-core`.
 `withDurability(api, durable)` serializes Fetch requests and flushes before returning each
-response. For other Mockingbird services, inject `durable.value` through their existing
+response. For other Emulates services, inject `durable.value` through their existing
 `sqlite` option, then send requests through this wrapper. Route all writes through the same
 handle/wrapper to preserve serialization; do not mutate the database during an outstanding save.
 
 The immediate durability opener encodes one full SQLM/PGMM snapshot per batch and compares fixed-size pages (default
 16 KiB). This targets small to moderate databases, not unbounded datasets. It avoids per-row
 storage IO, but encoding is still O(database size). It is not an SQLite file or OPFS VFS.
-See [the browser benchmark](https://github.com/crvouga/mockingbird/blob/main/packages/service/sqlite/benchmarks/DURABILITY.md) for measurements and limits.
+See [the browser benchmark](https://github.com/crvouga-organization/emulates/blob/main/packages/service/sqlite/benchmarks/DURABILITY.md) for measurements and limits.
 
 For higher write throughput, use `openBufferedDurableDatabase({ key, backend?, ... })`.
 The returned `BufferedDurable<Database>` keeps the synchronous SQL API and schedules a save
@@ -744,7 +744,7 @@ suspended tabs and storage failures can delay it. The default owned IndexedDB ad
 `durability: "relaxed"`. Use one writer per database key. Recent unsaved changes can be lost.
 
 ```ts
-import { openBufferedDurableDatabase } from "@crvouga/mockingbird-service-postgres";
+import { openBufferedDurableDatabase } from "emulates/postgres";
 
 const durable = await openBufferedDurableDatabase({
   key: "main",
@@ -892,24 +892,24 @@ type QueryRow  = Record<string, JsValue>
 
 Stick to `Database`, `Snapshot`, `Statement`, and `PostgresError` in application code. Advanced
 internals (`parse`, `tokenize`, `executeStatement`, snapshot codec pieces, `Prng`, ...) are
-available only from `@crvouga/mockingbird-service-postgres/unstable` and are **exempt from semver**.
+available only from `emulates/postgres/unstable` and are **exempt from semver**.
 
 ### Stability policy
 
-The exports of the main entry (`@crvouga/mockingbird-service-postgres`) are **frozen**:
+The exports of the main entry (`emulates/postgres`) are **frozen**:
 
 - **Never** outside a major: removals, renames, signature changes, or changes to documented
   behaviour of the stable surface.
 - **Allowed in minors:** additions (new methods, new optional `DatabaseOptions` fields, new
   `ErrorCategory` values). Consumers that `switch` on `category` must include a default case.
-- **`@crvouga/mockingbird-service-postgres/unstable`** is exempt from semver and may change or
+- **`emulates/postgres/unstable`** is exempt from semver and may change or
   disappear in any release.
 - **Snapshots:** newer library versions restore older blobs; older library versions cannot
   restore newer format versions; the byte-identical guarantee holds only within one library version.
 
 ## Development
 
-For contributors to the mockingbird repo only. Requires [Bun](https://bun.sh). For
+For contributors to the emulates repo only. Requires [Bun](https://bun.sh). For
 architecture, change checklists, and how to add contract tests, see [AGENTS.md](./AGENTS.md).
 
 Parity is proven by differential contracts against real PostgreSQL: the default oracle is PGlite
@@ -939,12 +939,12 @@ POSTGRES_MEM_FUZZ_SEED=12345 POSTGRES_MEM_FUZZ_PATH='0:1' bun test tests/fuzz  #
 ```
 
 A React + Vite SQL playground lives in
-[`examples/react-vite`](https://github.com/crvouga/mockingbird/tree/main/packages/service/postgres/examples/react-vite)
+[`examples/react-vite`](https://github.com/crvouga-organization/emulates/tree/main/packages/service/postgres/examples/react-vite)
 (`bun run example` from this package after `bun install` there). More working examples:
-[`tests/contract/api/`](https://github.com/crvouga/mockingbird/tree/main/packages/service/postgres/tests/contract/api)
-and [`tests/contract/parameters/`](https://github.com/crvouga/mockingbird/tree/main/packages/service/postgres/tests/contract/parameters).
+[`tests/contract/api/`](https://github.com/crvouga-organization/emulates/tree/main/packages/service/postgres/tests/contract/api)
+and [`tests/contract/parameters/`](https://github.com/crvouga-organization/emulates/tree/main/packages/service/postgres/tests/contract/parameters).
 
-Released automatically from the [Mockingbird monorepo](https://github.com/crvouga/mockingbird)
-(see [Releasing](https://github.com/crvouga/mockingbird/blob/main/docs/RELEASING.md)). License: MIT ([LICENSE](./LICENSE)).
+Released automatically from the [Emulates monorepo](https://github.com/crvouga-organization/emulates)
+(see [Releasing](https://github.com/crvouga-organization/emulates/blob/main/docs/RELEASING.md)). License: MIT ([LICENSE](./LICENSE)).
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird) — agent integration guide: [README](https://github.com/crvouga/mockingbird#readme) · [llms.txt](https://github.com/crvouga/mockingbird/blob/main/llms.txt) · [report an issue or request a feature](https://github.com/crvouga/mockingbird/blob/main/docs/REPORTING_ISSUES.md).
+Part of [emulates](https://github.com/crvouga-organization/emulates) — agent integration guide: [README](https://github.com/crvouga-organization/emulates#readme) · [llms.txt](https://github.com/crvouga-organization/emulates/blob/main/llms.txt) · [report an issue or request a feature](https://github.com/crvouga-organization/emulates/blob/main/docs/REPORTING_ISSUES.md).

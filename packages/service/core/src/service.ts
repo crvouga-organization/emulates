@@ -1,18 +1,18 @@
-import type { FetchAPI } from "@crvouga/mockingbird-core"
+import type { FetchAPI } from "@crvouga/emulates-core"
 import {
   type DecodedBody,
   decodeFormPairs,
   type FormObject,
   readBody,
-} from "@crvouga/mockingbird-http-codec"
-import { listOperations, type OpenAPIDocument, type Operation } from "@crvouga/mockingbird-openapi"
-import { operationMetadata } from "@crvouga/mockingbird-openapi-metadata"
+} from "@crvouga/emulates-http-codec"
+import { listOperations, type OpenAPIDocument, type Operation } from "@crvouga/emulates-openapi"
+import { operationMetadata } from "@crvouga/emulates-openapi-metadata"
 import {
   clearNamespace,
   migrateCore,
   resolveSqlite,
   type SqliteClient,
-} from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-sqlite"
 import { type Context, Hono } from "hono"
 import { RecordLimitError, recordLimitResponse } from "./collection.js"
 import { annotateResponse } from "./journal.js"
@@ -27,7 +27,7 @@ const withIssues = (request: Request, response: Response): Response => {
 
 /** Options every provider constructor accepts. */
 export type APIOptions = {
-  /** Sync SQLite client. Defaults to `@crvouga/mockingbird-service-sqlite`. */
+  /** Sync SQLite client. Defaults to `@crvouga/emulates-service-sqlite`. */
   sqlite?: SqliteClient
   /** Clock used for `created`-style fields. Default `Date.now`. */
   now?: () => number
@@ -154,7 +154,7 @@ const serviceRoute = (template: string) => {
         offset = match.index + match[0].length
       }
       expression += escapePattern(segment.slice(offset))
-      return `:mockingbirdSegment${index}{${expression}}`
+      return `:emulatesSegment${index}{${expression}}`
     })
     .join("/")
   return {

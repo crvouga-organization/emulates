@@ -5,7 +5,7 @@ import {
   hmac,
   timingSafeEqual,
   toBase64,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 import { md5 } from "@noble/hashes/legacy.js"
 
 export const signature = (

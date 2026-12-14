@@ -1,4 +1,4 @@
-import { type Listening, listen, type ServeTarget } from "@crvouga/mockingbird-adapter-node"
+import { type Listening, listen, type ServeTarget } from "@crvouga/emulates-adapter-node"
 import { createRuntime, type HiggsfieldRuntime, type HiggsfieldRuntimeOptions } from "./index.js"
 export const DEFAULT_PORT = 12235
 export type HiggsfieldServerOptions = HiggsfieldRuntimeOptions & { port?: number; host?: string }

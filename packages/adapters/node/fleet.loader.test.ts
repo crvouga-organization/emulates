@@ -6,7 +6,7 @@ import { startFleet } from "./src/fleet.js"
 import { createInstalledServiceLoader } from "./src/fleet-loader.js"
 
 test("allowlisted resolver uses the explicit consumer root and pnpm-style linked /server exports (#454)", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "mockingbird-loader-"))
+  const dir = await mkdtemp(join(tmpdir(), "emulates-loader-"))
   try {
     const store = join(dir, "store", "service"),
       scope = join(dir, "node_modules", "@crvouga")
@@ -15,7 +15,7 @@ test("allowlisted resolver uses the explicit consumer root and pnpm-style linked
     await writeFile(
       join(store, "package.json"),
       JSON.stringify({
-        name: "@crvouga/mockingbird-service-fixture",
+        name: "@crvouga/emulates-service-fixture",
         type: "module",
         exports: { "./server": "./server.js" },
       }),
@@ -24,13 +24,13 @@ test("allowlisted resolver uses the explicit consumer root and pnpm-style linked
       join(store, "server.js"),
       'export const serveTarget = {name:"fixture", protocol:"external", defaultPort:0, start(){throw new Error("synthetic target loaded")}}',
     )
-    await symlink(store, join(scope, "mockingbird-service-fixture"), "dir")
+    await symlink(store, join(scope, "emulates-service-fixture"), "dir")
     await writeFile(
       join(dir, "package.json"),
       JSON.stringify({
         imports: {
-          "#mockingbird/fixture/server": "@example/private-fixture/server",
-          "#mockingbird/missing/server": "./missing.js",
+          "#emulates/fixture/server": "@example/private-fixture/server",
+          "#emulates/missing/server": "./missing.js",
         },
       }),
     )
@@ -46,7 +46,7 @@ test("allowlisted resolver uses the explicit consumer root and pnpm-style linked
     await writeFile(join(dir, "package.json"), "{}")
     const load = createInstalledServiceLoader({ projectRoot: dir, services: ["fixture", "absent"] })
     expect((await load("fixture")).name).toBe("fixture")
-    await expect(load("absent")).rejects.toThrow("install @crvouga/mockingbird-service-absent")
+    await expect(load("absent")).rejects.toThrow("install @crvouga/emulates-service-absent")
     for (const invalid of [
       "../fixture",
       "https://example.test/module",

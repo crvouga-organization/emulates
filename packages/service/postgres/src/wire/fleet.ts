@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import type { ConfigService, FleetChild } from "@crvouga/mockingbird-adapter-node";
-import { type Clock, createClock, normalizeBootControls } from "@crvouga/mockingbird-service";
+import type { ConfigService, FleetChild } from "@crvouga/emulates-adapter-node";
+import { type Clock, createClock, normalizeBootControls } from "@crvouga/emulates-service";
 import { Database } from "../api/database.ts";
 import { Snapshot } from "../api/snapshot.ts";
 import type { ServerFaults } from "./connection.ts";
@@ -93,7 +93,7 @@ export async function startProtocol(entry: ConfigService): Promise<FleetChild> {
       const point = typeof handle === "object" && handle !== null ? snapshots.get(handle) : undefined;
       if (!point || point.namespace !== namespace) throw new Error("invalid Postgres checkpoint");
       return {
-        format: "mockingbird.postgres/v1",
+        format: "emulates.postgres/v1",
         inventory: Object.fromEntries(
           [...point.databases].map(([name, snapshot]) => {
             const database = snapshot.open();
@@ -152,7 +152,7 @@ export async function startProtocol(entry: ConfigService): Promise<FleetChild> {
         faults: ServerFaults;
       };
       if (
-        doc?.format !== "mockingbird.postgres/v1" ||
+        doc?.format !== "emulates.postgres/v1" ||
         !Array.isArray(doc.databases) ||
         !doc.databases.length ||
         !Number.isFinite(doc.clock?.now) ||

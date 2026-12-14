@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-google-maps
+# emulates/google-maps
 
-> **Google Maps emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/google-maps).
+> **Google Maps emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/google-maps).
 
 Emulator of the **Google Maps Platform** surface our member app uses for addresses: Places
 Autocomplete, Place Details and Find Place From Text (the JSON web services), the Geocoding API,
@@ -11,7 +11,7 @@ checks. Answers come from a corpus
 matching our QA fixtures, so the address step that waits 5 s for Google predictions (and then
 falls back to manual entry) resolves instantly and deterministically.
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/google-maps/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/google-maps/SUPPORT.md)
 - Google publishes no OpenAPI document for these endpoints: `openapi.yaml` is hand-authored
   from Google's documented shapes and the fields our consumer reads. Address Validation follows
   the [REST reference](https://developers.google.com/maps/documentation/address-validation/reference/rest/v1/TopLevel/validateAddress)
@@ -20,11 +20,11 @@ falls back to manual entry) resolves instantly and deterministically.
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-google-maps
+npm install -D emulates
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-google-maps serve`, `createServer` from `./server` (Node), or `createRuntime`
+`npx emulates-google-maps serve`, `createServer` from `./server` (Node), or `createRuntime`
 with any Fetch server.
 
 ## Usage
@@ -37,12 +37,12 @@ in the stack's web dist (`stack-web-dist.ts`), as for PostHog. `PLACES_KEY` can 
 string unless you restrict keys.
 
 ```bash
-npx mockingbird-google-maps serve --port 8814 --api-key "$PLACES_KEY"
+npx emulates-google-maps serve --port 8814 --api-key "$PLACES_KEY"
 ```
 
 ```ts
 import { Client, PlaceAutocompleteType } from "@googlemaps/google-maps-services-js"
-import { createRuntime } from "@crvouga/mockingbird-service-google-maps"
+import { createRuntime } from "emulates/google-maps"
 
 // The Maps client your application already uses. Only its HTTP layer changes: axios's
 // fetch adapter reaches the emulator in this process instead of maps.googleapis.com.
@@ -74,7 +74,7 @@ at the emulator (or at `<emulator>/__admin/ns/<namespace>`), with the key as `?k
 
 ```ts
 import { AddressValidationClient } from "@googlemaps/addressvalidation"
-import { createServer } from "@crvouga/mockingbird-service-google-maps/server"
+import { createServer } from "emulates/google-maps/server"
 
 const server = await createServer()
 const { hostname, port } = new URL(server.url)
@@ -185,7 +185,7 @@ counts `ValidateAddress` on its own.
 
 ### Namespaces
 
-`x-mockingbird-namespace`, a `/__admin/ns/<name>` prefix on the base URL (the JS shim served under a
+`x-emulates-namespace`, a `/__admin/ns/<name>` prefix on the base URL (the JS shim served under a
 prefix calls back through it), or by API key:
 `PUT /__admin/credentials {"credentials": {"<PLACES_KEY>": "<namespace>"}}` (the `key` query
 parameter, or `X-Goog-Api-Key` for Address Validation, is the credential). The request journal
@@ -251,4 +251,4 @@ records operation, status, the resolved `placeId` and the `sessionToken`, and fo
 | `document`, `operationIds`, `supportedOperationIds` | values | The OpenAPI contract and its operation ids. |
 | `createServer`, `serveTarget`, `DEFAULT_PORT` (`./server`) | Node | Serve over `node:http`; the `serve` CLI target (`--api-key`, `--public-url`); port 8814. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).

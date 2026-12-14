@@ -12,7 +12,7 @@ import { FIRST_TEST } from "../src/lib/quick-start.ts"
 import { type JsonLdNode, validateJsonLd } from "../src/lib/structured-data.ts"
 
 const client = join(import.meta.dir, "../dist")
-const ORIGIN = "https://mockingbird.codes"
+const ORIGIN = "https://emulates.dev"
 
 const decode = (s: string) =>
   s
@@ -103,7 +103,7 @@ describe("titles, descriptions and headings", () => {
     for (const p of services) {
       const name = p.h1[0]?.replace(/ emulator$/, "")
       expect(p.h1[0]).toEndWith(" emulator")
-      expect(p.title).toBe(`${name} emulator for TypeScript tests · Mockingbird`)
+      expect(p.title).toBe(`${name} emulator for TypeScript tests · Emulates`)
       expect(p.description.startsWith(`${name} emulator`)).toBe(true)
       expect(p.description).toContain("Node, Bun, browsers and Workers")
     }

@@ -1,9 +1,4 @@
-import {
-  bodyIssues,
-  IdSequence,
-  jsonRes,
-  type OperationContext,
-} from "@crvouga/mockingbird-service"
+import { bodyIssues, IdSequence, jsonRes, type OperationContext } from "@crvouga/emulates-service"
 
 export const apiKey = (request: Request) => request.headers.get("ApiKey")?.trim() || undefined
 

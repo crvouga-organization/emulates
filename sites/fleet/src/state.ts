@@ -1,11 +1,11 @@
 import type { DurableObjectStorage } from "@cloudflare/workers-types"
-import { durableObjectStorage } from "@crvouga/mockingbird-fleet/cloudflare"
-import type { FleetPersistence, ServiceState } from "@crvouga/mockingbird-fleet/in-process"
-import { registeredSchemaVersion } from "@crvouga/mockingbird-runtime/service"
+import { durableObjectStorage } from "@crvouga/emulates-fleet/cloudflare"
+import type { FleetPersistence, ServiceState } from "@crvouga/emulates-fleet/in-process"
+import { registeredSchemaVersion } from "@crvouga/emulates-runtime/service"
 
 export const MAX_STATE = 5_000_000
 export const namespacePattern = /^[A-Za-z0-9_.-]{1,64}$/
-const format = "mockingbird.hosted-fleet/v1"
+const format = "emulates.hosted-fleet/v1"
 
 // A single transaction publishes the index and its changed service document.
 // Keep the original scalar fields readable during rolling deployments.
@@ -52,6 +52,8 @@ const record = (value: unknown): value is Record<string, unknown> =>
 // loading cold partitions. Each old document gets its digest on its next write.
 export function readState(text: string): FleetState {
   const state = JSON.parse(text) as FleetState
+  if (typeof state.format === "string" && /^[a-z]+\.hosted-fleet\/v1$/.test(state.format))
+    state.format = format
   if (state.format === undefined) {
     if (Object.hasOwn(state, "hashes")) throw new Error("Missing hosted fleet format")
     state.format = format
@@ -113,7 +115,7 @@ function validate(name: string, state: Readonly<ServiceState>, phase: "save" | "
     current === undefined ||
     Object.keys(state.namespaces).length !== 1 ||
     !record(snapshot) ||
-    snapshot.format !== "mockingbird.snapshot/v1" ||
+    snapshot.format !== "emulates.snapshot/v1" ||
     snapshot.service !== name ||
     (snapshot.schemaVersion !== undefined &&
       (!Number.isSafeInteger(snapshot.schemaVersion) ||

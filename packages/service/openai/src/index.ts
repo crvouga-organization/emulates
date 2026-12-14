@@ -1,4 +1,4 @@
-import type { FetchAPI } from "@crvouga/mockingbird-core"
+import type { FetchAPI } from "@crvouga/emulates-core"
 import {
   type APIOptions,
   annotateResponse,
@@ -9,8 +9,8 @@ import {
   faultEffect,
   type OperationContext,
   type Service,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { md5 } from "@noble/hashes/legacy.js"
 import {
   boundOutput,
@@ -296,7 +296,7 @@ export class OpenAIAPI implements FetchAPI {
         this.state.models.insert(m.id, {
           ...m,
           created: m.created ?? Math.floor(this.now() / 1000),
-          owned_by: m.owned_by ?? "mockingbird",
+          owned_by: m.owned_by ?? "emulates",
         })
       for (const s of scripts) this.queue(s)
       for (const f of this.fixtures.files) this.seedFile(f)

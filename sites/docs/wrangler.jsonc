@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "mockingbird",
+  "name": "emulates",
   "compatibility_date": "2026-10-01",
   "workers_dev": true,
   "assets": {
@@ -12,15 +12,15 @@
   },
   "routes": [
     {
-      "pattern": "mockingbird.codes",
+      "pattern": "emulates.dev",
       "custom_domain": true
     },
     {
-      "pattern": "www.mockingbird.codes",
+      "pattern": "www.emulates.dev",
       "custom_domain": true
     },
     {
-      "pattern": "fleet.mockingbird.codes",
+      "pattern": "fleet.emulates.dev",
       "custom_domain": true
     }
   ],

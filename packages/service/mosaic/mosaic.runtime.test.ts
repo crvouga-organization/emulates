@@ -9,7 +9,7 @@ const harness = (prefix = "/__admin") => {
     consumer(
       runtime.fetch,
       "http://mosaic.local",
-      namespace ? { "x-mockingbird-namespace": namespace } : {},
+      namespace ? { "x-emulates-namespace": namespace } : {},
     ).request(`${prefix}${path}`, method, body)
   const order = async () => {
     const patientId = await client.id(await client.createPatient())
@@ -282,8 +282,8 @@ test("result controls merge PDF, report, and alternate result test type for the 
 test("namespaces work by header, prefix and credential, and reset restores only the selected namespace", async () => {
   const { runtime, client, admin } = harness("/_control/mosaic")
   const byHeader = consumer(runtime.fetch, "http://mosaic.local", {
-    ApiKey: "mockingbird",
-    "x-mockingbird-namespace": "suite-a",
+    ApiKey: "emulates",
+    "x-emulates-namespace": "suite-a",
   })
   const byPath = consumer(runtime.fetch, "http://mosaic.local/_control/mosaic/ns/suite-a")
   const byKey = consumer(runtime.fetch, "http://mosaic.local", { ApiKey: "suite-b-fixture" })
@@ -324,7 +324,7 @@ test("the journal records operation, outcome and ids while omitting bodies, quer
   const { runtime, admin } = harness()
   const client = consumer(runtime.fetch, "http://mosaic.local", {
     ApiKey: "journal-test-marker",
-    "x-mockingbird-namespace": "suite-a",
+    "x-emulates-namespace": "suite-a",
   })
   const id = await client.id(await client.createPatient())
   await client.listPatients({ Email: patientBody.email })

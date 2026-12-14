@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
-import type { OpenAPIDocument, SchemaObject } from "@crvouga/mockingbird-openapi"
-import { validateValue } from "@crvouga/mockingbird-openapi"
-import { fcParameters } from "@crvouga/mockingbird-testing"
+import type { OpenAPIDocument, SchemaObject } from "@crvouga/emulates-openapi"
+import { validateValue } from "@crvouga/emulates-openapi"
+import { fcParameters } from "@crvouga/emulates-testing"
 import fc from "fast-check"
 import { schemaArbitrary } from "./src/index.js"
 

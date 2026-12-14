@@ -10,7 +10,7 @@
  * are contract-owned), so the emulator prices from the catalog it holds: a lab test's `price`
  * and a marker's `price`, or the `pricing` of a configured {@link MarkerCatalogEntry}.
  */
-import { HttpError, jsonRes, type OperationContext } from "@crvouga/mockingbird-service"
+import { HttpError, jsonRes, type OperationContext } from "@crvouga/emulates-service"
 import type { CatalogMarker, ExpectedResult } from "./catalog.js"
 import { BILLING_TYPES } from "./lab-accounts.js"
 import { paginateMarkers } from "./orders.js"

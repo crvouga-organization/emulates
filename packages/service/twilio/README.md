@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-twilio
+# emulates/twilio
 
-> **Twilio emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/twilio).
+> **Twilio emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/twilio).
 
 Stateful emulator of **Twilio** for test suites: Lookup v2 phone validation, Verify v2 phone OTP
 (with the real state machine: wrong codes, attempt limits, 10-minute expiry on the emulator clock),
@@ -8,7 +8,7 @@ Programmable Messaging with an outbox, and call Recordings. It also signs and po
 inbound SMS and voice webhooks to your app. Every product is served on one port. A suite reads the
 OTP from the admin plane instead of bypassing verification (`E2E_OTP_BYPASS_*`).
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/twilio/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/twilio/SUPPORT.md)
 - The contract (`openapi.yaml`) is trimmed from Twilio's API reference to what our consumer
   calls. Lookup v2 responses are checked byte for byte against the live API
   (`scripts/parity.ts`, recorded in `test/fixtures/lookups.live.json`).
@@ -16,17 +16,17 @@ OTP from the admin plane instead of bypassing verification (`E2E_OTP_BYPASS_*`).
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-twilio
+npm install -D emulates
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. Lookup validation uses `libphonenumber-js` (Twilio's
-Lookup is libphonenumber). Serve it with `npx mockingbird-twilio serve`, with `createServer`
+Lookup is libphonenumber). Serve it with `npx emulates-twilio serve`, with `createServer`
 from `./server` (Node), or with `createRuntime` in any Fetch server.
 
 ## Usage
 
 ```bash
-npx mockingbird-twilio serve --port 8798 \
+npx emulates-twilio serve --port 8798 \
   --app-url http://127.0.0.1:3000 \
   --public-base-url "$TWILIO_VOICE_WEBHOOK_BASE_URL" \
   --account-sid "$TWILIO_ACCOUNT_SID" --auth-token "$TWILIO_AUTH_TOKEN" \
@@ -42,8 +42,8 @@ twilio-node builds a host for each product (`api.twilio.com`, `verify.twilio.com
 
 ```ts
 import twilio from "twilio"
-import { twilioMockUrl } from "@crvouga/mockingbird-service-twilio"
-import { createServer } from "@crvouga/mockingbird-service-twilio/server"
+import { twilioMockUrl } from "emulates/twilio"
+import { createServer } from "emulates/twilio/server"
 
 const server = await createServer() // or process.env.TWILIO_API_BASE_URL, e.g. http://127.0.0.1:8798
 
@@ -79,8 +79,8 @@ adapter's raw `fetch` of `https://api.twilio.com/2010-04-01/…` becomes
 
 ```ts
 import twilio from "twilio"
-import { twilioMockUrl } from "@crvouga/mockingbird-service-twilio"
-import { createServer } from "@crvouga/mockingbird-service-twilio/server"
+import { twilioMockUrl } from "emulates/twilio"
+import { createServer } from "emulates/twilio/server"
 
 // Test setup: the emulator, and the app's Twilio client pointed at it as above.
 const server = await createServer()
@@ -212,7 +212,7 @@ follow the vendor's error dictionary, opt-out guide and callback documentation. 
 
 The Twilio SDK cannot add headers, so a suite picks a namespace by **AccountSid**:
 `PUT /__admin/credentials {"credentials": {"<TWILIO_ACCOUNT_SID>": "<namespace>"}}`. A namespace
-can also come from the `x-mockingbird-namespace` header or a `/__admin/ns/<name>` prefix on the base URL
+can also come from the `x-emulates-namespace` header or a `/__admin/ns/<name>` prefix on the base URL
 (`twilioMockUrl` keeps the prefix).
 
 ### Deliberately not modelled
@@ -252,14 +252,14 @@ can also come from the `x-mockingbird-namespace` header or a `/__admin/ns/<name>
 | `document`, `operationIds`, `supportedOperationIds` | values | The vendored OpenAPI contract and its operation ids. |
 | `createServer`, `serveTarget`, `DEFAULT_PORT` (`./server`) | Node | Serve over `node:http`; the `serve` CLI target; port 8798. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).
 
 ## Forwarding through an injected transport
 
 `createRuntime({ upstream: { baseUrl, fetch, rewriteAuth?, mode? } })` opts into the shared
 forwarding controls. There is no default upstream transport or production URL: supply both
 explicitly. Mode starts as `emulated`; `PUT /__admin/upstream {"mode":"forward"}` changes only
-the selected namespace. The per-request `x-mockingbird-upstream` override, faults, journal,
+the selected namespace. The per-request `x-emulates-upstream` override, faults, journal,
 reset and snapshot controls work in both modes. Admin requests always stay local.
 
 Authentication rewriting happens on a separate outgoing Request. Rewritten credentials are

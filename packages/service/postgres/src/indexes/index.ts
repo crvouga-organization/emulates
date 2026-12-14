@@ -1,4 +1,4 @@
-import { ForkMap } from "@crvouga/mockingbird-core";
+import { ForkMap } from "@crvouga/emulates-core";
 import { pgError } from "../errors/error.ts";
 
 /** Btree / hash index over row indices. Keys are pre-serialized (datumKey tuples). */

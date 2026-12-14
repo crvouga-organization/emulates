@@ -1,13 +1,13 @@
 /**
- * Services build on the published `@crvouga/mockingbird-runtime` instead of inlining it (#699,
+ * Services build on the published `@crvouga/emulates-runtime` instead of inlining it (#699,
  * #766): with that package in a service's `dependencies`, scripts/bundle-service.ts resolves
- * every import of a workspace helper the runtime ships (`@crvouga/mockingbird-<helper>[/sub]`)
- * to the runtime's subpath (`@crvouga/mockingbird-runtime/<helper>[/sub]`) and leaves it an
+ * every import of a workspace helper the runtime ships (`@crvouga/emulates-<helper>[/sub]`)
+ * to the runtime's subpath (`@crvouga/emulates-runtime/<helper>[/sub]`) and leaves it an
  * import. Every service then shares one copy of the router, admin, snapshots, faults, clock and
  * the admin page's 1.3 MB browser client, and one copy of their module state.
  *
  * What stays per service is what the bundle used to bake into the runtime with `define`: its
- * package version and its admin vendor chip. `@crvouga/mockingbird-service` resolves to a small
+ * package version and its admin vendor chip. `@crvouga/emulates-service` resolves to a small
  * module of the service's own that re-exports the runtime's and gives `createRuntime` those
  * defaults; `version` and `adminBrand` passed by the caller still win.
  */
@@ -15,11 +15,11 @@ import { existsSync, readFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import type { Metafile, Plugin } from "esbuild"
 
-export const RUNTIME_PACKAGE = "@crvouga/mockingbird-runtime"
+export const RUNTIME_PACKAGE = "@crvouga/emulates-runtime"
 export const RUNTIME_DIR = join(import.meta.dir, "..", "packages", "runtime")
-const HELPER_PREFIX = "@crvouga/mockingbird-"
+const HELPER_PREFIX = "@crvouga/emulates-"
 /** The helper whose `createRuntime` gets the service's own version and brand. */
-const SERVICE_RUNTIME = "@crvouga/mockingbird-service"
+const SERVICE_RUNTIME = "@crvouga/emulates-service"
 
 /** The runtime's subpaths (`core`, `service/admin`, …), read from its `exports`. */
 export function runtimeSubpaths(dir = RUNTIME_DIR): Set<string> {
@@ -41,7 +41,7 @@ export function runtimeSpecifier(id: string, subpaths: Set<string>): string | un
 }
 
 /**
- * The service's own `@crvouga/mockingbird-service`: the runtime's, with `createRuntime` and
+ * The service's own `@crvouga/emulates-service`: the runtime's, with `createRuntime` and
  * `PACKAGE_VERSION` carrying this build's `define`s (scripts/bundle-service.ts).
  */
 export const serviceRuntimeShim = (
@@ -49,13 +49,13 @@ export const serviceRuntimeShim = (
 ): string => `export * from ${JSON.stringify(target)}
 import { PACKAGE_VERSION as SHARED_VERSION, createRuntime as sharedRuntime } from ${JSON.stringify(target)}
 export const PACKAGE_VERSION =
-  typeof __MOCKINGBIRD_PACKAGE_VERSION__ === "string" ? __MOCKINGBIRD_PACKAGE_VERSION__ : SHARED_VERSION
+  typeof __EMULATES_PACKAGE_VERSION__ === "string" ? __EMULATES_PACKAGE_VERSION__ : SHARED_VERSION
 const EMBEDDED_BRAND =
-  typeof __MOCKINGBIRD_ADMIN_BRAND__ === "object" ? __MOCKINGBIRD_ADMIN_BRAND__ : undefined
+  typeof __EMULATES_ADMIN_BRAND__ === "object" ? __EMULATES_ADMIN_BRAND__ : undefined
 // A large logo is a chunk of its own, loaded when the admin asks for brands.json.
 const ADMIN_BRAND =
-  EMBEDDED_BRAND !== undefined && typeof __MOCKINGBIRD_ADMIN_LOGO_LAZY__ === "boolean"
-    ? async () => ({ ...EMBEDDED_BRAND, logo: (await import("mockingbird-admin-logo")).default })
+  EMBEDDED_BRAND !== undefined && typeof __EMULATES_ADMIN_LOGO_LAZY__ === "boolean"
+    ? async () => ({ ...EMBEDDED_BRAND, logo: (await import("emulates-admin-logo")).default })
     : EMBEDDED_BRAND
 export const createRuntime = (options) =>
   sharedRuntime({
@@ -65,22 +65,22 @@ export const createRuntime = (options) =>
   })
 `
 
-const SHIM_NAMESPACE = "mockingbird-service-runtime"
-const LOGO_MODULE = "mockingbird-admin-logo"
-const LOGO_NAMESPACE = "mockingbird-admin-logo"
+const SHIM_NAMESPACE = "emulates-service-runtime"
+const LOGO_MODULE = "emulates-admin-logo"
+const LOGO_NAMESPACE = "emulates-admin-logo"
 
 /**
  * Resolve helper imports to the runtime package, as external imports. `logoModule` is the source
- * of the `mockingbird-admin-logo` module the shim imports (scripts/admin-brand.ts).
+ * of the `emulates-admin-logo` module the shim imports (scripts/admin-brand.ts).
  */
 export function sharedRuntimePlugin(
   subpaths: Set<string> = runtimeSubpaths(),
   logoModule = 'export default ""\n',
 ): Plugin {
   return {
-    name: "mockingbird-shared-runtime",
+    name: "emulates-shared-runtime",
     setup(build) {
-      build.onResolve({ filter: /^mockingbird-admin-logo$/ }, () => ({
+      build.onResolve({ filter: /^emulates-admin-logo$/ }, () => ({
         path: LOGO_MODULE,
         namespace: LOGO_NAMESPACE,
       }))
@@ -88,7 +88,7 @@ export function sharedRuntimePlugin(
         contents: logoModule,
         loader: "js",
       }))
-      build.onResolve({ filter: /^@crvouga\/mockingbird-/ }, (args) => {
+      build.onResolve({ filter: /^@crvouga\/emulates-/ }, (args) => {
         const target = runtimeSpecifier(args.path, subpaths)
         if (target === undefined) return undefined
         if (args.path === SERVICE_RUNTIME && args.namespace !== SHIM_NAMESPACE)
@@ -105,7 +105,7 @@ export function sharedRuntimePlugin(
 }
 
 /** The admin page's client package; the runtime carries it, so a service must not. */
-const ADMIN_UI_PACKAGE = "@crvouga/mockingbird-admin-ui"
+const ADMIN_UI_PACKAGE = "@crvouga/emulates-admin-ui"
 
 /** The name in the nearest package.json at or above `file` that has one. */
 const ownerCache = new Map<string, string | undefined>()

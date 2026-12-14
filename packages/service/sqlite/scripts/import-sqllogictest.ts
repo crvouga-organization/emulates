@@ -6,11 +6,11 @@ import { dirname, join, resolve } from "node:path";
 
 const revision = "c93ac416f05635ff5cc490009add936d9753d01d";
 const sha256 = "0b02c1f4ab85a6c3fc69ace07bb05d24a2b256b99503f78700b2832fb1296b80";
-const root = resolve(process.env.SQLITE_MEM_SLT_ROOT ?? join(tmpdir(), "mockingbird-sqllogictest/test"));
+const root = resolve(process.env.SQLITE_MEM_SLT_ROOT ?? join(tmpdir(), "emulates-sqllogictest/test"));
 const full = process.argv.includes("--full");
 if (full) {
   mkdirSync(dirname(root), { recursive: true });
-  const temporary = mkdtempSync(join(tmpdir(), "mockingbird-slt-download-"));
+  const temporary = mkdtempSync(join(tmpdir(), "emulates-slt-download-"));
   try {
     const response = await fetch(`https://codeload.github.com/gregrahn/sqllogictest/tar.gz/${revision}`);
     if (!response.ok) throw new Error(`SQLLogicTest download failed: ${response.status}`);

@@ -130,7 +130,7 @@
             ]
           }
         ],
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": true
           }
@@ -242,7 +242,7 @@
             ]
           }
         ],
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": true
           }
@@ -369,7 +369,7 @@
             ]
           }
         ],
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": true
           }
@@ -496,7 +496,7 @@
             ]
           }
         ],
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": true
           }
@@ -623,7 +623,7 @@
             ]
           }
         ],
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": true
           }
@@ -711,7 +711,7 @@
             ]
           }
         ],
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": true
           }
@@ -722,7 +722,7 @@
       "get": {
         "operationId": "OAuthAuthorize",
         "description": "Authorization endpoint (Ory Hydra on WHOOP). The emulator has no consent page: the consent row for the client decides, and the browser is redirected to redirect_uri with code and state, or error and state. An unknown client or unregistered redirect_uri is answered in place, never redirected to.",
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": false
           }
@@ -825,7 +825,7 @@
     "/oauth/oauth2/token": {
       "post": {
         "operationId": "OAuthToken",
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": false
           }
@@ -885,13 +885,13 @@
                   "properties": {
                     "access_token": {
                       "type": "string",
-                      "x-mockingbird-volatile": {
+                      "x-emulates-volatile": {
                         "kind": "token"
                       }
                     },
                     "refresh_token": {
                       "type": "string",
-                      "x-mockingbird-volatile": {
+                      "x-emulates-volatile": {
                         "kind": "token"
                       }
                     },

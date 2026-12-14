@@ -50,11 +50,11 @@ if (lifecycle !== "present" && lifecycle !== "absent") throw Error("Invalid gate
 if (
   apply &&
   (process.env.GITHUB_REF !== "refs/heads/main" ||
-    process.env.GITHUB_REPOSITORY !== "crvouga-organization/mockingbird" ||
+    process.env.GITHUB_REPOSITORY !== "crvouga-organization/emulates" ||
     process.env.GITHUB_ACTIONS !== "true")
 )
   throw Error("Apply is restricted to repository main CI")
-const binary = Bun.file(new URL("./target/release/mockingbird-tcp", import.meta.url))
+const binary = Bun.file(new URL("./target/release/emulates-tcp", import.meta.url))
 const sha = new Bun.CryptoHasher("sha256").update(await binary.bytes()).digest("hex")
 const changes = await reconcile({
   sha,

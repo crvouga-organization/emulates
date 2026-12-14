@@ -3,7 +3,7 @@ import { upgradeSnapshot } from "./src/data-schema.js"
 import { createRuntime } from "./src/index.js"
 
 const seed = {
-  format: "mockingbird.snapshot/v1",
+  format: "emulates.snapshot/v1",
   records: [
     { collection: "notes", id: "a", value: { extra: { future: true } } },
     { collection: "notes", id: "b", raw: "plain" },

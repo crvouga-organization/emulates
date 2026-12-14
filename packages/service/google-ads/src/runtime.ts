@@ -7,7 +7,7 @@ import {
   type MockControls,
   type RequestLog,
   type ServiceRuntime,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 import { adsFailure, record } from "./errors.js"
 import { document } from "./generated/openapi.js"
 import { DEFAULT_ADMIN_KEY, GoogleAdsAPI, type GoogleAdsAPIOptions } from "./index.js"

@@ -13,7 +13,7 @@ const ACL =
   '<AccessControlPolicy><Owner><ID></ID><DisplayName></DisplayName></Owner><AccessControlList><Grant><Grantee xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="CanonicalUser"><Type>CanonicalUser</Type></Grantee><Permission>FULL_CONTROL</Permission></Grant></AccessControlList></AccessControlPolicy>'
 
 const NO_KEY: S3ErrorOptions = { key: "" }
-const STREAMED = { "x-mockingbird-s3-unrouted": "streamed" }
+const STREAMED = { "x-emulates-s3-unrouted": "streamed" }
 
 const requireTarget = (ctx: Ctx) => {
   try {

@@ -59,10 +59,10 @@ paths:
                 properties:
                   id: &id002
                     type: string
-                    x-mockingbird-resource:
+                    x-emulates-resource:
                       type: verification
                       identity: true
-                    x-mockingbird-volatile:
+                    x-emulates-volatile:
                       kind: id
                   method:
                     type: string
@@ -110,7 +110,7 @@ paths:
           content:
             application/json:
               schema: *id001
-      x-mockingbird:
+      x-emulates:
         parity:
           safe: false
         reason: Callback failure HTTP mapping is a best guess with no live oracle verification. Start
@@ -187,7 +187,7 @@ paths:
           content:
             application/json:
               schema: *id001
-      x-mockingbird:
+      x-emulates:
         reason: Uses the published status enum. Signature failures use an emulator-specific 403 mapping.
   /oauth2/token:
     post:
@@ -216,7 +216,7 @@ paths:
                 properties:
                   access_token:
                     type: string
-                    x-mockingbird-volatile:
+                    x-emulates-volatile:
                       kind: token
                   token_type:
                     type: string
@@ -254,7 +254,7 @@ paths:
           content:
             application/json:
               schema: *id003
-      x-mockingbird:
+      x-emulates:
         reason: Token lifetime and invalid grant response are best guesses with no live oracle verification.
     servers:
     - url: https://auth.sinch.com
@@ -354,7 +354,7 @@ paths:
         '404':
           description: Unknown route or missing project ID
           content: *id004
-      x-mockingbird:
+      x-emulates:
         parity:
           safe: false
         reason: Country dialing code from vendor prose. Line fixtures and errors are best guesses with

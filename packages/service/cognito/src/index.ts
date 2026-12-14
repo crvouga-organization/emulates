@@ -1,11 +1,11 @@
-import { requestBaseUrl } from "@crvouga/mockingbird-core"
+import { requestBaseUrl } from "@crvouga/emulates-core"
 import {
   type APIOptions,
   bootSqlite,
   Collection,
   sigV4AccessKeyId,
-} from "@crvouga/mockingbird-service"
-import { clearNamespace } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import { clearNamespace } from "@crvouga/emulates-sqlite"
 import { CognitoSigner, type CognitoSigningKey } from "./crypto.js"
 import { redactedUser, validateManagedLoginVersion, validateUpstreamProviders } from "./fixtures.js"
 import { document, operationIds, supportedOperationIds } from "./generated/openapi.js"
@@ -244,7 +244,7 @@ const AUTH_FLOWS = [
 ]
 /** Real Cognito flows the emulator does not model; they answer an explicit error. */
 const UNSUPPORTED_FLOWS = ["CUSTOM_AUTH", "USER_AUTH"]
-const PAGE_TOKEN = /^mockingbird-page:(\d+)$/
+const PAGE_TOKEN = /^emulates-page:(\d+)$/
 /**
  * One page of at most `limit` (0 to 60; 0 or absent means 60) items after `token`, or the
  * InvalidParameterException message for a bad limit or a token this emulator did not issue.
@@ -277,7 +277,7 @@ function paginate<T>(
   const end = offset + size
   return {
     items: items.slice(offset, end),
-    ...(end < items.length ? { next: btoa(`mockingbird-page:${end}`) } : {}),
+    ...(end < items.length ? { next: btoa(`emulates-page:${end}`) } : {}),
   }
 }
 
@@ -336,8 +336,8 @@ export class CognitoAPI {
     this.sqlite = bootSqlite(options.sqlite)
     this.namespace = options.namespace ?? COGNITO_NAMESPACE
     this.now = options.now ?? Date.now
-    this.poolId = options.poolId ?? "us-east-1_mockingbird"
-    this.defaultClientId = options.clientId ?? "mockingbird-client"
+    this.poolId = options.poolId ?? "us-east-1_emulates"
+    this.defaultClientId = options.clientId ?? "emulates-client"
     this.configuredClients = structuredClone(options.appClients ?? [])
     this.configuredVersion = validateManagedLoginVersion(
       options.managedLoginVersion ?? 1,
@@ -872,7 +872,7 @@ export class CognitoAPI {
     if (UNSUPPORTED_FLOWS.includes(flow as string))
       return this.error(
         "InvalidParameterException",
-        `AuthFlow ${flow} is not supported by the Mockingbird Cognito emulator.`,
+        `AuthFlow ${flow} is not supported by the Emulates Cognito emulator.`,
       )
     return this.error(
       "InvalidParameterException",
@@ -1235,7 +1235,7 @@ export class CognitoAPI {
       })
       if (created instanceof Response) return created
       const temporary =
-        typeof body.TemporaryPassword === "string" ? body.TemporaryPassword : "Mockingbird1"
+        typeof body.TemporaryPassword === "string" ? body.TemporaryPassword : "Emulates1"
       const user = this.state.put({
         ...created,
         password: temporary,
@@ -1566,7 +1566,7 @@ export class CognitoAPI {
       if (custom !== undefined && (typeof custom !== "object" || custom === null))
         return invalid("CustomDomainConfig must be an object.")
       const result = (domain: { managedLoginVersion: 1 | 2; customDomainConfig?: unknown }) => ({
-        ...(domain.customDomainConfig ? { CloudFrontDomain: "mockingbird.cloudfront.net" } : {}),
+        ...(domain.customDomainConfig ? { CloudFrontDomain: "emulates.cloudfront.net" } : {}),
         ManagedLoginVersion: domain.managedLoginVersion,
       })
       if (target === "CreateUserPoolDomain") {
@@ -1577,7 +1577,7 @@ export class CognitoAPI {
         // The emulator serves every domain at one origin, so one domain per pool is modelled.
         if (this.poolDomain())
           return invalid(
-            "The Mockingbird Cognito emulator models one domain per user pool; delete the existing domain first.",
+            "The Emulates Cognito emulator models one domain per user pool; delete the existing domain first.",
           )
         const domain = {
           domain: name,

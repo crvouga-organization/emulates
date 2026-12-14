@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test"
-import { ParityError, parity } from "@crvouga/mockingbird-parity"
-import { fcParameters } from "@crvouga/mockingbird-testing"
+import { ParityError, parity } from "@crvouga/emulates-parity"
+import { fcParameters } from "@crvouga/emulates-testing"
 import { document, MosaicAPI, supportedOperationIds } from "./src/index.js"
 
 const params = fcParameters(process.env)
 const baseUrl = "http://mosaic.local"
-const headers = () => ({ ApiKey: "mockingbird" })
+const headers = () => ({ ApiKey: "emulates" })
 const create = () => new MosaicAPI({ now: () => 1_750_000_000_000 })
 
 const options = (reference: MosaicAPI) => ({

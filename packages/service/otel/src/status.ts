@@ -3,7 +3,7 @@
  * the request came in (binary protobuf for `application/x-protobuf`, JSON for everything else,
  * as the Collector falls back).
  */
-import { jsonRes } from "@crvouga/mockingbird-service"
+import { jsonRes } from "@crvouga/emulates-service"
 
 export const PROTOBUF = "application/x-protobuf"
 

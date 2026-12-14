@@ -14,13 +14,13 @@ import { releaseConfiguration } from "./repository.ts"
 import { paritySecretMappings, referencedSecrets } from "./secrets.ts"
 import { verificationBlocker } from "./verification.ts"
 
-const name = "@crvouga/mockingbird-service-example"
+const name = "@crvouga/emulates-service-example"
 const document: Packument = {
   name,
   "dist-tags": { latest: "1.2.0" },
   versions: {
     "1.2.0": {
-      repository: "https://github.com/crvouga/mockingbird",
+      repository: "https://github.com/crvouga/emulates",
       dist: { tarball: "https://registry.npmjs.org/example.tgz", integrity: "sha512-test-fixture" },
     },
   },
@@ -72,7 +72,7 @@ describe("health reports", () => {
     expect(renderHealth([ready], true)).toContain("ready: healthy")
   })
   test("missing, malformed, mismatched, and empty task reports cannot reuse a stale pass", () => {
-    const dir = mkdtempSync(join(tmpdir(), "mockingbird-health-test-"))
+    const dir = mkdtempSync(join(tmpdir(), "emulates-health-test-"))
     try {
       for (const content of [
         "invalid JSON",
@@ -106,7 +106,7 @@ test("all live health tasks are uncached and compose through Turbo independently
     const task = turbo.tasks[`//#health:${check.id}`]
     expect(task?.cache).toBe(false)
     expect(task?.dependsOn ?? []).toEqual([])
-    expect(task?.passThroughEnv).toContain("MOCKINGBIRD_HEALTH_REPORT_DIR")
+    expect(task?.passThroughEnv).toContain("EMULATES_HEALTH_REPORT_DIR")
   }
   expect(parseArgs(["--", "docs", "npm", "--json"]).selected.map((check) => check.id)).toEqual([
     "npm",

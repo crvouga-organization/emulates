@@ -10,7 +10,7 @@ import {
   encodePacket,
   type Packet,
   PacketReader,
-} from "@crvouga/mockingbird-mqtt-broker"
+} from "@crvouga/emulates-mqtt-broker"
 import { SignJWT } from "jose"
 import { MqttClient as Client, type MqttClient } from "mqtt"
 import { PLACEHOLDER } from "./src/auth.js"
@@ -144,7 +144,7 @@ describe("contract", () => {
 
       expect((await publish("shared/topic", '{"type":"default"}')).status).toBe(200)
       expect(
-        (await publish("shared/topic", '{"type":"a"}', { "x-mockingbird-namespace": "a" })).status,
+        (await publish("shared/topic", '{"type":"a"}', { "x-emulates-namespace": "a" })).status,
       ).toBe(200)
       const viaPath = await fetch(`${server.url}/__admin/ns/a/api/v5/publish`, {
         method: "POST",
@@ -320,7 +320,7 @@ describe("test controls", () => {
         ],
       })
       expect(await (await admin("GET", "/clients/nobody")).json()).toEqual({
-        error: { type: "mockingbird_admin", message: "no client nobody" },
+        error: { type: "emulates_admin", message: "no client nobody" },
       })
       const subscriptions = {
         clientId: "device",

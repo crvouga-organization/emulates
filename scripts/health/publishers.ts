@@ -1,11 +1,10 @@
-import { discoverPackages } from "../release/lib.ts"
 import { inspect } from "./io.ts"
 import { type HealthItem, report } from "./report.ts"
 import { accessUrl, loadPackageTrust, npmAuthToken, publisherGap } from "./trusted-publisher.ts"
 
 export async function runPublisherHealth(interactive = false) {
   const token = npmAuthToken()
-  const packages = discoverPackages().filter((pkg) => pkg.isPublic)
+  const packages = [{ name: "emulates" }]
   if (typeof token !== "string")
     return report("trusted-publisher", "npm trusted publishers", [
       {
@@ -35,7 +34,7 @@ export async function runPublisherHealth(interactive = false) {
           pkg.error ??
           (gap
             ? {
-                missing: "No GitHub publisher matches crvouga-organization/mockingbird and ci.yml.",
+                missing: "No GitHub publisher matches crvouga-organization/emulates and ci.yml.",
                 "stage-only": "Publisher allows staging but cannot run npm publish.",
                 environment: "Publisher requires an environment; the Release workflow sets none.",
                 "not-published":
@@ -47,10 +46,7 @@ export async function runPublisherHealth(interactive = false) {
           ? { remedy: "bun run health -- trusted-publisher --interactive" }
           : gap
             ? {
-                remedy:
-                  gap === "not-published"
-                    ? "bun run release:seed"
-                    : "bun run release:seed -- --trust-only",
+                remedy: gap === "not-published" ? "see docs/RELEASING.md" : "see docs/RELEASING.md",
               }
             : {}),
       }

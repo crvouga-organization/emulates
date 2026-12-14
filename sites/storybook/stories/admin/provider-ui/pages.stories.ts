@@ -18,7 +18,7 @@ import { markup } from "../../../src/story.js"
 /**
  * The page kit the ported provider emulators (GitHub, Google, Apple, Okta, Linear, Slack, Twilio,
  * Resend, AWS, Vercel, …) draw their hosted pages with: a route describes the page as data and
- * the Mockingbird design system draws it, `CenteredCard` for sign-in, error and redirect pages
+ * the Emulates design system draws it, `CenteredCard` for sign-in, error and redirect pages
  * and `AppShell` for inspectors and settings. Each layout is drawn here with representative
  * content; the pages built on them are stories of their emulators and in `Admin/Inspectors`.
  */

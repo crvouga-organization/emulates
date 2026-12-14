@@ -155,7 +155,7 @@ describe("a refused change leaves nothing behind", () => {
       expect([JSON.stringify(headers), answer.status, body.error.type]).toEqual([
         JSON.stringify(headers),
         status,
-        "mockingbird_admin",
+        "emulates_admin",
       ])
       // Only the refusal itself is new: one more journal entry, and nothing else.
       const after = await everything(runtime)
@@ -382,7 +382,7 @@ describe("what a namespace is given, it can be given back", () => {
   test("a restore adds to history instead of rewriting it", async () => {
     const runtime = mock()
     const made = await create(runtime, "first")
-    const checkpoint = made.headers.get("x-mockingbird-checkpoint") as string
+    const checkpoint = made.headers.get("x-emulates-checkpoint") as string
     await admin(runtime, "POST", "/snapshots", { name: "s" })
     await create(runtime, "second")
     const before = (await admin<{ checkpoints: unknown[] }>(runtime, "GET", "/timeline")).body
@@ -411,7 +411,7 @@ describe("what a namespace is given, it can be given back", () => {
       [CONTROL_HEADERS.snapshot]: "s",
       [CONTROL_HEADERS.fault]: "503",
     })
-    expect([faulted.status, faulted.headers.get("x-mockingbird-snapshot")]).toEqual([503, "s"])
+    expect([faulted.status, faulted.headers.get("x-emulates-snapshot")]).toEqual([503, "s"])
   })
 })
 
@@ -803,7 +803,7 @@ describe("what a request is told is what the journal recorded", () => {
     expect(await texts(runtime)).toEqual(["old", "WRITTEN"])
     expect([
       response.headers.get(FAULT_HEADER),
-      response.headers.get("x-mockingbird-snapshot"),
+      response.headers.get("x-emulates-snapshot"),
     ]).toEqual(["request", "after"])
     // The snapshot was taken after the request: it holds the note the request wrote.
     const after = await exported(runtime, "after")
@@ -814,7 +814,7 @@ describe("what a request is told is what the journal recorded", () => {
     const runtime = mock({ adminKey: "secret" })
     const key = { [ADMIN_KEY_HEADER]: "secret" }
     const first = await create(runtime, "a")
-    const checkpoint = first.headers.get("x-mockingbird-checkpoint") as string
+    const checkpoint = first.headers.get("x-emulates-checkpoint") as string
     await create(runtime, "b")
     // Reading the past is a selection: no key.
     expect(
@@ -847,7 +847,7 @@ describe("what a request is told is what the journal recorded", () => {
     const made = await create(runtime, "a")
     await admin(runtime, "POST", "/clock", { frozen: false })
     await admin(runtime, "POST", "/branches/main/checkout", {
-      checkpoint: made.headers.get("x-mockingbird-checkpoint"),
+      checkpoint: made.headers.get("x-emulates-checkpoint"),
     })
     expect(await controlsOf(runtime)).toMatchObject({ clock: { now: T0 + 500_000, frozen: true } })
   })
@@ -965,7 +965,7 @@ describe("the same controls wherever the emulator is reached", () => {
       const response = (await plane.handle(
         new Request(`http://engine/__admin${path}`, {
           method,
-          headers: { "x-mockingbird-namespace": namespace },
+          headers: { "x-emulates-namespace": namespace },
           ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         }),
       )) as Response

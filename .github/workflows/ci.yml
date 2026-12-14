@@ -1,32 +1,4 @@
-# Release: the checks a commit on main must pass, then the publish. npm Trusted Publishing is
-# pinned to this filename, so keep it `ci.yml`.
-#
-# Pull requests require Commitlint, Biome (pr.yml), and SQL verification (sql-verification.yml).
-# The remaining release checks run here, on the commit that landed:
-#
-#   Static, Shard i   exactly `bun run check` (scripts/ci-plan.ts splits it and fails on drift),
-#                     spread over parallel runners
-#   Consumer smoke    every public package packed, installed into a clean project and imported
-#   npm names         every public package exists on npm
-#   Fleet container   the reference image builds and recovers, on amd64 and arm64
-#   Live parity       parity.yml for each hot service the merged change reaches. It depends on
-#                     live vendors, so it is reported and never holds the publish.
-#
-# Release checks passes when all but Live parity passed, and the publish needs it: a commit that
-# fails a check is not published. Report then upserts a GitHub issue per failing check, and per
-# failing turbo task for Static and the shards (`@crvouga/x#test`, read from the job's log):
-# it opens one, comments on the one already open, or reopens the one it closed, and closes it when
-# the check passes again; Report release does the same for the publish jobs
-# (scripts/release/check-issues.ts). The issues are labelled `ci-failure` and `agent-reported`,
-# the head of the /resolve-issues queue, so a red check is queued work, fixed forward on main.
-#
-# These jobs also keep main's turbo cache warm per scope (see .github/actions/setup); previews and
-# parity runs replay it.
-#
-# Schedule (once a day) and manual dispatch retry an interrupted publish. The checks run again
-# first, mostly replayed from the cache.
-#
-# Local replica of the checks: bun run check:full
+# Weekly stable releases and a canary per merge. Only ci.yml has npm publishing rights.
 name: Release
 
 on:
@@ -34,7 +6,7 @@ on:
     branches: [main]
   workflow_dispatch:
   schedule:
-    - cron: "17 5 * * *"
+    - cron: "17 5 * * 1"
 
 concurrency:
   group: release-${{ github.ref }}
@@ -159,7 +131,7 @@ jobs:
         with:
           scope: shard-${{ matrix.shard }}
 
-  # Pack every public package like the release does and install it into a clean npm project. Runs
+  # Pack the distribution like the release does and install it into a clean npm project. Runs
   # beside the shards rather than after them: it builds from the same caches, so waiting would only
   # add their duration to its own.
   smoke:
@@ -191,7 +163,7 @@ jobs:
 
       - name: Consumer smoke (npm install + import + typecheck every published entry point)
         if: steps.smoke-stamp.outputs.cache-hit != 'true'
-        timeout-minutes: 6
+        timeout-minutes: 14
         run: bun run release:smoke && mkdir -p .smoke-passed && touch .smoke-passed/ok
 
       - if: steps.smoke-stamp.outputs.cache-hit != 'true'
@@ -200,9 +172,7 @@ jobs:
           path: .smoke-passed
           key: ${{ steps.smoke-key.outputs.key }}
 
-  # Trusted Publishing (OIDC) cannot create an npm package, so a never-published public package
-  # cannot be released. Caught here, before the publish; a maintainer then reserves the name
-  # (bun run release:seed -- --reserve) and re-runs the workflow.
+  # The initial release must exist before automated publication.
   npm-names:
     name: npm names
     runs-on: ubuntu-latest
@@ -214,8 +184,8 @@ jobs:
         with:
           bun-version: "1.4.0"
 
-      - name: Every public package exists on npm
-        run: bun run release:npm-names
+      - name: Check the emulates package on npm
+        run: npm view emulates name
 
   fleet-container:
     name: Fleet container (${{ matrix.arch }})
@@ -233,7 +203,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup
       - name: Build pinned reference image
-        run: docker build --platform linux/${{ matrix.arch }} -f packages/examples/fleet-reference/Dockerfile -t mockingbird-fleet:smoke .
+        run: docker build --platform linux/${{ matrix.arch }} -f packages/examples/fleet-reference/Dockerfile -t emulates-fleet:smoke .
       - name: Verify non-root mixed-protocol fresh-process recovery
         run: bun run --cwd packages/examples/fleet-reference smoke
 
@@ -312,107 +282,52 @@ jobs:
         run: bun scripts/release/check-issues.ts
 
   release:
-    name: Release prerequisites
-    # Skipped unless every release check passed.
+    name: Publish emulates
     needs: checks
     if: github.ref == 'refs/heads/main' && needs.checks.outputs.current == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: write
-      id-token: write
-    outputs:
-      matrix: ${{ steps.plan.outputs.matrix }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-
-      - uses: ./.github/actions/setup
-
-      - name: Verify rollback before publishing any package
-        run: |
-          bunx turbo run build --filter=@crvouga/mockingbird-hosted --concurrency=2
-          bash sites/fleet/test/rollback.sh
-
-      - name: Plan
-        id: plan
-        run: bun run release:plan -- --github-output --save release-plan.json
-
-      # Freeze versions before any job pushes a tag. Shards never recompute the plan.
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-plan
-          path: release-plan.json
-          retention-days: 1
-          if-no-files-found: error
-
-      # Publish anything another release pins (currently SQLite) before the leaf shards.
-      - uses: ./.github/actions/release
-        if: steps.plan.outputs.has_changes == 'true'
-        with:
-          group: prerequisites
-
-  publish:
-    name: Release shard ${{ matrix.shard }}
-    needs: release
-    # A failed prerequisite must not stop independent packages. Every pin is checked on npm
-    # before publishing; packages whose dependency failed remain blocked.
-    if: >-
-      ${{ !cancelled() && needs.release.outputs.matrix != '' &&
-          needs.release.outputs.matrix != '[]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
       contents: write
       id-token: write
-    strategy:
-      fail-fast: false
-      max-parallel: 8
-      matrix:
-        shard: ${{ fromJSON(needs.release.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
       - uses: ./.github/actions/setup
-      - uses: actions/download-artifact@v5
-        with:
-          name: release-plan
-      - uses: ./.github/actions/release
-        with:
-          group: ${{ matrix.shard }}
+      - name: Build and verify rollback
+        run: |
+          bunx turbo run build --output-logs=errors-only
+          bash sites/fleet/test/rollback.sh
+      - name: Publish one verified tarball
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(npm view emulates version)
+          tag=latest
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            tag=canary
+            version="$latest-canary.$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
+          else
+            previous="emulates@$latest"
+            if git rev-parse -q --verify "$previous" >/dev/null && git diff --quiet "$previous" HEAD -- packages scripts/release README.md bun.lock; then exit 0; fi
+            IFS=. read -r major minor _ <<< "$latest"
+            version="$major.$((minor+1)).0"
+          fi
+          bun scripts/release/distribution.ts "$version"
+          bun scripts/release/consumer-smoke.ts --built
+          npm publish "dist/emulates-$version.tgz" --access public --provenance --tag "$tag"
+          if [[ "$tag" == latest ]]; then
+            gh release create "emulates@$version" --target "$GITHUB_SHA" --generate-notes
+          fi
 
-  reconcile:
-    name: Reconcile releases
-    needs: [release, publish]
-    # Repairs run even when there is nothing new to publish or one shard failed.
-    if: ${{ !cancelled() && needs.release.outputs.matrix != '' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: write
-      id-token: write
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-      - uses: ./.github/actions/setup
-        with:
-          turbo-cache: "false"
-      - uses: actions/download-artifact@v5
-        with:
-          name: release-plan
-      - uses: ./.github/actions/release
-        with:
-          group: maintenance
-
-  # The same issues for the publish itself: a prerequisite, a publish shard or the repairs that
-  # failed. Runs after them, so a red check is filed by Report without waiting for the publish.
   report-release:
     name: Report release
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
-    needs: [release, publish, reconcile]
+    needs: [release]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

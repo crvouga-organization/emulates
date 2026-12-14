@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { readFile } from "node:fs/promises"
-import { listen } from "@crvouga/mockingbird-adapter-node"
+import { listen } from "@crvouga/emulates-adapter-node"
 import { adminGateway } from "./admin-gateway.js"
 import type { FleetManifest } from "./discovery.js"
 import {
@@ -11,7 +11,7 @@ import {
 
 export { ADMIN_BRANDS_URL, type AdminGatewayOptions, adminGateway } from "./admin-gateway.js"
 
-/** Port `mockingbird-notifications serve` listens on when none is given. */
+/** Port `emulates-notifications serve` listens on when none is given. */
 export const DEFAULT_PORT = 8790
 
 /**

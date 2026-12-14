@@ -1,24 +1,24 @@
-# @crvouga/mockingbird-service-wholescripts
+# emulates/wholescripts
 
-> **Wholescripts emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/wholescripts).
+> **Wholescripts emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/wholescripts).
 
 Stateful emulator of the **Wholescripts** supplement fulfilment API for test suites: the product
 catalog, the private-label (MedPax) catalog, order submit, status polling and cancel. Orders
 move only when a test says so (an admin transition or an auto-advance path on the emulator clock).
 Wholescripts sends no webhooks, so the app sees each change on its next status poll.
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/wholescripts/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/wholescripts/SUPPORT.md)
 - The vendor publishes no spec. The contract (`openapi.yaml`) is hand-authored from our
   consumers' zod schemas (backend and EMR `wholescripts.types.ts`) and the supplement scheduler's Python client.
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-wholescripts
+npm install -D emulates
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-wholescripts serve`, `createServer` from `./server` (Node), or `createRuntime`
+`npx emulates-wholescripts serve`, `createServer` from `./server` (Node), or `createRuntime`
 with any Fetch server.
 
 ## Usage
@@ -29,11 +29,11 @@ Point `WHOLESCRIPTS_API_URL` at the emulator. It is read by the backend
 pair is accepted unless you pin one with `--username/--password`.
 
 ```bash
-npx mockingbird-wholescripts serve --port 8803 --auto-advance "2000:Processing,Complete"
+npx emulates-wholescripts serve --port 8803 --auto-advance "2000:Processing,Complete"
 ```
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-wholescripts/server"
+import { createServer } from "emulates/wholescripts/server"
 
 // Test setup: a local Wholescripts.
 const server = await createServer()
@@ -101,7 +101,7 @@ connection drops: the scheduler's "order may have been placed" branch), `status_
 
 ### Namespaces
 
-`x-mockingbird-namespace`, a `/__admin/ns/<name>` prefix on `WHOLESCRIPTS_API_URL`, or by Basic
+`x-emulates-namespace`, a `/__admin/ns/<name>` prefix on `WHOLESCRIPTS_API_URL`, or by Basic
 username: `PUT /__admin/credentials {"credentials": {"<WHOLESCRIPTS_USERNAME>": "<namespace>"}}`.
 
 ### Corpus and seed data
@@ -149,4 +149,4 @@ catalog (a list it leaves out is empty). In a fleet, set `options: {"catalog": "
 | `document`, `operationIds`, `supportedOperationIds` | values | The vendored OpenAPI contract and its operation ids. |
 | `createServer`, `serveTarget`, `DEFAULT_PORT` (`./server`) | Node | Serve over `node:http` (auto-advance ticks every 100 ms); the `serve` CLI target; port 8803. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).

@@ -1,4 +1,4 @@
-import { createRuntime } from "@crvouga/mockingbird-service-payload-cms"
+import { createRuntime } from "@crvouga/emulates-service-payload-cms"
 import type { Meta, StoryObj } from "@storybook/html-vite"
 import { page } from "../../../src/story.js"
 

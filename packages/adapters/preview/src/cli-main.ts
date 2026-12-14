@@ -1,15 +1,15 @@
 /**
- * `mockingbird-preview`: the dev loop, and the commands a preview workflow runs.
+ * `emulates-preview`: the dev loop, and the commands a preview workflow runs.
  *
- *   mockingbird-preview dev --entry <file> [--port <n>] [--host <name>] [--title <t>]
+ *   emulates-preview dev --entry <file> [--port <n>] [--host <name>] [--title <t>]
  *     [--host-id <id>] [--base <path>]
- *   mockingbird-preview stamp --outdir <dir> --version <sha> [--pr <n> --pr-url <url>]
+ *   emulates-preview stamp --outdir <dir> --version <sha> [--pr <n> --pr-url <url>]
  *     [--state-version <v>]
- *   mockingbird-preview status --worker <name> --kind build|checks --state <state> --version <sha>
+ *   emulates-preview status --worker <name> --kind build|checks --state <state> --version <sha>
  *     [--run-url <url>] [--summary <s>] [--message <m>] [--wrangler <cmd>]
- *   mockingbird-preview wrangler-config --name <worker> --assets <dir> [--main <path>]
+ *   emulates-preview wrangler-config --name <worker> --assets <dir> [--main <path>]
  *     [--compatibility-date <date>] [--run-worker-first <pattern>]… [--pr <n> --pr-url <url>]
- *   mockingbird-preview dev --outdir <dir> --build <command> --watch <path>… [--port <n>]
+ *   emulates-preview dev --outdir <dir> --build <command> --watch <path>… [--port <n>]
  *     [--host <name>] [--state-version <v>] [--debounce-ms <ms>]
  *
  * and, for named Previews of one assets-only Worker, deploy-preview, gate-preview, check-preview,
@@ -48,15 +48,15 @@ export type PreviewCliIo = {
 }
 
 const USAGE = `Usage:
-  mockingbird-preview dev --entry <file> [--port <n>] [--host <name>] [--title <text>]
+  emulates-preview dev --entry <file> [--port <n>] [--host <name>] [--title <text>]
     [--host-id <id>] [--base <path>]
-  mockingbird-preview stamp --outdir <dir> --version <sha> [--pr <n> --pr-url <url>]
+  emulates-preview stamp --outdir <dir> --version <sha> [--pr <n> --pr-url <url>]
     [--state-version <v>]
-  mockingbird-preview status --worker <name> --kind build|checks --state <state> --version <sha>
+  emulates-preview status --worker <name> --kind build|checks --state <state> --version <sha>
     [--run-url <url>] [--summary <text>] [--message <text>] [--wrangler <cmd>]
-  mockingbird-preview wrangler-config --name <worker> --assets <dir> [--main <path>]
+  emulates-preview wrangler-config --name <worker> --assets <dir> [--main <path>]
     [--compatibility-date <date>] [--run-worker-first <pattern>]... [--pr <n> --pr-url <url>]
-  mockingbird-preview dev --outdir <dir> --build <command> --watch <path>... [--port <n>]
+  emulates-preview dev --outdir <dir> --build <command> --watch <path>... [--port <n>]
     [--host <name>] [--state-version <v>] [--debounce-ms <ms>]
 ${PREVIEW_COMMANDS_USAGE}
 ${HOSTING_COMMANDS_USAGE}`
@@ -215,7 +215,7 @@ const status = async (args: Args, io: PreviewCliIo): Promise<number> => {
     const wrangler = (optionalArg(args, "wrangler") ?? DEFAULT_WRANGLER)
       .split(/\s+/)
       .filter(Boolean)
-    dir = await mkdtemp(join(tmpdir(), "mockingbird-preview-"))
+    dir = await mkdtemp(join(tmpdir(), "emulates-preview-"))
     const file = join(dir, "secrets.json")
     await writeFile(file, JSON.stringify(secret), { mode: 0o600 })
     const result = await run([...wrangler, "secret", "bulk", file, "--name", worker])
@@ -355,7 +355,7 @@ const dev = async (args: Args, io: PreviewCliIo, signal?: AbortSignal): Promise<
     ...(debounceMs === undefined ? {} : { debounceMs }),
     log: io.stdout,
   })
-  io.stdout(`mockingbird-preview dev: serving ${server.url}`)
+  io.stdout(`emulates-preview dev: serving ${server.url}`)
   await server.ready
   await interrupted(signal)
   await server.close()
@@ -408,7 +408,7 @@ export async function runPreviewCli(
       command === undefined ? "A command is required" : `Unknown command ${command}`,
     )
   } catch (error) {
-    io.stderr(`mockingbird-preview: ${error instanceof Error ? error.message : String(error)}`)
+    io.stderr(`emulates-preview: ${error instanceof Error ? error.message : String(error)}`)
     if (error instanceof PreviewUsageError) io.stderr(USAGE)
     return 1
   }

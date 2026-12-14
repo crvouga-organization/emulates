@@ -1,5 +1,5 @@
 import { sha256 } from "@noble/hashes/sha2.js";
-import { DroppedConnectionError } from "@crvouga/mockingbird-service";
+import { DroppedConnectionError } from "@crvouga/emulates-service";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { ApiError, type AppEnv, type AuthUser, type Hono, type Store, type TokenMap } from "../core/index.js";
 import { lookupRepo, timestamp } from "./helpers.js";

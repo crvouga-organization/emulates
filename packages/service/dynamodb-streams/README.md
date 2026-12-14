@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-dynamodb-streams
+# emulates/dynamodb-streams
 
-> **Amazon DynamoDB Streams emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/dynamodb-streams).
+> **Amazon DynamoDB Streams emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/dynamodb-streams).
 
 Transport scaffold for Amazon DynamoDB Streams. ESM; Node 22+ or Bun 1.2+.
 
@@ -8,7 +8,7 @@ Transport scaffold for Amazon DynamoDB Streams. ESM; Node 22+ or Bun 1.2+.
 
 ```ts
 import { DynamoDBStreamsClient, ListStreamsCommand } from "@aws-sdk/client-dynamodb-streams"
-import { createServer } from "@crvouga/mockingbird-service-dynamodb-streams/server"
+import { createServer } from "emulates/dynamodb-streams/server"
 
 // Test setup: start the emulator and point the AWS SDK client your application uses at it.
 const emulator = await createServer()
@@ -44,7 +44,7 @@ No vendor operations are implemented. Requests fail explicitly with `UnknownOper
 ## Install
 
 ```sh
-bun add @crvouga/mockingbird-service-dynamodb-streams
+bun add emulates
 ```
 
 ## API

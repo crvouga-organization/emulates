@@ -22,7 +22,7 @@ implementation. No application backend or vendor account is needed.
 From the repository root, after `bun run setup`:
 
 ```sh
-bunx turbo run preview:build --filter=@crvouga/mockingbird-example-medical-testing
+bunx turbo run preview:build --filter=@crvouga/emulates-example-medical-testing
 ```
 
 The output is `packages/examples/medical-testing/preview-dist`. Serve it with any static host.
@@ -34,7 +34,7 @@ Standalone links use `?surface=app`, `?surface=system`, `?surface=emulators` or
 `?surface=notifications`; browser back/forward restores the selected surface. A reload starts a
 fresh demonstration world. URLs do not contain patient data or session state.
 
-The reusable, framework-free `mountSystemHarness` export in `@crvouga/mockingbird-ui` accepts
+The reusable, framework-free `mountSystemHarness` export in `emulates/ui` accepts
 `{ id, label, description?, icon?, mount(host, signal) }` entries, plus optional `services` and `docsUrl`
 for the System screen. A mount resolves with a disposer when ready and
 rejects on failure (the shell offers Retry). Use dynamic imports inside mount for optional UI.
@@ -72,7 +72,7 @@ and `src/worker.ts` (proxy).
 ## Ports and adapters
 
 The application's domain and HTTP code under `src/app/` use plain application contracts and
-never import Mockingbird. The client uses those HTTP routes; its administration page renders
+never import Emulates. The client uses those HTTP routes; its administration page renders
 the shared React and HeroUI admin UI through the same scoped fetch in both run modes. The
 synthetic report generator is explicit demonstration
 data; it must be replaced with a provider report ingestion path for a real deployment:
@@ -94,8 +94,8 @@ src/app/
                 change already arrived via a webhook, nothing is fetched live)
   http/         the Hono app + routes, constructed from nothing but the ports above
 
-src/adapters/   the ONLY place that imports @crvouga/mockingbird-*, oauth4webapi, etc. —
-                one file per port, each implementing it against an in-process Mockingbird emulator
+src/adapters/   the ONLY place that imports @crvouga/emulates-*, oauth4webapi, etc. —
+                one file per port, each implementing it against an in-process Emulates emulator
 
 src/composition/  wires a real adapter into every port and boots the app — the ONLY place
                   that imports from both app/ and adapters/
@@ -135,7 +135,7 @@ intake, provider report ingestion, and persistent infrastructure.
   (`src/app/ports/db.ts`) is a one-method, promise-based interface —
   `query<T>(sql, params): Promise<T[]>` — exactly like `pg`'s `pool.query`. Its adapter
   (`src/adapters/db/postgresMockDb.ts`) runs real `CREATE TABLE`/`INSERT`/`SELECT` SQL against
-  `@crvouga/mockingbird-service-postgres`'s in-memory `Database`, wrapped in promises so the port's
+  `emulates/postgres`'s in-memory `Database`, wrapped in promises so the port's
   contract holds regardless of what's underneath.
 
 ## Notifications
@@ -198,7 +198,7 @@ open tabs take each change in place):
 bun run preview:ui               # from the repo root; prints the addresses, also for a phone
 ```
 
-It runs `scripts/dev-preview.ts` (`devPreview` from `@crvouga/mockingbird-preview/dev-preview`)
+It runs `scripts/dev-preview.ts` (`devPreview` from `emulates/preview/dev-preview`)
 with the dev resources proxy at `/__dev`, reading non-production keys from `.env.local`.
 
 **As a standalone dev server:**
@@ -209,7 +209,7 @@ cd packages/examples/medical-testing
 bun run dev                      # http://localhost:4300, notifications at /notifications/
 ```
 
-or from the repo root: `bunx turbo run dev --filter=@crvouga/mockingbird-example-medical-testing`.
+or from the repo root: `bunx turbo run dev --filter=@crvouga/emulates-example-medical-testing`.
 
 Pick a demo account and choose **Email me a sign-in code** (the code is in the Notifications app),
 or click **Continue with Google** or **Continue with Apple**, pick the seeded account and approve

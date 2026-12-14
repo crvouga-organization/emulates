@@ -1,4 +1,4 @@
-import type { AdminRoutes, ServiceRuntime } from "@crvouga/mockingbird-service"
+import type { AdminRoutes, ServiceRuntime } from "@crvouga/emulates-service"
 import { messageOf } from "./history.js"
 import type { CustomerIoAPI } from "./index.js"
 import type { CustomerIoState } from "./state.js"
@@ -7,7 +7,7 @@ const limit = 100
 const dayOf = (now: number) => Math.floor(now / 86_400_000)
 
 const adminError = (status: number, message: string) =>
-  Response.json({ error: { type: "mockingbird_admin", message } }, { status })
+  Response.json({ error: { type: "emulates_admin", message } }, { status })
 
 export const archiveAdminRoutes = (runtime: ServiceRuntime<CustomerIoAPI>): AdminRoutes => ({
   "PUT /deliveries/:id/archive": ({ namespace, params, body }) => {

@@ -9,7 +9,7 @@
     "/v2/usercollection/workout": {
       "get": {
         "operationId": "ListWorkout",
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": true
           }
@@ -143,7 +143,7 @@
       "get": {
         "operationId": "GetWorkout",
         "description": "Single Workout Document: the token user's workout whose id is document_id, gated by the workout scope.",
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": true
           }
@@ -243,7 +243,7 @@
     "/v2/usercollection/sleep": {
       "get": {
         "operationId": "ListSleep",
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": true
           }
@@ -373,7 +373,7 @@
     "/v2/usercollection/heartrate": {
       "get": {
         "operationId": "ListHeartrate",
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": true
           }
@@ -503,7 +503,7 @@
     "/v2/usercollection/daily_activity": {
       "get": {
         "operationId": "ListDailyActivity",
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": true
           }
@@ -633,7 +633,7 @@
     "/v2/usercollection/daily_spo2": {
       "get": {
         "operationId": "ListDailySpo2",
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": true
           }
@@ -763,7 +763,7 @@
     "/v2/usercollection/daily_readiness": {
       "get": {
         "operationId": "ListDailyReadiness",
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": true
           }
@@ -893,7 +893,7 @@
     "/v2/usercollection/daily_sleep": {
       "get": {
         "operationId": "ListDailySleep",
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": true
           }
@@ -1024,7 +1024,7 @@
       "get": {
         "operationId": "GetPersonalInfo",
         "description": "Personal info of the token's user, gated by the personal scope.",
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": true
           }
@@ -1101,7 +1101,7 @@
     "/oauth/token": {
       "post": {
         "operationId": "OAuthToken",
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": false
           }
@@ -1158,13 +1158,13 @@
                   "properties": {
                     "access_token": {
                       "type": "string",
-                      "x-mockingbird-volatile": {
+                      "x-emulates-volatile": {
                         "kind": "token"
                       }
                     },
                     "refresh_token": {
                       "type": "string",
-                      "x-mockingbird-volatile": {
+                      "x-emulates-volatile": {
                         "kind": "token"
                       }
                     },
@@ -1210,7 +1210,7 @@
       "get": {
         "operationId": "OAuthAuthorize",
         "description": "Authorization endpoint (cloud.ouraring.com/oauth/authorize on the live service). The emulator has no consent page: the consent row for the client decides, and the browser is redirected to redirect_uri with code and state, or error and state. An unknown client or unregistered redirect_uri is answered in place, never redirected to.",
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": false
           }

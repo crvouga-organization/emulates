@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url"
 
 export async function startRelay(port) {
   const group = process.env.RELAY_CGROUP
-  const exe = fileURLToPath(new URL("./target/release/mockingbird-tcp", import.meta.url))
+  const exe = fileURLToPath(new URL("./target/release/emulates-tcp", import.meta.url))
   const child = spawn(
     group ? "/bin/sh" : exe,
     group ? ["-ec", 'echo $$ > "$1/cgroup.procs"; exec "$2"', "relay", group, exe] : [],

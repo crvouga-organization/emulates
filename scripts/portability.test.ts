@@ -11,7 +11,7 @@ test("portable in-process filenames are comments, while real process access stil
       join(directory, "package.json"),
       JSON.stringify({
         name: "fixture",
-        mockingbird: { runtime: "portable" },
+        emulates: { runtime: "portable" },
         exports: { ".": "./dist/in-process.js" },
       }),
     )

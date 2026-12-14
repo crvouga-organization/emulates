@@ -1,4 +1,4 @@
-import type { FetchAPI } from "@crvouga/mockingbird-core"
+import type { FetchAPI } from "@crvouga/emulates-core"
 import {
   type APIOptions,
   annotateResponse,
@@ -9,8 +9,8 @@ import {
   jsonRes,
   type OperationContext,
   type Service,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { execute, type GraphQLError, type OperationDefinitionNode, parse, validate } from "graphql"
 import type { Hono } from "hono"
 import { document, type SupportedOperationId } from "./generated/openapi.js"
@@ -18,8 +18,8 @@ import { type GraphContext, ShopifyGraph, type ShopifyTopic } from "./graph.js"
 import { shopifySchema } from "./schema.js"
 import { type ProductSeed, type Settings, ShopifyState } from "./state.js"
 
-export type { FetchAPI } from "@crvouga/mockingbird-core"
-export type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+export type { FetchAPI } from "@crvouga/emulates-core"
+export type { SqliteClient } from "@crvouga/emulates-sqlite"
 export type { OperationId, SupportedOperationId } from "./generated/openapi.js"
 export { document, operationIds, supportedOperationIds } from "./generated/openapi.js"
 export type { ShopifyTopic } from "./graph.js"
@@ -177,14 +177,14 @@ export class ShopifyAPI implements FetchAPI {
       return oauthError(
         400,
         "unsupported_grant_type",
-        "The Mockingbird emulator supports only grant_type=client_credentials on this endpoint",
+        "The Emulates emulator supports only grant_type=client_credentials on this endpoint",
       )
     }
     if (body.client_assertion !== undefined || body.client_assertion_type !== undefined) {
       return oauthError(
         400,
         "invalid_request",
-        "The Mockingbird emulator does not support client assertion authentication; send client_secret",
+        "The Emulates emulator does not support client assertion authentication; send client_secret",
       )
     }
     const settings = this.state.current()

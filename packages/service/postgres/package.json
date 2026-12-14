@@ -1,18 +1,18 @@
 {
   "bin": {
-    "mockingbird-postgres": "./dist/wire/cli.js"
+    "emulates-postgres": "./dist/wire/cli.js"
   },
   "bugs": {
-    "url": "https://github.com/crvouga-organization/mockingbird/issues"
+    "url": "https://github.com/crvouga-organization/emulates/issues"
   },
   "description": "PostgreSQL emulator: a pure TypeScript, in-memory PostgreSQL engine with zero WASM/native dependencies, for tests and the browser.",
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",
     "@biomejs/biome": "^2.5.14",
-    "@crvouga/mockingbird-adapter-node": "workspace:*",
-    "@crvouga/mockingbird-core": "workspace:*",
-    "@crvouga/mockingbird-service": "workspace:*",
-    "@crvouga/mockingbird-ui": "workspace:*",
+    "@crvouga/emulates-adapter-node": "workspace:*",
+    "@crvouga/emulates-core": "workspace:*",
+    "@crvouga/emulates-service": "workspace:*",
+    "@crvouga/emulates-ui": "workspace:*",
     "@electric-sql/pglite": "^0.5.8",
     "@electric-sql/pglite-pgvector": "0.0.9",
     "@gravity-ui/icons": "2.23.1",
@@ -80,9 +80,9 @@
     "CHANGELOG.md",
     "DISCOVERY.md"
   ],
-  "homepage": "https://mockingbird.codes/services/postgres",
+  "homepage": "https://emulates.dev/services/postgres",
   "keywords": [
-    "mockingbird",
+    "emulates",
     "postgres",
     "postgresql",
     "typescript",
@@ -96,7 +96,7 @@
   ],
   "license": "MIT",
   "main": "./dist/index.js",
-  "mockingbird": {
+  "emulates": {
     "featured": true,
     "runtime": "portable",
     "layer": "service",
@@ -128,18 +128,14 @@
         "README.md public test controls",
         "COMPATIBILITY.md compatibility and divergence evidence"
       ],
-      "reporting": "https://github.com/crvouga-organization/mockingbird/blob/main/docs/REPORTING_ISSUES.md"
+      "reporting": "https://github.com/crvouga-organization/emulates/blob/main/docs/REPORTING_ISSUES.md"
     }
   },
   "module": "./dist/index.js",
-  "name": "@crvouga/mockingbird-service-postgres",
-  "publishConfig": {
-    "access": "public",
-    "provenance": true
-  },
+  "name": "@crvouga/emulates-service-postgres",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/crvouga-organization/mockingbird.git",
+    "url": "git+https://github.com/crvouga-organization/emulates.git",
     "directory": "packages/service/postgres"
   },
   "scripts": {
@@ -205,5 +201,7 @@
   ],
   "type": "module",
   "types": "./dist/index.d.ts",
-  "version": "0.0.0-development"
+  "version": "0.0.0-development",
+  "private": true,
+  "emulatesEntry": true
 }

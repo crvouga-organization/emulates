@@ -6,7 +6,7 @@ import {
   outboxAdminRoutes,
   type RequestLog,
   type ServiceRuntime,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 import { credential } from "./auth.js"
 import { document, SINCH_NAMESPACE, SinchAPI, type SinchAPIOptions } from "./index.js"
 import { record, usNumber } from "./settings.js"
@@ -59,7 +59,7 @@ const presets: Record<string, FaultPreset> = Object.fromEntries(
 )
 
 const adminError = (message: string) =>
-  Response.json({ error: { type: "mockingbird_admin", message } }, { status: 400 })
+  Response.json({ error: { type: "emulates_admin", message } }, { status: 400 })
 
 const admin = (runtime: ServiceRuntime<SinchAPI>): AdminRoutes => ({
   ...outboxAdminRoutes(runtime, (api) => api.outbox),

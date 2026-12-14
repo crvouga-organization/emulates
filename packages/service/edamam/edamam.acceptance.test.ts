@@ -193,8 +193,8 @@ describe("Edamam API", () => {
     expect((await send(path)).status).toBe(404)
     expect((await send(`${path}&app_id=team-app`)).status).toBe(200)
     expect(
-      (await send(path, undefined, "GET", { "x-mockingbird-namespace": "team" })).headers.get(
-        "x-mockingbird",
+      (await send(path, undefined, "GET", { "x-emulates-namespace": "team" })).headers.get(
+        "x-emulates",
       ),
     ).toMatch(/; ns=team$/)
     await admin("/settings", { apps: [{ appId: "fixture", appKey: "different" }] }, "PUT")
@@ -210,7 +210,7 @@ describe("Edamam API", () => {
       ] as const) {
         const response = await fetch(`${server.url}/api/${path}&app_id=fixture&app_key=example`)
         expect(response.status).toBe(200)
-        expect(response.headers.get("x-mockingbird")).toMatch(/^edamam@/)
+        expect(response.headers.get("x-emulates")).toMatch(/^edamam@/)
         expect(await response.text()).toContain(label)
       }
     } finally {

@@ -68,7 +68,7 @@ upstream.on("connection", (socket, request) => {
     return
   }
   assert(["/v1/postgres", "/v1/echo", "/v1/banner"].includes(request.url))
-  assert.equal(request.headers["x-mockingbird-fleet"], token)
+  assert.equal(request.headers["x-emulates-fleet"], token)
   socket.on("message", (data) => socket.send(data))
 })
 server.listen(0, host)

@@ -8,7 +8,7 @@ import {
   type InstanceContext,
   type ServiceInstance,
   type ServiceRuntime,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 import {
   resolveServeIdBase,
   resolveServeSettings,
@@ -132,8 +132,8 @@ test("a fleet entry's settings reach the service as boot settings, checked by it
 test("serve reads --id-base and --settings (flag, environment or file) and checks them", async () => {
   expect(resolveServeIdBase({}, {})).toBeUndefined()
   expect(resolveServeIdBase({ "id-base": "12" }, {})).toBe("12")
-  expect(resolveServeIdBase({}, { MOCKINGBIRD_ID_BASE: "boot" })).toBe("boot")
-  expect(resolveServeIdBase({ "id-base": "3" }, { MOCKINGBIRD_ID_BASE: "9" })).toBe("3")
+  expect(resolveServeIdBase({}, { EMULATES_ID_BASE: "boot" })).toBe("boot")
+  expect(resolveServeIdBase({ "id-base": "3" }, { EMULATES_ID_BASE: "9" })).toBe("3")
   expect(() => resolveServeIdBase({ "id-base": "-1" }, {})).toThrow(/--id-base/)
   expect(() => resolveServeIdBase({ "id-base": "later" }, {})).toThrow(/--id-base/)
 
@@ -142,7 +142,7 @@ test("serve reads --id-base and --settings (flag, environment or file) and check
   expect(await resolveServeSettings(t, { settings: '{"workspace":"a"}' }, {})).toEqual({
     workspace: "a",
   })
-  expect(await resolveServeSettings(t, {}, { MOCKINGBIRD_SETTINGS: '{"workspace":"b"}' })).toEqual({
+  expect(await resolveServeSettings(t, {}, { EMULATES_SETTINGS: '{"workspace":"b"}' })).toEqual({
     workspace: "b",
   })
   const rejected = (values: Record<string, string>, env = {}, on = t) =>
@@ -158,8 +158,8 @@ test("serve reads --id-base and --settings (flag, environment or file) and check
   expect(await rejected({ settings: '{"workspace": 1}' })).toBe(
     "--settings: workspace must be a string",
   )
-  expect(await rejected({}, { MOCKINGBIRD_SETTINGS: "{}" })).toBe(
-    "MOCKINGBIRD_SETTINGS: workspace must be a string",
+  expect(await rejected({}, { EMULATES_SETTINGS: "{}" })).toBe(
+    "EMULATES_SETTINGS: workspace must be a string",
   )
   expect(await rejected({ settings: "{}" }, {}, target("sms", [], false))).toBe(
     "--settings: sms takes no boot settings",
@@ -236,9 +236,9 @@ test("the serve command boots the service with the id base and settings it was g
 })
 
 test("serve --config refuses --settings, which belongs to one service's schema", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "mockingbird-boot-"))
+  const dir = await mkdtemp(join(tmpdir(), "emulates-boot-"))
   try {
-    const config = join(dir, "mockingbird.json")
+    const config = join(dir, "emulates.json")
     await writeFile(config, JSON.stringify({ services: { sms: { port: 0 } } }))
     expect(
       await serveCommand(target("sms")).run(

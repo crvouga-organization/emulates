@@ -1,7 +1,7 @@
 /**
  * Services share one published runtime instead of each inlining a 1.5 MB copy of it and of the
  * admin page's client (#699, #766). Builds two fixture services the way bundle-service.ts does,
- * against the built `@crvouga/mockingbird-runtime`, and checks what lands in their `dist`.
+ * against the built `@crvouga/emulates-runtime`, and checks what lands in their `dist`.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import {
@@ -34,12 +34,12 @@ const FIXTURE_BUDGET_BYTES = 8 * 1024
 describe("the runtime package", () => {
   test("helper imports map to its subpaths; everything else is left alone", () => {
     const subpaths = runtimeSubpaths()
-    expect(runtimeSpecifier("@crvouga/mockingbird-core", subpaths)).toBe(`${RUNTIME_PACKAGE}/core`)
-    expect(runtimeSpecifier("@crvouga/mockingbird-service/admin", subpaths)).toBe(
+    expect(runtimeSpecifier("@crvouga/emulates-core", subpaths)).toBe(`${RUNTIME_PACKAGE}/core`)
+    expect(runtimeSpecifier("@crvouga/emulates-service/admin", subpaths)).toBe(
       `${RUNTIME_PACKAGE}/service/admin`,
     )
-    expect(runtimeSpecifier("@crvouga/mockingbird-service-sqlite", subpaths)).toBeUndefined()
-    expect(runtimeSpecifier("@crvouga/mockingbird-commands", subpaths)).toBeUndefined()
+    expect(runtimeSpecifier("@crvouga/emulates-service-sqlite", subpaths)).toBeUndefined()
+    expect(runtimeSpecifier("@crvouga/emulates-commands", subpaths)).toBeUndefined()
     expect(runtimeSpecifier("hono", subpaths)).toBeUndefined()
   })
 
@@ -52,7 +52,7 @@ describe("the runtime package", () => {
       outputs: {},
     }
     expect(sharedRuntimeLeaks(metafile, join(RUNTIME_DIR, "..", "service", "sqs"))).toEqual([
-      "@crvouga/mockingbird-core: ../../core/dist/index.js",
+      "@crvouga/emulates-core: ../../core/dist/index.js",
     ])
   })
 })
@@ -61,7 +61,7 @@ const work = mkdtempSync(join(tmpdir(), "bundle-service-runtime-"))
 afterAll(() => rmSync(work, { recursive: true, force: true }))
 // Fixtures resolve the runtime the way an installed service does: from node_modules.
 mkdirSync(join(work, "node_modules", "@crvouga"), { recursive: true })
-symlinkSync(RUNTIME_DIR, join(work, "node_modules", "@crvouga", "mockingbird-runtime"), "dir")
+symlinkSync(RUNTIME_DIR, join(work, "node_modules", "@crvouga", "emulates-runtime"), "dir")
 
 const BRAND = {
   vendor: "Fixture",
@@ -76,8 +76,8 @@ const fixture = (name: string, version: string) => {
   mkdirSync(join(dir, "src"), { recursive: true })
   writeFileSync(
     join(dir, "src", "index.js"),
-    `import { createRuntime as runtime, DroppedConnectionError } from "@crvouga/mockingbird-service"
-import { requestBaseUrl } from "@crvouga/mockingbird-core"
+    `import { createRuntime as runtime, DroppedConnectionError } from "@crvouga/emulates-service"
+import { requestBaseUrl } from "@crvouga/emulates-core"
 export { DroppedConnectionError, requestBaseUrl }
 export const createRuntime = () =>
   runtime({
@@ -96,8 +96,8 @@ export const createRuntime = () =>
         outdir: "dist",
         platform: "neutral",
         define: {
-          __MOCKINGBIRD_PACKAGE_VERSION__: JSON.stringify(version),
-          __MOCKINGBIRD_ADMIN_BRAND__: JSON.stringify({ ...BRAND, vendor: name }),
+          __EMULATES_PACKAGE_VERSION__: JSON.stringify(version),
+          __EMULATES_ADMIN_BRAND__: JSON.stringify({ ...BRAND, vendor: name }),
         },
         external: [RUNTIME_PACKAGE],
         plugins: [sharedRuntimePlugin()],
@@ -153,7 +153,7 @@ describe("a service built on the shared runtime", () => {
       const runtime = mod.createRuntime()
       const health = await runtime.fetch(new Request("http://x/__admin/health"))
       expect(health.status).toBe(200)
-      expect(health.headers.get("x-mockingbird")).toContain(`${name}@${version}`)
+      expect(health.headers.get("x-emulates")).toContain(`${name}@${version}`)
       const brands = await runtime.fetch(new Request("http://x/__admin/ui/brands.json"))
       expect(await brands.json()).toEqual({ [name]: { ...BRAND, vendor: name } })
     }
@@ -163,6 +163,6 @@ describe("a service built on the shared runtime", () => {
     const { createRuntime } = (await import(join(one.dist, "index.js"))) as FixtureModule
     const page = await createRuntime().fetch(new Request("http://x/__admin/ui"))
     expect(page.status).toBe(200)
-    expect(await page.text()).toContain("MockingbirdAdmin.mount(")
+    expect(await page.text()).toContain("EmulatesAdmin.mount(")
   })
 })

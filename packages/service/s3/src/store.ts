@@ -2,7 +2,7 @@
  * The object store over S3State: buckets, versions and their latest-version pointers, with the
  * versioning rules every write and delete shares (null versions, delete markers, head repair).
  */
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { fail } from "./errors.js"
 import type { BucketRecord, ObjectVersion } from "./state.js"
 import { S3State } from "./state.js"

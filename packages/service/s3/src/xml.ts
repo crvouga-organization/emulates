@@ -1,4 +1,4 @@
-import { awsParseXml } from "@crvouga/mockingbird-service"
+import { awsParseXml } from "@crvouga/emulates-service"
 
 /** Go's `xml.Header`, which MinIO writes before every XML body. */
 export const XML_HEADER = '<?xml version="1.0" encoding="UTF-8"?>\n'

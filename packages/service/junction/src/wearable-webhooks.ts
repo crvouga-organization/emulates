@@ -290,7 +290,7 @@ export const buildEmitEvents = (
   if (DOCUMENTED_UNMODELLED.some((pattern) => pattern.test(type)))
     throw new EmitError(
       501,
-      `mockingbird: the Junction emulator does not model ${type}; it emits ${EMITTABLE_EVENT_TYPES.join(", ")}`,
+      `emulates: the Junction emulator does not model ${type}; it emits ${EMITTABLE_EVENT_TYPES.join(", ")}`,
     )
   throw new EmitError(
     400,

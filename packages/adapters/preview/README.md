@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-preview
+# emulates/preview
 
-> Local emulators. Real API contracts. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on, written in isomorphic TypeScript.
+> Local emulators. Real API contracts. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on, written in isomorphic TypeScript.
 
 Reusable infrastructure for static application previews: a streaming Fetch bridge over MessagePort,
 shared worker lifecycle, verified compressed assets, a Node test adapter, and Cloudflare named
@@ -10,7 +10,7 @@ cloud identities and organization CI policy remain in the consuming application.
 ## Install
 
 ```sh
-npm install @crvouga/mockingbird-preview
+npm install emulates
 ```
 
 ## Usage
@@ -18,7 +18,7 @@ npm install @crvouga/mockingbird-preview
 A module worker creates its application once, and attaches each visiting page to that same system:
 
 ```ts
-import { createPreviewHost, installPreviewWorkerHost } from "@crvouga/mockingbird-preview"
+import { createPreviewHost, installPreviewWorkerHost } from "emulates/preview"
 
 const host = createPreviewHost({
   artifact: "sha256:the-build-identity",
@@ -203,9 +203,9 @@ The application must honor the boot/request AbortSignals to terminate work it st
   `bootDevPreview` and `showDevBuildError`, from `/dev-boot`, are the boot loader it serves. See
   [The esbuild dev server](#the-esbuild-dev-server).
 - `createPreviewDevServer({ outdir, build, watch, … })`, from the `/node` export, and
-  `mockingbird-preview dev` are the local dev loop for any build: serve the built preview, run your build command on every
+  `emulates-preview dev` are the local dev loop for any build: serve the built preview, run your build command on every
   change, and push each build to open tabs. See [Local dev loop](#local-dev-loop).
-- The `mockingbird-preview` CLI (`stamp`, `status`, `wrangler-config`, `dev`; for named Previews
+- The `emulates-preview` CLI (`stamp`, `status`, `wrangler-config`, `dev`; for named Previews
   `deploy-preview`, `remove-preview`, `sweep`, `pr-section`, `deployment`) is what the preview
   workflow runs. See [The CLI](#the-cli).
 - `createLivePreview({ current, load, basePath?, versionUrl?, countdownMs?, storage?, … })` is the
@@ -271,14 +271,14 @@ The application must honor the boot/request AbortSignals to terminate work it st
 
 A system preview with several apps, backends and emulators loads each one only when it is first
 needed, and updates each one alone. The app registry (`defineSystem` / `mountSystem` in
-`@crvouga/mockingbird-ui`) declares the apps; this package builds their parts and runs the
+`emulates/ui`) declares the apps; this package builds their parts and runs the
 backends. Each part is a [shared app part](#shared-app-parts): one content-addressed directory
 `parts/<app>/<pin>/`, so the pin the tab loads and swaps is the pin a deploy shares across
 previews. Two manifests point at parts: `parts.json` (the load manifest, for the tab) and
 `preview-parts.json` (the deploy manifest, for the host and the sweep).
 
 ```ts
-import { buildPreviewParts } from "@crvouga/mockingbird-preview/node"
+import { buildPreviewParts } from "emulates/preview/node"
 
 declare const system: { parts(): { id: string; source?: string; entry?: string }[] } // defineSystem(...)
 await buildPreviewParts({
@@ -344,7 +344,7 @@ app server as a module the runtime can stop and load again. Declare each as a ba
 `createBackendHost`, and replace one by the URL of its new module:
 
 ```ts
-import { createBackendHost, importPreviewBackend } from "@crvouga/mockingbird-preview"
+import { createBackendHost, importPreviewBackend } from "emulates/preview"
 
 declare const database: (request: Request) => Promise<Response> // your in-tab database emulator
 
@@ -400,7 +400,7 @@ part, `parts/shared-deps/<pin>/` (`PREVIEW_SHARED_DEPS_PART`, listed as `depende
 dependency module plus the chunks they share. Each part imports those by relative URL:
 
 ```ts
-import { watchPreviewParts } from "@crvouga/mockingbird-preview/node"
+import { watchPreviewParts } from "emulates/preview/node"
 
 const watcher = watchPreviewParts({
   parts: [],
@@ -422,7 +422,7 @@ await watcher.ready
 - **CommonJS.** An ES module imported with `import` stays a native `import` of its URL (named
   exports, live bindings). A CommonJS module (or anything reached with `require()`) is imported by
   the part's banner before its own code runs and read through a registry on `globalThis`
-  (`__mockingbirdSharedDeps`), with esbuild's usual CommonJS interop; such a module therefore
+  (`__emulatesSharedDeps`), with esbuild's usual CommonJS interop; such a module therefore
   evaluates when the part loads rather than at its first `require()`.
 - **Limits.** Only files under a `node_modules` directory are shared: workspace packages linked
   outside it are bundled into each part as app code. A dependency resolves to one file for all
@@ -538,7 +538,7 @@ forward mode (`PUT /__admin/upstream {"mode":"forward"}`) and sends the app's AP
 **non-production** resource the app's dev instance uses: a Stripe account in test mode,
 Junction's sandbox, a dev Resend account, a dev Slack workspace, a self-hosted dev instance. The
 browser never holds a credential. A small Fetch handler, the **dev proxy**
-(`@crvouga/mockingbird-preview/dev-proxy`), sits next to the static preview, holds the secrets in
+(`emulates/preview/dev-proxy`), sits next to the static preview, holds the secrets in
 its environment and attaches them per request, and only after checking that every one of them is
 allowed. It is mounted on the dev app's own origin and trusts that app: there is no access key,
 and the client never handles a credential.
@@ -552,7 +552,7 @@ sequenceDiagram
   App->>Emu: POST /v1/customers (Authorization: Bearer sk_test_fake)
   Note over Emu: mode = forward (System screen chose "Dev")
   Emu->>Proxy: POST /__dev/stripe/v1/customers<br/>Sec-Fetch-Site: same-origin<br/>(Authorization dropped)
-  Note over Proxy: same origin? else 403 cross_origin<br/>STRIPE_SECRET_KEY must match allow (sk_test_/rk_test_)<br/>and not deny (sk_live_/rk_live_), else 403<br/>strip cookie, origin, x-mockingbird-*, ...
+  Note over Proxy: same origin? else 403 cross_origin<br/>STRIPE_SECRET_KEY must match allow (sk_test_/rk_test_)<br/>and not deny (sk_live_/rk_live_), else 403<br/>strip cookie, origin, x-emulates-*, ...
   Proxy->>Vendor: POST https://api.stripe.com/v1/customers<br/>Authorization: Bearer STRIPE_SECRET_KEY
   Vendor-->>Proxy: 200 {"id": "cus_..."}
   Proxy-->>Emu: 200 (set-cookie dropped, secrets redacted)
@@ -631,7 +631,7 @@ state). A path a provider does not map answers `501`.
   base from the path; a crafted path cannot change the host, and unmapped paths answer `501`.
   Redirects are returned, never followed.
 - **Secrets never reach the browser.** The proxy drops the caller's `authorization`, `cookie`,
-  `origin`, `referer`, `x-mockingbird-*`, `cf-*`, `x-forwarded-*` and `forwarded` headers,
+  `origin`, `referer`, `x-emulates-*`, `cf-*`, `x-forwarded-*` and `forwarded` headers,
   attaches the credential itself, drops `set-cookie` from the answer, and redacts every secret
   value from its own errors and from text responses (account identifiers such as the Twilio
   Account SID stay). Errors are `{ "error": { "code", "message" } }`.
@@ -647,7 +647,7 @@ import {
   devProviders,
   devProxyWorker,
   NON_PROD_PATTERNS,
-} from "@crvouga/mockingbird-preview/dev-proxy"
+} from "emulates/preview/dev-proxy"
 
 const proxy = devProxyWorker({
   basePath: "/__dev",
@@ -675,7 +675,7 @@ A Bun server (Node 18+ and Deno work the same with any Fetch-handler server), se
 `.env.local` / the process environment, reaching a self-hosted dev Resend-compatible instance:
 
 ```ts
-import { createDevProxy, devProviders, NON_PROD_PATTERNS } from "@crvouga/mockingbird-preview/dev-proxy"
+import { createDevProxy, devProviders, NON_PROD_PATTERNS } from "emulates/preview/dev-proxy"
 
 const dev = createDevProxy({
   basePath: "/__dev",
@@ -704,9 +704,9 @@ Bun.serve({
 ### Browser wiring
 
 ```ts
-import { createDevResources } from "@crvouga/mockingbird-preview"
-import { createRuntime as createStripe } from "@crvouga/mockingbird-service-stripe"
-import { createRuntime as createResend } from "@crvouga/mockingbird-service-resend"
+import { createDevResources } from "emulates/preview"
+import { createRuntime as createStripe } from "emulates/stripe"
+import { createRuntime as createResend } from "emulates/resend"
 
 const dev = createDevResources({ proxyUrl: "/__dev" }) // omit proxyUrl: dev resources not offered
 
@@ -741,7 +741,7 @@ first `list()` re-applies stored Dev choices that are still available.
 `controls()` also has the System screen's live updates and per-service status:
 
 - `subscribe(listener)` fires after each `setMode` in this tab and when another tab of the same
-  origin changes the stored modes (the browser's `storage` event on `mockingbird.dev.modes`).
+  origin changes the stored modes (the browser's `storage` event on `emulates.dev.modes`).
   This tab first applies the stored modes to its own emulators, so the switcher's dev badge
   turns on in every open tab within a second of the switch. A custom `storage` that is not
   `localStorage` gets no `storage` events; only this tab's own switches fire then. The proxy's
@@ -760,7 +760,7 @@ The browser boot loader reads build and check status and replaces the running ap
 version is ready.
 
 Everything is stateless and nothing reads a GitHub API. CI **pushes** its status into the preview
-Worker's own configuration: the preview workflow runs `mockingbird-preview status`, which writes
+Worker's own configuration: the preview workflow runs `emulates-preview status`, which writes
 `PREVIEW_BUILD` or `PREVIEW_CHECKS` with `wrangler secret bulk` using the Cloudflare credentials
 the deploy already has. Each write rolls a new Worker version with the same code and assets. The
 Worker serves whatever is in its env, plus the deployed build from the static `version.json`.
@@ -769,7 +769,7 @@ Durable Object, database, GitHub token or callback URL is involved.
 
 ```mermaid
 flowchart LR
-  CI["Preview workflow<br/>(build, deploy, CI checks)"] -- "mockingbird-preview status<br/>wrangler secret bulk: PREVIEW_BUILD / PREVIEW_CHECKS" --> W["Preview Worker env<br/>(new version, same code and assets)"]
+  CI["Preview workflow<br/>(build, deploy, CI checks)"] -- "emulates-preview status<br/>wrangler secret bulk: PREVIEW_BUILD / PREVIEW_CHECKS" --> W["Preview Worker env<br/>(new version, same code and assets)"]
   CI -- "wrangler deploy: assets + PREVIEW_PR var" --> W
   W --> F["Stateless function<br/>createPreviewWorker() / createPreviewStatus()"]
   V["static /version.json"] --> F
@@ -783,8 +783,8 @@ flowchart LR
 
 | Name             | Written by                                     | Value (JSON)                                                                  |
 | ---------------- | ---------------------------------------------- | ----------------------------------------------------------------------------- |
-| `PREVIEW_BUILD`  | `mockingbird-preview status --kind build`      | `{ state: "building" \| "deployed" \| "failed", version, at, runUrl?, message? }` |
-| `PREVIEW_CHECKS` | `mockingbird-preview status --kind checks`     | `{ state: "running" \| "passed" \| "failed", version, at, runUrl?, summary? }`    |
+| `PREVIEW_BUILD`  | `emulates-preview status --kind build`      | `{ state: "building" \| "deployed" \| "failed", version, at, runUrl?, message? }` |
+| `PREVIEW_CHECKS` | `emulates-preview status --kind checks`     | `{ state: "running" \| "passed" \| "failed", version, at, runUrl?, summary? }`    |
 | `PREVIEW_PR`     | the deploy, as a plain var                     | `{ number, url }`                                                             |
 
 They are separate so each write replaces only its own. A missing or malformed value leaves that
@@ -805,13 +805,13 @@ stream only reaches when EventSource reconnects, so the stream is kept short. A 
 
 ### Worker wiring
 
-The ready-made Worker needs no code: `mockingbird-preview wrangler-config` points `main` at
-`node_modules/@crvouga/mockingbird-preview/dist/worker-entry.js`. To add a dev proxy, write your
+The ready-made Worker needs no code: `emulates-preview wrangler-config` points `main` at
+`node_modules/emulates/preview/dist/worker-entry.js`. To add a dev proxy, write your
 own Worker:
 
 ```ts
-import { devProviders, devProxyWorker, NON_PROD_PATTERNS } from "@crvouga/mockingbird-preview/dev-proxy"
-import { createPreviewWorker } from "@crvouga/mockingbird-preview/worker"
+import { devProviders, devProxyWorker, NON_PROD_PATTERNS } from "emulates/preview/dev-proxy"
+import { createPreviewWorker } from "emulates/preview/worker"
 
 const proxy = devProxyWorker({
   basePath: "/__dev",
@@ -829,8 +829,8 @@ that routes by itself.
 ### Building the preview
 
 ```ts
-import { browserRuntimeBuildOptions } from "@crvouga/mockingbird-adapter-browser/build"
-import { buildPreview } from "@crvouga/mockingbird-preview/build"
+import { browserRuntimeBuildOptions } from "emulates/adapter-browser/build"
+import { buildPreview } from "emulates/preview/build"
 
 await buildPreview({
   entry: "src/app.ts", // exports start(host, { build })
@@ -852,7 +852,7 @@ its own URL. So the single-page-application fallback can serve `index.html` at a
 (`/settings/profile`) and the preview still boots, where a page-relative `./preview.js` would have
 asked for `/settings/preview.js` and received HTML. The build may be a cache replay of an older
 commit's identical output, so the commit is stamped at deploy time by `stampPreviewVersion` (or
-`mockingbird-preview stamp`), which writes `version.json` as `{ version, builtAt, entry, pr?,
+`emulates-preview stamp`), which writes `version.json` as `{ version, builtAt, entry, pr?,
 stateVersion? }`.
 
 `stateVersion` names the shape of the data the preview keeps in the tab (a schema or seed
@@ -870,13 +870,13 @@ is made by a build of your own (several steps, another bundler), use the
 [local dev loop](#local-dev-loop), which runs that build on every change.
 
 ```ts
-import { devPreview } from "@crvouga/mockingbird-preview/dev-preview"
+import { devPreview } from "emulates/preview/dev-preview"
 
 const preview = await devPreview({ entry: "src/preview-app.ts", title: "My app preview" })
 console.log(preview.url) // http://127.0.0.1:4173/
 ```
 
-or, with no esbuild options to pass, `mockingbird-preview dev --entry src/preview-app.ts
+or, with no esbuild options to pass, `emulates-preview dev --entry src/preview-app.ts
 [--port <n>] [--host <name>] [--title <text>] [--host-id <id>] [--base <path>]`.
 
 - **What it serves.** `index.html` at every path without a file extension (a deep link boots), the
@@ -892,7 +892,7 @@ or, with no esbuild options to pass, `mockingbird-preview dev --entry src/previe
   Changes within `debounceMs` (default 20) make one build; builds never overlap.
 - **In the tab.** The loader boots with `countdownMs` (default 0), so a new version replaces the
   running one at once: the app's disposer runs and the new entry's `start` mounts into the same
-  host. A failing build shows its message in a card (`#mockingbird-preview-dev-error`, in a shadow
+  host. A failing build shows its message in a card (`#emulates-preview-dev-error`, in a shadow
   root) until the next good one. With no good build yet, the page is the message, and it reloads
   when a build succeeds.
 - **`fetch(request)`** is asked first for every request but `/__preview/*`; answer `undefined` to
@@ -903,13 +903,13 @@ or, with no esbuild options to pass, `mockingbird-preview dev --entry src/previe
 ### The CLI
 
 ```sh
-mockingbird-preview stamp --outdir <dir> --version <sha> [--pr <n> --pr-url <url>] \
+emulates-preview stamp --outdir <dir> --version <sha> [--pr <n> --pr-url <url>] \
   [--state-version <v>]
-mockingbird-preview status --worker <name> --kind build|checks --state <state> --version <sha> \
+emulates-preview status --worker <name> --kind build|checks --state <state> --version <sha> \
   [--run-url <url>] [--summary <text>] [--message <text>] [--wrangler <cmd>]
-mockingbird-preview wrangler-config --name <worker> --assets <dir> [--main <path>] \
+emulates-preview wrangler-config --name <worker> --assets <dir> [--main <path>] \
   [--compatibility-date <date>] [--run-worker-first <pattern>]... [--pr <n> --pr-url <url>] > wrangler.json
-mockingbird-preview dev --outdir <dir> --build <command> --watch <path>... [--port <n>] \
+emulates-preview dev --outdir <dir> --build <command> --watch <path>... [--port <n>] \
   [--host <name>] [--state-version <v>] [--debounce-ms <ms>]
 ```
 
@@ -926,7 +926,7 @@ and deletes the file. It prints one line and always exits 0, turning any failure
 #### Asset preflight and split files
 
 ```sh
-mockingbird-preview check --outdir <dir> [--hosting cloudflare|vercel] [--max-file-mib <n>] \
+emulates-preview check --outdir <dir> [--hosting cloudflare|vercel] [--max-file-mib <n>] \
   [--max-files <n>] [--split]
 ```
 
@@ -939,8 +939,8 @@ verified** against a live account. With `--split`, each file over the limit is f
 (`{ format: 1, path, bytes, sha256, parts: [{ path, bytes, sha256 }] }`).
 
 ```ts
-import { loadSplitPreviewFile } from "@crvouga/mockingbird-preview"
-import { checkPreviewAssets } from "@crvouga/mockingbird-preview/node"
+import { loadSplitPreviewFile } from "emulates/preview"
+import { checkPreviewAssets } from "emulates/preview/node"
 
 const report = await checkPreviewAssets("dist", { split: true }) // { files, bytes, split, problems }
 const bytes = await loadSplitPreviewFile("/workers/backend.js") // in the browser
@@ -954,11 +954,11 @@ the same preflight before uploading (`--max-file-mib`, `--max-files`).
 #### Hosting on Vercel
 
 ```sh
-mockingbird-preview host-deploy --hosting vercel --name <preview> --outdir <dir> [--domain <d>] \
+emulates-preview host-deploy --hosting vercel --name <preview> --outdir <dir> [--domain <d>] \
   [--version <sha>] [--pr <n> --pr-url <url>] [--max-file-mib <n>] [--max-files <n>]
-mockingbird-preview host-status --hosting vercel --name <preview> --values <json> [--domain <d>]
-mockingbird-preview host-exists --hosting vercel --name <preview> [--domain <d>]
-mockingbird-preview host-remove --hosting vercel --name <preview> [--domain <d>]
+emulates-preview host-status --hosting vercel --name <preview> --values <json> [--domain <d>]
+emulates-preview host-exists --hosting vercel --name <preview> [--domain <d>]
+emulates-preview host-remove --hosting vercel --name <preview> [--domain <d>]
 ```
 
 They read `VERCEL_TOKEN`, `VERCEL_PROJECT_ID`, and optionally `VERCEL_ORG_ID` (the team) and
@@ -967,7 +967,7 @@ They read `VERCEL_TOKEN`, `VERCEL_PROJECT_ID`, and optionally `VERCEL_ORG_ID` (t
 Vercel implementation of the `PreviewHosting` interface:
 
 ```ts
-import type { PreviewAssetFile } from "@crvouga/mockingbird-preview"
+import type { PreviewAssetFile } from "emulates/preview"
 
 type PreviewHosting = {
   exists(name: string): Promise<boolean>
@@ -997,18 +997,18 @@ assets, so `/__preview/*` live status is not available. The commands read `CLOUD
 from the environment.
 
 ```sh
-mockingbird-preview deploy-preview --worker <name> --outdir <dir> --commit <sha> \
+emulates-preview deploy-preview --worker <name> --outdir <dir> --commit <sha> \
   (--pr <n> | --branch <name>) --repository <owner/name> [--site <name>] [--name <preview>] \
   [--config <wrangler.json(c)>] [--host <domain>] [--checks <module> | --gate <file>] \
   [--max-file-mib 25] [--max-files 20000] [--timeout-seconds 180] [--result <file>]
-mockingbird-preview gate-preview --outdir <dir> --checks <module> --out <file> [--site <name>]
-mockingbird-preview check-preview --result <file> --checks <module> [--timeout-seconds 180]
-mockingbird-preview remove-preview --worker <name> (--pr <n> | --name <preview>)
-mockingbird-preview sweep --worker <name> [--retention-days 7] [--capacity 80] \
+emulates-preview gate-preview --outdir <dir> --checks <module> --out <file> [--site <name>]
+emulates-preview check-preview --result <file> --checks <module> [--timeout-seconds 180]
+emulates-preview remove-preview --worker <name> (--pr <n> | --name <preview>)
+emulates-preview sweep --worker <name> [--retention-days 7] [--capacity 80] \
   (--repository <owner/name> | --open-prs <n,n,...>)
-mockingbird-preview pr-section --repository <owner/name> --pr <n> [--state auto|<state>] \
+emulates-preview pr-section --repository <owner/name> --pr <n> [--state auto|<state>] \
   [--site <name>]... [--results <dir>] [--attempted <sha>] [--run-url <url>]
-mockingbird-preview deployment --repository <owner/name> --environment <env> \
+emulates-preview deployment --repository <owner/name> --environment <env> \
   --state in_progress|success|failure|removed [--ref <sha>] [--url <url>] [--run-url <url>]
 ```
 
@@ -1044,7 +1044,7 @@ mockingbird-preview deployment --repository <owner/name> --environment <env> \
 `buildPreview` emits the boot loader for you. By hand it is one call:
 
 ```ts
-import { bootPreview } from "@crvouga/mockingbird-preview/boot"
+import { bootPreview } from "emulates/preview/boot"
 
 await bootPreview({ host: "#app", live: { storage: localStorage } })
 ```
@@ -1058,7 +1058,7 @@ its `start(host, { build: live })`
 `createLivePreview`:
 
 ```ts
-import { createLivePreview, type PreviewVersion } from "@crvouga/mockingbird-preview"
+import { createLivePreview, type PreviewVersion } from "emulates/preview"
 
 const current = (await (await fetch("/version.json", { cache: "no-store" })).json()) as PreviewVersion
 const host = document.getElementById("app") as HTMLElement
@@ -1096,15 +1096,15 @@ rejects, so a fixed build replaces the broken one as soon as it deploys.
 
 ### Wiring it into `mountSystemHarness`
 
-When the apps are surfaces of `mountSystemHarness` (from `@crvouga/mockingbird-ui/system`) that
+When the apps are surfaces of `mountSystemHarness` (from `emulates/ui/system`) that
 keep running, the harness, not `load`, owns them. Mount the harness once, outside `load`, and let
 `load` decide what a new version means: `load(current)` is a no-op (the page that booted is
 already that version), and `load(next)` either reloads the page or swaps just the surfaces whose
 code changed with `harness.update(...)`:
 
 ```ts
-import { createLivePreview, type PreviewVersion } from "@crvouga/mockingbird-preview"
-import { mountSystemHarness, type SystemSurface } from "@crvouga/mockingbird-ui/system"
+import { createLivePreview, type PreviewVersion } from "emulates/preview"
+import { mountSystemHarness, type SystemSurface } from "emulates/ui/system"
 
 declare const surfaces: SystemSurface[] // your apps, each with `mount(host, signal)`
 
@@ -1145,20 +1145,20 @@ toast offers it with `update.resetsData`.
 
 ### Local dev loop
 
-`mockingbird-preview dev` (or `createPreviewDevServer` from the `/node` export) is the dev loop
+`emulates-preview dev` (or `createPreviewDevServer` from the `/node` export) is the dev loop
 for a browser-hosted system: it serves the built preview, watches your sources, runs your build
 on every change, and pushes the new build to every open tab over the same `/__preview/live`
 stream `createLivePreview` reads. The System screen shows `connection: "live"`, and no consumer
 writes a poll loop.
 
 ```sh
-mockingbird-preview dev --outdir preview-dist --build "bun run build:preview" --watch src \
+emulates-preview dev --outdir preview-dist --build "bun run build:preview" --watch src \
   [--watch servers]... [--port 4173] [--host 127.0.0.1] [--state-version <v>] [--debounce-ms 100]
 ```
 
 ```ts
-import { buildPreview } from "@crvouga/mockingbird-preview/build"
-import { createPreviewDevServer } from "@crvouga/mockingbird-preview/node"
+import { buildPreview } from "emulates/preview/build"
+import { createPreviewDevServer } from "emulates/preview/node"
 
 const server = await createPreviewDevServer({
   outdir: "preview-dist",
@@ -1204,14 +1204,14 @@ offered and not applied; failed builds; and the CLI.
 
 Build a pull request's preview only when someone opens it, instead of on every push. A small
 trusted relay (an edge function) serves `createBuildRelay()`; the launcher page from
-`@crvouga/mockingbird-ui/launcher` polls it.
+`emulates/ui/launcher` polls it.
 
 ```ts
 import {
   createBuildRelay,
   createGitHubActionsProvider,
   previewSourceLiveCommit,
-} from "@crvouga/mockingbird-preview/on-demand"
+} from "emulates/preview/on-demand"
 
 const relay = createBuildRelay({
   provider: createGitHubActionsProvider({
@@ -1290,7 +1290,7 @@ happening to the next one.
   place is the app's own job (#838); a reload starts fresh unless your app restores emulator and
   database state from a snapshot (#783). Nothing here preserves state on its own.
 
-`mountFreshnessIndicator` and `freshnessBuild` in `@crvouga/mockingbird-ui` draw it.
+`mountFreshnessIndicator` and `freshnessBuild` in `emulates/ui` draw it.
 
 ## Validation
 
@@ -1302,7 +1302,7 @@ API source and documentation, not a live-account parity claim.
 
 ## Runtime compatibility
 
-`@crvouga/mockingbird-runtime/preview/*` delegates to this package, preserving its legacy signatures.
+`emulates/runtime/preview/*` delegates to this package, preserving its legacy signatures.
 `loadPreviewArtifact` also accepts `LegacyPreviewArtifact` (`version: 1`, `sha256`, `url`, optional
 `compression: "gzip"`), whose hash covers decoded bytes. Legacy downloads still enforce the same
 bounded loading, no-store and redirect policy; they cannot satisfy `expectedCommit` because they

@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Paddle Billing API (Mockingbird subset)
+  title: Paddle Billing API (Emulates subset)
   description: |
     Stateful emulator subset of the Paddle Billing API: customers with their addresses and
     businesses, the catalog (products and prices), transactions with computed totals,
@@ -8,7 +8,7 @@ info:
     renewals) and the events list. Subscriptions come from paid transactions, as in Paddle:
     the emulator's admin routes stand in for the hosted checkout and the billing engine.
   version: "1"
-  x-mockingbird-upstream:
+  x-emulates-upstream:
     note: >-
       Hand-authored from https://developer.paddle.com/api-reference/overview and the wire types
       of @paddle/paddle-node-sdk@3.10.0 (dist/types/**). Every entity carries the fields the SDK
@@ -21,7 +21,7 @@ paths:
   /customers:
     get:
       operationId: ListCustomers
-      x-mockingbird:
+      x-emulates:
         supported: true
         reason: "Zero uses the default page size. Negative or fractional page sizes are invalid requests."
         parity:
@@ -36,7 +36,7 @@ paths:
           description: Comma-separated customer ids.
           schema:
             type: string
-            x-mockingbird-resource-ref:
+            x-emulates-resource-ref:
               type: customer
               missing: ctm_00000000000000000000000000
         - name: email
@@ -73,7 +73,7 @@ paths:
           $ref: "#/components/responses/Forbidden"
     post:
       operationId: CreateCustomer
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -102,7 +102,7 @@ paths:
       - $ref: "#/components/parameters/CustomerId"
     get:
       operationId: GetCustomer
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -120,7 +120,7 @@ paths:
           $ref: "#/components/responses/NotFound"
     patch:
       operationId: UpdateCustomer
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -151,7 +151,7 @@ paths:
       - $ref: "#/components/parameters/CustomerId"
     get:
       operationId: GetCustomerCreditBalances
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -196,7 +196,7 @@ paths:
       - $ref: "#/components/parameters/CustomerId"
     post:
       operationId: CreateCustomerAuthToken
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -216,11 +216,11 @@ paths:
                     properties:
                       customer_auth_token:
                         type: string
-                        x-mockingbird-volatile:
+                        x-emulates-volatile:
                           kind: token
                       expires_at:
                         type: string
-                        x-mockingbird-volatile:
+                        x-emulates-volatile:
                           kind: timestamp
                   meta:
                     $ref: "#/components/schemas/Meta"
@@ -233,7 +233,7 @@ paths:
       - $ref: "#/components/parameters/CustomerId"
     get:
       operationId: ListAddresses
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -246,7 +246,7 @@ paths:
           in: query
           schema:
             type: string
-            x-mockingbird-resource-ref:
+            x-emulates-resource-ref:
               type: address
               missing: add_00000000000000000000000000
         - name: search
@@ -278,7 +278,7 @@ paths:
           $ref: "#/components/responses/NotFound"
     post:
       operationId: CreateAddress
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -308,7 +308,7 @@ paths:
       - $ref: "#/components/parameters/AddressId"
     get:
       operationId: GetAddress
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -326,7 +326,7 @@ paths:
           $ref: "#/components/responses/NotFound"
     patch:
       operationId: UpdateAddress
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -355,7 +355,7 @@ paths:
       - $ref: "#/components/parameters/CustomerId"
     get:
       operationId: ListBusinesses
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -368,7 +368,7 @@ paths:
           in: query
           schema:
             type: string
-            x-mockingbird-resource-ref:
+            x-emulates-resource-ref:
               type: business
               missing: biz_00000000000000000000000000
         - name: search
@@ -400,7 +400,7 @@ paths:
           $ref: "#/components/responses/NotFound"
     post:
       operationId: CreateBusiness
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -430,7 +430,7 @@ paths:
       - $ref: "#/components/parameters/BusinessId"
     get:
       operationId: GetBusiness
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -448,7 +448,7 @@ paths:
           $ref: "#/components/responses/NotFound"
     patch:
       operationId: UpdateBusiness
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -475,7 +475,7 @@ paths:
   /products:
     get:
       operationId: ListProducts
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -488,7 +488,7 @@ paths:
           in: query
           schema:
             type: string
-            x-mockingbird-resource-ref:
+            x-emulates-resource-ref:
               type: product
               missing: pro_00000000000000000000000000
         - name: include
@@ -527,7 +527,7 @@ paths:
           $ref: "#/components/responses/Forbidden"
     post:
       operationId: CreateProduct
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -554,7 +554,7 @@ paths:
       - $ref: "#/components/parameters/ProductId"
     get:
       operationId: GetProduct
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -580,7 +580,7 @@ paths:
           $ref: "#/components/responses/NotFound"
     patch:
       operationId: UpdateProduct
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -607,7 +607,7 @@ paths:
   /prices:
     get:
       operationId: ListPrices
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -620,14 +620,14 @@ paths:
           in: query
           schema:
             type: string
-            x-mockingbird-resource-ref:
+            x-emulates-resource-ref:
               type: price
               missing: pri_00000000000000000000000000
         - name: product_id
           in: query
           schema:
             type: string
-            x-mockingbird-resource-ref:
+            x-emulates-resource-ref:
               type: product
               missing: pro_00000000000000000000000000
         - name: include
@@ -666,7 +666,7 @@ paths:
           $ref: "#/components/responses/Forbidden"
     post:
       operationId: CreatePrice
-      x-mockingbird:
+      x-emulates:
         supported: true
         reason: "Free trials return interval, frequency and requires_payment_method, which defaults to true."
         parity:
@@ -694,7 +694,7 @@ paths:
       - $ref: "#/components/parameters/PriceId"
     get:
       operationId: GetPrice
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -720,7 +720,7 @@ paths:
           $ref: "#/components/responses/NotFound"
     patch:
       operationId: UpdatePrice
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -747,7 +747,7 @@ paths:
   /transactions:
     get:
       operationId: ListTransactions
-      x-mockingbird:
+      x-emulates:
         supported: true
         reason: "Invalid status tokens produce invalid_field."
         parity:
@@ -766,21 +766,21 @@ paths:
           in: query
           schema:
             type: string
-            x-mockingbird-resource-ref:
+            x-emulates-resource-ref:
               type: transaction
               missing: txn_00000000000000000000000000
         - name: customer_id
           in: query
           schema:
             type: string
-            x-mockingbird-resource-ref:
+            x-emulates-resource-ref:
               type: customer
               missing: ctm_00000000000000000000000000
         - name: subscription_id
           in: query
           schema:
             type: string
-            x-mockingbird-resource-ref:
+            x-emulates-resource-ref:
               type: subscription
               missing: sub_00000000000000000000000000
         - name: status
@@ -839,7 +839,7 @@ paths:
           $ref: "#/components/responses/Forbidden"
     post:
       operationId: CreateTransaction
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -866,7 +866,7 @@ paths:
   /transactions/preview:
     post:
       operationId: PreviewTransaction
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -899,7 +899,7 @@ paths:
       - $ref: "#/components/parameters/TransactionId"
     get:
       operationId: GetTransaction
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -921,7 +921,7 @@ paths:
           $ref: "#/components/responses/NotFound"
     patch:
       operationId: UpdateTransaction
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -952,7 +952,7 @@ paths:
       - $ref: "#/components/parameters/TransactionId"
     get:
       operationId: GetTransactionInvoice
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -978,7 +978,7 @@ paths:
                     properties:
                       url:
                         type: string
-                        x-mockingbird-volatile:
+                        x-emulates-volatile:
                           kind: url
                   meta:
                     $ref: "#/components/schemas/Meta"
@@ -993,7 +993,7 @@ paths:
       - $ref: "#/components/parameters/TransactionId"
     post:
       operationId: ReviseTransaction
-      x-mockingbird:
+      x-emulates:
         supported: false
         reason: Invoice revision (customer, business and address corrections on billed transactions) is not modelled.
       responses:
@@ -1006,7 +1006,7 @@ paths:
   /subscriptions:
     get:
       operationId: ListSubscriptions
-      x-mockingbird:
+      x-emulates:
         supported: true
         reason: "Invalid status tokens produce bad_request."
         parity:
@@ -1020,28 +1020,28 @@ paths:
           in: query
           schema:
             type: string
-            x-mockingbird-resource-ref:
+            x-emulates-resource-ref:
               type: subscription
               missing: sub_00000000000000000000000000
         - name: customer_id
           in: query
           schema:
             type: string
-            x-mockingbird-resource-ref:
+            x-emulates-resource-ref:
               type: customer
               missing: ctm_00000000000000000000000000
         - name: address_id
           in: query
           schema:
             type: string
-            x-mockingbird-resource-ref:
+            x-emulates-resource-ref:
               type: address
               missing: add_00000000000000000000000000
         - name: price_id
           in: query
           schema:
             type: string
-            x-mockingbird-resource-ref:
+            x-emulates-resource-ref:
               type: price
               missing: pri_00000000000000000000000000
         - name: status
@@ -1081,7 +1081,7 @@ paths:
       - $ref: "#/components/parameters/SubscriptionId"
     get:
       operationId: GetSubscription
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -1108,7 +1108,7 @@ paths:
           $ref: "#/components/responses/NotFound"
     patch:
       operationId: UpdateSubscription
-      x-mockingbird:
+      x-emulates:
         supported: true
         reason: "Best guess, not oracle-verified: interval changes reset the billing period; immediate modes charge additions in full without proration."
         parity:
@@ -1138,7 +1138,7 @@ paths:
       - $ref: "#/components/parameters/SubscriptionId"
     patch:
       operationId: PreviewSubscriptionUpdate
-      x-mockingbird:
+      x-emulates:
         supported: false
         reason: Update previews (proration credit/charge summaries) are not modelled; apply the update instead.
       responses:
@@ -1153,7 +1153,7 @@ paths:
       - $ref: "#/components/parameters/SubscriptionId"
     post:
       operationId: ActivateSubscription
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -1176,7 +1176,7 @@ paths:
       - $ref: "#/components/parameters/SubscriptionId"
     post:
       operationId: PauseSubscription
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -1216,7 +1216,7 @@ paths:
       - $ref: "#/components/parameters/SubscriptionId"
     post:
       operationId: ResumeSubscription
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -1258,7 +1258,7 @@ paths:
       - $ref: "#/components/parameters/SubscriptionId"
     post:
       operationId: CancelSubscription
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -1291,7 +1291,7 @@ paths:
       - $ref: "#/components/parameters/SubscriptionId"
     post:
       operationId: CreateSubscriptionCharge
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -1334,7 +1334,7 @@ paths:
       - $ref: "#/components/parameters/SubscriptionId"
     post:
       operationId: PreviewSubscriptionCharge
-      x-mockingbird:
+      x-emulates:
         supported: false
         reason: One-time charge previews are not modelled; create the charge instead.
       responses:
@@ -1349,7 +1349,7 @@ paths:
       - $ref: "#/components/parameters/SubscriptionId"
     get:
       operationId: GetSubscriptionPaymentMethodChangeTransaction
-      x-mockingbird:
+      x-emulates:
         supported: false
         reason: Payment method changes go through the hosted checkout, which the emulator does not serve.
       responses:
@@ -1362,7 +1362,7 @@ paths:
   /events:
     get:
       operationId: ListEvents
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -1393,7 +1393,7 @@ paths:
   /notification-settings:
     get:
       operationId: ListNotificationSettings
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -1423,7 +1423,7 @@ paths:
           $ref: "#/components/responses/Forbidden"
     post:
       operationId: CreateNotificationSetting
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -1452,12 +1452,12 @@ paths:
         required: true
         schema:
           type: string
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: notification_setting
             missing: ntfset_00000000000000000000000000
     get:
       operationId: GetNotificationSetting
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -1477,7 +1477,7 @@ paths:
           $ref: "#/components/responses/NotFound"
     patch:
       operationId: UpdateNotificationSetting
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -1503,7 +1503,7 @@ paths:
           $ref: "#/components/responses/NotFound"
     delete:
       operationId: DeleteNotificationSetting
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -1518,7 +1518,7 @@ paths:
   /discounts:
     get:
       operationId: ListDiscounts
-      x-mockingbird:
+      x-emulates:
         supported: false
         reason: Discounts are not modelled; totals carry a zero discount.
       responses:
@@ -1530,7 +1530,7 @@ paths:
                 type: object
     post:
       operationId: CreateDiscount
-      x-mockingbird:
+      x-emulates:
         supported: false
         reason: Discounts are not modelled; totals carry a zero discount.
       responses:
@@ -1543,7 +1543,7 @@ paths:
   /adjustments:
     get:
       operationId: ListAdjustments
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -1562,28 +1562,28 @@ paths:
           in: query
           schema:
             type: string
-            x-mockingbird-resource-ref:
+            x-emulates-resource-ref:
               type: adjustment
               missing: adj_00000000000000000000000000
         - name: transaction_id
           in: query
           schema:
             type: string
-            x-mockingbird-resource-ref:
+            x-emulates-resource-ref:
               type: transaction
               missing: txn_00000000000000000000000000
         - name: customer_id
           in: query
           schema:
             type: string
-            x-mockingbird-resource-ref:
+            x-emulates-resource-ref:
               type: customer
               missing: ctm_00000000000000000000000000
         - name: subscription_id
           in: query
           schema:
             type: string
-            x-mockingbird-resource-ref:
+            x-emulates-resource-ref:
               type: subscription
               missing: sub_00000000000000000000000000
         - name: action
@@ -1619,7 +1619,7 @@ paths:
           $ref: "#/components/responses/Forbidden"
     post:
       operationId: CreateAdjustment
-      x-mockingbird:
+      x-emulates:
         supported: true
         reason: "Best guess, not oracle-verified: refunds await explicit admin approval; credits apply immediately. No taxes, fees, chargebacks or credit balances."
         parity:
@@ -1655,7 +1655,7 @@ paths:
       - $ref: "#/components/parameters/CustomerId"
     post:
       operationId: CreateCustomerPortalSession
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -1726,7 +1726,7 @@ components:
       required: true
       schema:
         type: string
-        x-mockingbird-resource-ref:
+        x-emulates-resource-ref:
           type: customer
           missing: ctm_00000000000000000000000000
     AddressId:
@@ -1735,7 +1735,7 @@ components:
       required: true
       schema:
         type: string
-        x-mockingbird-resource-ref:
+        x-emulates-resource-ref:
           type: address
           missing: add_00000000000000000000000000
     BusinessId:
@@ -1744,7 +1744,7 @@ components:
       required: true
       schema:
         type: string
-        x-mockingbird-resource-ref:
+        x-emulates-resource-ref:
           type: business
           missing: biz_00000000000000000000000000
     ProductId:
@@ -1753,7 +1753,7 @@ components:
       required: true
       schema:
         type: string
-        x-mockingbird-resource-ref:
+        x-emulates-resource-ref:
           type: product
           missing: pro_00000000000000000000000000
     PriceId:
@@ -1762,7 +1762,7 @@ components:
       required: true
       schema:
         type: string
-        x-mockingbird-resource-ref:
+        x-emulates-resource-ref:
           type: price
           missing: pri_00000000000000000000000000
     TransactionId:
@@ -1771,7 +1771,7 @@ components:
       required: true
       schema:
         type: string
-        x-mockingbird-resource-ref:
+        x-emulates-resource-ref:
           type: transaction
           missing: txn_00000000000000000000000000
     SubscriptionId:
@@ -1780,7 +1780,7 @@ components:
       required: true
       schema:
         type: string
-        x-mockingbird-resource-ref:
+        x-emulates-resource-ref:
           type: subscription
           missing: sub_00000000000000000000000000
   responses:
@@ -1811,7 +1811,7 @@ components:
   schemas:
     RequestId:
       type: string
-      x-mockingbird-volatile:
+      x-emulates-volatile:
         kind: opaque
     Meta:
       type: object
@@ -1833,7 +1833,7 @@ components:
               type: integer
             next:
               type: string
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: url
             has_more:
               type: boolean
@@ -1870,11 +1870,11 @@ components:
           $ref: "#/components/schemas/Meta"
     Timestamp:
       type: string
-      x-mockingbird-volatile:
+      x-emulates-volatile:
         kind: timestamp
     NullableTimestamp:
       type: ["string", "null"]
-      x-mockingbird-volatile:
+      x-emulates-volatile:
         kind: timestamp
     Status:
       type: string
@@ -1994,10 +1994,10 @@ components:
       properties:
         id:
           type: string
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: customer
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         name:
           type: ["string", "null"]
@@ -2058,14 +2058,14 @@ components:
       properties:
         id:
           type: string
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: address
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         customer_id:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         description:
           type: ["string", "null"]
@@ -2154,14 +2154,14 @@ components:
       properties:
         id:
           type: string
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: business
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         customer_id:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         name:
           type: string
@@ -2246,10 +2246,10 @@ components:
       properties:
         id:
           type: string
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: product
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         name:
           type: string
@@ -2335,14 +2335,14 @@ components:
       properties:
         id:
           type: string
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: price
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         product_id:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         description:
           type: string
@@ -2431,7 +2431,7 @@ components:
           properties:
             product_id:
               type: string
-              x-mockingbird-resource-ref:
+              x-emulates-resource-ref:
                 type: product
                 missing: pro_00000000000000000000000000
     PriceUpdate:
@@ -2490,7 +2490,7 @@ components:
           $ref: "#/components/schemas/CustomData"
         product_id:
           type: string
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: product
             missing: pro_00000000000000000000000000
         product:
@@ -2505,7 +2505,7 @@ components:
           maximum: 100
         price_id:
           type: string
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: price
             missing: pri_00000000000000000000000000
         price:
@@ -2549,17 +2549,17 @@ components:
       properties:
         customer_id:
           type: ["string", "null"]
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: customer
             missing: ctm_00000000000000000000000000
         address_id:
           type: ["string", "null"]
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: address
             missing: add_00000000000000000000000000
         business_id:
           type: ["string", "null"]
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: business
             missing: biz_00000000000000000000000000
         currency_code:
@@ -2629,17 +2629,17 @@ components:
                     type: boolean
         customer_id:
           type: ["string", "null"]
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: customer
             missing: ctm_00000000000000000000000000
         address_id:
           type: ["string", "null"]
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: address
             missing: add_00000000000000000000000000
         business_id:
           type: ["string", "null"]
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: business
             missing: biz_00000000000000000000000000
         currency_code:
@@ -2710,11 +2710,11 @@ components:
       properties:
         id:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         price_id:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         quantity:
           type: integer
@@ -2774,15 +2774,15 @@ components:
       properties:
         payment_attempt_id:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         stored_payment_method_id:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         payment_method_id:
           type: ["string", "null"]
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         amount:
           type: string
@@ -2827,24 +2827,24 @@ components:
       properties:
         id:
           type: string
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: transaction
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         status:
           $ref: "#/components/schemas/TransactionStatus"
         customer_id:
           type: ["string", "null"]
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         address_id:
           type: ["string", "null"]
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         business_id:
           type: ["string", "null"]
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         custom_data:
           $ref: "#/components/schemas/CustomData"
@@ -2854,15 +2854,15 @@ components:
           $ref: "#/components/schemas/TransactionOrigin"
         subscription_id:
           type: ["string", "null"]
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         invoice_id:
           type: ["string", "null"]
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         invoice_number:
           type: ["string", "null"]
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: opaque
         collection_mode:
           $ref: "#/components/schemas/CollectionMode"
@@ -2882,7 +2882,7 @@ components:
             properties:
               price_id:
                 type: string
-                x-mockingbird-volatile:
+                x-emulates-volatile:
                   kind: id
               price:
                 $ref: "#/components/schemas/Price"
@@ -2902,7 +2902,7 @@ components:
           properties:
             url:
               type: ["string", "null"]
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: url
         created_at:
           $ref: "#/components/schemas/Timestamp"
@@ -2949,15 +2949,15 @@ components:
       properties:
         customer_id:
           type: ["string", "null"]
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         address_id:
           type: ["string", "null"]
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         business_id:
           type: ["string", "null"]
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         currency_code:
           $ref: "#/components/schemas/CurrencyCode"
@@ -3007,7 +3007,7 @@ components:
                 properties:
                   price_id:
                     type: string
-                    x-mockingbird-volatile:
+                    x-emulates-volatile:
                       kind: id
                   quantity:
                     type: integer
@@ -3069,24 +3069,24 @@ components:
       properties:
         id:
           type: string
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: subscription
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         status:
           $ref: "#/components/schemas/SubscriptionStatus"
         customer_id:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         address_id:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         business_id:
           type: ["string", "null"]
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         currency_code:
           $ref: "#/components/schemas/CurrencyCode"
@@ -3124,11 +3124,11 @@ components:
           properties:
             update_payment_method:
               type: ["string", "null"]
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: url
             cancel:
               type: string
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: url
         items:
           type: array
@@ -3172,7 +3172,7 @@ components:
             properties:
               price_id:
                 type: string
-                x-mockingbird-volatile:
+                x-emulates-volatile:
                   kind: id
               quantity:
                 type: integer
@@ -3199,17 +3199,17 @@ components:
       properties:
         customer_id:
           type: string
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: customer
             missing: ctm_00000000000000000000000000
         address_id:
           type: string
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: address
             missing: add_00000000000000000000000000
         business_id:
           type: ["string", "null"]
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: business
             missing: biz_00000000000000000000000000
         currency_code:
@@ -3246,7 +3246,7 @@ components:
       properties:
         event_id:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         event_type:
           type: string
@@ -3308,10 +3308,10 @@ components:
       properties:
         id:
           type: string
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: notification_setting
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         description:
           type: string
@@ -3340,7 +3340,7 @@ components:
         endpoint_secret_key:
           type: string
           description: The endpoint signing secret, included on create, list, get and update.
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: token
         created_at:
           $ref: "#/components/schemas/Timestamp"
@@ -3419,14 +3419,14 @@ components:
       properties:
         id:
           type: string
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: portal_session
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         customer_id:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         urls:
           type: object
@@ -3438,7 +3438,7 @@ components:
               properties:
                 overview:
                   type: string
-                  x-mockingbird-volatile:
+                  x-emulates-volatile:
                     kind: url
             subscriptions:
               type: array
@@ -3452,19 +3452,19 @@ components:
                 properties:
                   id:
                     type: string
-                    x-mockingbird-volatile:
+                    x-emulates-volatile:
                       kind: id
                   cancel_subscription:
                     type: string
-                    x-mockingbird-volatile:
+                    x-emulates-volatile:
                       kind: url
                   update_subscription_payment_method:
                     type: string
-                    x-mockingbird-volatile:
+                    x-emulates-volatile:
                       kind: url
                   update_subscription:
                     type: string
-                    x-mockingbird-volatile:
+                    x-emulates-volatile:
                       kind: url
         created_at:
           $ref: "#/components/schemas/Timestamp"
@@ -3484,7 +3484,7 @@ components:
           maxItems: 20
           items:
             type: string
-            x-mockingbird-resource-ref:
+            x-emulates-resource-ref:
               type: subscription
               missing: sub_00000000000000000000000000
 
@@ -3498,7 +3498,7 @@ components:
           enum: [refund, credit]
         transaction_id:
           type: string
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: transaction
             missing: txn_00000000000000000000000000
         reason:
@@ -3561,10 +3561,10 @@ components:
       properties:
         id:
           type: string
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: adjustment
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         action:
           type: string
@@ -3574,21 +3574,21 @@ components:
           enum: [full, partial]
         transaction_id:
           type: string
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: transaction
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         subscription_id:
           type: [string, "null"]
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: subscription
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         customer_id:
           type: string
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: customer
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         reason:
           type: string
@@ -3607,11 +3607,11 @@ components:
             properties:
               id:
                 type: string
-                x-mockingbird-volatile:
+                x-emulates-volatile:
                   kind: id
               item_id:
                 type: string
-                x-mockingbird-volatile:
+                x-emulates-volatile:
                   kind: id
               type:
                 type: string

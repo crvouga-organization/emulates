@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { createHmac } from "node:crypto"
-import { createClock } from "@crvouga/mockingbird-service"
+import { createClock } from "@crvouga/emulates-service"
 import { createRuntime, DEFAULT_SETTINGS, SHOPIFY_PRESETS } from "./src/index.js"
 import { createServer } from "./src/server.js"
 import {
@@ -11,8 +11,8 @@ import {
   verifyShopifyWebhook,
 } from "./test/consumer.js"
 
-const SHOP = "https://mockingbird-test.myshopify.com"
-const TOKEN = "shpat_mockingbird_test"
+const SHOP = "https://emulates-test.myshopify.com"
+const TOKEN = "shpat_emulates_test"
 const NOW = Date.UTC(2026, 0, 4, 12)
 const RECEIVER = "https://receiver.example.test/webhooks/shopify"
 const TEE_S = "gid://shopify/ProductVariant/41000000001"
@@ -419,7 +419,7 @@ describe("Shopify runtime contract", () => {
             ...init,
             headers: {
               ...(init?.headers as Record<string, string>),
-              "x-mockingbird-namespace": "b",
+              "x-emulates-namespace": "b",
             },
           }),
         ),
@@ -458,7 +458,7 @@ describe("Shopify runtime contract", () => {
     })
     const server = await createServer({ settings: { apiSecret: "shpss_receiver" } })
     try {
-      expect((await fetch(`${server.url}/__admin/health`)).headers.get("x-mockingbird")).toMatch(
+      expect((await fetch(`${server.url}/__admin/health`)).headers.get("x-emulates")).toMatch(
         /^shopify@/,
       )
       const client = createShopifyClient({
@@ -736,7 +736,7 @@ describe("Shopify order identifiers (issue #933)", () => {
     expect(
       (
         await admin(`/orders/${encodeURIComponent(order.id)}/fulfill`, {
-          trackingCompany: "Mockingbird",
+          trackingCompany: "Emulates",
           trackingNumber: "TEST-1",
         })
       ).status,
@@ -769,7 +769,7 @@ describe("Shopify order identifiers (issue #933)", () => {
             displayStatus: "DELIVERED",
             createdAt: "2026-01-04T12:00:00Z",
             deliveredAt: "2026-01-04T12:00:00Z",
-            trackingInfo: [{ company: "Mockingbird", number: "TEST-1", url: null }],
+            trackingInfo: [{ company: "Emulates", number: "TEST-1", url: null }],
           },
         ],
       },
@@ -946,7 +946,7 @@ describe("Shopify client credentials grant (issue #973)", () => {
         method: "POST",
         headers: {
           "content-type": "application/x-www-form-urlencoded",
-          "x-mockingbird-namespace": "tenant-a",
+          "x-emulates-namespace": "tenant-a",
         },
         body: new URLSearchParams(GRANT).toString(),
       }),
@@ -1011,9 +1011,9 @@ describe("Shopify products connection (issue #974)", () => {
     expect(page.data?.products.nodes).toEqual([
       {
         id: "gid://shopify/Product/7000000001",
-        title: "Mockingbird Tee",
+        title: "Emulates Tee",
         status: "ACTIVE",
-        handle: "mockingbird-tee",
+        handle: "emulates-tee",
         variants: {
           nodes: [
             {
@@ -1051,7 +1051,7 @@ describe("Shopify products connection (issue #974)", () => {
       if (!connection?.pageInfo.hasNextPage) break
       after = connection.pageInfo.endCursor
     }
-    expect(seen).toEqual(["Mockingbird Tee", "Mockingbird Mug", "Seeded Hoodie"])
+    expect(seen).toEqual(["Emulates Tee", "Emulates Mug", "Seeded Hoodie"])
     const seeded = await products(runtime, { first: 5, query: "title:hoodie" })
     expect(seeded.data?.products.nodes[0]?.variants.nodes).toMatchObject([
       { title: "Large", sku: "SEED-HOOD-L", price: "55.00", inventoryQuantity: 3 },
@@ -1076,20 +1076,17 @@ describe("Shopify products connection (issue #974)", () => {
     const runtime = createRuntime({ clock: createClock(() => NOW), products: SEEDED })
     const titles = async (query: string) =>
       (await products(runtime, { first: 10, query })).data?.products.nodes.map((n) => n.title)
-    expect(await titles("status:active")).toEqual(["Mockingbird Tee", "Mockingbird Mug"])
+    expect(await titles("status:active")).toEqual(["Emulates Tee", "Emulates Mug"])
     expect(await titles("status:draft")).toEqual(["Seeded Hoodie"])
     expect(await titles("status:active,draft")).toHaveLength(3)
-    expect(await titles("mug")).toEqual(["Mockingbird Mug"])
-    expect(await titles('title:"Mockingbird Tee"')).toEqual(["Mockingbird Tee"])
+    expect(await titles("mug")).toEqual(["Emulates Mug"])
+    expect(await titles('title:"Emulates Tee"')).toEqual(["Emulates Tee"])
     expect(await titles("sku:SEED-HOOD-XL")).toEqual(["Seeded Hoodie"])
-    expect(await titles("mockingbird AND status:active")).toEqual([
-      "Mockingbird Tee",
-      "Mockingbird Mug",
-    ])
+    expect(await titles("emulates AND status:active")).toEqual(["Emulates Tee", "Emulates Mug"])
     for (const query of ["tee OR mug", "-status:draft", "tag:sale", "updated_at:>2020"]) {
       const page = await products(runtime, { first: 10, query })
       expect(page.data).toBeNull()
-      expect(page.errors?.[0]?.extensions?.code).toBe("MOCKINGBIRD_UNSUPPORTED")
+      expect(page.errors?.[0]?.extensions?.code).toBe("EMULATES_UNSUPPORTED")
     }
   })
 
@@ -1098,7 +1095,7 @@ describe("Shopify products connection (issue #974)", () => {
     const first = await products(runtime, { first: 2, sortKey: "TITLE", reverse: true })
     expect(first.data?.products.nodes.map((n) => n.title)).toEqual([
       "Seeded Hoodie",
-      "Mockingbird Tee",
+      "Emulates Tee",
     ])
     const rest = await products(runtime, {
       first: 2,
@@ -1106,10 +1103,10 @@ describe("Shopify products connection (issue #974)", () => {
       reverse: true,
       after: first.data?.products.pageInfo.endCursor,
     })
-    expect(rest.data?.products.nodes.map((n) => n.title)).toEqual(["Mockingbird Mug"])
+    expect(rest.data?.products.nodes.map((n) => n.title)).toEqual(["Emulates Mug"])
     expect(rest.data?.products.pageInfo.hasNextPage).toBe(false)
     const created = await products(runtime, { first: 1, sortKey: "CREATED_AT" })
-    expect(created.errors?.[0]?.extensions?.code).toBe("MOCKINGBIRD_UNSUPPORTED")
+    expect(created.errors?.[0]?.extensions?.code).toBe("EMULATES_UNSUPPORTED")
   })
 
   test("POST /__admin/products seeds a product with nested variants", async () => {

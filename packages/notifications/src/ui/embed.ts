@@ -1,12 +1,12 @@
 /// <reference lib="dom" />
 /**
- * What `@crvouga/mockingbird-notifications/ui` runs: the harness UI mounted on an embedder's
+ * What `@crvouga/emulates-notifications/ui` runs: the harness UI mounted on an embedder's
  * element. Prebuilt with React and HeroUI inside (`packages/ui/scripts/bundle.ts --ssr`, into
  * `dist-ui/embed.js`), so an embedder installs neither; the stylesheet comes from
- * `@crvouga/mockingbird-ui/styles`, a dependency, and is added once to the host's document (or to
+ * `@crvouga/emulates-ui/styles`, a dependency, and is added once to the host's document (or to
  * the shadow root the host is in).
  */
-import { MOCKINGBIRD_CSS } from "@crvouga/mockingbird-ui/styles"
+import { EMULATES_CSS } from "@crvouga/emulates-ui/styles"
 import { DASHBOARD_ROOT_CLASS } from "./dashboard.js"
 import { createApp, mountDashboardOn, storeOptions } from "./mount.js"
 import { ROOT_CLASS, STYLES } from "./skins.js"
@@ -14,7 +14,7 @@ import type { AppHandle, DashboardHandle, DashboardOptions, MountOptions } from 
 
 export { createApp, DASHBOARD_ROOT_CLASS, ROOT_CLASS, STYLES }
 
-/** Everything the dashboard needs besides Mockingbird's stylesheet: the device skins. */
+/** Everything the dashboard needs besides Emulates’ stylesheet: the device skins. */
 export const DASHBOARD_STYLES: string = STYLES
 
 /** Add one stylesheet, once, to the document or shadow root `host` lives in. */
@@ -31,8 +31,8 @@ export const installStyles = (host: HTMLElement, id: string, css: string): void 
 }
 
 const install = (host: HTMLElement) => {
-  installStyles(host, "mockingbird-ui-styles", MOCKINGBIRD_CSS)
-  installStyles(host, "mockingbird-notifications-styles", STYLES)
+  installStyles(host, "emulates-ui-styles", EMULATES_CSS)
+  installStyles(host, "emulates-notifications-styles", STYLES)
 }
 
 /**

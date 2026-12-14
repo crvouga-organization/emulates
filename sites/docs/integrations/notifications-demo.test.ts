@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test"
-import { createNotificationHarness } from "@crvouga/mockingbird-notifications"
-import { createRuntime as fcm } from "@crvouga/mockingbird-service-fcm"
-import { createRuntime as resend } from "@crvouga/mockingbird-service-resend"
-import { createRuntime as slack } from "@crvouga/mockingbird-service-slack"
-import { createRuntime as twilio } from "@crvouga/mockingbird-service-twilio"
+import { createNotificationHarness } from "@crvouga/emulates-notifications"
+import { createRuntime as fcm } from "@crvouga/emulates-service-fcm"
+import { createRuntime as resend } from "@crvouga/emulates-service-resend"
+import { createRuntime as slack } from "@crvouga/emulates-service-slack"
+import { createRuntime as twilio } from "@crvouga/emulates-service-twilio"
 import {
   CHECKOUT_STEPS,
   createNotificationsDemo,

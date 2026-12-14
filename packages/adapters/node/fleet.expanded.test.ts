@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { Collection, createClock, createRuntime } from "@crvouga/mockingbird-service"
+import { Collection, createClock, createRuntime } from "@crvouga/emulates-service"
 import { type FleetChild, type FleetTarget, startFleet } from "./src/fleet.js"
 import { sealArchive } from "./src/fleet-archive.js"
 
@@ -137,7 +137,7 @@ test("explicit aggregate CORS allows unauthenticated preflight but retains mutat
       cors: {
         origins: ["https://console.example.test"],
         methods: ["GET", "POST"],
-        headers: ["x-mockingbird-admin-key", "content-type"],
+        headers: ["x-emulates-admin-key", "content-type"],
       },
     },
   )
@@ -145,7 +145,7 @@ test("explicit aggregate CORS allows unauthenticated preflight but retains mutat
     const headers = {
       origin: "https://console.example.test",
       "access-control-request-method": "POST",
-      "access-control-request-headers": "x-mockingbird-admin-key, content-type",
+      "access-control-request-headers": "x-emulates-admin-key, content-type",
     }
     const allowed = await call(fleet, "/namespaces/default/reset", undefined, headers, "OPTIONS")
     expect(allowed.status).toBe(204)
@@ -168,7 +168,7 @@ test("explicit aggregate CORS allows unauthenticated preflight but retains mutat
           fleet,
           "/namespaces/default/reset",
           {},
-          { origin: headers.origin, "x-mockingbird-admin-key": "synthetic-admin-only" },
+          { origin: headers.origin, "x-emulates-admin-key": "synthetic-admin-only" },
         )
       ).status,
     ).toBe(200)

@@ -1,5 +1,5 @@
-import { CredentialError, createRedactor, loadCredentials } from "@crvouga/mockingbird-credentials"
-import { parity } from "@crvouga/mockingbird-parity"
+import { CredentialError, createRedactor, loadCredentials } from "@crvouga/emulates-credentials"
+import { parity } from "@crvouga/emulates-parity"
 import { document, WearablesAPI } from "../src/index.js"
 
 try {

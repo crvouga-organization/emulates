@@ -7,7 +7,7 @@ test("standalone HTTP serves admin health and vendor calls through ordinary fetc
   try {
     const client = consumer(fetch, server.url)
     const health = await fetch(`${server.url}/__admin/health`, {
-      headers: { "x-mockingbird-admin-key": "admin-test-value" },
+      headers: { "x-emulates-admin-key": "admin-test-value" },
     })
     expect(health.status).toBe(200)
     expect(await health.text()).toContain("mosaic")
@@ -16,7 +16,7 @@ test("standalone HTTP serves admin health and vendor calls through ordinary fetc
     const response = await client.request("/API/SALESORDERLINES", "GET", undefined, {
       patientaccountid: patientId,
     })
-    expect(response.headers.get("x-mockingbird")).toStartWith("mosaic@")
+    expect(response.headers.get("x-emulates")).toStartWith("mosaic@")
     expect((await response.json()).data[0]).toMatchObject({ orderId, statusId: 4 })
   } finally {
     await server.close()

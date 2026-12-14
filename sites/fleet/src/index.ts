@@ -1,4 +1,4 @@
-import { routeToFleet } from "@crvouga/mockingbird-fleet/cloudflare"
+import { routeToFleet } from "@crvouga/emulates-fleet/cloudflare"
 import { readBounded } from "./body.js"
 import { authorize, issue, templates, verify } from "./capability.js"
 import { services } from "./fleet.js"
@@ -32,10 +32,10 @@ type Env = {
   FLEETS: Objects
   BUDGET: Objects
 }
-const hostname = "fleet.mockingbird.codes"
+const hostname = "fleet.emulates.dev"
 const origin = `https://${hostname}`
 const names = Object.keys(services)
-const namespace = "x-mockingbird-namespace"
+const namespace = "x-emulates-namespace"
 const idPattern = /^[0-9a-f]{32}(?:[0-9a-f]{32})?$/
 let pendingTier: Promise<number> | undefined
 let tierUntil = 0,
@@ -256,7 +256,7 @@ async function gateway(request: Request, env: Env): Promise<Response> {
     env.TCP_ENABLED === "1" &&
     input.get("upgrade")?.toLowerCase() === "websocket"
   ) {
-    const key = input.get("x-mockingbird-fleet")
+    const key = input.get("x-emulates-fleet")
     if (
       method !== "GET" ||
       url.protocol !== "https:" ||
@@ -269,7 +269,7 @@ async function gateway(request: Request, env: Env): Promise<Response> {
     // An older relay that names nobody is bounded by its own per-address limits.
     const peer = input.get("cf-connecting-ip") ?? ""
     const relayed = (await relayAddresses(env.RELAY_ADDRESSES)).has(peer)
-    const client = relayed ? input.get("x-mockingbird-client") : peer
+    const client = relayed ? input.get("x-emulates-client") : peer
     const source = client ? sourceOf(client) : undefined
     if (source && (await limited(env.SOURCE_LIMIT, source))) return slow()
     const share = source
@@ -285,25 +285,25 @@ async function gateway(request: Request, env: Env): Promise<Response> {
     const shard = shardFor(grant ? target.slice(7) : key)
     const headers = new Headers({
       upgrade: "websocket",
-      "x-mockingbird-service": url.pathname.slice(4),
-      "x-mockingbird-shard": shard,
+      "x-emulates-service": url.pathname.slice(4),
+      "x-emulates-shard": shard,
     })
-    if (share) headers.set("x-mockingbird-source", share)
+    if (share) headers.set("x-emulates-source", share)
     // A signed key is authentic, so admit it here. An unsigned key is admitted by
     // its Fleet only after that fleet proves to exist.
     if (grant) {
       const decision = await admitTcp(env.BUDGET, shard, share)
       if (!decision.ok) return decision
       authorize(headers, grant)
-      headers.set("x-mockingbird-admitted", "1")
-      headers.set("x-mockingbird-tier", decision.headers.get("x-tier") ?? "0")
+      headers.set("x-emulates-admitted", "1")
+      headers.set("x-emulates-tier", decision.headers.get("x-tier") ?? "0")
     }
     return env.FLEETS.getByName(target).fetch(new Request(origin + url.pathname, { headers }))
   }
   if (url.protocol !== "https:" || input.has("upgrade") || input.has("content-encoding"))
     return fail(400)
   const browser = input.get("origin")
-  if (browser && browser !== "https://mockingbird.codes") return fail(403)
+  if (browser && browser !== "https://emulates.dev") return fail(403)
   if (method === "OPTIONS") return new Response(null, { status: 204 })
   const source = sourceOf(input.get("cf-connecting-ip"))
   if (await limited(env.SOURCE_LIMIT, source)) return slow()
@@ -340,17 +340,17 @@ async function gateway(request: Request, env: Env): Promise<Response> {
   if (!namespacePattern.test(ns)) return fail(400)
   for (const name of [...headers.keys()]) {
     if (
-      name.startsWith("x-mockingbird-") ||
+      name.startsWith("x-emulates-") ||
       ["cookie", "referer", "forwarded", "content-length", "origin"].includes(name)
     )
       headers.delete(name)
   }
   headers.set(namespace, ns)
-  const id = create ? token() : (control?.[1] ?? path?.[1] ?? input.get("x-mockingbird-fleet"))
+  const id = create ? token() : (control?.[1] ?? path?.[1] ?? input.get("x-emulates-fleet"))
   if (!id || !idPattern.test(id)) return fail(404)
   const grant = id.length === 64 ? await verify(env.FLEET_SIGNING_KEY, id) : undefined
   if (id.length === 64 && !grant) return fail(404)
-  headers.set("x-mockingbird-key", id)
+  headers.set("x-emulates-key", id)
   let vendorPath: string
   let body: BodyInit | null = null
   let adminToken: string | undefined
@@ -372,9 +372,9 @@ async function gateway(request: Request, env: Env): Promise<Response> {
       headers.set("content-type", "application/json")
     }
   } else {
-    const service = path?.[2] ?? input.get("x-mockingbird-service")
+    const service = path?.[2] ?? input.get("x-emulates-service")
     if (!service || !names.includes(service)) return fail(404)
-    headers.set("x-mockingbird-service", service)
+    headers.set("x-emulates-service", service)
     vendorPath = path ? (path[3] ?? "/") : url.pathname
     if (/^\/[/%_]/.test(vendorPath) || /%(?:2f|5c|25)/i.test(vendorPath)) return fail(403)
     const content = await readBody(request)
@@ -401,18 +401,18 @@ async function gateway(request: Request, env: Env): Promise<Response> {
   )
   if (route instanceof Response) return route
   // The Fleet pays for its writes and storage from the same shard as its TCP sessions.
-  route.request.headers.set("x-mockingbird-shard", shardFor(route.id))
-  route.request.headers.set("x-mockingbird-source", share)
+  route.request.headers.set("x-emulates-shard", shardFor(route.id))
+  route.request.headers.set("x-emulates-source", share)
   if (grant) {
     authorize(route.request.headers, grant)
-    route.request.headers.set("x-mockingbird-tier", decision.headers.get("x-tier") ?? "0")
+    route.request.headers.set("x-emulates-tier", decision.headers.get("x-tier") ?? "0")
   }
   const response = await env.FLEETS.getByName(grant ? `signed-${route.id}` : route.id).fetch(
     route.request,
   )
   // A fleet over its own minute or daily limit says until when. Stop spending
   // shared admission on it until then.
-  if (response.headers.get("x-mockingbird-limit") === "fleet" && !create && !control)
+  if (response.headers.get("x-emulates-limit") === "fleet" && !create && !control)
     remember(
       fleetDenied,
       id,
@@ -456,18 +456,18 @@ export default {
       "content-type": response.headers.get("content-type")?.startsWith("application/json")
         ? "application/json"
         : "text/plain",
-      "access-control-allow-origin": "https://mockingbird.codes",
+      "access-control-allow-origin": "https://emulates.dev",
       "access-control-allow-methods": "GET, POST, DELETE, OPTIONS, PUT, PATCH",
       "access-control-allow-headers":
-        "authorization, content-type, x-mockingbird-namespace, x-mockingbird-fleet, x-mockingbird-service",
+        "authorization, content-type, x-emulates-namespace, x-emulates-fleet, x-emulates-service",
     })
     if (url.pathname === "/v1/transparency" && response.ok)
       headers.set("cache-control", "public,max-age=60")
     if (url.pathname === "/healthz" && env.HOSTED_REVISION)
-      headers.set("x-mockingbird-revision", env.HOSTED_REVISION)
+      headers.set("x-emulates-revision", env.HOSTED_REVISION)
     if (url.pathname === "/healthz" && env.TCP_ENABLED === "1") {
-      headers.set("x-mockingbird-tcp", "enabled")
-      for (const name of tcpServices.keys()) headers.set(`x-mockingbird-${name}`, "enabled")
+      headers.set("x-emulates-tcp", "enabled")
+      for (const name of tcpServices.keys()) headers.set(`x-emulates-${name}`, "enabled")
     }
     for (const key of ["retry-after", "request-id", "stripe-version", "x-request-id"]) {
       const value = response.headers.get(key)

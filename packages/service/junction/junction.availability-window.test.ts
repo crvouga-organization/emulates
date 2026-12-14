@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { JunctionAPI } from "./src/index.js"
 
-const auth = { "x-vital-api-key": "sk_us_mockingbird" }
+const auth = { "x-vital-api-key": "sk_us_emulates" }
 const host = "https://junction.test"
 const baseTime = Date.parse("2026-11-05T12:00:00Z")
 const json = { "content-type": "application/json" }

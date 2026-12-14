@@ -7,8 +7,8 @@
  *
  * @example
  * ```ts
- * import { createRedis } from "@crvouga/mockingbird-service-redis"
- * import { createRespServer } from "@crvouga/mockingbird-service-redis/transport"
+ * import { createRedis } from "@crvouga/emulates-service-redis"
+ * import { createRespServer } from "@crvouga/emulates-service-redis/transport"
  *
  * const server = createRespServer(createRedis())
  * const toServer = new TransformStream<Uint8Array, Uint8Array>()

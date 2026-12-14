@@ -12,8 +12,8 @@
  * What a vendor decides differently (who may connect, which topics, limits, reason codes for
  * a refusal) comes in through {@link BrokerPolicy}.
  */
-import { Collection, fromBase64, IdSequence, toBase64 } from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+import { Collection, fromBase64, IdSequence, toBase64 } from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import {
   type ConnectPacket,
   type DisconnectPacket,

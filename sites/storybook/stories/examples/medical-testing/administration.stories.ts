@@ -3,7 +3,7 @@ import { ADMIN, cove, PATIENT, person, phone, SHELL } from "./cove.js"
 
 /**
  * Administration: the workspace's members and their roles, drawn by the shared admin UI's
- * members table (`@crvouga/mockingbird-admin-ui`) over the app's own `/api/admin`. Only
+ * members table (`@crvouga/emulates-admin-ui`) over the app's own `/api/admin`. Only
  * administrators get it.
  */
 export default {

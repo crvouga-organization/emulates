@@ -10,7 +10,7 @@ const ATTSTORAGE =
  * tests/contract/alter-table/set-*.test.ts.
  */
 export const ALTER_SET_CASES: CatalogCase[] = [
-  // regression: mockingbird-postgres-set-default (#319)
+  // regression: emulates-postgres-set-default (#319)
   {
     id: "DDL-alter-set-01",
     kind: "sequence",
@@ -21,7 +21,7 @@ export const ALTER_SET_CASES: CatalogCase[] = [
       { sql: "SELECT v FROM t", query: true },
     ],
   },
-  // regression: mockingbird-postgres-set-not-null (#318)
+  // regression: emulates-postgres-set-not-null (#318)
   {
     id: "DDL-alter-set-02",
     kind: "sequence",
@@ -64,7 +64,7 @@ export const ALTER_SET_CASES: CatalogCase[] = [
       },
     ],
   },
-  // mockingbird-postgres-set-storage (#332)
+  // emulates-postgres-set-storage (#332)
   {
     id: "DDL-alter-set-06",
     kind: "sequence",
@@ -85,7 +85,7 @@ export const ALTER_SET_CASES: CatalogCase[] = [
     sql: "ALTER TABLE t ALTER COLUMN id SET STORAGE MAIN",
     messageTier: "A",
   },
-  // mockingbird-postgres-unlogged (#333)
+  // emulates-postgres-unlogged (#333)
   {
     id: "DDL-alter-set-08",
     kind: "sequence",

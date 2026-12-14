@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-bedrock
+# emulates/bedrock
 
-> **AWS Bedrock emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/bedrock).
+> **AWS Bedrock emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/bedrock).
 
 Stateful, scriptable emulator of **Amazon Bedrock Runtime** for test suites: `Converse`,
 `ConverseStream` (byte-exact `application/vnd.amazon.eventstream` frames), `InvokeModel`
@@ -12,18 +12,18 @@ sees *dizzy* with `report_rx_symptom` available, emit this `toolUse`; after the 
 comes back, say this". Chat turns, approval cards, guardrail blocks, structured output and
 throttles become deterministic and take milliseconds.
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/bedrock/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/bedrock/SUPPORT.md)
 - Proven with the official clients our consumer pins: `@aws-sdk/client-bedrock-runtime@3.1132.0`,
   `@aws-sdk/client-bedrock-agentcore@3.1074.0`, `@ai-sdk/amazon-bedrock@4.0.176` + `ai@6.0.283`.
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-bedrock
+npm install -D emulates
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-bedrock serve` (h2c + HTTP/1.1 on one port), `createServer` from `./server`,
+`npx emulates-bedrock serve` (h2c + HTTP/1.1 on one port), `createServer` from `./server`,
 or `createRuntime` with any Fetch server (HTTP/1.1 only — see below).
 
 ## Usage
@@ -31,14 +31,14 @@ or `createRuntime` with any Fetch server (HTTP/1.1 only — see below).
 Point the app at it. No code change: every client honours the endpoint variables.
 
 ```bash
-npx mockingbird-bedrock serve --port 8796
+npx emulates-bedrock serve --port 8796
 export AWS_ENDPOINT_URL_BEDROCK_RUNTIME=http://127.0.0.1:8796    # SDK v3, AI SDK, botocore
 export AWS_ENDPOINT_URL_BEDROCK_AGENTCORE=http://127.0.0.1:8796  # AgentCore InvokeHarness
 ```
 
 ```ts
 import { BedrockRuntimeClient, ConverseCommand } from "@aws-sdk/client-bedrock-runtime"
-import { createServer } from "@crvouga/mockingbird-service-bedrock/server"
+import { createServer } from "emulates/bedrock/server"
 
 // Test setup: start the emulator and script the model's turns.
 const emulator = await createServer()
@@ -95,7 +95,7 @@ await emulator.close() // after the test
 
 The AWS SDK v3 clients for Bedrock Runtime default to `NodeHttp2Handler`: against an
 `http://` endpoint they speak **h2c** (cleartext HTTP/2 with prior knowledge), and Nova Sonic
-needs HTTP/2 duplex. The AI SDK and AgentCore use HTTP/1.1. `mockingbird-bedrock serve` and
+needs HTTP/2 duplex. The AI SDK and AgentCore use HTTP/1.1. `emulates-bedrock serve` and
 `createServer` sniff each connection's first bytes and serve both on one port. (`serve
 --config` from another service's CLI, and `createRuntime` behind a plain Fetch server, speak
 HTTP/1.1 only — fine for the AI SDK, not for the SDK v3 Bedrock client.)
@@ -253,7 +253,7 @@ emulator choice. All answer `400 ValidationException`.
 
 ### Namespaces
 
-`x-mockingbird-namespace`, a `/__admin/ns/<name>` prefix on the endpoint URL, or by credential: the SDKs
+`x-emulates-namespace`, a `/__admin/ns/<name>` prefix on the endpoint URL, or by credential: the SDKs
 cannot add headers, so map each worker's access key id:
 `PUT /__admin/credentials {"credentials": {"<AWS_ACCESS_KEY_ID>": "<namespace>"}}`.
 
@@ -288,7 +288,7 @@ cannot add headers, so map each worker's access key id:
 | `document`, `operationIds`, `supportedOperationIds` | values | The vendored OpenAPI contract and its operation ids. |
 | `createServer`, `serveTarget`, `DEFAULT_PORT`, `listenH2c` (`./server`) | Node | Serve h2c + HTTP/1.1 on one port; the `serve` CLI target; port 8796; the dual-protocol listener for any Fetch handler. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).
 
 ### In-process duplex streams
 

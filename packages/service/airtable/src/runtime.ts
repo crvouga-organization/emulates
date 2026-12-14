@@ -6,7 +6,7 @@ import {
   type MockControls,
   type RequestLog,
   type ServiceRuntime,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 import { document } from "./generated/openapi.js"
 import { AIRTABLE_NAMESPACE, AirtableAPI, type AirtableAPIOptions } from "./index.js"
 export const AIRTABLE_PRESETS: Record<string, FaultPreset> = {

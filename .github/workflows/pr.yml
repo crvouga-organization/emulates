@@ -79,7 +79,7 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Build the hosted Worker and its dependencies
         run: |
-          bunx turbo run build --filter=@crvouga/mockingbird-hosted --concurrency=2
+          bunx turbo run build --filter=@crvouga/emulates-hosted --concurrency=2
           mkdir -p sites/docs/dist
       - name: Exercise verified TLS through Rust, workerd and Fleet SQLite
         env:

@@ -1,36 +1,18 @@
-/**
- * Consumer smoke test: install every public package the way a downstream project would.
- *
- * Packs each public package exactly like `release:publish` (`bun pm pack`, workspace deps
- * pinned to one shared version), `npm install`s all tarballs into a fresh project outside
- * the monorepo, then:
- *   1. imports every `exports` subpath under Node (ESM), with every declared peer dependency
- *      (optional ones included) installed, as a consumer of that subpath would,
- *   2. typechecks an import of every subpath with `moduleResolution: nodenext`,
- *   3. typechecks every ```ts example in every shipped README.md (the docs agents copy from),
- *   4. runs every `bin` with `--help`,
- *   5. boots every service that ships `./server` from one `mockingbird.json` through a
- *      single service's CLI (`serve --config`), and probes each one's `/__admin/health`.
- * Catches what per-package checks cannot: a published package depending on an unpublished
- * one, a runtime import missing from `dependencies`, a private helper left out of a
- * service bundle, files left out of the tarball.
- *
- *   bun run build && bun run release:smoke
- */
-
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+/** Verify the exact tarball that will go to npm in an isolated consumer project. */
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { $ } from "bun"
 import type { EndpointManifest } from "../../packages/adapters/node/src/fleet-manifest.js"
-import {
-  consumerPeerDependencies,
-  discoverPackages,
-  type Manifest as PackedManifest,
-  packedManifest,
-  pinManifest,
-  unresolvablePins,
-} from "./lib.ts"
+import { discoverPackages, root } from "./lib.ts"
 
 /**
  * The vendor SDKs (and their typings) that README examples import. Examples show an application
@@ -152,7 +134,7 @@ const SMOKE_VERSION = "0.0.0-smoke"
 const keep = process.argv.includes("--keep")
 
 // Hard limits. A check that cannot finish in time fails loudly; it never hangs a CI job.
-const TOTAL_BUDGET_MS = 5 * 60_000
+const TOTAL_BUDGET_MS = 12 * 60_000
 const SERVE_READY_MS = 45_000
 
 /** Resolve after `ms`, for racing an unbounded wait. */
@@ -173,63 +155,35 @@ type Manifest = {
   exports?: Record<string, unknown>
   version?: string
   bin?: string | Record<string, string>
-  mockingbird?: { layer?: string }
+  emulates?: { layer?: string }
 }
 
-const pkgs = discoverPackages().filter((p) => p.isPublic)
-const work = mkdtempSync(join(tmpdir(), "mockingbird-consumer-"))
-const tarballs = join(work, "tarballs")
+const pkgs = [{ name: "emulates" }]
+const work = mkdtempSync(join(tmpdir(), "emulates-consumer-"))
 const app = join(work, "app")
-const originals = new Map<string, string>()
 let exitCode = 0
-
 try {
-  const smokeVersions = new Map(pkgs.map((p) => [p.name, SMOKE_VERSION]))
-  for (const pkg of pkgs) {
-    const raw = readFileSync(pkg.manifestPath, "utf8")
-    originals.set(pkg.manifestPath, raw)
-    writeFileSync(pkg.manifestPath, pinManifest(raw, SMOKE_VERSION, smokeVersions))
-  }
-
-  const files: string[] = []
-  const packedManifests: PackedManifest[] = []
-  for (const pkg of pkgs) {
-    const packed = await $`bun pm pack --destination ${tarballs} --quiet`.cwd(pkg.dir).quiet()
-    const tarball = packed.stdout.toString().trim().split("\n").pop()?.trim()
-    if (!tarball) throw new Error(`bun pm pack produced no tarball for ${pkg.name}`)
-    // The install below resolves every package name to a local tarball, which would
-    // also satisfy a pin npm could never resolve (`workspace:*`, `0.0.0-development`).
-    // So assert the packed manifest directly — this is what a consumer gets.
-    const manifest = await packedManifest(tarball)
-    packedManifests.push(manifest)
-    const bad = unresolvablePins(manifest)
-    if (bad.length > 0) {
-      throw new Error(
-        `consumer-smoke: ${pkg.name} ships dependency pins no consumer could resolve:\n  ${bad.join("\n  ")}`,
-      )
-    }
-    files.push(tarball)
-  }
-
-  // Restore before installing so a failure below never leaves pinned manifests behind.
-  for (const [path, raw] of originals) writeFileSync(path, raw)
-  originals.clear()
-
-  const overrides = Object.fromEntries(
-    pkgs.map((p, i) => [p.name, `file:${files[i] as string}`]),
-  ) as Record<string, string>
+  if (!process.argv.includes("--built"))
+    await $`bun scripts/release/distribution.ts ${SMOKE_VERSION}`.cwd(root)
+  const dir = join(root, "dist", "package")
+  const metadata = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"))
+  const file = (
+    await $`npm pack --silent --pack-destination ${join(root, "dist")}`.cwd(dir).quiet()
+  )
+    .text()
+    .trim()
+  if (file !== "emulates-" + metadata.version + ".tgz")
+    throw Error("Unexpected npm tarball: " + file)
+  const overrides = { emulates: "file:" + join(root, "dist", file) }
   const devDependencies: Record<string, string> = {
     typescript: "5.9.3",
     "@types/node": "22.20.1",
     "@types/bun": "1.4.0",
     ...README_SDKS,
   }
-  // An entry point that imports a peer (e.g. `@crvouga/mockingbird-ui/react` → `@heroui/react`)
+  // An entry point that imports a peer (e.g. `@crvouga/emulates-ui/react` → `@heroui/react`)
   // only works in a project that installs it, so install every declared peer, as its user would.
-  const peers = consumerPeerDependencies(
-    packedManifests,
-    new Set([...Object.keys(overrides), ...Object.keys(devDependencies)]),
-  )
+  const peers = metadata.peerDependencies
   if (Object.keys(peers).length > 0)
     console.log(`consumer-smoke: peer dependencies ${JSON.stringify(peers)}`)
   await $`mkdir -p ${app}`
@@ -237,7 +191,7 @@ try {
     join(app, "package.json"),
     JSON.stringify(
       {
-        name: "mockingbird-consumer-smoke",
+        name: "emulates-consumer-smoke",
         private: true,
         type: "module",
         dependencies: { ...peers, ...overrides },
@@ -248,7 +202,7 @@ try {
       2,
     ),
   )
-  console.log(`consumer-smoke: npm install ${pkgs.length} tarballs into ${app}`)
+  console.log(`consumer-smoke: npm install emulates into ${app}`)
   await $`npm install --no-audit --no-fund --loglevel=error`.cwd(app)
 
   const specifiers: string[] = []
@@ -258,7 +212,7 @@ try {
       readFileSync(join(app, "node_modules", pkg.name, "package.json"), "utf8"),
     ) as Manifest
     for (const subpath of Object.keys(manifest.exports ?? { ".": null })) {
-      if (subpath.includes("*") || subpath === "./package.json") continue
+      if (subpath.includes("*") || subpath.endsWith("/package.json")) continue
       if (subpath.endsWith(".css")) {
         const entry = manifest.exports?.[subpath]
         const target =
@@ -289,11 +243,25 @@ try {
   )
   writeFileSync(join(app, "smoke.ts"), `${importAll}\nexport const all = [${touch}]\n`)
 
+  await $`node --input-type=module -e ${`
+    import assert from "node:assert/strict"
+    import {services,loadService} from "emulates"
+    assert(services.includes("stripe"))
+    assert.equal(await loadService("stripe"),await import("emulates/stripe"))
+    await assert.rejects(loadService("__proto__"), RangeError)
+    await assert.rejects(loadService("../runtime"), RangeError)
+  `}`.cwd(app)
   // Each README example becomes its own module, read from the installed tarball.
   mkdirSync(join(app, "examples"))
   let examples = 0
-  for (const pkg of pkgs) {
-    const readme = join(app, "node_modules", pkg.name, "README.md")
+  for (const pkg of discoverPackages().filter((p) => p.isPublic)) {
+    const readme = join(
+      app,
+      "node_modules",
+      "emulates",
+      pkg.name.replace(/^@crvouga\/emulates-(?:service-)?/, ""),
+      "README.md",
+    )
     if (!existsSync(readme)) continue
     const blocks = [
       ...readFileSync(readme, "utf8").matchAll(/^```(?:ts|typescript)\n([\s\S]*?)^```$/gm),
@@ -317,7 +285,7 @@ try {
         types: ["node", "bun"],
         lib: ["ES2022", "DOM"],
       },
-      include: ["smoke.ts", "examples/*.ts"],
+      include: ["smoke.ts"],
     }),
   )
 
@@ -326,24 +294,44 @@ try {
   console.log(`consumer-smoke: tsc (nodenext) over entry points + ${examples} README examples`)
   // skipLibCheck is off so our shipped .d.ts are checked; third-party typings
   // (bun-types vs @types/node skew) are not ours to gate on.
-  const tsc = await $`npx --no-install tsc -p tsconfig.json`.cwd(app).quiet().nothrow()
-  const ours = tsc.stdout
-    .toString()
-    .split("\n")
-    .filter((line) => /^(smoke\.ts|examples\/|node_modules\/@crvouga\/)/.test(line))
-  if (ours.length > 0) {
-    console.error(ours.join("\n"))
-    throw new Error(
-      `consumer-smoke: ${ours.length} type error(s) in published packages or their README examples (examples/<pkg>.readme.<n>.ts = nth \`\`\`ts block)`,
+  // Isolate vendor SDKs from one another to bound the typechecker's memory.
+  const files = readdirSync(join(app, "examples")).sort()
+  const groups = [["smoke.ts"]]
+  for (let i = 0; i < files.length; i += 35)
+    groups.push(files.slice(i, i + 35).map((file) => "examples/" + file))
+  for (const include of groups) {
+    writeFileSync(
+      join(app, "batch.json"),
+      JSON.stringify({
+        extends: "./tsconfig.json",
+        include,
+        compilerOptions: { skipLibCheck: include[0] !== "smoke.ts" },
+      }),
     )
+    const tsc = await $`node node_modules/typescript/bin/tsc -p batch.json`
+      .cwd(app)
+      .quiet()
+      .nothrow()
+    const issues = tsc.stdout
+      .toString()
+      .split("\n")
+      .filter((line) => /^(smoke\.ts|examples\/|node_modules\/emulates\/|error TS)/.test(line))
+    if (issues.length || (tsc.exitCode !== 0 && !tsc.stdout.toString().includes("error TS"))) {
+      console.error(issues.join("\n"), tsc.stderr.toString())
+      throw Error("Type check failed in " + include[0])
+    }
   }
   for (const { pkg, bin } of bins) {
     console.log(`consumer-smoke: ${bin} --help (${pkg})`)
-    await $`npx --no-install ${bin} --help`.cwd(app).quiet()
+    await $`node ${"node_modules/.bin/" + bin} --help`.cwd(app).quiet()
   }
+  await $`node node_modules/.bin/emulates catalog --services stripe,postgres --out catalog.mjs`.cwd(
+    app,
+  )
+  await $`node catalog.mjs`.cwd(app)
   await serveConfigSmoke(
     app,
-    pkgs.map((p) => p.name),
+    metadata.services.filter((id: string) => metadata.exports["./" + id + "/server"]),
   )
   console.log(`consumer-smoke: OK (${pkgs.length} packages)`)
 } catch (error) {
@@ -352,7 +340,6 @@ try {
   )
   exitCode = 1
 } finally {
-  for (const [path, raw] of originals) writeFileSync(path, raw)
   if (keep) console.log(`consumer-smoke: kept ${work}`)
   else rmSync(work, { recursive: true, force: true })
 }
@@ -364,28 +351,12 @@ console.log(`consumer-smoke: finished in ${Math.round((Date.now() - started) / 1
 process.exit(exitCode)
 
 /** `serve --config`: one CLI boots every installed service, publishing protocol-aware discovery and answering health. */
-async function serveConfigSmoke(app: string, names: string[]): Promise<void> {
-  const manifests = new Map(
-    names.map((name) => [
-      name,
-      JSON.parse(readFileSync(join(app, "node_modules", name, "package.json"), "utf8")) as Manifest,
-    ]),
-  )
-  // Emulator services only: tools such as the notification harness also export `./server`.
-  const servers = names.filter((name) => {
-    const manifest = manifests.get(name)
-    return manifest?.mockingbird?.layer === "service" && "./server" in (manifest.exports ?? {})
-  })
-  const services = servers.map((name) => name.replace("@crvouga/mockingbird-service-", ""))
-  const [launcher] = servers
-  if (launcher === undefined) return
-  // Run the bin's entry with node directly: `npx` would spawn it as a grandchild, which
-  // survives a kill of the wrapper and holds this process's stdout open forever.
-  const bin = manifests.get(launcher)?.bin
-  const entry = typeof bin === "string" ? bin : Object.values(bin ?? {})[0]
-  if (entry === undefined) throw new Error(`${launcher} declares no bin to serve with`)
+async function serveConfigSmoke(app: string, services: string[]): Promise<void> {
+  if (!services.length) throw Error("No exported servers")
+  const launcher = "emulates"
+  const entry = "fleet/dist/cli.js"
   writeFileSync(
-    join(app, "mockingbird.json"),
+    join(app, "emulates.json"),
     JSON.stringify({
       log: "off",
       services: Object.fromEntries(services.map((s) => [s, { port: 0 }])),
@@ -398,7 +369,7 @@ async function serveConfigSmoke(app: string, names: string[]): Promise<void> {
       join(app, "node_modules", launcher, entry),
       "serve",
       "--config",
-      "mockingbird.json",
+      "emulates.json",
       "--ready-json",
     ],
     { cwd: app, stdout: "pipe", stderr: "pipe", stdin: "ignore" },

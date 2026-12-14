@@ -1,4 +1,4 @@
-# Amazon Key Management Service (Mockingbird subset) — operation support
+# Amazon Key Management Service (Emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

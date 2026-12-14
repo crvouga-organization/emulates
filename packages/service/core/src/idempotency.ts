@@ -1,4 +1,4 @@
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { Collection } from "./collection.js"
 
 /**

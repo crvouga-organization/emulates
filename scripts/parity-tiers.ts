@@ -3,9 +3,9 @@
  *
  * A live parity run spends a vendor's rate limit and, sometimes, its sandbox. So each service that
  * has a `parity` script declares a tier in its package.json, next to the rest of its
- * `mockingbird` metadata:
+ * `emulates` metadata:
  *
- *   "mockingbird": { …, "parityTier": "cold" }
+ *   "emulates": { …, "parityTier": "cold" }
  *
  *   hot   every merge to main that changes the service (ci.yml → parity.yml)
  *   warm  on a schedule (parity.yml's `schedule:`)
@@ -47,7 +47,7 @@ export interface ParityService {
   invalid?: string
   /**
    * Repo-root-relative globs, beyond the service's own package and its workspace dependencies,
-   * whose change can change its parity result (`mockingbird.parityInputs`).
+   * whose change can change its parity result (`emulates.parityInputs`).
    */
   inputs: string[]
 }
@@ -62,11 +62,11 @@ export function parityServices(): ParityService[] {
     if (!existsSync(manifest)) continue
     const pkg = JSON.parse(readFileSync(manifest, "utf8")) as {
       scripts?: Record<string, string>
-      mockingbird?: { parityTier?: unknown; parityInputs?: string[] }
+      emulates?: { parityTier?: unknown; parityInputs?: string[] }
     }
-    const inputs = pkg.mockingbird?.parityInputs ?? []
+    const inputs = pkg.emulates?.parityInputs ?? []
     if (typeof pkg.scripts?.parity !== "string" && !SCENARIO_ONLY_SERVICES.includes(name)) continue
-    const declared = pkg.mockingbird?.parityTier
+    const declared = pkg.emulates?.parityTier
     if (declared === undefined || isTier(declared)) {
       found.push({ name, tier: declared ?? DEFAULT_TIER, inputs })
     } else {
@@ -112,7 +112,7 @@ if (import.meta.main) {
     const bad = parityServices().filter((s) => s.invalid)
     for (const s of bad) {
       console.error(
-        `${s.name}: mockingbird.parityTier is ${s.invalid}; expected one of ${TIERS.join(", ")}`,
+        `${s.name}: emulates.parityTier is ${s.invalid}; expected one of ${TIERS.join(", ")}`,
       )
     }
     if (bad.length > 0) process.exit(1)

@@ -11,8 +11,8 @@ import {
   signers,
   type WebhookEndpoint,
   type WebhookHub,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { document } from "./generated/openapi.js"
 import {
   cancelOrder,
@@ -115,7 +115,7 @@ const SUBSCRIPTION_ENDPOINT = "shopify_subscription_"
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
 const adminError = (status: number, message: string) =>
-  json(status, { error: { type: "mockingbird_admin", message } })
+  json(status, { error: { type: "emulates_admin", message } })
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 const text = (value: unknown) => (typeof value === "string" ? value : null)
@@ -372,7 +372,7 @@ const adminRoutes = (runtime: ServiceRuntime<ShopifyAPI>): AdminRoutes => {
 }
 
 /**
- * The Shopify Admin GraphQL emulator with Mockingbird's full service contract: namespaces by
+ * The Shopify Admin GraphQL emulator with Emulates’ full service contract: namespaces by
  * header, by `/__admin/ns/<name>` path prefix or by access token (`PUT /__admin/credentials`),
  * clock control, fault presets, a request journal, and webhooks delivered to the store's own
  * GraphQL webhook subscriptions, signed with `X-Shopify-Hmac-Sha256`.

@@ -1,7 +1,7 @@
 /**
  * Build a published mock-service package as a self-contained bundle.
  *
- * Services and the neutral `@crvouga/mockingbird-fleet` tool ship to npm; the helper workspace
+ * Services and the neutral `@crvouga/emulates-fleet` tool ship to npm; the helper workspace
  * packages they build on (core, service runtime, openapi, commands, …) are private.
  * So each service inlines them: every import that is not a declared `dependency` /
  * `peerDependency` of the service is bundled into its `dist`, JavaScript with esbuild
@@ -12,7 +12,7 @@
  * (./dist/x.js ← src/x.ts). A bin gets no declarations, and keeps its `#!` line. The admin
  * page's browser client is the exception to inlining it all in the entries' graph: it is emitted
  * as `dist/admin-ui.js` and loaded with a dynamic `import()` only when the page is first served
- * (scripts/bundle-service-js.ts). A package that depends on `@crvouga/mockingbird-runtime` (every
+ * (scripts/bundle-service-js.ts). A package that depends on `@crvouga/emulates-runtime` (every
  * service) imports the helpers that package ships from it instead of inlining them, so
  * emulators share one runtime (scripts/bundle-service-runtime.ts).
  *
@@ -40,7 +40,7 @@ const pkg = JSON.parse(await Bun.file(join(pkgDir, "package.json")).text()) as {
   dependencies?: Record<string, string>
   devDependencies?: Record<string, string>
   peerDependencies?: Record<string, string>
-  mockingbird?: { runtime?: string }
+  emulates?: { runtime?: string }
 }
 
 const external = [...Object.keys({ ...pkg.dependencies, ...pkg.peerDependencies })]
@@ -53,7 +53,7 @@ const packageRoot = (id: string) =>
     .join("/")
 /** Private workspace helpers are inlined; every other bare import stays an import. */
 const isInlined = (id: string) =>
-  /^@crvouga\/mockingbird(?:-|\/|$)/.test(id) && !external.includes(packageRoot(id))
+  /^@crvouga\/emulates(?:-|\/|$)/.test(id) && !external.includes(packageRoot(id))
 
 const entryName = (target: string) =>
   target
@@ -83,19 +83,18 @@ const metafile = await bundleServiceJs({
   absWorkingDir: pkgDir,
   entryPoints: Object.fromEntries(entries.map((e) => [e.name, e.src])),
   outdir: "dist",
-  platform: pkg.mockingbird?.runtime === "node" ? "node" : "neutral",
-  // The unreleased placeholder; `release:publish` rewrites it to the version it publishes
+  platform: pkg.emulates?.runtime === "node" ? "node" : "neutral",
+  // The unreleased placeholder; `release:build` rewrites it to the version it publishes
   // (see UNRELEASED_VERSION in packages/service/core/src/version.ts).
   // The admin shell's vendor chip ships inside the package (scripts/admin-brand.ts), so the
   // emulator serves it from `/__admin/ui/brands.json` instead of the page calling the docs site.
   define: {
-    __MOCKINGBIRD_PACKAGE_VERSION__: JSON.stringify(VERSION_PLACEHOLDER),
+    __EMULATES_PACKAGE_VERSION__: JSON.stringify(VERSION_PLACEHOLDER),
     ...adminBrandDefine(pkgDir, { lazyLogo: sharesRuntime }),
   },
   external: [...external, "node:*", "bun", "bun:*"],
   ...(sharesRuntime ? { plugins: [sharedRuntimePlugin(undefined, adminLogoModule(pkgDir))] } : {}),
-  importsAdminUi:
-    "@crvouga/mockingbird-admin-ui" in { ...pkg.dependencies, ...pkg.devDependencies },
+  importsAdminUi: "@crvouga/emulates-admin-ui" in { ...pkg.dependencies, ...pkg.devDependencies },
 }).catch((error: unknown) => {
   throw new Error(`${pkg.name}: ${error instanceof Error ? error.message : String(error)}`)
 })

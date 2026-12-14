@@ -4,10 +4,10 @@ import {
   ProviderAPI,
   type ProviderOptions,
   seedClerk,
-} from "@crvouga/mockingbird-http-provider"
+} from "@crvouga/emulates-http-provider"
 import { document, operationIds, supportedOperationIds } from "./generated/openapi.js"
 
-export type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+export type { SqliteClient } from "@crvouga/emulates-sqlite"
 export const CLERK_NAMESPACE = "clerk"
 export type ClerkAPIOptions = ProviderOptions & { fixtures?: ClerkSeedConfig }
 export class ClerkAPI extends ProviderAPI {

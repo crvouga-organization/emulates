@@ -64,8 +64,8 @@ export { keyPath, uriEncode }
 
 /** Headers that are transport noise or MinIO branding rather than S3 behavior. */
 const IGNORED_HEADERS = new Set([
-  "x-mockingbird",
-  "x-mockingbird-checkpoint",
+  "x-emulates",
+  "x-emulates-checkpoint",
   "date",
   "server",
   "connection",

@@ -17,7 +17,7 @@ const run = async (args: string[], cwd: string) => {
 }
 
 test("packed fleet composes an external TypeScript service with Postgres, Redis and Cognito", async () => {
-  const work = await mkdtemp(join(tmpdir(), "mockingbird-neutral-consumer-"))
+  const work = await mkdtemp(join(tmpdir(), "emulates-neutral-consumer-"))
   try {
     const tarballs = new Map<string, string>()
     for (const name of [
@@ -68,7 +68,7 @@ test("packed fleet composes an external TypeScript service with Postgres, Redis 
       JSON.stringify({
         private: true,
         type: "module",
-        imports: { "#mockingbird/jobs/server": "./jobs.js" },
+        imports: { "#emulates/jobs/server": "./jobs.js" },
       }),
     )
     await run(
@@ -80,9 +80,9 @@ test("packed fleet composes an external TypeScript service with Postgres, Redis 
     await writeFile(
       join(app, "local.ts"),
       `
-      import { createFleet } from '@crvouga/mockingbird-fleet/in-process';
+      import { createFleet } from '@crvouga/emulates-fleet/in-process';
       import { createRuntime, serveTarget } from './jobs.js';
-      import { createRuntime as cognito } from '@crvouga/mockingbird-service-cognito';
+      import { createRuntime as cognito } from '@crvouga/emulates-service-cognito';
       const local = createFleet({ services: {
         jobs: { version: serveTarget.packageVersion, create: () => createRuntime() },
         identity: { version: 'fixture', create: () => cognito() },
@@ -118,8 +118,8 @@ test("packed fleet composes an external TypeScript service with Postgres, Redis 
       join(app, "smoke.mjs"),
       `
       import { existsSync } from 'node:fs';
-      import { createInstalledServiceLoader, FleetClient, startFleet } from '@crvouga/mockingbird-fleet';
-      for (const name of ['mockingbird-service-stripe', 'mockingbird-adapter-node', 'mockingbird-core'])
+      import { createInstalledServiceLoader, FleetClient, startFleet } from '@crvouga/emulates-fleet';
+      for (const name of ['emulates-service-stripe', 'emulates-adapter-node', 'emulates-core'])
         if (existsSync('node_modules/@crvouga/' + name)) throw new Error('unexpected private/billing dependency');
       const config = { services: { database: { target:'postgres', port:0 }, cache: { target:'redis', port:0 }, identity: { target:'cognito', port:0 }, queue: { target:'jobs', port:0 } } };
       const fleet = await startFleet(config, { load: createInstalledServiceLoader({ projectRoot: process.cwd(), services:['postgres','redis','cognito','jobs'] }) });
@@ -129,7 +129,7 @@ test("packed fleet composes an external TypeScript service with Postgres, Redis 
         const discovery = await client.discover();
         if (Object.keys(discovery.manifest.services).sort().join(',') !== 'cache,database,identity,queue') throw new Error('instance discovery mismatch');
         const url = fleet.manifest.services.queue.url + '/jobs';
-        const headers = { 'x-mockingbird-namespace': 'synthetic' };
+        const headers = { 'x-emulates-namespace': 'synthetic' };
         const enqueue = () => fetch(url, { method: 'POST', headers });
         if ((await enqueue()).status !== 201) throw new Error('custom POST failed');
         const archive = await client.exportArchive('synthetic');
@@ -143,13 +143,13 @@ test("packed fleet composes an external TypeScript service with Postgres, Redis 
     )
     expect(await run(["node", "smoke.mjs"], app)).toContain("neutral consumer passed")
     const help = await run(
-      ["node", join(app, "node_modules/@crvouga/mockingbird-fleet/dist/cli.js"), "--help"],
+      ["node", join(app, "node_modules/@crvouga/emulates-fleet/dist/cli.js"), "--help"],
       work,
     )
-    expect(help).toContain("mockingbird-fleet")
+    expect(help).toContain("emulates-fleet")
     expect(help).toContain("fleet doctor")
     await writeFile(
-      join(app, "mockingbird.json"),
+      join(app, "emulates.json"),
       JSON.stringify({
         dashboard: { port: 0 },
         services: {
@@ -163,11 +163,11 @@ test("packed fleet composes an external TypeScript service with Postgres, Redis 
       await run(
         [
           "node",
-          join(app, "node_modules/@crvouga/mockingbird-fleet/dist/cli.js"),
+          join(app, "node_modules/@crvouga/emulates-fleet/dist/cli.js"),
           "fleet",
           "doctor",
           "--config",
-          "mockingbird.json",
+          "emulates.json",
           "--json",
         ],
         app,
@@ -177,10 +177,10 @@ test("packed fleet composes an external TypeScript service with Postgres, Redis 
     const serve = Bun.spawn(
       [
         "node",
-        join(app, "node_modules/@crvouga/mockingbird-fleet/dist/cli.js"),
+        join(app, "node_modules/@crvouga/emulates-fleet/dist/cli.js"),
         "serve",
         "--config",
-        join(app, "mockingbird.json"),
+        join(app, "emulates.json"),
         "--project-root",
         app,
         "--ready-json",
@@ -218,11 +218,11 @@ test("packed fleet composes an external TypeScript service with Postgres, Redis 
 }, 120000)
 
 async function checkPackedParity(app: string) {
-  const bin = join(app, "node_modules/.bin/mockingbird-fleet")
-  const installed = join(app, "node_modules/@crvouga/mockingbird-service-elevenlabs")
+  const bin = join(app, "node_modules/.bin/emulates-fleet")
+  const installed = join(app, "node_modules/@crvouga/emulates-service-elevenlabs")
   const { DEFAULT_API_KEY, ElevenLabsAPI } = (await import(
     pathToFileURL(join(installed, "dist/index.js")).href
-  )) as typeof import("@crvouga/mockingbird-service-elevenlabs")
+  )) as typeof import("@crvouga/emulates-service-elevenlabs")
   const oracle = new ElevenLabsAPI()
   const key = "fixture-sandbox-secret"
   const seen: { path: string; body: string }[] = []
@@ -239,7 +239,7 @@ async function checkPackedParity(app: string) {
           {
             detail: `synthetic failure for fake@example.test and ${key}`,
             access_token: "fixture-response-token",
-            input: { text: "Mockingbird parity." },
+            input: { text: "Emulates parity." },
           },
           { status: 403 },
         )
@@ -281,7 +281,7 @@ async function checkPackedParity(app: string) {
             ELEVENLABS_VOICE_ID: "configured-voice",
             FC_NUM_RUNS: "1",
             FC_SEED: "11",
-            MOCKINGBIRD_MAX_COMMANDS: "3",
+            EMULATES_MAX_COMMANDS: "3",
           },
         },
       )
@@ -318,7 +318,7 @@ async function checkPackedParity(app: string) {
     })
     expect(Date.parse(report.timestamp)).toBeGreaterThanOrEqual(since)
     expect(seen.length).toBeGreaterThan(0)
-    expect(seen.every(({ path }) => path.endsWith("/mockingbird-parity-missing-voice"))).toBe(true)
+    expect(seen.every(({ path }) => path.endsWith("/emulates-parity-missing-voice"))).toBe(true)
 
     const firstWalk = seen.splice(0)
     expect((await execParity("speech", key, "--safe-only")).code).toBe(0)
@@ -354,7 +354,7 @@ async function checkPackedParity(app: string) {
       key,
       "fixture-response-token",
       "fake@example.test",
-      "Mockingbird parity.",
+      "Emulates parity.",
     ]) {
       expect(raw).not.toContain(forbidden)
       expect(failed.stderr + failed.stdout).not.toContain(forbidden)

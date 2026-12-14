@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { Collection, createRuntime } from "@crvouga/mockingbird-service"
+import { Collection, createRuntime } from "@crvouga/emulates-service"
 import { startFleet } from "../node/src/fleet.js"
 import { createFleet } from "./src/in-process.js"
 
@@ -87,7 +87,7 @@ test("selected boot-state import preserves other namespaces", async () => {
         "fixture",
         new Request("http://mock/rows", {
           method: "POST",
-          headers: { "x-mockingbird-namespace": namespace },
+          headers: { "x-emulates-namespace": namespace },
           body: namespace,
         }),
       )
@@ -99,7 +99,7 @@ test("selected boot-state import preserves other namespaces", async () => {
     await (
       await memory.fetch(
         "fixture",
-        new Request("http://mock/rows", { headers: { "x-mockingbird-namespace": "tenant" } }),
+        new Request("http://mock/rows", { headers: { "x-emulates-namespace": "tenant" } }),
       )
     ).json(),
   ).toEqual([{ text: "tenant" }])

@@ -1,9 +1,9 @@
 # Shared admin UI
 
-React and [HeroUI](https://heroui.com/docs/react/getting-started), on Mockingbird's design system
-(`@crvouga/mockingbird-ui`), power the complete service admin shell: the shared top bar, a sidebar
+React and [HeroUI](https://heroui.com/docs/react/getting-started), on Emulates’ design system
+(`emulates/ui`), power the complete service admin shell: the shared top bar, a sidebar
 of screens (a picker on a phone), tables, forms, dialogs, the theme switch, and loading, error and
-success feedback, so it reads as the same product as every other Mockingbird surface. All
+success feedback, so it reads as the same product as every other Emulates surface. All
 structured data uses HeroUI's Table with bounded columns, horizontal scrolling, search, sorting,
 pagination, and each row's full JSON in a details dialog.
 
@@ -28,7 +28,7 @@ keyboard-first command palette for jumping directly to any emulator and built-in
 The bundle carries the design system's precompiled stylesheet and adds it once to the shadow root
 the UI is mounted in, or to `document.head`; dialogs, menus and notices render inside the mount, and
 the UI pins its own subtree light or dark (following the shared theme switch, `mb:theme`), so it is
-styled and themed inside a Shadow DOM too. Hosts dispatch `mockingbird:unmount` before detaching
+styled and themed inside a Shadow DOM too. Hosts dispatch `emulates:unmount` before detaching
 the document to dispose the React root. Service-owned manifest panels keep their existing API
 and can return a cleanup function from their script. Declarative `route` extensions
 render service actions with the shared prebuilt request form and response viewer;
@@ -48,10 +48,10 @@ The advanced Latency and Faults screens remain available for persistent and sche
 
 | Import | For | Exports |
 | --- | --- | --- |
-| `@crvouga/mockingbird-admin-ui` | A service runtime that serves the admin page as one HTML document | `adminClientScript`, `adminClientSource`, `membersClientSource`, `composeAdminApis`, `composeAdminRoutes` |
-| `@crvouga/mockingbird-admin-ui/document` | The browser client alone, as a string; what a runtime loads lazily | `adminClientScript`, `adminClientSource`, `membersClientSource` |
-| `@crvouga/mockingbird-admin-ui/browser` | A page that bundles the UI as an ES module and mounts it into its own DOM | `mount`, `mountMembers`, types `AdminEnvironment`, `PanelScript` |
-| `@crvouga/mockingbird-admin-ui/compose` | The routing for several admin APIs, without the browser bundle | `composeAdminRoutes`, types `ComposableAdminApi`, `ComposedAdminRoutes` |
+| `@crvouga/emulates-admin-ui` | A service runtime that serves the admin page as one HTML document | `adminClientScript`, `adminClientSource`, `membersClientSource`, `composeAdminApis`, `composeAdminRoutes` |
+| `@crvouga/emulates-admin-ui/document` | The browser client alone, as a string; what a runtime loads lazily | `adminClientScript`, `adminClientSource`, `membersClientSource` |
+| `@crvouga/emulates-admin-ui/browser` | A page that bundles the UI as an ES module and mounts it into its own DOM | `mount`, `mountMembers`, types `AdminEnvironment`, `PanelScript` |
+| `@crvouga/emulates-admin-ui/compose` | The routing for several admin APIs, without the browser bundle | `composeAdminRoutes`, types `ComposableAdminApi`, `ComposedAdminRoutes` |
 
 ### `./browser`: mount the UI in your own page
 
@@ -59,8 +59,8 @@ The advanced Latency and Faults screens remain available for persistent and sche
 disposes it. `mountMembers(host, config, env?)` does the same for the members screen.
 
 ```ts
-import { mount } from "@crvouga/mockingbird-admin-ui/browser"
-import { composeAdminRoutes } from "@crvouga/mockingbird-admin-ui/compose"
+import { mount } from "@crvouga/emulates-admin-ui/browser"
+import { composeAdminRoutes } from "@crvouga/emulates-admin-ui/compose"
 
 const routes = composeAdminRoutes(apis, { brandsUrl: "/brands.json" })
 const unmount = mount(document.querySelector("#admin"), routes.config, {
@@ -82,7 +82,7 @@ Every `AdminEnvironment` field is optional; the default is the document the UI i
 | `history` | Where the UI's URL updates go (`replaceState`) |
 | `shortcutTarget` | Where Command/Ctrl + K is listened for (default `document`) |
 | `viewport` | The box the UI fills (default the window, or the shadow host) |
-| `styleContainer` | Where the design system's `<style>` element goes (default the shadow root, or `document.head`); `false` for a page that loads `@crvouga/mockingbird-ui/styles.css` itself |
+| `styleContainer` | Where the design system's `<style>` element goes (default the shadow root, or `document.head`); `false` for a page that loads `emulates/ui/styles.css` itself |
 | `panelScript` | How a custom panel's script runs: `(panel, api) => PanelScript \| undefined`, or `false` for none |
 
 The module never compiles a string, so it runs under a Content Security Policy without
@@ -103,5 +103,5 @@ own admin page.
 Ids are lowercase letters, digits and hyphens, and unique. This entry never imports the prebuilt
 browser bundle, so a page that mounts the UI from `./browser` does not also carry it as a string.
 `composeAdminApis` from the package root wraps the same routing and also serves the HTML document.
-The fleet dashboard (`mockingbird-fleet serve --dashboard`) and the lab ordering example both show
+The fleet dashboard (`emulates-fleet serve --dashboard`) and the lab ordering example both show
 every emulator's admin UI this way.

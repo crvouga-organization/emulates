@@ -8,7 +8,7 @@
  *   bun oracle/run.ts --show basics/x # print the transcripts side by side
  *
  * MinIO comes from S3_ORACLE_ENDPOINT / S3_ORACLE_ACCESS_KEY / S3_ORACLE_SECRET_KEY (default
- * http://127.0.0.1:9000, mockingbird / mockingbird-secret); see oracle/README.md. Exit 0 on
+ * http://127.0.0.1:9000, emulates / emulates-secret); see oracle/README.md. Exit 0 on
  * parity, 1 on a divergence, 2 when MinIO is unreachable.
  */
 

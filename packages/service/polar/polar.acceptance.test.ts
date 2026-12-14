@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { createClock } from "@crvouga/mockingbird-service"
+import { createClock } from "@crvouga/emulates-service"
 import { createRuntime, type ExerciseSeed, PolarAPI, type PolarAPIOptions } from "./src/index.js"
 import { createServer } from "./src/server.js"
 import {
@@ -496,7 +496,7 @@ describe("namespaces and controls", () => {
     runtime.fetch(
       new Request(`${base}/__admin/${path}`, {
         method: "POST",
-        headers: { "x-mockingbird-namespace": ns, "content-type": "application/json" },
+        headers: { "x-emulates-namespace": ns, "content-type": "application/json" },
         body: JSON.stringify(body),
       }),
     )
@@ -520,7 +520,7 @@ describe("namespaces and controls", () => {
       (
         await listExercises(
           (r) => {
-            r.headers.set("x-mockingbird-namespace", ns)
+            r.headers.set("x-emulates-namespace", ns)
             return runtime.fetch(r)
           },
           base,
@@ -540,7 +540,7 @@ describe("namespaces and controls", () => {
     await runtime.fetch(
       new Request(`${base}/__admin/settings`, {
         method: "PUT",
-        headers: { "x-mockingbird-namespace": "denied", "content-type": "application/json" },
+        headers: { "x-emulates-namespace": "denied", "content-type": "application/json" },
         body: JSON.stringify({ consent: "deny" }),
       }),
     )

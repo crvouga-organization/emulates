@@ -135,7 +135,7 @@ export const runSoak = async (options: SoakOptions): Promise<SoakReport> => {
           fetch(
             new Request(`${BASE}/__admin/orders/${id}/status`, {
               method: "POST",
-              headers: { "content-type": "application/json", "x-mockingbird-namespace": namespace },
+              headers: { "content-type": "application/json", "x-emulates-namespace": namespace },
               body: JSON.stringify({ status: "pro" }),
             }),
           ),
@@ -144,7 +144,7 @@ export const runSoak = async (options: SoakOptions): Promise<SoakReport> => {
           await fetch(
             new Request(`${BASE}/__admin/faults`, {
               method: "POST",
-              headers: { "content-type": "application/json", "x-mockingbird-namespace": namespace },
+              headers: { "content-type": "application/json", "x-emulates-namespace": namespace },
               body: JSON.stringify({ preset: "server_error", count: 1 }),
             }),
           )

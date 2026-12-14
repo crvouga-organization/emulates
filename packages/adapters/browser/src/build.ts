@@ -80,10 +80,10 @@ export function browserRuntimeBuildOptions(
   }
   if (options.sourceRoot && !isAbsolute(options.sourceRoot))
     throw new TypeError("sourceRoot must be absolute")
-  const registry = "mockingbird:module-registry"
+  const registry = "emulates:module-registry"
   const runtimePath = literal(join(here, `runtime${extension}`))
   const plugin: Plugin = {
-    name: "mockingbird-browser-runtime",
+    name: "emulates-browser-runtime",
     setup(build) {
       if (options.asyncContext)
         build.onStart(() => {
@@ -106,7 +106,7 @@ export function browserRuntimeBuildOptions(
             }
           return undefined
         })
-      build.onResolve({ filter: /^mockingbird:module-registry$/ }, (args) => ({
+      build.onResolve({ filter: /^emulates:module-registry$/ }, (args) => ({
         path: args.path,
         namespace: "browser-support",
       }))

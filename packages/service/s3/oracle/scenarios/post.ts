@@ -7,7 +7,7 @@ import { type Ctx, keyPath, type Scenario } from "../harness.js"
 
 // biome-ignore lint/suspicious/noTemplateCurlyInString: S3's literal key placeholder.
 const FILENAME = "${filename}"
-const BOUNDARY = "----mockingbird-form-boundary"
+const BOUNDARY = "----emulates-form-boundary"
 const FUTURE = "2100-01-01T00:00:00.000Z"
 const md5 = (value: string) => createHash("md5").update(value).digest("base64")
 
@@ -592,7 +592,7 @@ export const scenarios: Scenario[] = [
         s,
         "malformed credential",
         b,
-        signedForm(s, b, { override: { "x-amz-credential": "mockingbird/2024" } }),
+        signedForm(s, b, { override: { "x-amz-credential": "emulates/2024" } }),
       )
       await post(s, "no signature", b, signedForm(s, b, { omit: ["x-amz-signature"] }))
       await post(

@@ -6,12 +6,12 @@
  * Every admin request goes to the emulator through `env.fetch`, and the address the UI reads its
  * `#view`, `?namespace=` and `?admin_key=` from is the emulator's, kept in memory.
  */
-import type * as Browser from "@crvouga/mockingbird-admin-ui/browser"
+import type * as Browser from "@crvouga/emulates-admin-ui/browser"
 import type {
   AdminConfig,
   AdminEnvironment,
   MembersConfig,
-} from "@crvouga/mockingbird-admin-ui/browser"
+} from "@crvouga/emulates-admin-ui/browser"
 import type { StoryObj } from "@storybook/html-vite"
 import { userEvent, waitFor, within } from "storybook/test"
 import { frame, frameDocument } from "../../../src/frame.js"
@@ -73,7 +73,7 @@ export type AdminOptions = {
 export async function servedConfig(emulator: Emulator, url: string): Promise<AdminConfig> {
   const response = await emulator.fetch(new Request(url))
   const html = await response.text()
-  const call = 'MockingbirdAdmin.mount(document.getElementById("admin-root"), '
+  const call = 'EmulatesAdmin.mount(document.getElementById("admin-root"), '
   const start = html.lastIndexOf(call)
   const end = html.indexOf(");\n</script>", start)
   if (start < 0 || end < 0) throw new Error(`${url} served no admin document (${response.status})`)
@@ -111,7 +111,7 @@ function host(options: AdminOptions): { outer: HTMLElement; inner: HTMLElement }
   disposeLast?.()
   disposeLast = undefined
   try {
-    sessionStorage.removeItem("mockingbird-admin-key")
+    sessionStorage.removeItem("emulates-admin-key")
     // The theme switch's key (the docs site's), which the shell follows.
     localStorage.setItem("mb:theme", options.dark ? "dark" : "light")
   } catch {}
@@ -249,7 +249,7 @@ export function members(
  * relative requests resolve against the emulator, and the frame sends those to it.
  */
 export function servedDocument(html: string, href: string): string {
-  const call = 'MockingbirdAdmin.mount(document.getElementById("admin-root"), '
+  const call = 'EmulatesAdmin.mount(document.getElementById("admin-root"), '
   const start = html.lastIndexOf(call)
   const end = html.indexOf(");\n</script>", start)
   if (start < 0 || end < 0) return html

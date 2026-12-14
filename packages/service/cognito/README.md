@@ -1,13 +1,13 @@
-# @crvouga/mockingbird-service-cognito
+# emulates/cognito
 
-> **Amazon Cognito emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/cognito).
+> **Amazon Cognito emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/cognito).
 
 Stateful local emulator of Amazon Cognito User Pools for the AWS SDK and `amazon-cognito-identity-js`. It implements the authentication, user administration, group, federation (including the hosted UI's `/oauth2/authorize` and `/oauth2/token`), recovery, JWT, discovery, and JWKS surface the consumer app uses without contacting AWS.
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-cognito
+npm install -D emulates
 ```
 
 ESM only. Node 22+ or Bun 1.2+.
@@ -21,12 +21,12 @@ import {
   CognitoIdentityProviderClient,
   InitiateAuthCommand,
 } from "@aws-sdk/client-cognito-identity-provider"
-import { createServer } from "@crvouga/mockingbird-service-cognito/server"
+import { createServer } from "emulates/cognito/server"
 
 // Test setup: seed the emulator and point the AWS SDK client your application uses at it.
 const emulator = await createServer({
-  poolId: "us-east-1_mockingbird",
-  clientId: "mockingbird-client",
+  poolId: "us-east-1_emulates",
+  clientId: "emulates-client",
   users: [
     {
       username: "ada@example.test",
@@ -46,7 +46,7 @@ const cognito = new CognitoIdentityProviderClient({
 const { AuthenticationResult } = await cognito.send(
   new InitiateAuthCommand({
     AuthFlow: "USER_PASSWORD_AUTH",
-    ClientId: "mockingbird-client",
+    ClientId: "emulates-client",
     AuthParameters: { USERNAME: "ada@example.test", PASSWORD: "Password1" },
   }),
 )
@@ -55,7 +55,7 @@ const { AuthenticationResult } = await cognito.send(
 await emulator.close() // after the test
 ```
 
-`createServer()` from `./server` is the Node adapter; `createRuntime()` takes the same options in process. The CLI is `npx mockingbird-cognito serve --port 8811 --pool-id us-east-1_mockingbird --client-id mockingbird-client`.
+`createServer()` from `./server` is the Node adapter; `createRuntime()` takes the same options in process. The CLI is `npx emulates-cognito serve --port 8811 --pool-id us-east-1_emulates --client-id emulates-client`.
 
 ### AWS JSON operations
 
@@ -72,7 +72,7 @@ No live user pool backs the parity harness, so these rules come from the [API re
 - **Attributes.** A malformed `email` (or `phone_number`) attribute answers `InvalidParameterException` `Invalid email address format.`. Emails are unique in the pool: creating a user whose username or email another user holds answers `UsernameExistsException`, and AdminUpdateUserAttributes or UpdateUserAttributes setting one answers `AliasExistsException`. UpdateUserAttributes that changes the caller's own `email` or `phone_number` marks it unverified and sends a verification code (`123456`, trigger `UpdateUserAttributes`), which VerifyUserAttribute accepts. Every change moves `UserLastModifiedDate`.
 - **ListUsers.** `Filter` takes `attribute = "value"` or `attribute ^= "value"` on `username`, `email`, `phone_number`, `name`, `given_name`, `family_name`, `preferred_username`, `cognito:user_status`, `status` (`Enabled`/`Disabled`) or `sub`; values match exactly (usernames under the pool's case rule). Another attribute or a malformed filter answers `InvalidParameterException`. `AttributesToGet` limits the returned attributes (`[]` returns none). `Limit` must be 0–60 (0 means 60), and a `PaginationToken` the emulator did not issue answers `InvalidParameterException`.
 - **AdminGetUser** returns `UserAttributes`; ListUsers, ListUsersInGroup and AdminCreateUser return `Attributes`, as in Cognito.
-- **Sign-in.** `USER_SRP_AUTH` (the default flow of `amazon-cognito-identity-js`'s `authenticateUser`) answers the `PASSWORD_VERIFIER` challenge and RespondToAuthChallenge checks the SRP-6a password claim. After the password checks out, a disabled user gets `NotAuthorizedException` `User is disabled.`, a `RESET_REQUIRED` user `PasswordResetRequiredException`, a `FORCE_CHANGE_PASSWORD` user the `NEW_PASSWORD_REQUIRED` challenge (with `userAttributes`), and an unconfirmed user `UserNotConfirmedException`. AdminInitiateAuth takes `ADMIN_USER_PASSWORD_AUTH` (or `ADMIN_NO_SRP_AUTH`), `USER_SRP_AUTH` and `REFRESH_TOKEN_AUTH`; the other operation's password flow answers `Initiate Auth method not supported.`. `CUSTOM_AUTH` and `USER_AUTH` are **not modelled** and answer `InvalidParameterException` `AuthFlow <flow> is not supported by the Mockingbird Cognito emulator.` (an emulator limitation, not a Cognito error). GetTokensFromRefreshToken returns new access and ID tokens without a new refresh token (refresh-token rotation is not modelled).
+- **Sign-in.** `USER_SRP_AUTH` (the default flow of `amazon-cognito-identity-js`'s `authenticateUser`) answers the `PASSWORD_VERIFIER` challenge and RespondToAuthChallenge checks the SRP-6a password claim. After the password checks out, a disabled user gets `NotAuthorizedException` `User is disabled.`, a `RESET_REQUIRED` user `PasswordResetRequiredException`, a `FORCE_CHANGE_PASSWORD` user the `NEW_PASSWORD_REQUIRED` challenge (with `userAttributes`), and an unconfirmed user `UserNotConfirmedException`. AdminInitiateAuth takes `ADMIN_USER_PASSWORD_AUTH` (or `ADMIN_NO_SRP_AUTH`), `USER_SRP_AUTH` and `REFRESH_TOKEN_AUTH`; the other operation's password flow answers `Initiate Auth method not supported.`. `CUSTOM_AUTH` and `USER_AUTH` are **not modelled** and answer `InvalidParameterException` `AuthFlow <flow> is not supported by the Emulates Cognito emulator.` (an emulator limitation, not a Cognito error). GetTokensFromRefreshToken returns new access and ID tokens without a new refresh token (refresh-token rotation is not modelled).
 - **Confirmation.** ConfirmSignUp and AdminConfirmSignUp for a user that is not `UNCONFIRMED` answer `NotAuthorizedException` `User cannot be confirmed. Current status is <status>`; ResendConfirmationCode answers `InvalidParameterException` `User is already confirmed.`
 - **PreventUserExistenceErrors.** Set `preventUserExistenceErrors: true` on an app client (`appClients` or `POST /__admin/app-clients`) for Cognito's `ENABLED` setting: ForgotPassword and ResendConfirmationCode for an unknown user answer a simulated `CodeDeliveryDetails` (masked email destination, nothing delivered), and ConfirmSignUp / ConfirmForgotPassword answer `CodeMismatchException`. Without it (Cognito's `LEGACY`) they answer `UserNotFoundException`.
 - **Sign-out and revocation.** GlobalSignOut and AdminUserGlobalSignOut revoke all of the user's tokens. RevokeToken revokes a refresh token and every access token issued with it (or refreshed from it); an access token answers `UnsupportedTokenTypeException`, a refresh token of another client `UnauthorizedException`, and an unknown token succeeds. AdminDisableUser revokes the user's tokens.
@@ -116,7 +116,7 @@ The hosted-UI domain is the emulator's own origin (plus the `/__admin/ns/<name>`
 - `POST /__admin/keys/rotate {"retainPrevious":true}` rotates signing keys and retains at most two prior keys. As in Cognito, ID and access tokens are signed with different keys, so the JWKS lists one key of each kind per generation and rotation replaces both (the response names them `kid` and `accessKid`). Every new key receives a fresh random UUID `kid`, independently of the virtual clock. Reset starts a fresh key ring.
 - Fault presets: `throttled`, `unavailable`.
 
-The shared runtime supplies reset, clock, snapshots, journals, metrics, faults, branches, and namespace isolation. Select namespaces through `x-mockingbird-namespace`, `/__admin/ns/<name>`, or SigV4 access-key mappings.
+The shared runtime supplies reset, clock, snapshots, journals, metrics, faults, branches, and namespace isolation. Select namespaces through `x-emulates-namespace`, `/__admin/ns/<name>`, or SigV4 access-key mappings.
 
 ### Fleet fixtures and public identity endpoints
 
@@ -129,7 +129,7 @@ Fixtures form the reset baseline for every independent namespace. Importing a sn
 | Unsigned `InitiateAuth` / user-pool JSON operations | Supported | Header and path carriers |
 | RS256 issuer, discovery and JWKS | Supported; `publicOrigin` + `publicPath` configure the authoritative base | Advertised URLs carry the selected namespace, including header-selected requests |
 | SigV4-signed AWS admin operations | Direct private listener only; signature validation through proxies is not certified | Fixture signatures remain the local test contract |
-| Mockingbird admin controls / private signing material | Private listener only | Never routed by the reference public ingress |
+| Emulates admin controls / private signing material | Private listener only | Never routed by the reference public ingress |
 | Hosted UI (`/oauth2/authorize`, `/login`, `/logout`, `/oauth2/idpresponse`, `/oauth2/token`, `/error`) | Supported; redirects and the picker's form use the configured public base | Header and path carriers; picker links carry the namespace prefix |
 
 In-process callers can set `baseUrl`, and the CLI accepts `--base-url`. Fixed configuration determines advertised identity URLs; Host and forwarding headers never override it. Without explicit configuration, the direct request/mount URL supplies the origin. Replacing a fleet behind a stable public endpoint retains the issuer even when private listener ports change.
@@ -165,7 +165,7 @@ Operations outside the documented subset, custom and choice-based auth flows (`C
 ## API
 
 - `CognitoAPI`, `CognitoAPIOptions`: AWS JSON handler and options.
-- `createRuntime`, `CognitoRuntime`, `CognitoRuntimeOptions`: full Mockingbird service runtime.
+- `createRuntime`, `CognitoRuntime`, `CognitoRuntimeOptions`: full Emulates service runtime.
 - `COGNITO_NAMESPACE`, `COGNITO_PRESETS`, `COGNITO_DEFAULT_SENDER`, `accessKeyCredential`: service constants and controls (`COGNITO_DEFAULT_SENDER` is the `from` address on delivered email codes).
 - `CognitoAttribute`, `CognitoSeedUser`, `CognitoUser`, `CognitoFixtures`, `CognitoAppClient`, `CognitoUpstreamProvider`, `CognitoDomain`, `CognitoBranding`, `UpstreamFetch`: state, fixture and hosted-UI configuration types.
 - `document`, `operationIds`, `supportedOperationIds`: generated OpenAPI metadata.

@@ -8,15 +8,15 @@ Every successful write checkpoints the [namespace](NAMESPACES.md) it wrote to. R
 
 | Carrier | How |
 | --- | --- |
-| Request header | `x-mockingbird-at: <checkpoint>` · `x-mockingbird-branch: <name>` |
-| Response header | `x-mockingbird-checkpoint: <checkpoint>` on every successful write |
+| Request header | `x-emulates-at: <checkpoint>` · `x-emulates-branch: <name>` |
+| Response header | `x-emulates-checkpoint: <checkpoint>` on every successful write |
 | Admin API | `GET /__admin/timeline` · `POST /__admin/checkpoints` · `POST /__admin/branches/<name>` · `POST /__admin/branches/<name>/checkout` |
 | In process | `runtime.checkpoint()` · `runtime.branch()` · `runtime.checkout()` · `runtime.timeline()` |
 | Admin page | **Checkpoints** at `/__admin/ui#checkpoints`. Its Restore button checks out a checkpoint, which is not a snapshot restore |
 
 A checkpoint holds the namespace's records, its clock and the emulator's random stream. For a named save that also holds faults and latency and can be exported, use a [snapshot](SNAPSHOT_AND_RESTORE.md).
 
-Each automatic checkpoint reads the whole namespace, so a write costs more the more the namespace holds. A long-running mock that never travels back in time can boot with `createRuntime({ checkpointMutations: false })`, or, for any service, with the boot control `adminControls: { checkpointMutations: false }` (a fleet entry's `adminControls` too): writes then record no checkpoint and carry no `x-mockingbird-checkpoint`, while `runtime.checkpoint()`, `POST /__admin/checkpoints`, branches and checkout still work from the checkpoints taken that way.
+Each automatic checkpoint reads the whole namespace, so a write costs more the more the namespace holds. A long-running mock that never travels back in time can boot with `createRuntime({ checkpointMutations: false })`, or, for any service, with the boot control `adminControls: { checkpointMutations: false }` (a fleet entry's `adminControls` too): writes then record no checkpoint and carry no `x-emulates-checkpoint`, while `runtime.checkpoint()`, `POST /__admin/checkpoints`, branches and checkout still work from the checkpoints taken that way.
 
 ## Admin page
 
@@ -35,29 +35,29 @@ This Restore is not [snapshot restore](SNAPSHOT_AND_RESTORE.md#admin-page). A sn
 
 | Header | On a read | On a write |
 | --- | --- | --- |
-| `x-mockingbird-at: <checkpoint>` | Answer from the namespace as it was at that checkpoint | Move `main` back to that checkpoint, then write |
-| `x-mockingbird-branch: <name>` | Read the branch | Write to the branch. `main` is untouched |
+| `x-emulates-at: <checkpoint>` | Answer from the namespace as it was at that checkpoint | Move `main` back to that checkpoint, then write |
+| `x-emulates-branch: <name>` | Read the branch | Write to the branch. `main` is untouched |
 | Both | Read the branch, started at that checkpoint | Start the branch at that checkpoint, then write to it |
 
 ```bash
 # A write answers with the checkpoint it was filed under.
 curl -i -X POST localhost:8787/v1/customers -d email=ada@example.com \
-  -H 'authorization: Bearer sk_test_mockingbird'
-# x-mockingbird-checkpoint: cp_00000002
+  -H 'authorization: Bearer sk_test_emulates'
+# x-emulates-checkpoint: cp_00000002
 
 # Read the namespace as it was then, whatever has happened since.
-curl localhost:8787/v1/customers -H 'x-mockingbird-at: cp_00000002' \
-  -H 'authorization: Bearer sk_test_mockingbird'
+curl localhost:8787/v1/customers -H 'x-emulates-at: cp_00000002' \
+  -H 'authorization: Bearer sk_test_emulates'
 
 # Try something else from that point, on a branch.
 curl -X POST localhost:8787/v1/customers -d email=grace@example.com \
-  -H 'x-mockingbird-branch: what-if' -H 'x-mockingbird-at: cp_00000002' \
-  -H 'authorization: Bearer sk_test_mockingbird'
+  -H 'x-emulates-branch: what-if' -H 'x-emulates-at: cp_00000002' \
+  -H 'authorization: Bearer sk_test_emulates'
 ```
 
-A response from a branch carries `x-mockingbird-branch`; one read at a checkpoint carries `x-mockingbird-at`.
+A response from a branch carries `x-emulates-branch`; one read at a checkpoint carries `x-emulates-at`.
 
-A write with `x-mockingbird-at` on `main` rewinds `main`. That changes the namespace, so it needs the admin key when the emulator has one. Reads, and writes on a branch, need none.
+A write with `x-emulates-at` on `main` rewinds `main`. That changes the namespace, so it needs the admin key when the emulator has one. Reads, and writes on a branch, need none.
 
 ## Admin API
 
@@ -156,10 +156,10 @@ runtime.timeline().branches()                            // { main: "cp_…", "w
 | Status | When |
 | --- | --- |
 | `400` | `checkout` has no `checkpoint` |
-| `401` | A write carried `x-mockingbird-at` on `main` without the admin key the emulator requires |
+| `401` | A write carried `x-emulates-at` on `main` without the admin key the emulator requires |
 | `409` | The checkpoint does not exist, or a branch name does not match `[A-Za-z0-9_.-]{1,64}` |
 
-A request whose `x-mockingbird-at` names a checkpoint that is not there answers `409` and changes nothing.
+A request whose `x-emulates-at` names a checkpoint that is not there answers `409` and changes nothing.
 
 ## Related
 

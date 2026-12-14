@@ -418,7 +418,7 @@ export function PushDevice() {
               <div className="tile on">
                 <Glyph svg={icons.androidWifi()} />
                 <div>
-                  Internet<small>Mockingbird</small>
+                  Internet<small>Emulates</small>
                 </div>
               </div>
               <div className="tile">

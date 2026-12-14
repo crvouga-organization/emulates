@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-s3-control
+# emulates/s3-control
 
-> **Amazon S3 Control emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/s3-control).
+> **Amazon S3 Control emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/s3-control).
 
 Transport scaffold for Amazon S3 Control. ESM; Node 22+ or Bun 1.2+.
 
@@ -8,7 +8,7 @@ Transport scaffold for Amazon S3 Control. ESM; Node 22+ or Bun 1.2+.
 
 ```ts
 import { ListAccessPointsCommand, S3ControlClient } from "@aws-sdk/client-s3-control"
-import { createServer } from "@crvouga/mockingbird-service-s3-control/server"
+import { createServer } from "emulates/s3-control/server"
 
 // Test setup: start the emulator and point the SDK's endpoint at it. The S3 Control SDK
 // prefixes the account ID to the endpoint host, so listen on a name, not an IP address.
@@ -49,7 +49,7 @@ No vendor operations are implemented. Requests fail explicitly with `UnknownOper
 ## Install
 
 ```sh
-bun add @crvouga/mockingbird-service-s3-control
+bun add emulates
 ```
 
 ## API

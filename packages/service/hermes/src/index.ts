@@ -1,4 +1,4 @@
-import type { FetchAPI } from "@crvouga/mockingbird-core"
+import type { FetchAPI } from "@crvouga/emulates-core"
 import {
   type APIOptions,
   annotateResponse,
@@ -12,8 +12,8 @@ import {
   markMutationAccepted,
   type OperationContext,
   type Service,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { Hono } from "hono"
 import { document, type SupportedOperationId } from "./generated/openapi.js"
 import { HermesIdempotency, strip } from "./idempotency.js"
@@ -188,8 +188,8 @@ export class HermesAPI implements FetchAPI {
       unsupported: (_request, operation) =>
         jsonRes(501, {
           error: {
-            message: `Mockingbird: ${operation.operationId} is not implemented`,
-            type: "mockingbird_unsupported",
+            message: `Emulates: ${operation.operationId} is not implemented`,
+            type: "emulates_unsupported",
             param: null,
             code: "operation_not_implemented",
           },

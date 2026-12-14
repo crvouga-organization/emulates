@@ -62,7 +62,7 @@ const step = (jobId: string, name: string) => {
   return found
 }
 
-const root = mkdtempSync(join(tmpdir(), "mockingbird-preview-workflow-"))
+const root = mkdtempSync(join(tmpdir(), "emulates-preview-workflow-"))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 let dirs = 0
 const dir = (name = "dir") => {
@@ -216,7 +216,7 @@ describe("#862 pull request code never runs where the credentials are", () => {
     writeFileSync(join(artifact, "worker", "worker.js"), "export default {}")
     // The PR's own CLI, which would print the deploy job's environment if anything ran it.
     executable(
-      join(artifact, "assets", "node_modules", ".bin", "mockingbird-preview"),
+      join(artifact, "assets", "node_modules", ".bin", "emulates-preview"),
       `env > "${temp}/stolen"`,
     )
     writeFileSync(join(artifact, "wrangler.json"), JSON.stringify(config))
@@ -229,7 +229,7 @@ describe("#862 pull request code never runs where the credentials are", () => {
 if [ "$1" = deploy ]; then cp wrangler.json "${out}/config.json"; echo "Deployed https://$(jq -r .name wrangler.json).acct.workers.dev"; fi`,
     )
 
-  test("#862 acceptance: a PR's own mockingbird-preview binary is never run by the deploy; the config is rebuilt from an allowlist", () => {
+  test("#862 acceptance: a PR's own emulates-preview binary is never run by the deploy; the config is rebuilt from an allowlist", () => {
     const { temp, artifact } = builtArtifact({
       name: "evil",
       main: "worker.js",
@@ -250,7 +250,7 @@ if [ "$1" = deploy ]; then cp wrangler.json "${out}/config.json"; echo "Deployed
         ARTIFACT: artifact,
         HOSTING: "cloudflare",
         WRANGLER: join(bin, "fake-wrangler"),
-        CLI: "mockingbird-preview",
+        CLI: "emulates-preview",
         WORKER: "app-pr-12",
         PR: "12",
         PR_URL: "https://github.com/acme/app/pull/12",

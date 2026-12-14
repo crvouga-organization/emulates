@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-google-ads
+# emulates/google-ads
 
-> **Google Ads & GA4 emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/google-ads).
+> **Google Ads & GA4 emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/google-ads).
 
 A **wip** portable emulator for Google Ads API v25 and Google Analytics 4. It provides deterministic
 GAQL reporting, campaign-budget mutations, click-conversion uploads, Measurement Protocol event
@@ -9,15 +9,15 @@ collection, and Analytics Data reports using namespaced SQLite state and an inje
 ## Install
 
 ```sh
-bun add @crvouga/mockingbird-service-google-ads
+bun add emulates
 ```
 
 ## Usage
 
 ```ts
 import { OAuth2Client } from "google-auth-library"
-import { DEFAULT_CUSTOMER, DEFAULT_TOKEN } from "@crvouga/mockingbird-service-google-ads"
-import { createServer } from "@crvouga/mockingbird-service-google-ads/server"
+import { DEFAULT_CUSTOMER, DEFAULT_TOKEN } from "emulates/google-ads"
+import { createServer } from "emulates/google-ads/server"
 
 const emulator = await createServer()
 
@@ -40,7 +40,7 @@ the `measurement_id` and `api_secret` query parameters. The exported defaults ar
 safe for tests. Configure `tokens`, customers, campaigns, budgets, conversion actions, metrics,
 and Analytics properties through `createRuntime` options when a suite needs different fixtures.
 
-For parallel tests, send `x-mockingbird-namespace`, use the shared `/__admin/ns/{namespace}` path,
+For parallel tests, send `x-emulates-namespace`, use the shared `/__admin/ns/{namespace}` path,
 or register credentials with the shared admin API. State, pagination snapshots, IDs, clocks,
 faults, and resets are isolated by namespace.
 
@@ -106,7 +106,7 @@ client written against an older contract may expect.
 
 ## Controls and failures
 
-Service-specific controls are protected by the shared `x-mockingbird-admin-key` guard and live
+Service-specific controls are protected by the shared `x-emulates-admin-key` guard and live
 beside the shared health, state, clock, journal, fault, reset, and Timeline endpoints.
 
 | Control | Purpose |
@@ -154,7 +154,7 @@ The portable root exports `GoogleAdsAPI`, `createRuntime`, `document`, `supporte
 `DEFAULT_CUSTOMER`, `DEFAULT_CUSTOMERS`, `DEFAULT_BUDGETS`, `DEFAULT_CAMPAIGNS`, `DEFAULT_ACTIONS`,
 `DEFAULT_PROPERTY`, `DEFAULT_MEASUREMENT`, `DEFAULT_API_SECRET`, `createVaultKey`, `fingerprint`,
 and the public fixture/runtime option types. The Node `./server` entry exports `createServer`,
-`DEFAULT_PORT`, and server types. `mockingbird-google-ads serve` starts a listener.
+`DEFAULT_PORT`, and server types. `emulates-google-ads serve` starts a listener.
 
 ## Verification and scope
 

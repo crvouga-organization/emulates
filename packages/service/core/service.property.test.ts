@@ -3,9 +3,9 @@ import {
   type OpenAPIDocument,
   parseOpenAPIDocument,
   type SchemaObject,
-} from "@crvouga/mockingbird-openapi"
-import { createDefaultSqlite, type SqliteClient } from "@crvouga/mockingbird-sqlite"
-import { fcParameters } from "@crvouga/mockingbird-testing"
+} from "@crvouga/emulates-openapi"
+import { createDefaultSqlite, type SqliteClient } from "@crvouga/emulates-sqlite"
+import { fcParameters } from "@crvouga/emulates-testing"
 import fc from "fast-check"
 import {
   bootSqlite,
@@ -40,7 +40,7 @@ const document: OpenAPIDocument = parseOpenAPIDocument({
       get: { operationId: "things.retrieve", responses: { "200": { description: "ok" } } },
       delete: {
         operationId: "things.delete",
-        "x-mockingbird": { supported: false, reason: "not yet" },
+        "x-emulates": { supported: false, reason: "not yet" },
         responses: { "200": { description: "ok" } },
       },
     },

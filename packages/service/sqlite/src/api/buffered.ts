@@ -10,7 +10,7 @@ import {
   packDurableRecord,
   readDurableJournal,
   unpackDurableRecord,
-} from "@crvouga/mockingbird-core";
+} from "@crvouga/emulates-core";
 import { SqliteError } from "../errors/index.ts";
 import { IndexStore } from "../indexes/index.ts";
 import { rebuildIndexFromTable, tableRowEvalContext } from "../indexes/keys.ts";

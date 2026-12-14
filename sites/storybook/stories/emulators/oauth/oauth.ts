@@ -3,7 +3,7 @@
  * the browser, and the admin calls the stories make to put it in the state a page shows: the app
  * registered as a client, and the test accounts the chooser offers.
  */
-import { createRuntime, type Provider } from "@crvouga/mockingbird-service-oauth"
+import { createRuntime, type Provider } from "@crvouga/emulates-service-oauth"
 import { CALLBACK, holdFormPosts, query } from "./browser.js"
 
 /** The origin the emulator believes it is served from. */

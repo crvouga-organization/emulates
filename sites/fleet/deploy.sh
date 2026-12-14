@@ -21,7 +21,11 @@ if [[ -n ${FLEET_SIGNING_KEY:-} || -n ${SPONSORS_WEBHOOK_SECRET:-} ]]; then
   unset FLEET_SIGNING_KEY SPONSORS_WEBHOOK_SECRET
   args+=(--secrets-file "$keys")
 fi
-jq '.vars.SPONSORS_LOGIN=(env.SPONSORS_LOGIN // "") | if (env.FLEET_ARCHIVE_BUCKET // "") != "" then
+# Wrangler applies the v1 transfer once. Fresh local Workers create their own classes.
+jq 'if (env.FLEET_TRANSFER_FROM // "") != "" then
+  .migrations[0] |= (.transferred_classes = [.new_sqlite_classes[] | {from:., to:., from_script:env.FLEET_TRANSFER_FROM}] | del(.new_sqlite_classes))
+  else . end |
+  .vars.SPONSORS_LOGIN=(env.SPONSORS_LOGIN // "") | if (env.FLEET_ARCHIVE_BUCKET // "") != "" then
   .vars.FLEET_RETENTION_DAYS=(if env.FLEET_RETENTION_DAYS=="45" then "45" else "7" end) |
   .r2_buckets=[{binding:"FLEET_ARCHIVE",bucket_name:env.FLEET_ARCHIVE_BUCKET}] |
   .vars.ARCHIVE_MIN_BYTES=(if (env.ARCHIVE_MIN_BYTES // "")=="" then (if .vars.FLEET_RETENTION_DAYS=="45" then "16384" else "524288" end) else env.ARCHIVE_MIN_BYTES end)

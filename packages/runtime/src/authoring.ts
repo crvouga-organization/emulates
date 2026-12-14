@@ -8,16 +8,16 @@ import {
   type Service,
   type ServiceOptions,
   type ServiceRuntime,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 
-export type { InstanceContext, OperationHandlers } from "@crvouga/mockingbird-service"
+export type { InstanceContext, OperationHandlers } from "@crvouga/emulates-service"
 export {
   bodyIssues,
   Collection,
   defineOperations,
   IdSequence,
   jsonResponse,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 
 export type HttpServiceDefinition = Pick<
   RuntimeOptions<Service>,

@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test"
-import { listOperations } from "@crvouga/mockingbird-openapi"
-import { operationMetadata } from "@crvouga/mockingbird-openapi-metadata"
-import { ParityError, parity } from "@crvouga/mockingbird-parity"
-import { fcParameters } from "@crvouga/mockingbird-testing"
+import { listOperations } from "@crvouga/emulates-openapi"
+import { operationMetadata } from "@crvouga/emulates-openapi-metadata"
+import { ParityError, parity } from "@crvouga/emulates-parity"
+import { fcParameters } from "@crvouga/emulates-testing"
 import fc from "fast-check"
 import { document, ShopifyAPI } from "./src/index.js"
 
 const params = fcParameters(process.env)
-const HOST = "mockingbird-test.myshopify.com"
+const HOST = "emulates-test.myshopify.com"
 const now = () => Date.UTC(2026, 0, 4, 12)
 const headers = { "x-shopify-access-token": "shpat_parity_token" }
 

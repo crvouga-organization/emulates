@@ -2,7 +2,7 @@ import {
   createPreviewClient as createClient,
   type PreviewPort,
   servePreviewPort,
-} from "@crvouga/mockingbird-preview"
+} from "@crvouga/emulates-preview"
 import type { FetchHandler } from "./types.js"
 
 export type { PreviewPort }

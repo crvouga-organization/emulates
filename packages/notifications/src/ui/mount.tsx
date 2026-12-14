@@ -3,9 +3,9 @@
  * Mounting the harness UI on an element: `createApp` (the notifications UI), `mountDashboardOn`
  * (the dashboard) and `mountHarnessPage` (what the harness's own page runs). These render with
  * React into the host and hand back plain handles. They add no stylesheet: the page, or `embed.tsx`
- * for an embedder, brings Mockingbird's stylesheet and the device skins.
+ * for an embedder, brings Emulates’ stylesheet and the device skins.
  */
-import { MockingbirdProvider, StatusChip } from "@crvouga/mockingbird-ui/react"
+import { EmulatesProvider, StatusChip } from "@crvouga/emulates-ui/react"
 import { ArrowUpRightFromSquare } from "@gravity-ui/icons"
 import { Link } from "@heroui/react"
 import type { ReactNode } from "react"
@@ -57,13 +57,13 @@ export function createApp(host: HTMLElement, options: AppOptions = {}): AppHandl
   const root = render(
     host,
     options.shell ? (
-      <MockingbirdProvider className="min-h-full">
+      <EmulatesProvider className="min-h-full">
         <NotificationsPage store={store} title={store.title()} />
-      </MockingbirdProvider>
+      </EmulatesProvider>
     ) : (
-      <MockingbirdProvider {...(options.embedded ? { className: "h-full" } : {})}>
+      <EmulatesProvider {...(options.embedded ? { className: "h-full" } : {})}>
         <NotificationsApp store={store} />
-      </MockingbirdProvider>
+      </EmulatesProvider>
     ),
   )
   let destroyed = false
@@ -103,7 +103,7 @@ export function mountDashboardOn(
   host.classList.add(DASHBOARD_ROOT_CLASS)
   const root = render(
     host,
-    <MockingbirdProvider theme={THEMES[options.theme ?? "auto"]} className="h-full overflow-auto">
+    <EmulatesProvider theme={THEMES[options.theme ?? "auto"]} className="h-full overflow-auto">
       <Dashboard
         model={model}
         {...(store ? { store } : {})}
@@ -113,7 +113,7 @@ export function mountDashboardOn(
         }}
         actions={extra.actions}
       />
-    </MockingbirdProvider>,
+    </EmulatesProvider>,
   )
   let destroyed = false
   const destroy = () => {
@@ -138,7 +138,7 @@ export function mountDashboardOn(
 
 /** What the harness page learns from `GET api/admin`. */
 export type AdminInfo = {
-  /** What `MockingbirdAdmin.mount` takes. */
+  /** What `EmulatesAdmin.mount` takes. */
   admin: Record<string, unknown> | null
   emulators: { name: string; target: string }[]
   fleet: { adminBase: string; consoleUrl: string } | null
@@ -163,9 +163,9 @@ export function mountHarnessPage(
     store.start()
     render(
       host,
-      <MockingbirdProvider>
+      <EmulatesProvider>
         <NotificationsPage store={store} title={title} />
-      </MockingbirdProvider>,
+      </EmulatesProvider>,
     )
     return
   }

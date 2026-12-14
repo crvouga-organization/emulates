@@ -42,7 +42,7 @@ async function snapshot(page: Page) {
 }
 
 async function verify() {
-  const temp = await mkdtemp(join(tmpdir(), "mockingbird-"))
+  const temp = await mkdtemp(join(tmpdir(), "emulates-"))
   const servers = []
   const browser = await launch()
   try {
@@ -104,7 +104,7 @@ async function verify() {
       await Promise.all(tabs.map((tab) => check(tab, false)))
       if (isolated)
         await show(
-          "Give each test its own Mockingbird stack.",
+          "Give each test its own Emulates stack.",
           "Each app starts four emulators in memory. The two tests now use different local ports.",
           "RUN",
           "const stacks = await Promise.all([start(), start()])",

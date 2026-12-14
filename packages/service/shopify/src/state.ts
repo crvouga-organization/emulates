@@ -1,5 +1,5 @@
-import { Collection } from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+import { Collection } from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 
 export type Money = { amount: string; currencyCode: string }
 
@@ -173,9 +173,9 @@ export type Settings = {
 
 export const DEFAULT_SETTINGS: Settings = {
   accessTokens: [],
-  apiSecret: "mockingbird_shopify_api_secret",
-  shopName: "Mockingbird Test Store",
-  shopDomain: "mockingbird-test.myshopify.com",
+  apiSecret: "emulates_shopify_api_secret",
+  shopName: "Emulates Test Store",
+  shopDomain: "emulates-test.myshopify.com",
   currency: "USD",
   appId: "1000001",
   clientId: null,
@@ -244,10 +244,10 @@ export type IdKind = keyof typeof ID_BASES
 const PRODUCTS: Array<ProductRecord & { variants: Array<Omit<VariantRecord, "productId">> }> = [
   {
     id: "7000000001",
-    title: "Mockingbird Tee",
-    handle: "mockingbird-tee",
+    title: "Emulates Tee",
+    handle: "emulates-tee",
     status: "ACTIVE",
-    vendor: "Mockingbird",
+    vendor: "Emulates",
     variants: [
       variant("41000000001", "Small", "MB-TEE-S", "25.00", 40),
       variant("41000000002", "Medium", "MB-TEE-M", "25.00", 25),
@@ -255,10 +255,10 @@ const PRODUCTS: Array<ProductRecord & { variants: Array<Omit<VariantRecord, "pro
   },
   {
     id: "7000000002",
-    title: "Mockingbird Mug",
-    handle: "mockingbird-mug",
+    title: "Emulates Mug",
+    handle: "emulates-mug",
     status: "ACTIVE",
-    vendor: "Mockingbird",
+    vendor: "Emulates",
     variants: [variant("41000000003", "Default Title", "MB-MUG", "12.50", 100)],
   },
 ]
@@ -361,7 +361,7 @@ export class ShopifyState {
       title: seed.title,
       handle: seed.handle ?? handleOf(seed.title),
       status: seed.status ?? "ACTIVE",
-      vendor: seed.vendor ?? "Mockingbird",
+      vendor: seed.vendor ?? "Emulates",
     }
     this.products.insert(product.id, product)
     const variants = (seed.variants?.length ? seed.variants : [{}]).map((input) => {

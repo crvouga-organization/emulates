@@ -1,4 +1,4 @@
-import { sigV4AccessKeyId } from "@crvouga/mockingbird-service"
+import { sigV4AccessKeyId } from "@crvouga/emulates-service"
 import { document, operationIds, supportedOperationIds } from "./generated/openapi.js"
 
 export type { S3APIOptions, S3SeedObject } from "./api.js"

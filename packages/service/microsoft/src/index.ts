@@ -4,10 +4,10 @@ import {
   ProviderAPI,
   type ProviderOptions,
   seedMicrosoft,
-} from "@crvouga/mockingbird-http-provider"
+} from "@crvouga/emulates-http-provider"
 import { document, operationIds, supportedOperationIds } from "./generated/openapi.js"
 
-export type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+export type { SqliteClient } from "@crvouga/emulates-sqlite"
 export const MICROSOFT_NAMESPACE = "microsoft"
 export type MicrosoftAPIOptions = ProviderOptions & { fixtures?: MicrosoftSeedConfig }
 export class MicrosoftAPI extends ProviderAPI {

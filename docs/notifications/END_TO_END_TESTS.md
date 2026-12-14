@@ -15,7 +15,7 @@ Assert on a text, WhatsApp message, email, push or chat message the way the user
 Wait for the API first, then open a link to the message and assert on what the user would see:
 
 ```ts
-import { NotificationClient, selectors, TEST_IDS } from "@crvouga/mockingbird-notifications"
+import { NotificationClient, selectors, TEST_IDS } from "emulates/notifications"
 import { expect, test } from "@playwright/test"
 
 const notifications = new NotificationClient("http://127.0.0.1:8790")
@@ -43,7 +43,7 @@ test("the sign-in code is offered above the keyboard", async ({ page }) => {
 })
 ```
 
-[`e2e/ui.e2e.ts`](https://github.com/crvouga/mockingbird/blob/main/packages/notifications/e2e/ui.e2e.ts) is a complete, passing example with real Twilio, Resend and FCM emulators.
+[`e2e/ui.e2e.ts`](https://github.com/crvouga-organization/emulates/blob/main/packages/notifications/e2e/ui.e2e.ts) is a complete, passing example with real Twilio, Resend and FCM emulators.
 
 ## Selectors
 

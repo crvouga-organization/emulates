@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { providerServeValues } from "./src/fixtures.js"
 
 test("provider startup loads fixtures and validates advertised URLs without leaking input", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "mockingbird-fixtures-"))
+  const directory = await mkdtemp(join(tmpdir(), "emulates-fixtures-"))
   const file = join(directory, "fixtures.json")
   try {
     await writeFile(file, JSON.stringify({ users: [{ email: "fixture@example.test" }] }))

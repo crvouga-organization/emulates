@@ -1,4 +1,4 @@
-import { createRuntime } from "@crvouga/mockingbird-service-kill-bill"
+import { createRuntime } from "@crvouga/emulates-service-kill-bill"
 import type { Meta, StoryObj } from "@storybook/html-vite"
 import { markup } from "../../../src/story.js"
 

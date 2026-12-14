@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-stripe
+# emulates/stripe
 
-> **Stripe emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/stripe).
+> **Stripe emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/stripe).
 
 Stateful, in-process emulator of the [Stripe API](https://docs.stripe.com/api) for test suites: accounts
 chosen by API key, customers and balances, payment methods, payment and setup intents, charges,
@@ -13,7 +13,7 @@ fanned out to every matching endpoint. Responses are rendered at the caller's `S
 differential property tests against Stripe test mode.
 
 - Operation coverage (119 of 123 operations in the vendored spec, with reasons for each gap):
-  [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/stripe/SUPPORT.md)
+  [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/stripe/SUPPORT.md)
 - Stripe API reference: https://docs.stripe.com/api · Upstream OpenAPI: https://github.com/stripe/openapi
 
 ## Upgrade notes
@@ -23,7 +23,7 @@ Accounts that need product or price IDs from an earlier catalog must supply that
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-stripe
+npm install -D emulates
 ```
 
 ESM only. Requires Node >= 22 or Bun >= 1.2. No native dependencies: state lives in an in-memory
@@ -32,21 +32,21 @@ SQLite engine (pure TypeScript, bundled in).
 ## Usage
 
 ```bash
-npx mockingbird-stripe serve                  # http://127.0.0.1:12111
-npx mockingbird-stripe serve --accounts accounts.json --admin-key local-admin
-npx mockingbird-stripe serve --config mockingbird.json   # every service in one process
+npx emulates-stripe serve                  # http://127.0.0.1:12111
+npx emulates-stripe serve --accounts accounts.json --admin-key local-admin
+npx emulates-stripe serve --config emulates.json   # every service in one process
 ```
 
 ```ts
 import Stripe from "stripe"
-import { createRuntime } from "@crvouga/mockingbird-service-stripe"
+import { createRuntime } from "emulates/stripe"
 
 // The emulator, inside this process: no server, no network, no Stripe account.
 const emulator = createRuntime()
 
 // The Stripe SDK your application already uses. Only its HTTP client changes:
 // requests reach the emulator in this process instead of api.stripe.com.
-const stripe = new Stripe("sk_test_mockingbird", {
+const stripe = new Stripe("sk_test_emulates", {
   httpClient: Stripe.createFetchHttpClient((url: string, init: RequestInit) =>
     emulator.fetch(new Request(url, init)),
   ),
@@ -59,7 +59,7 @@ Several accounts, each chosen by the API key a request carries:
 
 ```ts
 import Stripe from "stripe"
-import { createRuntime } from "@crvouga/mockingbird-service-stripe"
+import { createRuntime } from "emulates/stripe"
 
 // Test setup: the emulator, with one account per API key the app uses.
 const emulator = createRuntime({
@@ -87,7 +87,7 @@ Or against a listening server, when the application runs in its own process:
 
 ```ts
 import Stripe from "stripe"
-import { createServer } from "@crvouga/mockingbird-service-stripe/server"
+import { createServer } from "emulates/stripe/server"
 
 const server = await createServer()
 const url = new URL(server.url)
@@ -127,7 +127,7 @@ State is partitioned by **account**, and the account is chosen by API key:
   (see Lifecycles and the clock); unset fields use `createRuntime({lifecycle: {paymentRetries}})`.
 
 **Namespaces** isolate parallel workers; each namespace has its own copy of every account. Carriers:
-the `x-mockingbird-namespace` header, the `/__admin/ns/<namespace>/…` path prefix, or **by API key**:
+the `x-emulates-namespace` header, the `/__admin/ns/<namespace>/…` path prefix, or **by API key**:
 `PUT /__admin/credentials {"credentials": {"sk_test_worker1": "w1"}}` (stripe-node cannot add
 headers). Hosted-page URLs carry the `/__admin/ns/<namespace>` prefix so the browser lands in the same one.
 
@@ -290,7 +290,7 @@ clock-driven lifecycle, so their webhooks fire at once; the served emulator also
   the subscription's discounts over by id).
 - **Subscription creation** emits `customer.subscription.created` with the result of synchronous
   payment. An immediate activation does not emit a separate update. An `always_invoice` upgrade
-  emits one subscription change including the new invoice. The [sandbox event comparison](https://github.com/crvouga-organization/mockingbird/actions/runs/49256029251)
+  emits one subscription change including the new invoice. The [sandbox event comparison](https://github.com/crvouga-organization/emulates/actions/runs/49256029251)
   observed paid invoice snapshots when creation, finalization and collection happened together.
 - **Renewals** create a draft at the period boundary and emit `customer.subscription.updated`
   with the previous period bounds. One simulated hour later, automatic collection finalizes
@@ -488,7 +488,7 @@ See [Stripe currencies](https://docs.stripe.com/currencies) and the
 Paginated lists require integer `limit` values. [List customers](https://docs.stripe.com/api/customers/list?api-version=2024-06-20)
 clamps integers below 1 or above 100 to the nearest bound. Other lists refuse out-of-range
 values with 400 `invalid_request_error` and `param: "limit"`. Customer clamping is a
-**best guess, not oracle-verified** for nonempty pages. The [sandbox run](https://github.com/crvouga-organization/mockingbird/actions/runs/49254803135)
+**best guess, not oracle-verified** for nonempty pages. The [sandbox run](https://github.com/crvouga-organization/emulates/actions/runs/49254803135)
 confirmed successful empty lists at limits 0, -1, 101 and 1000. A 101-customer local fixture
 checks the assumed page lengths.
 HTTP Basic authentication takes the API key as its username (empty password), and resolves
@@ -567,7 +567,7 @@ PaymentIntent creation, amount edits, charge attempts, and payment-mode Checkout
 (after discounts) enforce Stripe's published card minimum
 in the charge currency. The boundary is inclusive, and subminimum amounts return 400
 `invalid_request_error` with `amount_too_small` and the minimum. Checkout reports the session
-total without a payment `amount` parameter. The [sandbox comparison](https://github.com/crvouga-organization/mockingbird/actions/runs/49257868220)
+total without a payment `amount` parameter. The [sandbox comparison](https://github.com/crvouga-organization/emulates/actions/runs/49257868220)
 confirmed the 49-cent USD error body and accepted zero and 50 cents. Zero-due invoices and trials still
 settle without a charge. Applying the table in the charge currency and the exact error message
 are a best guess, not oracle-verified. Settlement conversion and payment-method exceptions are
@@ -713,13 +713,13 @@ signal, and a transport failure behaves like a dropped connection. Forwarded res
 relayed as-is and **not mirrored into emulator state** (there is no forwarded-response journal
 hook for this service), so switching back to emulated resumes the emulator's own records. Tested
 with injected transports only; this is not live-vendor parity evidence. In a browser preview,
-`createDevResources(...).upstream("stripe")` from `@crvouga/mockingbird-preview` supplies the transport
+`createDevResources(...).upstream("stripe")` from `emulates/preview` supplies the transport
 and the dev proxy attaches the real test-mode credentials server side, refusing live keys.
 
 ## API
 
 `StripeAPI` is the engine; `createRuntime` wraps it in the service contract. From
-`@crvouga/mockingbird-service-stripe`:
+`emulates/stripe`:
 
 | Export | Description |
 | --- | --- |
@@ -740,7 +740,7 @@ and the dev proxy attaches the real test-mode credentials server side, refusing 
 | `TEST_PAYMENT_METHOD_IDS` | Every modelled magic `pm_card_…`. |
 | `TEST_CARD_NUMBERS` | Every modelled test card number. |
 | `STRIPE_NAMESPACE` | `"stripe"` — SQLite namespace of every record. |
-| `document` | The vendored OpenAPI document (Mockingbird subset). |
+| `document` | The vendored OpenAPI document (Emulates subset). |
 | `operationIds` | Every `operationId` in `document`. |
 | `supportedOperationIds` | The ones the emulator implements. |
 | `QA_SURFACE_OPS` | Operations the parity walks cover (supported, minus the browser pages). |
@@ -753,7 +753,7 @@ and the dev proxy attaches the real test-mode credentials server side, refusing 
 | `QA_COUPON_CODES` | Promotion codes the walks use. |
 | `reshapeQaCommand` | Parity-walk hook pinning sampled commands onto those values. |
 
-From `@crvouga/mockingbird-service-stripe/server` (Node): `createServer(options?)` (runtime options
+From `emulates/stripe/server` (Node): `createServer(options?)` (runtime options
 plus `port`, `host`; resolves `{url, port, runtime, close}`), `serveTarget` (the `serve` wiring:
 `--accounts`, `--webhook-url`, `--webhook-secret`, `--public-url`) and `DEFAULT_PORT` (`12111`).
 
@@ -782,14 +782,14 @@ plus `port`, `host`; resolves `{url, port, runtime, close}`), `serveTarget` (the
 - **Webhook endpoint `api_version`**: payloads render at the account's version, not per endpoint.
 - **Live keys** (`sk_live_…`) are refused with Stripe's 401: the emulator is test mode only.
 - Operations marked unsupported in SUPPORT.md (charge create, checkout session update, credit
-  notes) answer 400 `invalid_request_error` with `code: "mockingbird_unsupported"` and the reason —
+  notes) answer 400 `invalid_request_error` with `code: "emulates_unsupported"` and the reason —
   an emulator limitation, not a Stripe error.
 - Rate-limit, 5xx and permission bodies come from presets, worded as Stripe words them but not
   recorded from traffic.
 
 ## Development
 
-For contributors to the mockingbird repo only; these scripts are not shipped in the npm package.
+For contributors to the emulates repo only; these scripts are not shipped in the npm package.
 
 ```bash
 bun test                   # self-parity, acceptance (via test/consumer.ts), stripe-node drop-in, contract
@@ -804,4 +804,4 @@ or the repo secret via `bun run parity:remote -- stripe`) and exits 2 without on
 leaves out account-global ones (account profile, lifetime balance, lingering test clocks and
 webhook endpoints).
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird) — agent integration guide: [README](https://github.com/crvouga/mockingbird#readme) · [llms.txt](https://github.com/crvouga/mockingbird/blob/main/llms.txt) · [report an issue or request a feature](https://github.com/crvouga/mockingbird/blob/main/docs/REPORTING_ISSUES.md).
+Part of [emulates](https://github.com/crvouga-organization/emulates) — agent integration guide: [README](https://github.com/crvouga-organization/emulates#readme) · [llms.txt](https://github.com/crvouga-organization/emulates/blob/main/llms.txt) · [report an issue or request a feature](https://github.com/crvouga-organization/emulates/blob/main/docs/REPORTING_ISSUES.md).

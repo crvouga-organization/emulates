@@ -1,20 +1,20 @@
-# @crvouga/mockingbird-service-okta
+# emulates/okta
 
-> **Okta emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/okta).
+> **Okta emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/okta).
 
-OIDC discovery, JWKS, OAuth authorize/token/userinfo/introspect/revoke/logout, users, groups, apps, authorization servers. Runs through Mockingbird's portable Fetch runtime with SQLite persistence, namespaces, checkpoints, faults and admin controls.
+OIDC discovery, JWKS, OAuth authorize/token/userinfo/introspect/revoke/logout, users, groups, apps, authorization servers. Runs through Emulates’ portable Fetch runtime with SQLite persistence, namespaces, checkpoints, faults and admin controls.
 
 ## Install
 
 ```sh
-npm install @crvouga/mockingbird-service-okta
+npm install emulates
 ```
 
 ## Usage
 
 ```ts
 import okta from "@okta/okta-sdk-nodejs"
-import { createServer } from "@crvouga/mockingbird-service-okta/server"
+import { createServer } from "emulates/okta/server"
 
 const server = await createServer({ seed: 1 })
 

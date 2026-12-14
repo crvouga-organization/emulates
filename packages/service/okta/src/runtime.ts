@@ -2,7 +2,7 @@ import {
   type RuntimeOptions,
   type ServiceRuntime,
   createRuntime as serviceRuntime,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 import { document, OKTA_NAMESPACE, OktaAPI, type OktaAPIOptions } from "./index.js"
 export type OktaRuntimeOptions = Pick<
   RuntimeOptions<OktaAPI>,

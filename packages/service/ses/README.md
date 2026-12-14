@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-ses
+# emulates/ses
 
-> **Amazon Simple Email Service emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/ses).
+> **Amazon Simple Email Service emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/ses).
 
 Stateful local emulator of Amazon Simple Email Service. ESM; Node 22+ or Bun 1.2+.
 
@@ -8,7 +8,7 @@ Stateful local emulator of Amazon Simple Email Service. ESM; Node 22+ or Bun 1.2
 
 ```ts
 import { SendEmailCommand, SESClient, VerifyEmailIdentityCommand } from "@aws-sdk/client-ses"
-import { createServer } from "@crvouga/mockingbird-service-ses/server"
+import { createServer } from "emulates/ses/server"
 
 // Test setup: start the emulator and point the SDK's endpoint at it.
 const server = await createServer()
@@ -47,7 +47,7 @@ No LocalStack run is recorded for this integration. The parity command is a boun
 ## Install
 
 ```sh
-bun add @crvouga/mockingbird-service-ses
+bun add emulates
 ```
 
 ## API

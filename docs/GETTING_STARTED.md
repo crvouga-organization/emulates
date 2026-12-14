@@ -1,11 +1,11 @@
 # Getting started: your first test against an emulator
 
-Install one emulator, point the vendor's own SDK at it, and run a passing test, with no Docker, no network and no vendor account.
+Install Emulates, point the vendor's own SDK at it, and run a passing test, with no Docker, no network and no vendor account.
 
-<!-- search: quick start first test install vitest stripe sdk in-process createRuntime fetch serve one emulator fleet mockingbird.json -->
+<!-- search: quick start first test install vitest stripe sdk in-process createRuntime fetch serve one emulator fleet emulates.json -->
 
-An emulator is an npm package that answers the same HTTP requests as a real service (Stripe,
-Twilio, Amazon S3 and [the rest of the catalog](https://mockingbird.codes/services)) from state
+An HTTP emulator answers the same HTTP requests as a real service (Stripe,
+Twilio, Amazon S3 and [the rest of the catalog](https://emulates.dev/services)) from state
 it keeps in memory. It is written in isomorphic TypeScript: the same package runs in-process in Node 22+,
 Bun 1.2+, browsers, and Workers. This page uses the Stripe emulator; every other HTTP emulator works
 the same way with its own SDK.
@@ -15,7 +15,7 @@ the same way with its own SDK.
 Install the emulator, the official SDK it stands in for, and a test runner:
 
 ```bash
-npm install -D @crvouga/mockingbird-service-stripe stripe vitest
+npm install -D emulates stripe vitest
 ```
 
 ## 2. Write a test
@@ -25,13 +25,13 @@ Save this as `stripe.test.ts`:
 ```ts
 import Stripe from "stripe"
 import { expect, test } from "vitest"
-import { createRuntime } from "@crvouga/mockingbird-service-stripe"
+import { createRuntime } from "emulates/stripe"
 
 // The Stripe emulator, inside the test process: no server, no network, no Stripe account.
 const emulator = createRuntime()
 
 // The official Stripe SDK. Only its HTTP client changes: requests go to the emulator.
-const stripe = new Stripe("sk_test_mockingbird", {
+const stripe = new Stripe("sk_test_emulates", {
   httpClient: Stripe.createFetchHttpClient((url: string, init: RequestInit) =>
     emulator.fetch(new Request(url, init)),
   ),
@@ -65,16 +65,16 @@ memory. Nothing left the process, and the next `createRuntime()` starts from the
 ## Use another emulator
 
 Every HTTP emulator has the same `createRuntime().fetch(request)` entry point. Each one's page in
-the [emulator catalog](https://mockingbird.codes/services) leads with its install command and a
+the [emulator catalog](https://emulates.dev/services) leads with its install command and a
 usage example with that vendor's own SDK, then lists the operations it supports and the ones it
 does not. Database emulators expose their documented SQL or wire protocol instead of `fetch`.
 
 Starting points for common integrations:
 
-- [Stripe emulator](https://mockingbird.codes/services/stripe): payments, billing, and webhooks.
-- [PostgreSQL emulator](https://mockingbird.codes/services/postgres): the PostgreSQL SQL dialect, in memory, with an optional wire-protocol server.
-- [Amazon S3 emulator](https://mockingbird.codes/services/s3): buckets and object storage.
-- [Twilio emulator](https://mockingbird.codes/services/twilio): Verify, Lookup, Messaging and voice.
+- [Stripe emulator](https://emulates.dev/services/stripe): payments, billing, and webhooks.
+- [PostgreSQL emulator](https://emulates.dev/services/postgres): the PostgreSQL SQL dialect, in memory, with an optional wire-protocol server.
+- [Amazon S3 emulator](https://emulates.dev/services/s3): buckets and object storage.
+- [Twilio emulator](https://emulates.dev/services/twilio): Verify, Lookup, Messaging and voice.
 
 Read each package README and its coverage notes before relying on an operation: each package
 declares the vendor surface it implements and the evidence for its parity.
@@ -87,14 +87,14 @@ Once a test passes, these cover the other ways to run emulators and to control t
 - [Control an emulator](#control-an-emulator): reset, snapshot, move the clock and inject faults between tests.
 - [Build a checkout in-process](#run-in-process-in-a-test) with the PostgreSQL and Stripe emulators together.
 - [Mount an emulator inside your app](#mount-an-emulator-inside-your-app), under your own origin.
-- [Run a fleet](#run-a-fleet): several emulators from one `mockingbird.json`, each on its own port, with one dashboard.
+- [Run a fleet](#run-a-fleet): several emulators from one `emulates.json`, each on its own port, with one dashboard.
 
 ## Serve an emulator on a local port
 
-When the app talks to one vendor, serve that emulator alone. Every service package has a CLI:
+When the app talks to one vendor, serve that emulator alone. Every service has a CLI:
 
 ```bash
-npx mockingbird-stripe serve --port 8787
+npx emulates-stripe serve --port 8787
 ```
 
 Point your SDK's base URL at the printed endpoint. HTTP emulators share the same
@@ -120,12 +120,12 @@ The same controls apply at boot, over `/__admin`, and in request headers. Start 
 clock and a seed, then let each test isolate, shape and rewind its own state:
 
 ```bash
-npx mockingbird-stripe serve --port 8787 --seed 7 --clock 2030-01-01T00:00:00Z --freeze
+npx emulates-stripe serve --port 8787 --seed 7 --clock 2030-01-01T00:00:00Z --freeze
 ```
 
 ```ts
 // Each worker gets its own records, clock, faults and ids.
-const headers = { "x-mockingbird-namespace": `worker-${workerId}` }
+const headers = { "x-emulates-namespace": `worker-${workerId}` }
 
 // Fail the next charge, then prove the retry works.
 await fetch("http://localhost:8787/__admin/faults", {
@@ -136,7 +136,7 @@ await fetch("http://localhost:8787/__admin/faults", {
 
 // Or shape one request from its own headers.
 await fetch("http://localhost:8787/v1/customers", {
-  headers: { ...headers, authorization: "Bearer sk_test_mockingbird", "x-mockingbird-delay": "2s" },
+  headers: { ...headers, authorization: "Bearer sk_test_emulates", "x-emulates-delay": "2s" },
 })
 
 // Between tests: back to exactly the boot state.
@@ -162,12 +162,12 @@ control interface and [Fleets](FLEETS.md) for coordinating several emulators.
 Every HTTP emulator is also a Fetch handler: `createRuntime().fetch(request)` answers the SDK
 inside the test process. Use it for unit and integration tests that can inject a `fetch`.
 
-### Install the packages
+### Install the package
 
 This checkout example uses PostgreSQL for products and orders, and Stripe for payments. Install both emulators alongside your development dependencies:
 
 ```bash
-npm install -D @crvouga/mockingbird-service-postgres @crvouga/mockingbird-service-stripe
+npm install -D emulates
 ```
 
 The portable entry runs in Node 22+, Bun 1.2+, browsers, and Workers. Listening servers use
@@ -175,7 +175,7 @@ the separate `./server` entry or CLI. Follow the service guide for SDK configura
 synthetic credentials; local emulation needs no vendor account.
 
 Bundling emulators into a browser app or worker: every emulator depends on the same
-`@crvouga/mockingbird-runtime`, so a bundle of several carries one runtime. The admin page's
+`emulates/runtime`, so a bundle of several carries one runtime. The admin page's
 client (about 1.3 MB) ships once, as that package's `dist/admin-ui.js`, and loads with a dynamic
 `import()` on the first `/__admin/ui` request. With code splitting (`esbuild --splitting`, Vite, Rollup, webpack) it
 stays out of your main chunk. In a single-file bundle that never serves the admin page, leave it
@@ -190,7 +190,7 @@ Save these three files in the same directory. The Data → API → Client flow r
 Seed a product catalog and an orders table in the PostgreSQL emulator.
 
 ```ts
-import { Database } from "@crvouga/mockingbird-service-postgres"
+import { Database } from "emulates/postgres"
 
 export const db = new Database()
 
@@ -212,13 +212,13 @@ Read a product, charge it with the Stripe SDK, and persist the order. The emulat
 
 ```ts
 import Stripe from "stripe"
-import { createRuntime } from "@crvouga/mockingbird-service-stripe"
+import { createRuntime } from "emulates/stripe"
 import { db } from "./data.ts"
 
 // The Stripe SDK your application already uses. Only its HTTP client changes:
 // requests reach the emulator in this process instead of api.stripe.com.
 const emulator = createRuntime()
-export const stripe = new Stripe("sk_test_mockingbird", {
+export const stripe = new Stripe("sk_test_emulates", {
   httpClient: Stripe.createFetchHttpClient((url: string, init: RequestInit) =>
     emulator.fetch(new Request(url, init)),
   ),
@@ -291,7 +291,7 @@ handlers needed by [Next.js App Router](https://nextjs.org/docs/app/api-referenc
 
 ```ts
 // app/api/mock/google/[...path]/route.ts
-import { createRuntime } from "@crvouga/mockingbird-service-google"
+import { createRuntime } from "emulates/google"
 
 const google = createRuntime({
   fixtures: { users: [{ email: "fixture@example.test", name: "Fixture" }] },
@@ -306,7 +306,7 @@ In Nuxt/Nitro with [h3 v1](https://v1.h3.dev/utils/request), use
 `defineEventHandler(event => handler.fetch(toWebRequest(event)))` with
 `handler = google.mount("/api/mock/google")`; import `toWebRequest` from `h3`. With
 [h3 v2](https://h3.dev/guide/api/h3event), pass `event.req` directly. Only the selected provider
-package is required by Mockingbird. Keep the runtime outside the per-request function.
+package is required by Emulates. Keep the runtime outside the per-request function.
 
 OIDC discovery advertises the incoming origin and mount path; namespace carrier paths remain
 usable underneath the mount. Local OAuth forms, redirects, cookies, pagination links and the
@@ -317,23 +317,23 @@ Slack's Node listener.
 
 ## Run a fleet
 
-A fleet is several emulators started together from one `mockingbird.json`: one command starts
+A fleet is several emulators started together from one `emulates.json`: one command starts
 each emulator on its own port, with one controller to reset, snapshot and
 [namespace](admin-controls/NAMESPACES.md) them together, and one dashboard for their admin UIs
 and the notifications your app sends. Use it when your app talks to more than one service, or
 when it takes base URLs rather than a `fetch`.
 
 This fleet runs Stripe for payments, Twilio for SMS and WhatsApp, and Resend for email. Swap in
-the emulators your app calls: a service is named by its package suffix
-(`@crvouga/mockingbird-service-stripe` is `stripe`). Node 22 or newer.
+the emulators your app calls: a service is named by its service name
+(`emulates/stripe` is `stripe`). Node 22 or newer.
 
-1. **Install** the fleet tool and one package per emulator:
+1. **Install** the emulates package:
 
    ```bash
-   npm install -D @crvouga/mockingbird-fleet @crvouga/mockingbird-service-stripe @crvouga/mockingbird-service-twilio @crvouga/mockingbird-service-resend
+   npm install -D emulates
    ```
 
-2. **Declare** the fleet in `mockingbird.json`, next to your `package.json`:
+2. **Declare** the fleet in `emulates.json`, next to your `package.json`:
 
    ```json
    {
@@ -349,7 +349,7 @@ the emulators your app calls: a service is named by its package suffix
 3. **Start** it. One process runs every emulator, the controller and the dashboard; Ctrl+C stops them all:
 
    ```bash
-   npx mockingbird-fleet serve --config mockingbird.json --dashboard --ready-file ready.json
+   npx emulates serve --config emulates.json --dashboard --ready-file ready.json
    # fleet ready: http://127.0.0.1:9000/__admin/fleet
    # dashboard:   http://127.0.0.1:8790
    ```
@@ -364,7 +364,7 @@ the emulators your app calls: a service is named by its package suffix
    ```
 
    The variable names are your application's own, except `RESEND_BASE_URL`. Each
-   [package README](https://mockingbird.codes/services) shows the SDK option to set.
+   [package README](https://emulates.dev/services) shows the SDK option to set.
 
 5. **Open the dashboard** at `http://127.0.0.1:8790`. The **Emulators** tab is every emulator's
    admin UI: state, clock, faults, request journal and snapshots. The **Notifications** tab shows
@@ -382,7 +382,7 @@ curl http://127.0.0.1:9002/api/2010-04-01/Accounts/AC000000000000000000000000000
 
 ### What the fleet gives you
 
-- **One config, one process.** `mockingbird.json` is the whole stack: HTTP emulators, PostgreSQL
+- **One config, one process.** `emulates.json` is the whole stack: HTTP emulators, PostgreSQL
   and Redis. A failed boot names the service and closes the listeners that already started.
 - **A port per emulator.** Each emulator has its own listener. Give it a fixed port, or
   `"port": 0` for a free one so parallel fleets never collide; `ready.json` (`--ready-file`, or
@@ -412,7 +412,7 @@ curl -X POST http://127.0.0.1:9000/__admin/fleet/namespaces/default/snapshots/<i
 
 Each emulator also answers its own [admin controls](ADMIN_CONTROLS.md) on its own port
 (`http://127.0.0.1:9001/__admin/...`), and a request can pick a
-[namespace](admin-controls/NAMESPACES.md) with `x-mockingbird-namespace`, so parallel test workers
+[namespace](admin-controls/NAMESPACES.md) with `x-emulates-namespace`, so parallel test workers
 share one fleet without sharing state. [Fleets](FLEETS.md) covers the configuration, discovery,
 the controller's routes, archives and the dashboard.
 
@@ -439,8 +439,8 @@ typed `fixtures` shape from a JSON file in the CLI:
 ```
 
 ```bash
-mockingbird-google serve --fixtures google-fixtures.json --port 8901
-mockingbird-google serve --fixtures google-fixtures.json --base-url https://preview.example.test/google
+emulates-google serve --fixtures google-fixtures.json --port 8901
+emulates-google serve --fixtures google-fixtures.json --base-url https://preview.example.test/google
 ```
 
 Fleet entries accept inline `fixtures` and `baseUrl`; see [Fleets](FLEETS.md). Fixtures replay
@@ -456,7 +456,7 @@ and reuse the returned fixtures; the generated keys are returned only to your co
 explicitly supplied keys are excluded:
 
 ```ts
-import { createRuntime, prepareFixtures } from "@crvouga/mockingbird-service-github"
+import { createRuntime, prepareFixtures } from "emulates/github"
 
 const prepared = await prepareFixtures({
   apps: [{ app_id: 12345, slug: "fixture-app", name: "Fixture App" }],
@@ -480,7 +480,7 @@ Pick one slow or flaky test. Record the existing time, change only its dependenc
 same assertions locally and in CI. Check [parallel PostgreSQL workers](PARALLEL_POSTGRES.md),
 [Playwright email verification](PLAYWRIGHT_WITHOUT_DOCKER.md) or [S3 uploads](S3_WITHOUT_AWS.md)
 for examples. Coding agents can follow the
-[Mockingbird integration skill](https://github.com/crvouga-organization/mockingbird/blob/main/.agents/commands/mockingbird.md).
+[Emulates integration skill](https://github.com/crvouga-organization/emulates/blob/main/.agents/commands/emulates.md).
 
-[Share a working setup or ask for migration help](https://github.com/crvouga-organization/mockingbird/issues/new?template=adoption.md).
+[Share a working setup or ask for migration help](https://github.com/crvouga-organization/emulates/issues/new?template=adoption.md).
 Include only public or synthetic examples.

@@ -1,5 +1,5 @@
-import { Collection, opaqueToken } from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+import { Collection, opaqueToken } from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 
 export type ProjectRecord = {
   id: string

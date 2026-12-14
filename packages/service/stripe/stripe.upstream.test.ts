@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test"
-import { createDevResources } from "@crvouga/mockingbird-preview"
+import { createDevResources } from "@crvouga/emulates-preview"
 import {
   createDevProxy,
   devProviders,
   NON_PROD_PATTERNS,
-} from "@crvouga/mockingbird-preview/dev-proxy"
+} from "@crvouga/emulates-preview/dev-proxy"
 import Stripe from "stripe"
 import { createRuntime } from "./src/runtime.js"
 
@@ -139,9 +139,7 @@ test("dev resources end to end: stripe-node → emulator → dev proxy → Strip
   expect(outgoing.url).toBe("https://api.stripe.com/v1/customers")
   expect(outgoing.method).toBe("POST")
   expect(outgoing.headers.get("authorization")).toBe(`Bearer ${REAL_KEY}`)
-  expect([...outgoing.headers.keys()].filter((name) => name.startsWith("x-mockingbird-"))).toEqual(
-    [],
-  )
+  expect([...outgoing.headers.keys()].filter((name) => name.startsWith("x-emulates-"))).toEqual([])
   expect([...outgoing.headers.values()].join(" ")).not.toContain("sk_test_fake_browser_key")
   expect(outgoing.headers.get("stripe-version")).toBeTruthy()
   expect(await outgoing.text()).toBe("email=ada%40example.test")

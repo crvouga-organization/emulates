@@ -2,7 +2,7 @@ import type { SqliteClient } from "./client.js"
 import { type Migration, migrate } from "./migrate.js"
 
 /**
- * Core Mockingbird service schema: namespaced JSON records and counters.
+ * Core Emulates service schema: namespaced JSON records and counters.
  *
  * Applied on every service boot via {@link migrateCore}.
  */
@@ -10,7 +10,7 @@ export const CORE_MIGRATIONS: readonly Migration[] = [
   {
     id: "20260322_core_records_sequences",
     sql: `
-      CREATE TABLE IF NOT EXISTS mockingbird_records (
+      CREATE TABLE IF NOT EXISTS emulates_records (
         namespace TEXT NOT NULL,
         collection TEXT NOT NULL,
         id TEXT NOT NULL,
@@ -18,9 +18,9 @@ export const CORE_MIGRATIONS: readonly Migration[] = [
         value TEXT NOT NULL,
         PRIMARY KEY (namespace, collection, id)
       );
-      CREATE INDEX IF NOT EXISTS mockingbird_records_seq
-        ON mockingbird_records (namespace, collection, seq);
-      CREATE TABLE IF NOT EXISTS mockingbird_sequences (
+      CREATE INDEX IF NOT EXISTS emulates_records_seq
+        ON emulates_records (namespace, collection, seq);
+      CREATE TABLE IF NOT EXISTS emulates_sequences (
         namespace TEXT NOT NULL,
         name TEXT NOT NULL,
         kind TEXT NOT NULL,
@@ -30,21 +30,6 @@ export const CORE_MIGRATIONS: readonly Migration[] = [
     `,
   },
 ]
-
-/**
- * Table and index names from the unfinished product rename.
- * Renamed in place so a database created under those names keeps its rows.
- */
-const LEGACY_TABLES = [
-  ["emulates_records", "mockingbird_records"],
-  ["emulators_records", "mockingbird_records"],
-  ["emulates_sequences", "mockingbird_sequences"],
-  ["emulators_sequences", "mockingbird_sequences"],
-] as const
-const LEGACY_INDEXES = [
-  ["emulates_records_seq", "mockingbird_records_seq"],
-  ["emulators_records_seq", "mockingbird_records_seq"],
-] as const
 
 const namesOf = (sqlite: SqliteClient, type: "table" | "index"): Set<string> =>
   new Set(
@@ -59,28 +44,29 @@ export const migrateCore = (sqlite: SqliteClient): void => {
   migrate(sqlite, CORE_MIGRATIONS)
   const tables = namesOf(sqlite, "table")
   const indexes = namesOf(sqlite, "index")
+  if (tables.has("emulates_records") && tables.has("emulates_sequences")) return
+  // A database that already recorded the core migration can have a previous prefix.
+  // Only accept an unambiguous pair with the corresponding core sequence index.
+  const candidates = [...tables]
+    .filter((name) => /^[a-z]+_records$/.test(name))
+    .map((name) => name.slice(0, -8))
+    .filter((prefix) => tables.has(prefix + "_sequences") && indexes.has(prefix + "_records_seq"))
+  const [prefix] = candidates
+  if (!prefix || candidates.length !== 1) throw Error("Cannot identify existing core tables")
   sqlite.transaction(() => {
-    for (const [from, to] of LEGACY_TABLES) {
-      if (!tables.has(from) || tables.has(to)) continue
-      sqlite.exec(`ALTER TABLE ${from} RENAME TO ${to}`)
-      tables.delete(from)
-      tables.add(to)
-    }
-    for (const [from, to] of LEGACY_INDEXES) {
-      if (!indexes.has(from) || indexes.has(to)) continue
-      // The sqlite port accepts ALTER TABLE, not ALTER INDEX.
-      sqlite.exec(`DROP INDEX ${from}`)
-      sqlite.exec(`CREATE INDEX ${to} ON mockingbird_records (namespace, collection, seq)`)
-      indexes.delete(from)
-      indexes.add(to)
-    }
+    sqlite.exec(`ALTER TABLE ${prefix}_records RENAME TO emulates_records`)
+    sqlite.exec(`ALTER TABLE ${prefix}_sequences RENAME TO emulates_sequences`)
+    sqlite.exec(`DROP INDEX ${prefix}_records_seq`)
+    sqlite.exec(
+      "CREATE INDEX emulates_records_seq ON emulates_records (namespace, collection, seq)",
+    )
   })
 }
 
 /** Delete every record and sequence belonging to `namespace`. */
 export const clearNamespace = (sqlite: SqliteClient, namespace: string): void => {
   sqlite.transaction(() => {
-    sqlite.prepare("DELETE FROM mockingbird_records WHERE namespace = ?").run(namespace)
-    sqlite.prepare("DELETE FROM mockingbird_sequences WHERE namespace = ?").run(namespace)
+    sqlite.prepare("DELETE FROM emulates_records WHERE namespace = ?").run(namespace)
+    sqlite.prepare("DELETE FROM emulates_sequences WHERE namespace = ?").run(namespace)
   })
 }

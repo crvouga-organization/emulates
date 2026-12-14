@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-openai
+# emulates/openai
 
-> **OpenAI emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/openai).
+> **OpenAI emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/openai).
 
 A **wip**, portable, entirely local OpenAI emulator for Chat Completions, function tool loops,
 Chat SSE streams, embeddings, models, files and staged uploads. Verified with unmodified
@@ -10,7 +10,7 @@ It makes no inference calls and requires no vendor account or billed API key.
 ## Install
 
 ```sh
-bun add @crvouga/mockingbird-service-openai
+bun add emulates
 ```
 
 ## Usage
@@ -19,7 +19,7 @@ The examples use the official `openai@7.27.0` SDK.
 
 ```ts
 import OpenAI from "openai"
-import { createRuntime, DEFAULT_TOKEN } from "@crvouga/mockingbird-service-openai"
+import { createRuntime, DEFAULT_TOKEN } from "emulates/openai"
 
 // Test setup: the emulator, scripted with the reply the test expects.
 const emulator = createRuntime({
@@ -51,8 +51,8 @@ Use the explicit `.chat()` provider: the provider's default model uses the Respo
 ```ts
 import { createOpenAI } from "@ai-sdk/openai"
 import { generateText } from "ai"
-import { createServer } from "@crvouga/mockingbird-service-openai/server"
-import { DEFAULT_TOKEN } from "@crvouga/mockingbird-service-openai"
+import { createServer } from "emulates/openai/server"
+import { DEFAULT_TOKEN } from "emulates/openai"
 
 const server = await createServer({
   scripts: [{ kind: "chat", message: { role: "assistant", content: "Fixture answer" } }],
@@ -66,7 +66,7 @@ try {
 ```
 
 `openai` also accepts `baseURL: server.url + "/v1"` and the fixture `apiKey`.
-The CLI is `mockingbird-openai serve --port 8813`. `createServer()` defaults to an ephemeral port.
+The CLI is `emulates-openai serve --port 8813`. `createServer()` defaults to an ephemeral port.
 
 ## Routes and persisted behavior
 
@@ -134,13 +134,13 @@ to 20 MiB and bounds files/uploads/parts locally; it is not a production quota.
 All records use SQLite Collections and IdSequence; lifecycle timestamps/expiry use the shared
 clock. Each namespace receives constructor `scripts`, `models`, `files` fixtures; reset restores
 them. Files accept `{ id?, filename, purpose, bytes: string | number[], expires_at? }`.
-Use `x-mockingbird-namespace`, `/__admin/ns/{namespace}/v1/...`, or shared credential registration
+Use `x-emulates-namespace`, `/__admin/ns/{namespace}/v1/...`, or shared credential registration
 for SDKs. Timeline branches/checkpoints reuse the shared runtime and keep their state isolated.
 
 ## Controls, failures and privacy
 
 `DEFAULT_ADMIN_KEY` is `fixture-openai-admin`. Admin data routes require
-`x-mockingbird-admin-key`; configure a nonempty `adminKey` to replace it. A custom `adminPrefix`
+`x-emulates-admin-key`; configure a nonempty `adminKey` to replace it. A custom `adminPrefix`
 relocates all controls and the namespace path carrier. Shared clock, fault, reset, journal,
 state, credential, metrics and Timeline routes remain available.
 
@@ -192,7 +192,7 @@ inferred from a live provider.
   levels, 10,000 synthesis steps, 10,000 characters per generated string and 1,000 elements per
   generated array; script validation is bounded to 64 value levels. Keywords/formats outside
   this subset, external references, constraints beside `$ref`, or an unsynthesizable schema
-  return 400 with `code: "mockingbird_unsupported"`. These are emulator limitations, not claimed
+  return 400 with `code: "emulates_unsupported"`. These are emulator limitations, not claimed
   vendor errors. Malformed schemas and mismatching scripts return `invalid_request_error`.
 - `max_tokens` and `max_completion_tokens` are positive integer caps per choice; supplying both
   returns 400. Without explicit script completion usage, the cap preserves a prefix of at most

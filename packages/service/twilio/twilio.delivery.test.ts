@@ -52,7 +52,7 @@ const harness = () => {
         method: "POST",
         headers: {
           authorization: `Basic ${btoa(`${account}:${token}`)}`,
-          "x-mockingbird-namespace": namespace,
+          "x-emulates-namespace": namespace,
         },
         body: new URLSearchParams({ From: sender, To: to, Body: "private body", ...input }),
       }),

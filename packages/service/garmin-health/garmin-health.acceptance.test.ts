@@ -832,7 +832,7 @@ describe("controls and webhooks (behavior 13 and the test controls)", () => {
     const put = await runtime.fetch(
       new Request(`${ORIGIN}/__admin/webhook-base-url`, {
         method: "PUT",
-        headers: { "content-type": "application/json", "x-mockingbird-namespace": "a" },
+        headers: { "content-type": "application/json", "x-emulates-namespace": "a" },
         body: JSON.stringify({
           baseUrl: "http://other.test/hooks/",
           clientId: "app-a",
@@ -864,7 +864,7 @@ describe("controls and webhooks (behavior 13 and the test controls)", () => {
           {
             headers: {
               authorization: `Bearer ${SEEDED.accessToken}`,
-              "x-mockingbird-namespace": namespace,
+              "x-emulates-namespace": namespace,
             },
           },
         ),
@@ -971,7 +971,7 @@ describe("namespaces (behavior 14)", () => {
         headers: {
           authorization: `Bearer ${SEEDED.accessToken}`,
           "content-type": "application/json",
-          "x-mockingbird-namespace": namespace,
+          "x-emulates-namespace": namespace,
           ...init.headers,
         },
       }),
@@ -1088,7 +1088,7 @@ describe("namespaces (behavior 14)", () => {
     signOut(consumer)
     const inA = new GarminConsumer(
       (request) => {
-        request.headers.set("x-mockingbird-namespace", "a")
+        request.headers.set("x-emulates-namespace", "a")
         return runtime.fetch(request)
       },
       ORIGIN,
@@ -1098,7 +1098,7 @@ describe("namespaces (behavior 14)", () => {
     await connect(
       {
         fetch: (r) => {
-          r.headers.set("x-mockingbird-namespace", "a")
+          r.headers.set("x-emulates-namespace", "a")
           return runtime.fetch(r)
         },
       },

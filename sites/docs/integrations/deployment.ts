@@ -3,16 +3,16 @@ import { localSourceManifest } from "../src/lib/deployment.ts"
 
 /** Freeze source identity into the image's prerendered health endpoint. */
 export function deployment(repoRoot: string): AstroIntegration {
-  const id = "virtual:mockingbird/deployment"
+  const id = "virtual:emulates/deployment"
   return {
-    name: "mockingbird-deployment",
+    name: "emulates-deployment",
     hooks: {
       "astro:config:setup": ({ updateConfig }) => {
         updateConfig({
           vite: {
             plugins: [
               {
-                name: "mockingbird-deployment-manifest",
+                name: "emulates-deployment-manifest",
                 resolveId(name) {
                   return name === id ? `\0${id}` : undefined
                 },

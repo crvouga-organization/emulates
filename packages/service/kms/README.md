@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-kms
+# emulates/kms
 
-> **Amazon Key Management Service emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/kms).
+> **Amazon Key Management Service emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/kms).
 
 Stateful local emulator of Amazon Key Management Service. ESM; Node 22+ or Bun 1.2+.
 
@@ -8,7 +8,7 @@ Stateful local emulator of Amazon Key Management Service. ESM; Node 22+ or Bun 1
 
 ```ts
 import { CreateKeyCommand, DecryptCommand, EncryptCommand, KMSClient } from "@aws-sdk/client-kms"
-import { createServer } from "@crvouga/mockingbird-service-kms/server"
+import { createServer } from "emulates/kms/server"
 
 // Test setup: the KMS client your application already uses, pointed at the emulator.
 const server = await createServer()
@@ -44,7 +44,7 @@ No LocalStack run is recorded for this integration. The parity command is a boun
 ## Install
 
 ```sh
-bun add @crvouga/mockingbird-service-kms
+bun add emulates
 ```
 
 ## API

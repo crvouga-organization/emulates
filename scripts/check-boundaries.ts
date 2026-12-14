@@ -2,7 +2,7 @@
  * Workspace boundary gate.
  *
  * Runs from the repo root. Guards the intra-workspace dependency graph:
- *   1. every internal `@crvouga/mockingbird-*` dependency resolves to an
+ *   1. every internal `@crvouga/emulates-*` dependency resolves to an
  *      actual workspace package (no dangling refs),
  *   2. the internal dependency graph is acyclic (no runtime cycles),
  *   3. a workspace package never depends on itself,
@@ -12,11 +12,11 @@
  *      into another workspace package declares that package too,
  *   5. a published package never needs a private one at runtime (npm consumers
  *      could not install it),
- *   6. every workspace package is named `@crvouga/mockingbird` or
- *      `@crvouga/mockingbird-<kebab-case>` (hard rule: one npm naming convention),
+ *   6. every workspace package is named `@crvouga/emulates` or
+ *      `@crvouga/emulates-<kebab-case>` (hard rule: one npm naming convention),
  *   7. emulator services, the shared runtime and the neutral tools (fleet, notifications) are
  *      published; a service that imports private helper packages builds with
- *      scripts/bundle-service.ts and depends on @crvouga/mockingbird-runtime, which ships the
+ *      scripts/bundle-service.ts and depends on @crvouga/emulates-runtime, which ships the
  *      runtime helpers once; anything else is inlined into its `dist`.
  *      Postgres and SQLite bundle the same way from scripts/build.ts.
  *
@@ -46,9 +46,9 @@ type Pkg = {
   build: string | undefined
 }
 
-const INTERNAL = /^@crvouga\/mockingbird(?:[-/].*)?$/
-const PACKAGE_NAME = /^@crvouga\/mockingbird(?:-[a-z0-9]+)*$/
-const SERVICE_NAME = /^@crvouga\/mockingbird-service-[a-z0-9]+(?:-[a-z0-9]+)*$/
+const INTERNAL = /^@crvouga\/emulates(?:[-/].*)?$/
+const PACKAGE_NAME = /^@crvouga\/emulates(?:-[a-z0-9]+)*$/
+const SERVICE_NAME = /^@crvouga\/emulates-service-[a-z0-9]+(?:-[a-z0-9]+)*$/
 const BUNDLE_BUILD = /\bbun (?:\.\.\/)+scripts\/bundle-service\.ts$/
 const BUILTIN = /^(?:(?:node|bun|deno):|bun$|stream\/web$|assert$)/
 const VALID_SPECIFIER = /^(?:@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*(?:\/[^\s"']+)*$/i
@@ -81,21 +81,21 @@ for (const dir of packageDirs) {
   const pkg = JSON.parse(await Bun.file(join(dir, "package.json")).text()) as {
     name?: string
     private?: boolean
-    publishConfig?: { access?: string }
+    emulatesEntry?: boolean
     dependencies?: Record<string, string>
     devDependencies?: Record<string, string>
     peerDependencies?: Record<string, string>
-    mockingbird?: { layer?: string; runtime?: string }
+    emulates?: { layer?: string; runtime?: string }
     scripts?: Record<string, string>
   }
   if (!pkg.name) continue
   packages.set(pkg.name, {
     dir,
     name: pkg.name,
-    layer: pkg.mockingbird?.layer ?? "unknown",
-    runtime: pkg.mockingbird?.runtime ?? "portable",
-    private: pkg.private === true,
-    public: pkg.private !== true && pkg.publishConfig?.access === "public",
+    layer: pkg.emulates?.layer ?? "unknown",
+    runtime: pkg.emulates?.runtime ?? "portable",
+    private: !pkg.emulatesEntry,
+    public: pkg.emulatesEntry === true,
     dependencies: new Set(Object.keys(pkg.dependencies ?? {})),
     devDependencies: new Set(Object.keys(pkg.devDependencies ?? {})),
     peerDependencies: new Set(Object.keys(pkg.peerDependencies ?? {})),
@@ -109,20 +109,20 @@ console.log(`boundaries: ${packages.size} workspace packages`)
 for (const pkg of packages.values()) {
   if (!PACKAGE_NAME.test(pkg.name)) {
     fail(
-      `${relative(root, pkg.dir)}: package name "${pkg.name}" must be @crvouga/mockingbird or @crvouga/mockingbird-<kebab-case>`,
+      `${relative(root, pkg.dir)}: package name "${pkg.name}" must be @crvouga/emulates or @crvouga/emulates-<kebab-case>`,
     )
   }
 }
 
 // 7. publish emulator services, the shared runtime and the explicit neutral tools.
-const RUNTIME = "@crvouga/mockingbird-runtime"
+const RUNTIME = "@crvouga/emulates-runtime"
 const PUBLISHED_TOOLS = new Set([
   RUNTIME,
-  "@crvouga/mockingbird-fleet",
-  "@crvouga/mockingbird-notifications",
-  "@crvouga/mockingbird-adapter-browser",
-  "@crvouga/mockingbird-preview",
-  "@crvouga/mockingbird-ui",
+  "@crvouga/emulates-fleet",
+  "@crvouga/emulates-notifications",
+  "@crvouga/emulates-adapter-browser",
+  "@crvouga/emulates-preview",
+  "@crvouga/emulates-ui",
 ])
 for (const pkg of packages.values()) {
   if (pkg.public && !SERVICE_NAME.test(pkg.name) && !PUBLISHED_TOOLS.has(pkg.name)) {
@@ -397,7 +397,7 @@ for (const file of files) {
     )
   }
   if (rel !== "packages/core/src/timeline.ts" && /\bclass\s+Timeline\b/.test(text)) {
-    fail(`${rel} declares a competing Timeline; extend @crvouga/mockingbird-core Timeline instead`)
+    fail(`${rel} declares a competing Timeline; extend @crvouga/emulates-core Timeline instead`)
   }
   if (
     /^packages\/service\/(?!core\/)[^/]+\/src\/runtime\.ts$/.test(rel) &&

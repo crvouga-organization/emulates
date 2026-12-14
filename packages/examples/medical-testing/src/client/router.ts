@@ -32,7 +32,7 @@ export const navigate = (route: Route): void => {
   for (const listener of listeners) listener()
 }
 
-/** Client-side navigation for HeroUI links (`MockingbirdProvider navigate`). */
+/** Client-side navigation for HeroUI links (`EmulatesProvider navigate`). */
 export const navigateHref = (href: string): void => {
   const route = routeOf(href.slice(href.indexOf("#")))
   if (route) navigate(route)

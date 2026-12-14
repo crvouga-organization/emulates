@@ -9,7 +9,7 @@ export const articles: Draft[] = [
   "parallel-postgres",
   "s3-without-aws",
   "disposable-demo",
-  "mockingbird-testcontainers-localstack",
+  "emulates-testcontainers-localstack",
 ].map((id) => {
   const file = id.toUpperCase().replaceAll("-", "_")
   const markdown = readFileSync(join(import.meta.dir, "../../../docs", `${file}.md`), "utf8")

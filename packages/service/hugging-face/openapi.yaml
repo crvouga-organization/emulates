@@ -8,7 +8,7 @@ paths:
   "/{owner}/{repo}/resolve/{revision}/{filename}":
     get:
       operationId: Resolve
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false

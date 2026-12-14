@@ -1,4 +1,4 @@
-import { mount } from "@crvouga/mockingbird-ui/react/client";
+import { mount } from "@crvouga/emulates-ui/react/client";
 import { StrictMode } from "react";
 import { App } from "./App.tsx";
 import "./app.css";

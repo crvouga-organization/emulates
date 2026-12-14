@@ -5,7 +5,7 @@ import {
   PageHeader,
   FirstLoad as SharedFirstLoad,
   useHold,
-} from "@crvouga/mockingbird-ui/react"
+} from "@crvouga/emulates-ui/react"
 import { ArrowRotateRight, Eye } from "@gravity-ui/icons"
 import {
   Alert,
@@ -50,7 +50,7 @@ import { initialResource, resourceFor, resourceReducer } from "./resource.js"
 const LIVE_REFRESH_MS = 1_500
 
 /** The admin controls guide. Each control has a page of its own under it. */
-const GUIDE = "https://mockingbird.codes/docs/admin-controls"
+const GUIDE = "https://emulates.dev/docs/admin-controls"
 
 /* -------------------------------------------------------------------------------------------------
  * Chrome: where overlays render, transient notices, and confirmations.
@@ -187,7 +187,7 @@ export function Chrome({ children }: { children: ReactNode }) {
           </AlertDialog.Dialog>
         </AlertDialog.Container>
       </AlertDialog.Backdrop>
-      <div ref={setPortal} data-mockingbird-admin-portal />
+      <div ref={setPortal} data-emulates-admin-portal />
     </ChromeContext>
   )
 }

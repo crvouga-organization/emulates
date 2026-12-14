@@ -1,4 +1,4 @@
-import { type Listening, listen, type ServeTarget } from "@crvouga/mockingbird-adapter-node"
+import { type Listening, listen, type ServeTarget } from "@crvouga/emulates-adapter-node"
 import { createRuntime, type WearablesRuntime, type WearablesRuntimeOptions } from "./runtime.js"
 export const DEFAULT_PORT = 8928
 export type WearablesServerOptions = WearablesRuntimeOptions & { port?: number; host?: string }

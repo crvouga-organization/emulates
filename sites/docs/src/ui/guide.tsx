@@ -1,4 +1,4 @@
-import { PageHeader } from "@crvouga/mockingbird-ui/react"
+import { PageHeader } from "@crvouga/emulates-ui/react"
 import { Link } from "@heroui/react"
 import type { ReactNode } from "react"
 import { Icon } from "./icon.tsx"

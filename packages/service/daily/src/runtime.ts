@@ -13,8 +13,8 @@ import {
   signers,
   type WebhookEndpoint,
   type WebhookHub,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { dailyBrowserScript } from "./generated/browser-script.js"
 import { document } from "./generated/openapi.js"
 import {
@@ -158,7 +158,7 @@ export type DailyRuntime = ServiceRuntime<DailyAPI> & { readonly webhooks: Webho
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
 const adminError = (status: number, message: string) =>
-  json(status, { error: { type: "mockingbird_admin", message } })
+  json(status, { error: { type: "emulates_admin", message } })
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
@@ -429,7 +429,7 @@ const adminRoutes = (runtime: ServiceRuntime<DailyAPI>): AdminRoutes => ({
 })
 
 /**
- * The Daily mock with Mockingbird's full service contract: `/__admin/health`, `/__admin/*`, namespaces
+ * The Daily mock with Emulates’ full service contract: `/__admin/health`, `/__admin/*`, namespaces
  * by header, by `/__admin/ns/<name>` prefix on `DAILY_API_BASE_URL`, or by API key
  * (`PUT /__admin/credentials {"credentials": {"<DAILY_API_KEY>": "<namespace>"}}`), clock
  * control, fault presets, signed webhooks and a request journal.
@@ -484,10 +484,10 @@ export const createRuntime = (options: DailyRuntimeOptions = {}): DailyRuntime =
       const configuration = {
         baseUrl: url.origin,
         adminPrefix: options.adminPrefix ?? "/__admin",
-        headers: { "x-mockingbird-namespace": namespace },
+        headers: { "x-emulates-namespace": namespace },
       }
       return new Response(
-        `${dailyBrowserScript}\nMockingbirdDaily.install(${JSON.stringify(configuration)});`,
+        `${dailyBrowserScript}\nEmulatesDaily.install(${JSON.stringify(configuration)});`,
         {
           headers: {
             "content-type": "text/javascript; charset=utf-8",

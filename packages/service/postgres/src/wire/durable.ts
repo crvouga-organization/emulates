@@ -10,7 +10,7 @@
  */
 // The PGMM codec registers itself on load; this entry can be the only one a process imports.
 import "../serialization/codec.ts";
-import { encodeDurableCheckpoint, encodeDurableDelta, isDurableJournal } from "@crvouga/mockingbird-core";
+import { encodeDurableCheckpoint, encodeDurableDelta, isDurableJournal } from "@crvouga/emulates-core";
 import { decodeBufferedDatabase, wireCodec } from "../api/buffered.ts";
 import { type Database, requireCodec } from "../api/database.ts";
 import { Snapshot } from "../api/snapshot.ts";

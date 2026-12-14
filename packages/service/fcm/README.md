@@ -1,19 +1,19 @@
-# @crvouga/mockingbird-service-fcm
+# emulates/fcm
 
-> **Firebase Cloud Messaging emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/fcm).
+> **Firebase Cloud Messaging emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/fcm).
 
 Stateful emulator of the **Firebase Cloud Messaging HTTP v1** send API (`POST /v1/projects/{project_id}/messages:send`), the call `firebase-admin` makes. Projects, access tokens, and registration tokens are fixtures. There is no FCM sandbox. This package is `status: "wip"`.
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/fcm/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/fcm/SUPPORT.md)
 - The contract (`openapi.yaml`) is hand-authored from the FCM REST reference and firebase-admin 12.7.0 / 13.5.0.
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-fcm
+npm install -D emulates
 ```
 
-ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with `npx mockingbird-fcm serve`, `createServer` from `./server` (Node), or `createRuntime` with any Fetch server.
+ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with `npx emulates-fcm serve`, `createServer` from `./server` (Node), or `createRuntime` with any Fetch server.
 
 ## Usage
 
@@ -22,8 +22,8 @@ ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with `npx m
 ```ts
 import { deleteApp, initializeApp } from "firebase-admin/app"
 import { getMessaging } from "firebase-admin/messaging"
-import { createServer } from "@crvouga/mockingbird-service-fcm/server"
-import { createAdminTransport } from "@crvouga/mockingbird-service-fcm/admin"
+import { createServer } from "emulates/fcm/server"
+import { createAdminTransport } from "emulates/fcm/admin"
 
 // Test setup: the emulator, plus a credential and an agent that reach it.
 const fcm = await createServer()
@@ -57,7 +57,7 @@ await fcm.close()
 | Route | Behaviour |
 | --- | --- |
 | `POST /v1/projects/{project_id}/messages:send` | Bearer required. Body `{ message, validate_only? }`. One registration `token` (topic and condition are rejected). Success is `{ name: "projects/{project_id}/messages/{id}" }`. Errors are a Google RPC envelope. `validate_only: true` validates and returns a name without storing anything. |
-| `GET /__admin/health` | Liveness, plus the `x-mockingbird` header on every response. |
+| `GET /__admin/health` | Liveness, plus the `x-emulates` header on every response. |
 
 ### Admin
 
@@ -100,7 +100,7 @@ Logical message time is `clockOffsetMs` plus the process-wide runtime clock. `PO
 
 ### Namespaces
 
-`x-mockingbird-namespace`, a `/__admin/ns/<name>/` prefix, or `PUT /__admin/credentials` (bearer → namespace). A bearer listed in `settings.credentials` authorizes only that project. `strict: true` rejects bearers that are not listed. Webhooks: none. The device inbox is a test control, not a callback.
+`x-emulates-namespace`, a `/__admin/ns/<name>/` prefix, or `PUT /__admin/credentials` (bearer → namespace). A bearer listed in `settings.credentials` authorizes only that project. `strict: true` rejects bearers that are not listed. Webhooks: none. The device inbox is a test control, not a callback.
 
 ### SDK error codes
 
@@ -134,11 +134,11 @@ firebase-admin maps `error.details[].errorCode` when `@type` is `type.googleapis
 | `createServer`, `serveTarget`, `DEFAULT_PORT` (`./server`) | Node | Serve over `node:http`. CLI flag `--strict`. Port 8826. |
 | `createAdminTransport` (`./admin`) | Node | `{ origin, token? }` → `{ credential, agent, port, close }`. `agent` is an `https.Agent` aimed at the emulator. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).
 
 ### Hosts without sockets
 
-`@crvouga/mockingbird-service-fcm/admin-fetch` exports `createAdminCredential({ token? })`,
+`emulates/fcm/admin-fetch` exports `createAdminCredential({ token? })`,
 `fcmHosts`, and `routeAdminRequest(runtime)`. This entry has no Node imports. Pass the credential
 and an explicit `projectId` to `initializeApp`; it returns a local fixture token with a 3600-second
 lifetime without contacting OAuth. For strict mode, register that token under
@@ -165,7 +165,7 @@ HTTP/2 path remains unsupported; call `enableLegacyHttpTransport()` before multi
 `createRuntime({ upstream: { baseUrl: "https://fcm.googleapis.com", fetch, rewriteAuth? } })`
 accepts a host-owned transport. It starts emulated; `PUT /__admin/upstream` with
 `{ "mode": "forward" }` switches the calling namespace, and `{ "mode": "emulated" }`
-switches it back. `x-mockingbird-upstream: forward` selects one request. The host's optional
+switches it back. `x-emulates-upstream: forward` selects one request. The host's optional
 `rewriteAuth(Request)` replaces fixture authentication and returns the outgoing Request.
 No credential acquisition, provider account or billing integration is included.
 

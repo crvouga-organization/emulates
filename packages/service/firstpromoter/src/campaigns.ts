@@ -1,4 +1,4 @@
-import { jsonRes } from "@crvouga/mockingbird-service"
+import { jsonRes } from "@crvouga/emulates-service"
 import type { Campaign, CampaignReward, FirstPromoterState } from "./state.js"
 
 /**

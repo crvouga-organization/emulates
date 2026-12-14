@@ -6,8 +6,8 @@ strings in `tcpUrls` keyed by service. `databaseUrl` remains an alias for
 
 ## Transport and routing
 
-The relay terminates TLS on db.mockingbird.codes and dials only the fixed
-fleet.mockingbird.codes endpoint over certificate-verified WSS. Every minute it
+The relay terminates TLS on db.emulates.dev and dials only the fixed
+fleet.emulates.dev endpoint over certificate-verified WSS. Every minute it
 fetches the listener list from `/v1/tcp/listeners`. It validates the entire list
 and binds new ports before swapping listeners. Fetch, validation and bind failures
 keep the previous list. Removing a listener leaves existing connections running.
@@ -21,7 +21,7 @@ discards the control socket and connects directly to `/v1/<service>` with the
 capability in a header. This costs two Worker upgrades and additional handshake
 round trips. Steady-state traffic goes directly to the Fleet Durable Object.
 
-The data connection also carries the client's address in `x-mockingbird-client`.
+The data connection also carries the client's address in `x-emulates-client`.
 The Worker accepts it only from the relay's own address and charges that client's
 [fair share](../../sites/fleet/README.md#abuse-resistance) of each TCP shard.
 The Worker interprets the PostgreSQL SSLRequest and password. The Fleet object
@@ -52,7 +52,7 @@ client bytes, routing headers or upstream error bodies.
 ```js
 import pg from "pg"
 
-const response = await fetch("https://fleet.mockingbird.codes/v1/fleets", { method: "POST" })
+const response = await fetch("https://fleet.emulates.dev/v1/fleets", { method: "POST" })
 if (!response.ok) throw Error("Fleet creation failed")
 const { id, adminToken, databaseUrl } = await response.json()
 if (!databaseUrl) throw Error("TCP hosting is disabled")
@@ -114,7 +114,7 @@ Removing the secret does **not** stop billing. Keep credentials until teardown f
   restores the prior DNS target on a failed cutover, and waits 90 seconds before
   rechecking DNS and TLS and retiring the inactive VM. If rollback cannot be
   verified, both machines remain for recovery. Retry through main CI.
-  The first rollout also discovers the legacy `mockingbird-postgres` tag and
+  The first rollout also discovers the legacy `emulates-postgres` tag and
   firewall. It retires the old VM before removing that firewall. The public DNS
   name and existing client URLs stay the same.
 - Set [lifecycle.json](lifecycle.json) to `{"state":"absent"}` through review to
@@ -157,7 +157,7 @@ No cloud credentials are required. The deployment runs this before provisioning
 and runs [smoke.mjs](smoke.mjs) against the public service after enabling it.
 [Scheduled checks](../../.github/workflows/hosted-fleet.yml) verify the certificate
 every 15 minutes and run the full public database smoke test twice daily when
-[healthz](https://fleet.mockingbird.codes/healthz) advertises PostgreSQL.
+[healthz](https://fleet.emulates.dev/healthz) advertises PostgreSQL.
 
 ### Local hosted workload
 

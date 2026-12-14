@@ -1,4 +1,4 @@
-import type { FetchAPI } from "@crvouga/mockingbird-core"
+import type { FetchAPI } from "@crvouga/emulates-core"
 import {
   type APIOptions,
   bootSqlite,
@@ -12,8 +12,8 @@ import {
   requestBaseUrl,
   type Service,
   type WebhookEndpoint,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import type { Hono } from "hono"
 import { accountOfKey } from "./account.js"
 import { type AccountConfig, AccountDirectory, DEFAULT_WEBHOOK_API_VERSION } from "./accounts.js"
@@ -68,8 +68,8 @@ import { testClockHandlers } from "./test-clocks.js"
 import { eraOf, isApiVersion, STRIPE_API_VERSION } from "./version.js"
 import { webhookEndpointHandlers } from "./webhook-endpoints.js"
 
-export type { FetchAPI } from "@crvouga/mockingbird-core"
-export type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+export type { FetchAPI } from "@crvouga/emulates-core"
+export type { SqliteClient } from "@crvouga/emulates-sqlite"
 export { accountOf, accountOfKey } from "./account.js"
 export type { AccountConfig } from "./accounts.js"
 export { AccountDirectory, DEFAULT_WEBHOOK_API_VERSION } from "./accounts.js"
@@ -270,13 +270,13 @@ export class StripeAPI implements FetchAPI {
       // Declared-but-unmodelled operations (SUPPORT.md) answer an explicit, deterministic error
       // rather than Stripe's 404, so a caller can tell an emulator gap from a wrong URL.
       unsupported: (request, operation) => {
-        const meta = operation.operation["x-mockingbird"] as { reason?: string } | undefined
+        const meta = operation.operation["x-emulates"] as { reason?: string } | undefined
         const route = `${request.method} ${new URL(request.url).pathname}`
         return this.errorResponse({
           status: 400,
-          code: "mockingbird_unsupported",
+          code: "emulates_unsupported",
           noDocUrl: true,
-          message: `${route} (${operation.operationId}) is not supported by the Mockingbird Stripe emulator: ${meta?.reason ?? "not modelled"}. This is an emulator limitation, not a Stripe error.`,
+          message: `${route} (${operation.operationId}) is not supported by the Emulates Stripe emulator: ${meta?.reason ?? "not modelled"}. This is an emulator limitation, not a Stripe error.`,
         })
       },
       onError: (error) => {
@@ -343,7 +343,7 @@ export class StripeAPI implements FetchAPI {
   }
 
   private requestLogUrl() {
-    return `https://dashboard.stripe.com/acct_mockingbird/test/workbench/logs?object=${this.state.ids.next("req_")}`
+    return `https://dashboard.stripe.com/acct_emulates/test/workbench/logs?object=${this.state.ids.next("req_")}`
   }
 
   private decorate(response: Response, version: string, cors: boolean): Response {

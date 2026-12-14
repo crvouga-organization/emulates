@@ -136,7 +136,7 @@ async function seed(client: ScenarioClient, trial = false) {
   const clock = await client.call(
     "create-clock",
     "/v1/test_helpers/test_clocks",
-    { method: "POST", form: { frozen_time: START, name: "mockingbird business parity" } },
+    { method: "POST", form: { frozen_time: START, name: "emulates business parity" } },
     project(["id", "status", "frozen_time"]),
     [200],
     (created) => {
@@ -161,7 +161,7 @@ async function seed(client: ScenarioClient, trial = false) {
   const product = await client.call(
     "create-product",
     "/v1/products",
-    { method: "POST", form: { name: "Mockingbird synthetic parity" } },
+    { method: "POST", form: { name: "Emulates synthetic parity" } },
     project(["id", "name", "active"]),
     [200],
     (created) => {
@@ -360,7 +360,7 @@ export const stripeScenarios: Scenario[] = [
       const customer = await client.call(
         "create",
         "/v1/customers",
-        { method: "POST", form: { description: "Mockingbird synthetic parity" } },
+        { method: "POST", form: { description: "Emulates synthetic parity" } },
         project(["id", "description"]),
         [200],
         (created) => {
@@ -395,7 +395,7 @@ export const stripeScenarios: Scenario[] = [
     service: "stripe",
     id: "unknown-list-parameter",
     async run(client) {
-      await client.call("list", "/v1/customers?mockingbird_unknown=value", {}, undefined, [400])
+      await client.call("list", "/v1/customers?emulates_unknown=value", {}, undefined, [400])
     },
   },
   {

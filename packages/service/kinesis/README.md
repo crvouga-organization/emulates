@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-kinesis
+# emulates/kinesis
 
-> **Amazon Kinesis Data Streams emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/kinesis).
+> **Amazon Kinesis Data Streams emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/kinesis).
 
 Stateful local emulator of Amazon Kinesis Data Streams. ESM; Node 22+ or Bun 1.2+.
 
@@ -9,7 +9,7 @@ Stateful local emulator of Amazon Kinesis Data Streams. ESM; Node 22+ or Bun 1.2
 ```ts
 import { CreateStreamCommand, KinesisClient, PutRecordCommand } from "@aws-sdk/client-kinesis"
 import { NodeHttpHandler } from "@smithy/node-http-handler"
-import { createServer } from "@crvouga/mockingbird-service-kinesis/server"
+import { createServer } from "emulates/kinesis/server"
 
 // Test setup: the Kinesis client your application already uses, pointed at the emulator.
 // The client defaults to HTTP/2 on Node; the emulator serves HTTP/1.1, so pass NodeHttpHandler.
@@ -50,7 +50,7 @@ No LocalStack run is recorded for this integration. The parity command is a boun
 ## Install
 
 ```sh
-bun add @crvouga/mockingbird-service-kinesis
+bun add emulates
 ```
 
 ## API

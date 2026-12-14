@@ -9,7 +9,7 @@ const scenario = (adminPrefix = "/__admin") => {
     consumer(
       runtime.fetch,
       "http://mosaic.local",
-      namespace ? { "x-mockingbird-namespace": namespace } : {},
+      namespace ? { "x-emulates-namespace": namespace } : {},
     ).request(`${adminPrefix}${path}`, method, body)
   const place = async (types = [263]) => {
     const patientId = await client.id(await client.createPatient())
@@ -599,7 +599,7 @@ test("reference endpoints return the full status vocabulary, cancel reasons, and
   )
 })
 
-test("published out-of-scope paths return Mockingbird's 501; unknown routes return 404", async () => {
+test("published out-of-scope paths return Emulates’ 501; unknown routes return 404", async () => {
   const { client } = scenario()
   for (const [method, path] of [
     ["POST", "/api/salesorders/PatientOrder/BulkCreate"],
@@ -607,7 +607,7 @@ test("published out-of-scope paths return Mockingbird's 501; unknown routes retu
   ] as const) {
     const response = await client.request(path, method)
     expect(response.status).toBe(501)
-    expect(await response.json()).toMatchObject({ code: "mockingbird_unsupported" })
+    expect(await response.json()).toMatchObject({ code: "emulates_unsupported" })
   }
   expect((await client.request("/api/unknown")).status).toBe(404)
 })

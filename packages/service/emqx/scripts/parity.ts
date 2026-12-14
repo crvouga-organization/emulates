@@ -13,8 +13,8 @@
  * session), so nothing runs without `--include-unsafe`. The MQTT surface is not covered here:
  * `emqx.sdk.test.ts` drives it with the consumer's client library.
  */
-import { CredentialError, createRedactor, loadCredentials } from "@crvouga/mockingbird-credentials"
-import { parity } from "@crvouga/mockingbird-parity"
+import { CredentialError, createRedactor, loadCredentials } from "@crvouga/emulates-credentials"
+import { parity } from "@crvouga/emulates-parity"
 import { document, EmqxAPI } from "../src/index.js"
 
 let credentials: Awaited<ReturnType<typeof loadCredentials>>

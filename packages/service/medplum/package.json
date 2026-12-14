@@ -1,5 +1,5 @@
 {
-  "name": "@crvouga/mockingbird-service-medplum",
+  "name": "@crvouga/emulates-service-medplum",
   "version": "0.0.0-development",
   "description": "Stateful emulator of the self-hosted Medplum server (FHIR R4 REST, OAuth2 and admin API), proven at parity with a real self-hosted Medplum used as the oracle.",
   "license": "MIT",
@@ -27,20 +27,16 @@
     }
   },
   "bin": {
-    "mockingbird-medplum": "./dist/cli.js"
-  },
-  "publishConfig": {
-    "access": "public",
-    "provenance": true
+    "emulates-medplum": "./dist/cli.js"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/crvouga-organization/mockingbird.git",
+    "url": "git+https://github.com/crvouga-organization/emulates.git",
     "directory": "packages/service/medplum"
   },
-  "homepage": "https://mockingbird.codes/services/medplum",
+  "homepage": "https://emulates.dev/services/medplum",
   "keywords": [
-    "mockingbird",
+    "emulates",
     "service",
     "medplum",
     "fhir",
@@ -53,7 +49,7 @@
     "typescript",
     "in-memory"
   ],
-  "mockingbird": {
+  "emulates": {
     "runtime": "portable",
     "entries": {
       "server": "node",
@@ -90,7 +86,7 @@
         "GET /__admin/faults/presets",
         "GET /__admin/ui"
       ],
-      "reporting": "https://github.com/crvouga-organization/mockingbird/blob/main/docs/REPORTING_ISSUES.md"
+      "reporting": "https://github.com/crvouga-organization/emulates/blob/main/docs/REPORTING_ISSUES.md"
     }
   },
   "scripts": {
@@ -108,8 +104,8 @@
     "pack:check": "bun ../../../scripts/pack-check.ts"
   },
   "dependencies": {
-    "@crvouga/mockingbird-runtime": "workspace:*",
-    "@crvouga/mockingbird-service-sqlite": "workspace:*",
+    "@crvouga/emulates-runtime": "workspace:*",
+    "@crvouga/emulates-service-sqlite": "workspace:*",
     "@medplum/core": "5.1.37",
     "@medplum/fhirtypes": "5.1.37",
     "dataloader": "2.2.3",
@@ -117,16 +113,16 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261005.1",
-    "@crvouga/mockingbird-adapter-node": "workspace:*",
-    "@crvouga/mockingbird-core": "workspace:*",
-    "@crvouga/mockingbird-http-codec": "workspace:*",
-    "@crvouga/mockingbird-openapi": "workspace:*",
-    "@crvouga/mockingbird-openapi-codegen": "workspace:*",
-    "@crvouga/mockingbird-openapi-metadata": "workspace:*",
-    "@crvouga/mockingbird-parity": "workspace:*",
-    "@crvouga/mockingbird-service": "workspace:*",
-    "@crvouga/mockingbird-sqlite": "workspace:*",
-    "@crvouga/mockingbird-testing": "workspace:*",
+    "@crvouga/emulates-adapter-node": "workspace:*",
+    "@crvouga/emulates-core": "workspace:*",
+    "@crvouga/emulates-http-codec": "workspace:*",
+    "@crvouga/emulates-openapi": "workspace:*",
+    "@crvouga/emulates-openapi-codegen": "workspace:*",
+    "@crvouga/emulates-openapi-metadata": "workspace:*",
+    "@crvouga/emulates-parity": "workspace:*",
+    "@crvouga/emulates-service": "workspace:*",
+    "@crvouga/emulates-sqlite": "workspace:*",
+    "@crvouga/emulates-testing": "workspace:*",
     "@medplum/definitions": "5.1.37",
     "@types/bun": "1.4.0",
     "@types/node": "22.20.1",
@@ -134,5 +130,7 @@
     "esbuild": "0.28.2",
     "fast-check": "4.9.0",
     "miniflare": "5.20261006.1-alpha"
-  }
+  },
+  "private": true,
+  "emulatesEntry": true
 }

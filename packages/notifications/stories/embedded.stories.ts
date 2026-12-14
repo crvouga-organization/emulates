@@ -4,7 +4,7 @@ import type { MountOptions } from "../src/ui/types.js"
 import { base, everything } from "./fixtures.js"
 
 /**
- * `mountNotifications` (`@crvouga/mockingbird-notifications/ui`): the UI in an embedder's panel,
+ * `mountNotifications` (`@crvouga/emulates-notifications/ui`): the UI in an embedder's panel,
  * as the lab ordering example's Notifications tab and the docs site's demo show it. It fills the
  * panel and scrolls inside it, and adds the stylesheets to the page once.
  */

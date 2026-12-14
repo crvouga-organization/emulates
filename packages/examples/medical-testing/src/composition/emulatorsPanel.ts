@@ -2,7 +2,7 @@ import {
   type AdminConfig,
   type AdminFetch,
   mount as mountAdmin,
-} from "@crvouga/mockingbird-admin-ui/browser"
+} from "@crvouga/emulates-admin-ui/browser"
 import type { MockAdmin } from "../adapters/admin.js"
 
 /** The admin UI's own address. Its emulator, view and namespace never reach the page's URL. */
@@ -49,7 +49,7 @@ export const mountEmulatorsPanel = (
   frame.style.cssText = "width:100%;height:100%;min-height:0;overflow:auto"
   frame.setAttribute("role", "region")
   frame.setAttribute("aria-label", "Emulator administration")
-  frame.dataset.mockingbirdAdmin = ""
+  frame.dataset.emulatesAdmin = ""
   panel.replaceChildren(frame)
 
   // Escape with an admin overlay open closes that overlay, and only that: a surrounding

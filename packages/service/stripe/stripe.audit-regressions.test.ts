@@ -133,7 +133,7 @@ describe("reported Stripe audit regressions", () => {
   test("#1247 invalid credentials expose only a masked identifier", async () => {
     const { raw } = harness()
     const response = await raw("/v1/customers", {
-      headers: { authorization: "Bearer mockingbird-intentionally-invalid" },
+      headers: { authorization: "Bearer emulates-intentionally-invalid" },
     })
     expect(response.status).toBe(401)
     expect(await response.json()).toEqual({

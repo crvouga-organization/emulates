@@ -1,11 +1,11 @@
-# @crvouga/mockingbird-service-pgbouncer
+# emulates/pgbouncer
 
-> **PgBouncer emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/pgbouncer).
+> **PgBouncer emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/pgbouncer).
 
 A PgBouncer stand-in for tests: a TCP proxy that speaks the PostgreSQL protocol 3.0 and pools
 upstream connections the way PgBouncer 1.25 does with `pool_mode = transaction` and
 `server_reset_query_always = 0`. Put it in front of a real PostgreSQL or
-[`@crvouga/mockingbird-service-postgres`](../postgres) to reproduce, in a unit test, the bugs a
+[`emulates/postgres`](../postgres) to reproduce, in a unit test, the bugs a
 transaction pooler causes in production: session settings that leak from one client to the next,
 clients that time out waiting for a backend, and startup parameters the pooler refuses.
 
@@ -16,14 +16,14 @@ running PgBouncer (see [SUPPORT.md](SUPPORT.md#evidence)).
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-pgbouncer pg
+npm install -D emulates pg
 ```
 
 ## Usage
 
 ```ts
-import { serve } from "@crvouga/mockingbird-service-postgres/wire"
-import { startPgBouncerEmulator } from "@crvouga/mockingbird-service-pgbouncer/proxy"
+import { serve } from "emulates/postgres/wire"
+import { startPgBouncerEmulator } from "emulates/pgbouncer/proxy"
 import pg from "pg"
 
 // Test setup: an in-memory PostgreSQL, and the pooler in front of it.

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { createRuntime } from "@crvouga/mockingbird-service"
+import { createRuntime } from "@crvouga/emulates-service"
 import type { ServeTarget } from "./src/cli.js"
 import { startFleet } from "./src/fleet.js"
 

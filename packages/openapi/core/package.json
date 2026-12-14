@@ -1,8 +1,8 @@
 {
-  "name": "@crvouga/mockingbird-openapi",
+  "name": "@crvouga/emulates-openapi",
   "version": "0.0.0-development",
   "private": true,
-  "description": "OpenAPI 3.1 loading, $ref resolution, operation discovery, schema traversal and instance validation for Mockingbird. No fast-check, no Hono, no providers.",
+  "description": "OpenAPI 3.1 loading, $ref resolution, operation discovery, schema traversal and instance validation for Emulates. No fast-check, no Hono, no providers.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -18,16 +18,16 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/crvouga-organization/mockingbird.git",
+    "url": "git+https://github.com/crvouga-organization/emulates.git",
     "directory": "packages/openapi/core"
   },
-  "homepage": "https://github.com/crvouga-organization/mockingbird/tree/main/packages/openapi/core#readme",
+  "homepage": "https://github.com/crvouga-organization/emulates/tree/main/packages/openapi/core#readme",
   "keywords": [
-    "mockingbird",
+    "emulates",
     "openapi",
     "json-schema"
   ],
-  "mockingbird": {
+  "emulates": {
     "runtime": "portable",
     "layer": "openapi"
   },
@@ -40,7 +40,7 @@
     "pack:check": "bun ../../../scripts/pack-check.ts"
   },
   "devDependencies": {
-    "@crvouga/mockingbird-testing": "workspace:*",
+    "@crvouga/emulates-testing": "workspace:*",
     "fast-check": "4.9.0"
   }
 }

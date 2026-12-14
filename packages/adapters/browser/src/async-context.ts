@@ -8,7 +8,7 @@ const unavailable = (name: string): never => {
 
 /** Requires the build adapter's whole-bundle async/await lowering contract. */
 export class AsyncLocalStorage<Store> {
-  private key = `mockingbird-context-${nextKey++}`
+  private key = `emulates-context-${nextKey++}`
   getStore(): Store | undefined {
     return Zone.current.get(this.key) as Store | undefined
   }
@@ -30,7 +30,7 @@ export class AsyncLocalStorage<Store> {
     return unavailable("AsyncLocalStorage.enterWith; use run")
   }
   disable(): void {
-    this.key = `mockingbird-context-${nextKey++}`
+    this.key = `emulates-context-${nextKey++}`
   }
   static bind<Args extends unknown[], Result>(callback: (...args: Args) => Result) {
     const zone = Zone.current

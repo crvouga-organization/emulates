@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Notion database subset
   version: '2022-06-28'
-  x-mockingbird-upstream:
+  x-emulates-upstream:
     url: https://github.com/makenotion/notion-sdk-js/tree/v2.2.15
 servers:
   - url: https://api.notion.com
@@ -36,7 +36,7 @@ paths:
                   workspace_id: { type: string }
         '400': { $ref: '#/components/responses/OAuthError' }
         '401': { $ref: '#/components/responses/OAuthError' }
-      x-mockingbird: { supported: true, parity: { enabled: true, safe: false } }
+      x-emulates: { supported: true, parity: { enabled: true, safe: false } }
   /v1/search:
     post:
       operationId: Search
@@ -74,7 +74,7 @@ paths:
                   has_more: { type: boolean }
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
-      x-mockingbird: { supported: true, parity: { enabled: true, safe: true } }
+      x-emulates: { supported: true, parity: { enabled: true, safe: true } }
   /v1/pages:
     post:
       operationId: CreatePage
@@ -103,14 +103,14 @@ paths:
                   object: { const: page }
                   id:
                     type: string
-                    x-mockingbird-resource: { type: page, identity: true }
+                    x-emulates-resource: { type: page, identity: true }
                   parent: { type: object }
                   properties: { type: object }
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
-      x-mockingbird: { supported: true, parity: { enabled: true, safe: false } }
+      x-emulates: { supported: true, parity: { enabled: true, safe: false } }
   /v1/blocks/{block_id}/children:
     parameters:
       - name: block_id
@@ -119,7 +119,7 @@ paths:
         description: A page id (a page is also a block) or a block id, hyphenated or 32 hex digits.
         schema:
           type: string
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: page
             missing: 00000000-0000-4000-8000-00000000dead
     get:
@@ -146,7 +146,7 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '401': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
-      x-mockingbird: { supported: true, parity: { enabled: true, safe: true } }
+      x-emulates: { supported: true, parity: { enabled: true, safe: true } }
 components:
   responses:
     Error:

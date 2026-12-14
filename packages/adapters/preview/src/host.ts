@@ -116,7 +116,7 @@ export function sharedPreviewWorkerName(identity: {
   )
     throw new Error("Invalid preview worker identity")
   return JSON.stringify([
-    "mockingbird-preview",
+    "emulates-preview",
     identity.application,
     identity.artifact,
     identity.generation,

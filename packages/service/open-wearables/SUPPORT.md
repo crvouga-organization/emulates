@@ -1,4 +1,4 @@
-# Open Wearables (Mockingbird WIP subset) — operation support
+# Open Wearables (Emulates WIP subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 
@@ -22,5 +22,5 @@ Generated from `openapi.yaml`; do not edit by hand.
 | `DeploymentAppleUpload` | `POST /api/v1/sdk/users/{user_id}/sync/apple/healthion` | ❌ unsupported | — | No verified public upstream equivalent; explicitly rejected with 501. |
 | `PairUser` | `GET /users/{user_id}/pair` | ✅ supported | ❌ disabled | Preview consent UI never calls real OAuth providers. |
 | `PairProvider` | `GET /users/{user_id}/pair/{provider}` | ✅ supported | ❌ disabled | Preview consent UI never calls real OAuth providers. |
-| `ConsentPage` | `GET /mockingbird/oauth/{state}` | ✅ supported | ❌ disabled | Emulator-only consent route. |
-| `DecideConsent` | `POST /mockingbird/oauth/{state}` | ✅ supported | ❌ disabled | Emulator-only consent route. |
+| `ConsentPage` | `GET /emulates/oauth/{state}` | ✅ supported | ❌ disabled | Emulator-only consent route. |
+| `DecideConsent` | `POST /emulates/oauth/{state}` | ✅ supported | ❌ disabled | Emulator-only consent route. |

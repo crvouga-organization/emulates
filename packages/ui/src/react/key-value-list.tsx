@@ -22,7 +22,7 @@ export function KeyValueList({ items, className }: KeyValueListProps) {
   return (
     <dl
       className={`grid grid-cols-1 gap-x-6 text-sm sm:grid-cols-[minmax(8rem,max-content)_1fr] ${className ?? ""}`.trim()}
-      data-mockingbird-key-values
+      data-emulates-key-values
     >
       {items.map((item, index) => (
         <div

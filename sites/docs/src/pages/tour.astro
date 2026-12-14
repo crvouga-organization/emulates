@@ -1,5 +1,5 @@
 ---
-import catalog from "virtual:mockingbird/catalog"
+import catalog from "virtual:emulates/catalog"
 import { highlightSource } from "../../integrations/catalog/markdown.ts"
 import ControlDirectory from "../components/ControlDirectory.astro"
 import Install from "../components/Install.astro"
@@ -49,7 +49,7 @@ const shortName: Record<string, string> = { postgres: "Postgres", s3: "S3" }
 const headlineNames = headline.map((s) => shortName[s.name] ?? s.displayName)
 const title = `Emulators for ${headlineNames.join(", ")} and ${totals.services - headline.length} more services`
 const definitionHtml = inline(
-  `${DEFINITION.replace(/^Mockingbird is /, "**Mockingbird** is ")} No Docker, no network, no vendor account.`,
+  `${DEFINITION.replace(/^Emulates is /, "**Emulates** is ")} No Docker, no network, no vendor account.`,
 )
 const firstTestHtml = await highlightSource(FIRST_TEST.code, "ts")
 const fleetConfigHtml = await highlightSource(FLEET.config, "json")
@@ -92,7 +92,7 @@ const beyond = [
   {
     title: "Fleets",
     href: "#fleets",
-    html: "Run several emulators at once: one `mockingbird.json`, one command, each emulator on its own port, with one dashboard.",
+    html: "Run several emulators at once: one `emulates.json`, one command, each emulator on its own port, with one dashboard.",
   },
   {
     title: "Admin controls",
@@ -107,14 +107,14 @@ const beyond = [
 ]
 ---
 
-<Base title="Mockingbird tour" description="Explore the emulator catalog, run a test with Stripe, start a fleet and try the notifications demo." jsonLd={[breadcrumbNode([{ name: "Tour" }])]}>
+<Base title="Emulates tour" description="Explore the emulator catalog, run a test with Stripe, start a fleet and try the notifications demo." jsonLd={[breadcrumbNode([{ name: "Tour" }])]}>
   <Hero title={title} definitionHtml={definitionHtml} headline={headline} />
   <Stats services={totals.services} ops={totals.opsSupported} />
 
   <Section
     id="catalog"
     title="Browse emulators by category"
-    description={`Every emulator is its own npm package. Open one for its install command, a usage example, the operations it supports and a live playground.`}
+    description={`One npm package provides every emulator. Open one for its install command, a usage example, the operations it supports and a live playground.`}
   >
     <Fragment slot="actions"><TextLink href="/services" arrow>Search all {totals.services} emulators</TextLink></Fragment>
     <div class="mb-8"><ServiceGrid services={featured} /></div>
@@ -152,7 +152,7 @@ const beyond = [
     </div>
   </Section>
 
-  <Section id="fleets" title="Run a fleet" description="A fleet is several emulators started from one mockingbird.json, each on its own port, with one controller to reset, snapshot and namespace them together and one dashboard for their state and notifications.">
+  <Section id="fleets" title="Run a fleet" description="A fleet is several emulators started from one emulates.json, each on its own port, with one controller to reset, snapshot and namespace them together and one dashboard for their state and notifications.">
     <div class="mb-4 max-w-4xl"><Install pkg={FLEET.packages.join(" ")} /></div>
     <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-2 lg:gap-10">
       <FleetSteps steps={FLEET.steps.map((step) => ({ title: step.title, html: inline(step.body) }))} />

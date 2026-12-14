@@ -7,13 +7,13 @@ import type {
   ServiceInstance,
   ServiceRuntime,
   UpstreamOptions,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 import {
   normalizeBootControls,
   normalizeIdBase,
   parseFaultHeader,
   resolveAdminPrefix,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 import { checkSettings } from "./boot-settings.js"
 import { type FleetTarget, type ProtocolTarget, startFleet } from "./fleet.js"
 import { createInstalledServiceLoader } from "./fleet-loader.js"
@@ -141,7 +141,7 @@ export type CommonServeOptions = {
   fixtures?: Record<string, unknown>
   baseUrl?: string
   /**
-   * Boot settings from `--settings`, `MOCKINGBIRD_SETTINGS` or a fleet entry's `settings`,
+   * Boot settings from `--settings`, `EMULATES_SETTINGS` or a fleet entry's `settings`,
    * already checked by the target's {@link ServeTarget.parseSettings}. Pass them to the
    * service's own `settings` option so they become every namespace's defaults.
    */
@@ -161,7 +161,7 @@ export type ServeTarget = {
   /** Serve flags beyond the common ones. */
   options?: Record<string, CliOption>
   /**
-   * Check the boot settings a caller supplied (`--settings`, `MOCKINGBIRD_SETTINGS`, a fleet
+   * Check the boot settings a caller supplied (`--settings`, `EMULATES_SETTINGS`, a fleet
    * entry's `settings`) against the service's settings schema, returning them normalized
    * or throwing a message naming the bad field. A target without one takes no boot settings,
    * and supplying some is refused before a port is bound.
@@ -185,35 +185,35 @@ const COMMON_SERVE_OPTIONS: Record<string, CliOption> = {
   "admin-prefix": {
     type: "string",
     value: "<path>",
-    description: "Internal API prefix (default /__admin; env MOCKINGBIRD_ADMIN_PREFIX)",
+    description: "Internal API prefix (default /__admin; env EMULATES_ADMIN_PREFIX)",
   },
   "admin-key": {
     type: "string",
     value: "<key>",
-    description: "Require x-mockingbird-admin-key on /__admin/* (env MOCKINGBIRD_ADMIN_KEY)",
+    description: "Require x-emulates-admin-key on /__admin/* (env EMULATES_ADMIN_KEY)",
   },
   seed: {
     type: "string",
     value: "<seed>",
-    description: "Seed for every random choice (env MOCKINGBIRD_SEED)",
+    description: "Seed for every random choice (env EMULATES_SEED)",
   },
   "id-base": {
     type: "string",
     value: "<n|boot>",
     description:
-      "Start generated ids at this base so a restart does not reissue the last boot's ids; boot derives one from the clock (env MOCKINGBIRD_ID_BASE; default 0, the same ids every boot)",
+      "Start generated ids at this base so a restart does not reissue the last boot's ids; boot derives one from the clock (env EMULATES_ID_BASE; default 0, the same ids every boot)",
   },
   settings: {
     type: "string",
     value: "<json|file>",
     description:
-      "Service settings to boot with, as JSON or a JSON file; every namespace starts from them (env MOCKINGBIRD_SETTINGS; only for services that declare settings)",
+      "Service settings to boot with, as JSON or a JSON file; every namespace starts from them (env EMULATES_SETTINGS; only for services that declare settings)",
   },
   "admin-controls": {
     type: "string",
     value: "<json|file>",
     description:
-      "Admin controls to boot with, as JSON or a JSON file: clock, latency, faults, snapshot, namespaces (env MOCKINGBIRD_ADMIN_CONTROLS)",
+      "Admin controls to boot with, as JSON or a JSON file: clock, latency, faults, snapshot, namespaces (env EMULATES_ADMIN_CONTROLS)",
   },
   clock: {
     type: "string",
@@ -244,7 +244,7 @@ const COMMON_SERVE_OPTIONS: Record<string, CliOption> = {
     type: "string",
     value: "<fault>",
     description:
-      'A fault to boot with, as in x-mockingbird-fault: 503, rate_limited, "status=503; delay=2s"',
+      'A fault to boot with, as in x-emulates-fault: 503, rate_limited, "status=503; delay=2s"',
   },
   snapshot: {
     type: "string",
@@ -265,7 +265,7 @@ const COMMON_SERVE_OPTIONS: Record<string, CliOption> = {
   config: {
     type: "string",
     value: "<file>",
-    description: "Serve every service in a mockingbird.json config instead",
+    description: "Serve every service in a emulates.json config instead",
   },
   "ready-file": {
     type: "string",
@@ -339,21 +339,21 @@ export const readJsonOption = async (source: string, label: string): Promise<unk
 }
 
 /**
- * The id base a `serve` invocation asks for: `--id-base` or `MOCKINGBIRD_ID_BASE`, a
+ * The id base a `serve` invocation asks for: `--id-base` or `EMULATES_ID_BASE`, a
  * non-negative integer or `boot`. Checked before a port is bound. `undefined` when not asked for.
  */
 export const resolveServeIdBase = (
   values: CliValues,
   env: Record<string, string | undefined> = process.env,
 ): string | undefined => {
-  const source = asString(values["id-base"]) ?? env.MOCKINGBIRD_ID_BASE
+  const source = asString(values["id-base"]) ?? env.EMULATES_ID_BASE
   if (source === undefined || source.trim() === "") return undefined
   normalizeIdBase(source.trim(), "--id-base")
   return source.trim()
 }
 
 /**
- * The boot settings a `serve` invocation asks for: `--settings` (or `MOCKINGBIRD_SETTINGS`) as
+ * The boot settings a `serve` invocation asks for: `--settings` (or `EMULATES_SETTINGS`) as
  * JSON or a JSON file, checked by the target's own settings schema. `undefined` when not asked for.
  */
 export const resolveServeSettings = async (
@@ -362,16 +362,16 @@ export const resolveServeSettings = async (
   env: Record<string, string | undefined> = process.env,
 ): Promise<Record<string, unknown> | undefined> => {
   const flag = asString(values.settings)
-  const source = flag ?? env.MOCKINGBIRD_SETTINGS
+  const source = flag ?? env.EMULATES_SETTINGS
   if (source === undefined || source.trim() === "") return undefined
-  const label = flag !== undefined ? "--settings" : "MOCKINGBIRD_SETTINGS"
+  const label = flag !== undefined ? "--settings" : "EMULATES_SETTINGS"
   const parsed = await readJsonOption(source, label)
   if (!isObject(parsed)) throw new Error(`${label}: expected a JSON object`)
   return checkSettings(target, parsed, label)
 }
 
 /**
- * The boot controls a `serve` invocation asks for: `--admin-controls` (or `MOCKINGBIRD_ADMIN_CONTROLS`) as
+ * The boot controls a `serve` invocation asks for: `--admin-controls` (or `EMULATES_ADMIN_CONTROLS`) as
  * the base document, with the single-purpose flags on top. Checked here, so a bad value stops
  * the command before a port is bound. `undefined` when nothing was asked for.
  */
@@ -380,7 +380,7 @@ export const resolveServeControls = async (
   env: Record<string, string | undefined> = process.env,
   base?: unknown,
 ): Promise<MockControls | undefined> => {
-  const source = asString(values["admin-controls"]) ?? env.MOCKINGBIRD_ADMIN_CONTROLS
+  const source = asString(values["admin-controls"]) ?? env.EMULATES_ADMIN_CONTROLS
   let document: Record<string, unknown> = isObject(base) ? { ...base } : {}
   if (source !== undefined && source.trim() !== "") {
     const parsed = source.trim().startsWith("{")
@@ -422,7 +422,7 @@ export const resolveServeControls = async (
   return document as MockControls
 }
 
-/** A service entry in `mockingbird.json`. */
+/** A service entry in `emulates.json`. */
 export type ConfigService = {
   upstream?: { baseUrl: string; mode?: "emulated" | "forward" }
   /** Stable config key is the instance identity; target defaults to that key. */
@@ -456,12 +456,12 @@ export type ConfigService = {
   options?: Record<string, string | boolean>
 }
 
-export type MockingbirdConfig = {
+export type EmulatesConfig = {
   $schema?: string
   schemaVersion?: 1
   extensions?: Record<string, unknown>
   cors?: { origins: string[]; methods?: string[]; headers?: string[] }
-  /** Keyed by service name: `junction` loads `@crvouga/mockingbird-service-junction`. */
+  /** Keyed by service name: `junction` loads `@crvouga/emulates-service-junction`. */
   services: Record<string, ConfigService>
   log?: LogFormat
   adminPrefix?: string
@@ -474,7 +474,7 @@ export type MockingbirdConfig = {
   control?: { host?: string; port?: number }
   /**
    * Serve the dashboard next to the fleet: every emulator's admin UI and the notifications UI on
-   * one page. `mockingbird-fleet serve` and `startFleet` from `@crvouga/mockingbird-fleet` honor
+   * one page. `emulates-fleet serve` and `startFleet` from `@crvouga/emulates-fleet` honor
    * it; the default port is 8790.
    */
   dashboard?: boolean | { host?: string; port?: number }
@@ -519,7 +519,7 @@ const start = async (
   console.log(`${target.name} emulator listening on ${listening.url}`)
   console.log(`${target.name} health: GET ${listening.url}${adminPrefix}/health`)
   console.log(
-    `${target.name} admin: ${listening.url}${adminPrefix} (${config.adminKey ? "x-mockingbird-admin-key required" : "open — pass --admin-key to lock"})`,
+    `${target.name} admin: ${listening.url}${adminPrefix} (${config.adminKey ? "x-emulates-admin-key required" : "open — pass --admin-key to lock"})`,
   )
   console.log(`${target.name} admin ui: ${listening.url}${adminPrefix}/ui`)
   for (const line of target.banner?.(runtime) ?? [])
@@ -577,20 +577,20 @@ export const serveCommand = (target: ServeTarget | ProtocolTarget): CliCommand =
     if (configPath !== undefined) {
       const signals = watchSignals()
       try {
-        const config = JSON.parse(await readFile(configPath, "utf8")) as MockingbirdConfig
+        const config = JSON.parse(await readFile(configPath, "utf8")) as EmulatesConfig
         config.adminPrefix = resolveAdminPrefix(
           config.adminPrefix ??
             asString(values["admin-prefix"]) ??
-            process.env.MOCKINGBIRD_ADMIN_PREFIX,
+            process.env.EMULATES_ADMIN_PREFIX,
         )
         const adminKey =
-          config.adminKey ?? asString(values["admin-key"]) ?? process.env.MOCKINGBIRD_ADMIN_KEY
+          config.adminKey ?? asString(values["admin-key"]) ?? process.env.EMULATES_ADMIN_KEY
         if (adminKey !== undefined) config.adminKey = adminKey
         if (config.dashboard)
           console.error(
-            `${configPath}: "dashboard" is served by mockingbird-fleet (npx @crvouga/mockingbird-fleet serve --config ${configPath}); a service's own serve command starts the fleet without it`,
+            `${configPath}: "dashboard" is served by emulates-fleet (npx @crvouga/emulates-fleet serve --config ${configPath}); a service's own serve command starts the fleet without it`,
           )
-        // Flags and MOCKINGBIRD_ADMIN_CONTROLS apply on top of the config file's own controls.
+        // Flags and EMULATES_ADMIN_CONTROLS apply on top of the config file's own controls.
         const adminControls = await resolveServeControls(values, process.env, config.adminControls)
         if (adminControls !== undefined) config.adminControls = adminControls
         // Settings belong to one service's schema, so a fleet names them per service.
@@ -598,7 +598,7 @@ export const serveCommand = (target: ServeTarget | ProtocolTarget): CliCommand =
           throw new Error(
             "--settings serves a single service; give each service its own `settings` in the config",
           )
-        // The fleet-wide id base: the config's own, else --id-base / MOCKINGBIRD_ID_BASE.
+        // The fleet-wide id base: the config's own, else --id-base / EMULATES_ID_BASE.
         const idBase = config.idBase ?? resolveServeIdBase(values)
         if (idBase !== undefined) config.idBase = idBase
         const fleet = await startFleet(config, {
@@ -627,8 +627,8 @@ export const serveCommand = (target: ServeTarget | ProtocolTarget): CliCommand =
       return 2
     }
     const port = asString(values.port)
-    const adminKey = asString(values["admin-key"]) ?? process.env.MOCKINGBIRD_ADMIN_KEY
-    const seed = asString(values.seed) ?? process.env.MOCKINGBIRD_SEED
+    const adminKey = asString(values["admin-key"]) ?? process.env.EMULATES_ADMIN_KEY
+    const seed = asString(values.seed) ?? process.env.EMULATES_SEED
     let listening: Listening
     const signals = watchSignals()
     try {
@@ -640,7 +640,7 @@ export const serveCommand = (target: ServeTarget | ProtocolTarget): CliCommand =
         ...(idBase !== undefined ? { idBase } : {}),
         ...(settings !== undefined ? { settings } : {}),
         adminPrefix: resolveAdminPrefix(
-          asString(values["admin-prefix"]) ?? process.env.MOCKINGBIRD_ADMIN_PREFIX,
+          asString(values["admin-prefix"]) ?? process.env.EMULATES_ADMIN_PREFIX,
         ),
         port: port === undefined ? target.defaultPort : Number.parseInt(port, 10),
         host: asString(values.host) ?? "127.0.0.1",

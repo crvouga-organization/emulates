@@ -1,1 +1,1 @@
-export { sha256Hex } from "@crvouga/mockingbird-core"
+export { sha256Hex } from "@crvouga/emulates-core"

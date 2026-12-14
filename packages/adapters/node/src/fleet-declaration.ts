@@ -1,8 +1,8 @@
-import type { ConfigService, MockingbirdConfig } from "./cli.js"
+import type { ConfigService, EmulatesConfig } from "./cli.js"
 import type { ConfigIssue } from "./fleet-schema.js"
 
 /**
- * `mockingbird.yaml`: one file that declares an organization's fleets, the same whether they run
+ * `emulates.yaml`: one file that declares an organization's fleets, the same whether they run
  * on Fleet Cloud or on a developer's machine.
  *
  *   version: 1
@@ -16,8 +16,8 @@ import type { ConfigIssue } from "./fleet-schema.js"
  *             resend: {}
  *             db: { target: postgres, protocol: postgres, local: true }
  *
- * A fleet's `services` are the entries of a local fleet configuration (`mockingbird.json`), so
- * `mockingbird-fleet serve --config mockingbird.yaml` runs the fleet locally with nothing changed.
+ * A fleet's `services` are the entries of a local fleet configuration (`emulates.json`), so
+ * `emulates-fleet serve --config emulates.yaml` runs the fleet locally with nothing changed.
  * Fleet Cloud reads the same entries and adds what only a hosted fleet has: durability, access,
  * a request rate. Each side ignores the keys that are the other's.
  */
@@ -76,7 +76,7 @@ export const isDeclaration = (value: unknown): boolean =>
   record(value) && "projects" in value && !("services" in value)
 
 /**
- * Check a parsed `mockingbird.yaml`. Every problem is reported with the path of the key it is
+ * Check a parsed `emulates.yaml`. Every problem is reported with the path of the key it is
  * about, all at once. Service entries are checked only for the keys Fleet Cloud adds; the local
  * fleet and Fleet Cloud each check the rest when they start the service.
  */
@@ -195,11 +195,11 @@ export function checkDeclaration(value: unknown): ConfigIssue[] {
   return issues
 }
 
-/** A problem with a `mockingbird.yaml`, listing every issue with its path. */
+/** A problem with a `emulates.yaml`, listing every issue with its path. */
 export class DeclarationError extends Error {
   constructor(readonly issues: ConfigIssue[]) {
     super(
-      `mockingbird.yaml is invalid:\n${issues.map((entry) => `  ${entry.path || "(top level)"}: ${entry.message}`).join("\n")}`,
+      `emulates.yaml is invalid:\n${issues.map((entry) => `  ${entry.path || "(top level)"}: ${entry.message}`).join("\n")}`,
     )
     this.name = "DeclarationError"
   }
@@ -234,15 +234,14 @@ export const declaredFleets = (declaration: Declaration) =>
  * The local fleet configuration for one fleet of a declaration: its services with the keys
  * only Fleet Cloud reads removed. With one fleet declared, `slug` may be omitted.
  */
-export function localFleetConfig(declaration: Declaration, slug?: string): MockingbirdConfig {
+export function localFleetConfig(declaration: Declaration, slug?: string): EmulatesConfig {
   const fleets = declaredFleets(declaration)
   const names = fleets.map((entry) => entry.slug).join(", ")
-  if (fleets.length === 0) throw new Error("mockingbird.yaml declares no fleets")
+  if (fleets.length === 0) throw new Error("emulates.yaml declares no fleets")
   if (slug === undefined && fleets.length > 1)
-    throw new Error(`mockingbird.yaml declares several fleets; choose one with --fleet: ${names}`)
+    throw new Error(`emulates.yaml declares several fleets; choose one with --fleet: ${names}`)
   const chosen = slug === undefined ? fleets[0] : fleets.find((entry) => entry.slug === slug)
-  if (!chosen)
-    throw new Error(`mockingbird.yaml declares no fleet "${slug}"; it declares: ${names}`)
+  if (!chosen) throw new Error(`emulates.yaml declares no fleet "${slug}"; it declares: ${names}`)
   const services: Record<string, ConfigService> = {}
   for (const [name, service] of Object.entries(chosen.fleet.services)) {
     const local: Record<string, unknown> = { ...service }

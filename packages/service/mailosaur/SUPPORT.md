@@ -1,4 +1,4 @@
-# Mailosaur API (Mockingbird subset) — operation support
+# Mailosaur API (Emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

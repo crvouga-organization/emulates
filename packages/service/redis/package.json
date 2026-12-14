@@ -1,5 +1,5 @@
 {
-  "name": "@crvouga/mockingbird-service-redis",
+  "name": "@crvouga/emulates-service-redis",
   "version": "0.0.0-development",
   "description": "Redis emulator for tests: an in-process RESP server with strings, hashes, lists, sets, sorted sets, streams, transactions, pub/sub, and a Lua subset, with an injected clock. Not an HTTP emulator.",
   "license": "MIT",
@@ -28,20 +28,16 @@
     }
   },
   "bin": {
-    "mockingbird-redis": "./dist/cli.js"
-  },
-  "publishConfig": {
-    "access": "public",
-    "provenance": true
+    "emulates-redis": "./dist/cli.js"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/crvouga-organization/mockingbird.git",
+    "url": "git+https://github.com/crvouga-organization/emulates.git",
     "directory": "packages/service/redis"
   },
-  "homepage": "https://mockingbird.codes/services/redis",
+  "homepage": "https://emulates.dev/services/redis",
   "keywords": [
-    "mockingbird",
+    "emulates",
     "redis",
     "resp",
     "emulator",
@@ -51,7 +47,7 @@
     "typescript",
     "in-memory"
   ],
-  "mockingbird": {
+  "emulates": {
     "runtime": "portable",
     "entries": {
       "server": "node",
@@ -83,7 +79,7 @@
         "README.md public test controls",
         "SUPPORT.md compatibility and divergence evidence"
       ],
-      "reporting": "https://github.com/crvouga-organization/mockingbird/blob/main/docs/REPORTING_ISSUES.md"
+      "reporting": "https://github.com/crvouga-organization/emulates/blob/main/docs/REPORTING_ISSUES.md"
     }
   },
   "scripts": {
@@ -97,16 +93,18 @@
     "parity:bullmq": "bun scripts/bullmq-parity.ts"
   },
   "dependencies": {
-    "@crvouga/mockingbird-runtime": "workspace:*"
+    "@crvouga/emulates-runtime": "workspace:*"
   },
   "devDependencies": {
-    "@crvouga/mockingbird-adapter-node": "workspace:*",
-    "@crvouga/mockingbird-service": "workspace:*",
-    "@crvouga/mockingbird-credentials": "workspace:*",
+    "@crvouga/emulates-adapter-node": "workspace:*",
+    "@crvouga/emulates-service": "workspace:*",
+    "@crvouga/emulates-credentials": "workspace:*",
     "bullmq": "5.76.2",
     "esbuild": "^0.28.2",
     "ioredis": "5.11.1",
     "ioredis-5-9": "npm:ioredis@5.9.2",
-    "@crvouga/mockingbird-core": "workspace:*"
-  }
+    "@crvouga/emulates-core": "workspace:*"
+  },
+  "private": true,
+  "emulatesEntry": true
 }

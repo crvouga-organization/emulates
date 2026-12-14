@@ -31,7 +31,7 @@ const harness = (settings?: Partial<Settings>) => {
     (namespace?: string): Fetch =>
     (input, init) => {
       const headers = new Headers(init?.headers)
-      if (namespace) headers.set("x-mockingbird-namespace", namespace)
+      if (namespace) headers.set("x-emulates-namespace", namespace)
       return runtime.fetch(new Request(input, { ...init, headers }))
     }
   const reader = ({ namespace, ...rest }: Overrides = {}) =>
@@ -473,7 +473,7 @@ describe("acceptance: the consumer's trace reader and exporter against the emula
     const wire = async (namespace: string) =>
       (
         await raw(`/api/traces/${TRACE_CHECKOUT}`, {
-          headers: { "x-mockingbird-namespace": namespace },
+          headers: { "x-emulates-namespace": namespace },
         })
       ).json()
     expect(await wire("protobuf")).toEqual(await wire("json"))
@@ -514,7 +514,7 @@ describe("acceptance: the consumer's trace reader and exporter against the emula
     const post = async (body: BodyInit, contentType: string) => {
       const res = await raw("/v1/traces", {
         method: "POST",
-        headers: { "content-type": contentType, "x-mockingbird-namespace": "malformed" },
+        headers: { "content-type": contentType, "x-emulates-namespace": "malformed" },
         body,
       })
       return { res, bytes: new Uint8Array(await res.arrayBuffer()) }
@@ -560,7 +560,7 @@ describe("acceptance: the consumer's trace reader and exporter against the emula
     }
     expect(stored.traces).toEqual([])
     const malformedSpans = (await (
-      await raw("/__admin/spans", { headers: { "x-mockingbird-namespace": "malformed" } })
+      await raw("/__admin/spans", { headers: { "x-emulates-namespace": "malformed" } })
     ).json()) as { spans: unknown[] }
     expect(malformedSpans.spans).toEqual([])
   })
@@ -949,7 +949,7 @@ describe("served over HTTP", () => {
       const anonymous = await fetch(`${server.url}/api/search`)
       expect(anonymous.status).toBe(401)
       const response = await fetch(`${server.url}/__admin/health`)
-      expect(response.headers.get("x-mockingbird")).toBeTruthy()
+      expect(response.headers.get("x-emulates")).toBeTruthy()
     } finally {
       await server.close()
     }

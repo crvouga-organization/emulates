@@ -6,11 +6,11 @@ import {
   upsertProjectDeploymentRefs,
   type VercelSeedConfig,
   vercelPlugin,
-} from "@crvouga/mockingbird-http-provider"
-import { hmac, opaqueToken } from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-http-provider"
+import { hmac, opaqueToken } from "@crvouga/emulates-service"
 import { document, operationIds, supportedOperationIds } from "./generated/openapi.js"
 
-export type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+export type { SqliteClient } from "@crvouga/emulates-sqlite"
 export const VERCEL_NAMESPACE = "vercel"
 type Failure = { errorCode: string; errorMessage: string; errorStep: string }
 type Hook = { url: string; accountId: string }

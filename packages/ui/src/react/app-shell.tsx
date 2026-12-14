@@ -14,14 +14,14 @@ export type AppShellProps = {
   children?: ReactNode
   /**
    * The surface's name, the only title in the bar ("Emulators", "Notifications", "Stripe"). Without
-   * it the bar shows the Mockingbird lockup, which only Mockingbird's own site wants.
+   * it the bar shows the Emulates lockup, which only Emulates’ own site wants.
    */
   product?: ReactNode
   /** Where the wordmark links: the surface's home. */
   brandHref?: string
   /**
    * Top-level sections. A row beside the brand on wide screens, its own scrolling row under it on
-   * a phone. With `MockingbirdProvider navigate`, following one is client-side.
+   * a phone. With `EmulatesProvider navigate`, following one is client-side.
    */
   nav?: AppShellNavItem[]
   /** Right side of the bar: a theme switch, a user menu, a primary action. Keep it short. */
@@ -38,7 +38,7 @@ export type AppShellProps = {
 }
 
 /**
- * The frame of every full-page Mockingbird surface: a sticky top bar (brand, product, nav,
+ * The frame of every full-page Emulates surface: a sticky top bar (brand, product, nav,
  * actions) over the page content. One layout everywhere, so every surface reads as the same
  * product. Single-purpose pages (sign-in, consent, pairing) use `CenteredCard` instead.
  */
@@ -61,7 +61,7 @@ export function AppShell({
     <div
       // The panel's height inside the System harness (which sets the variable), else the viewport's.
       className="flex min-h-[var(--mb-app-height,100dvh)] flex-col bg-background text-foreground"
-      data-mockingbird-shell
+      data-emulates-shell
     >
       <header className="sticky top-0 z-40 border-b border-separator bg-background/90 backdrop-blur">
         <div

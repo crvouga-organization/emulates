@@ -5,7 +5,7 @@
  *   bun run --cwd packages/notifications dev            # harness on http://127.0.0.1:8790
  *   bun run --cwd packages/notifications dev --quiet    # no sample traffic
  */
-import { createInstalledServiceLoader, startFleet } from "@crvouga/mockingbird-adapter-node"
+import { createInstalledServiceLoader, startFleet } from "@crvouga/emulates-adapter-node"
 import { createServer } from "../src/server.js"
 import * as send from "../test/send.js"
 
@@ -82,7 +82,7 @@ if (!quiet) {
       title: "Flash sale ends tonight",
       body: "Take 20% off rain jackets until midnight.",
     },
-    android: { notification: { image: "https://picsum.photos/seed/mockingbird/600/300" } },
+    android: { notification: { image: "https://picsum.photos/seed/emulates/600/300" } },
   })
   await send.twilioVerify(target("twilio"), phone)
   await send.sesEmail(target("ses"))

@@ -1,10 +1,10 @@
-import { MOCKINGBIRD_CSS } from "@crvouga/mockingbird-ui/styles"
+import { EMULATES_CSS } from "@crvouga/emulates-ui/styles"
 import type { Preview } from "@storybook/html-vite"
 import { STYLES } from "../src/ui/skins.js"
 
-// What the harness page carries: Mockingbird's stylesheet and the device skins.
+// What the harness page carries: Emulates’ stylesheet and the device skins.
 const style = document.createElement("style")
-style.textContent = MOCKINGBIRD_CSS + STYLES
+style.textContent = EMULATES_CSS + STYLES
 document.head.append(style)
 
 const preview: Preview = {
@@ -15,7 +15,7 @@ const preview: Preview = {
   },
   globalTypes: {
     theme: {
-      description: "Light or dark, as Mockingbird's theme switch sets it",
+      description: "Light or dark, as Emulates’ theme switch sets it",
       toolbar: {
         title: "Theme",
         icon: "mirror",

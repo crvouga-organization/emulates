@@ -25,12 +25,12 @@ MinIO no longer publishes binaries, so build the pinned release (Go 1.22+, about
 
 ```bash
 GOBIN=/tmp/minio-oracle/bin go install github.com/minio/minio@RELEASE.2025-10-15T17-29-55Z
-MINIO_ROOT_USER=mockingbird MINIO_ROOT_PASSWORD=mockingbird-secret MINIO_REGION=us-east-1 \
+MINIO_ROOT_USER=emulates MINIO_ROOT_PASSWORD=emulates-secret MINIO_REGION=us-east-1 \
   /tmp/minio-oracle/bin/minio server /tmp/minio-oracle/data --address 127.0.0.1:9000
 ```
 
 The harness reads `S3_ORACLE_ENDPOINT` (default `http://127.0.0.1:9000`), `S3_ORACLE_ACCESS_KEY`
-/ `S3_ORACLE_SECRET_KEY` (default `mockingbird` / `mockingbird-secret`) and `S3_ORACLE_REGION`
+/ `S3_ORACLE_SECRET_KEY` (default `emulates` / `emulates-secret`) and `S3_ORACLE_REGION`
 (default `us-east-1`). Use a MinIO you can wipe: scenarios create and destroy buckets, and
 ListBuckets scenarios see every bucket on the server. The MinIO source for the pinned release
 (`cmd/*-handlers.go`, `cmd/api-errors.go`, `cmd/api-response.go`) is the reference for *why*

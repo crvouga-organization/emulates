@@ -1,4 +1,4 @@
-import { EmptyState, Logo } from "@crvouga/mockingbird-ui/react"
+import { EmptyState, Logo } from "@crvouga/emulates-ui/react"
 import { LayoutCells, ListUl, StarFill } from "@gravity-ui/icons"
 import {
   Button,

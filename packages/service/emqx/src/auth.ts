@@ -6,8 +6,8 @@
  * `apps/emqx_auth/src/emqx_authz/emqx_authz_rule.erl` and `emqx_authz_rule_raw.erl`), and
  * https://docs.emqx.com/en/emqx/latest/access-control/authn/jwt.html.
  */
-import { topicMatches } from "@crvouga/mockingbird-mqtt-broker"
-import { fromBase64 } from "@crvouga/mockingbird-service"
+import { topicMatches } from "@crvouga/emulates-mqtt-broker"
+import { fromBase64 } from "@crvouga/emulates-service"
 import type { JwtAuthenticator } from "./state.js"
 
 /** One rule of the list-form `acl` claim (EMQX 5.5 and later). */

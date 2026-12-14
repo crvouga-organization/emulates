@@ -1,19 +1,19 @@
-# @crvouga/mockingbird-service-vanta
+# emulates/vanta
 
-> **Vanta emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/vanta).
+> **Vanta emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/vanta).
 
 WIP Manage Vanta OAuth, paginated compliance records, evidence metadata and offboarding.
 
 ## Install
 
 ```sh
-bun add @crvouga/mockingbird-service-vanta
+bun add emulates
 ```
 
 ## Usage
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-vanta/server"
+import { createServer } from "emulates/vanta/server"
 
 // Test setup: a local Vanta. Its URL replaces https://api.vanta.com in the application.
 const server = await createServer()
@@ -29,7 +29,7 @@ console.log(results.pageInfo)
 await server.close()
 ```
 
-Run `mockingbird-vanta serve --port 12129` and inject `http://localhost:12129` as the
+Run `emulates-vanta serve --port 12129` and inject `http://localhost:12129` as the
 consumer's API origin. There is no universal Vanta SDK environment variable for this override;
 the requested consumer uses raw fetch. Credentials and records are synthetic only.
 

@@ -1,17 +1,17 @@
-# @crvouga/mockingbird-core
+# @crvouga/emulates-core
 
-> **Internal package — not published to npm.** Mockingbird publishes only its emulator services (`@crvouga/mockingbird-service-*`), which bundle this code. It is documented here for contributors to this repo.
+> **Internal package — not published to npm.** The emulates distribution bundles the helpers it needs. It is documented here for contributors to this repo.
 
-The one contract shared by every Mockingbird package: `FetchAPI`, anything that answers a Fetch
+The one contract shared by every Emulates package: `FetchAPI`, anything that answers a Fetch
 `Request` with a `Response`. Every emulator service implements it and every runtime adapter consumes it.
 You rarely install this directly. Most users want a provider emulator such as
-`@crvouga/mockingbird-service-stripe`; depend on this package
+`emulates/stripe`; depend on this package
 only when you write your own `FetchAPI` or a function that accepts one.
 
 ## Install
 
 ```bash
-npm install @crvouga/mockingbird-core
+bun run setup   # from the repository root
 ```
 
 ESM only. Portable: no Node- or Bun-only APIs, so it runs on Node >=22, Bun >=1.2, Deno, workerd and
@@ -26,7 +26,7 @@ import {
   fromFetchHandler,
   toFetchHandler,
   Timeline,
-} from "@crvouga/mockingbird-core"
+} from "@crvouga/emulates-core"
 
 // Any object with `fetch(request) => Promise<Response>` is a FetchAPI.
 const api: FetchAPI = {
@@ -106,7 +106,7 @@ unsaved mutations. The SQL convenience factories choose relaxed IndexedDB transa
 this mode only; custom adapters retain their own guarantees. LocalStorage still rewrites the
 whole image. Existing controller defaults and SQL snapshot wire formats remain unchanged.
 
-`Timeline` is the only history and branching primitive prescribed for Mockingbird state. Storage
+`Timeline` is the only history and branching primitive prescribed for Emulates state. Storage
 engines may expose immutable COW payloads named `Snapshot` for compatibility and serialization,
 but branch heads, retention, checkout, and garbage collection belong to `Timeline`. Its hot commit
 path is O(1) amortized: an ordered unpinned-node set avoids rescanning history or branch heads.
@@ -121,8 +121,8 @@ their `this` binding.
 
 ## Related
 
-- `@crvouga/mockingbird-adapter-node`: serve a `FetchAPI` over `node:http`.
-- `@crvouga/mockingbird-adapter-bun`: serve a `FetchAPI` with `Bun.serve`.
-- `@crvouga/mockingbird-service`: build a `FetchAPI` from an OpenAPI document.
+- `@crvouga/emulates-adapter-node`: serve a `FetchAPI` over `node:http`.
+- `@crvouga/emulates-adapter-bun`: serve a `FetchAPI` with `Bun.serve`.
+- `@crvouga/emulates-service`: build a `FetchAPI` from an OpenAPI document.
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).

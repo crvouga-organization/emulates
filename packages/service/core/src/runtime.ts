@@ -5,9 +5,9 @@ import {
   type MountedAPI,
   mount,
   Timeline,
-} from "@crvouga/mockingbird-core"
-import { listOperations, type OpenAPIDocument } from "@crvouga/mockingbird-openapi"
-import { clearNamespace, type SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-core"
+import { listOperations, type OpenAPIDocument } from "@crvouga/emulates-openapi"
+import { clearNamespace, type SqliteClient } from "@crvouga/emulates-sqlite"
 import { type AdminBrandSource, adminUiRoutes } from "./admin-ui.js"
 import {
   type Clock,
@@ -117,13 +117,13 @@ import { closeJournal, openJournal } from "./write-journal.js"
  * Stamped on every response the runtime returns — vendor, fault, admin and health alike —
  * as `<service>@<version>; ns=<namespace>`, so a consumer can tell the mock from the vendor.
  */
-export const MOCKINGBIRD_HEADER = "x-mockingbird"
+export const EMULATES_HEADER = "x-emulates"
 /** Selects a named copy-on-write history branch. `main` is the compatibility default. */
 export const BRANCH_HEADER = CONTROL_HEADERS.branch
 /** Reads a historical checkpoint. With a branch header, initializes that branch from it. */
 export const AT_HEADER = CONTROL_HEADERS.at
 /** Identifies the resulting checkpoint on successful mutations. */
-export const CHECKPOINT_HEADER = "x-mockingbird-checkpoint"
+export const CHECKPOINT_HEADER = "x-emulates-checkpoint"
 /** On a response a fault rule answered or shaped: that rule's id. */
 export const FAULT_HEADER = CONTROL_HEADERS.fault
 /** On a response to a request that asked for a snapshot: the snapshot's id. */
@@ -162,7 +162,7 @@ export type RuntimeOptions<T extends ServiceInstance> = {
   create: (context: InstanceContext) => T
   /** The vendor contract, used to name each request's operation in logs, metrics and faults. */
   document?: OpenAPIDocument
-  /** Shared by every namespace. Defaults to a fresh `@crvouga/mockingbird-service-sqlite`. */
+  /** Shared by every namespace. Defaults to a fresh `@crvouga/emulates-service-sqlite`. */
   sqlite?: SqliteClient
   /** A controllable clock or an externally driven now-only source. Defaults to `Date.now`. */
   clock?: Clock | ClockSource
@@ -195,23 +195,23 @@ export type RuntimeOptions<T extends ServiceInstance> = {
   onClockChange?: (namespace: string) => void
   /** Invalidate transient handles before replacing an existing instance's stored state. */
   beforeRestore?: (instance: T) => void
-  /** Require this value in `x-mockingbird-admin-key` on admin data routes. */
+  /** Require this value in `x-emulates-admin-key` on admin data routes. */
   adminKey?: string
   /** Structured request log sink, called once per request. */
   onLog?: (entry: RequestLog) => void
   /** Requests each namespace's journal keeps (`GET /__admin/requests`). Default 1000; 0 turns it off. */
   journalSize?: number
-  /** Reported in the `x-mockingbird` header. Default: the bundled package's version. */
+  /** Reported in the `x-emulates` header. Default: the bundled package's version. */
   version?: string
   /**
    * The vendor chip `GET <adminPrefix>/ui/brands.json` serves. Default: the brand bundled into
-   * this build; a service built on the shared `@crvouga/mockingbird-runtime` passes its own
+   * this build; a service built on the shared `@crvouga/emulates-runtime` passes its own
    * (scripts/bundle-service-runtime.ts).
    */
   adminBrand?: AdminBrandSource
   /**
    * The vendor credential a request carries (API key, token, account SID, AWS access key
-   * id), for SDKs that cannot send `x-mockingbird-namespace`: a suite maps credentials to
+   * id), for SDKs that cannot send `x-emulates-namespace`: a suite maps credentials to
    * namespaces with `PUT /__admin/credentials`. See `bearerToken`, `basicAuth`,
    * `sigV4AccessKeyId`.
    */
@@ -242,7 +242,7 @@ export type RuntimeOptions<T extends ServiceInstance> = {
   maxSnapshots?: number
   /**
    * Record a time-travel checkpoint after every accepted mutation and stamp its id in
-   * `x-mockingbird-checkpoint`. Default true. Each checkpoint reads the whole namespace, so a
+   * `x-emulates-checkpoint`. Default true. Each checkpoint reads the whole namespace, so a
    * long-running mock that never travels back can turn this off to keep a write's cost its own;
    * `checkpoint`, `snapshot`, `branch` and `checkout` still capture when called. Wins over
    * `adminControls.checkpointMutations`, which a fleet entry can set for any service.
@@ -440,16 +440,16 @@ export const faultEffect = (request: Request, name: string): Record<string, unkn
  * `fetch` does when the connection dies mid-request. A served mock destroys the socket.
  */
 export class DroppedConnectionError extends TypeError {
-  readonly code = "MOCKINGBIRD_DROP"
+  readonly code = "EMULATES_DROP"
   /** Why the connection died: a `drop`, a `timeout` that ran out, or a `truncate`d body. */
   readonly reason: "drop" | "timeout" | "truncate"
   constructor(reason: "drop" | "timeout" | "truncate" = "drop") {
     super(
       reason === "timeout"
-        ? "fetch failed: request timed out by Mockingbird fault"
+        ? "fetch failed: request timed out by Emulates fault"
         : reason === "truncate"
-          ? "fetch failed: response truncated by Mockingbird fault"
-          : "fetch failed: connection dropped by Mockingbird fault",
+          ? "fetch failed: response truncated by Emulates fault"
+          : "fetch failed: connection dropped by Emulates fault",
     )
     this.name = "TypeError"
     this.reason = reason
@@ -539,7 +539,7 @@ const operationMatcher = (document: OpenAPIDocument) => {
 }
 
 /**
- * Wrap a service in the shared Mockingbird contract: an unauthenticated `/__admin/health`,
+ * Wrap a service in the shared Emulates contract: an unauthenticated `/__admin/health`,
  * the `/__admin/*` control plane, per-request namespaces, a controllable clock,
  * fault injection, and request metrics.
  *
@@ -552,7 +552,7 @@ export const createRuntime = <T extends ServiceInstance>(
 ): ServiceRuntime<T> => {
   const adminPrefix = resolveAdminPrefix(options.adminPrefix)
   const internalPaths = Object.entries(options.document?.paths ?? {})
-    .filter(([, item]) => item["x-mockingbird-internal"] === true)
+    .filter(([, item]) => item["x-emulates-internal"] === true)
     .map(([path]) => path)
   for (const path of internalPaths) {
     if (!path.startsWith(`${ADMIN_PREFIX}/blobs/`))
@@ -988,7 +988,7 @@ export const createRuntime = <T extends ServiceInstance>(
 
   const storagePrefix = `${options.name}:`
   const countRecords = sqlite.prepare(
-    "SELECT COUNT(*) AS n FROM mockingbird_records WHERE namespace = ? OR (namespace >= ? AND namespace < ?)",
+    "SELECT COUNT(*) AS n FROM emulates_records WHERE namespace = ? OR (namespace >= ? AND namespace < ?)",
   )
   const resources = (): ResourceReport => ({
     namespaces: publicNamespaces.size,
@@ -1501,12 +1501,12 @@ export const createRuntime = <T extends ServiceInstance>(
             ? `${options.name}@${version}; ns=${namespace}`
             : `${options.name}@${version}`
           try {
-            response.headers.set(MOCKINGBIRD_HEADER, value)
+            response.headers.set(EMULATES_HEADER, value)
             return response
           } catch {
             // Immutable headers (a response passed through from `fetch`): copy it.
             const copy = new Response(response.body, response)
-            copy.headers.set(MOCKINGBIRD_HEADER, value)
+            copy.headers.set(EMULATES_HEADER, value)
             return copy
           }
         }
@@ -1568,7 +1568,7 @@ export const createRuntime = <T extends ServiceInstance>(
             new Response(
               JSON.stringify({
                 error: {
-                  type: "mockingbird_admin",
+                  type: "emulates_admin",
                   message: `${NAMESPACE_HEADER} must match ${KEY_PATTERN}`,
                 },
               }),
@@ -1966,8 +1966,8 @@ export const createRuntime = <T extends ServiceInstance>(
 
 const mutableResponse = (response: Response): Response => {
   try {
-    response.headers.set("x-mockingbird-mutable-probe", "1")
-    response.headers.delete("x-mockingbird-mutable-probe")
+    response.headers.set("x-emulates-mutable-probe", "1")
+    response.headers.delete("x-emulates-mutable-probe")
     return response
   } catch {
     return new Response(response.body, response)
@@ -1981,7 +1981,7 @@ const adminJson = (status: number, body: unknown): Response =>
   })
 
 const adminFail = (status: number, message: string): Response =>
-  adminJson(status, { error: { type: "mockingbird_admin", message } })
+  adminJson(status, { error: { type: "emulates_admin", message } })
 
 /**
  * `PUT /__admin/credentials` accepts `{ credentials: { "<credential>": "<namespace>" } }`,

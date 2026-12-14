@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-odx
+# emulates/odx
 
-> **Optimal DX emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/odx).
+> **Optimal DX emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/odx).
 
 Stateful emulator of the **Optimal DX (ODX)** partner API for test suites: partner labs and their
 biomarker elements, practice patients (create, update, delete, partner link, search), lab
@@ -10,21 +10,21 @@ webhook registrations, and the signed `PatientTest` webhooks ODX posts back.
 > **The vendor was retired 2026-07-22.** Our queue paths are gated only by the
 > `acme-pdf-enabled` flag (default `false`), so a local stack with no PostHog still calls ODX.
 > The cheaper fix is to turn that flag on through the PostHog emulator
-> (`@crvouga/mockingbird-service-posthog`); use this emulator when a suite must exercise the ODX
+> (`emulates/posthog`); use this emulator when a suite must exercise the ODX
 > path itself (bio-age webhooks, the Healthie PDF upload, migrations).
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/odx/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/odx/SUPPORT.md)
 - ODX publishes no spec: `openapi.yaml` is hand-authored from our consumer's wire shapes
   (`optimal.dx.service.ts`, the webhook guard and DTO, and QA's `odx-client.ts`).
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-odx
+npm install -D emulates
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-odx serve`, `createServer` from `./server` (Node), or `createRuntime` with any
+`npx emulates-odx serve`, `createServer` from `./server` (Node), or `createRuntime` with any
 Fetch server.
 
 ## Usage
@@ -36,12 +36,12 @@ Point `OPTIMAL_URL` at the emulator (it is overridable; no path prefix is needed
 `manageWebhooks` register it through `POST /v1/webhook` as it does in production:
 
 ```bash
-npx mockingbird-odx serve --port 8817 \
+npx emulates-odx serve --port 8817 \
   --webhook-url http://127.0.0.1:3000/odx/webhook   # must equal SYSTEM_API_DEPLOYMENT_URL/odx/webhook
 ```
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-odx/server"
+import { createServer } from "emulates/odx/server"
 
 // Test setup: the emulator, with the backend's webhook pre-registered.
 const server = await createServer({ webhook: { url: "http://127.0.0.1:3000/odx/webhook" } })
@@ -110,7 +110,7 @@ Fault presets (`POST /__admin/faults {"preset": "<name>", "count"?: n}`): `wrong
 
 ### Namespaces
 
-`x-mockingbird-namespace`, a `/__admin/ns/<name>` prefix on `OPTIMAL_URL`, or by API key:
+`x-emulates-namespace`, a `/__admin/ns/<name>` prefix on `OPTIMAL_URL`, or by API key:
 `PUT /__admin/credentials {"credentials": {"<OPTIMAL_API_KEY>": "<namespace>"}}`.
 
 ### Known consumer bugs
@@ -150,4 +150,4 @@ Fault presets (`POST /__admin/faults {"preset": "<name>", "count"?: n}`): `wrong
 | `document`, `operationIds`, `supportedOperationIds` | values | The vendored OpenAPI contract and its operation ids. |
 | `createServer`, `serveTarget`, `DEFAULT_PORT` (`./server`) | Node | Serve over `node:http`; the `serve` CLI target; port 8817. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).

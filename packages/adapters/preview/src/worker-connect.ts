@@ -34,7 +34,7 @@ export function connectDedicatedPreviewWorker(
   const client = createPreviewClient(channel.port1, options)
   const failed = () => client.dispose()
   worker.addEventListener("error", failed)
-  worker.postMessage({ type: "mockingbird-preview-connect" }, [channel.port2])
+  worker.postMessage({ type: "emulates-preview-connect" }, [channel.port2])
   return {
     fetch: client.fetch,
     get pending() {
@@ -62,7 +62,7 @@ export function installPreviewWorkerHost(
     for (const port of event.ports) host.connect(port)
   }
   const dedicated = (event: MessageEvent) => {
-    if (event.data?.type === "mockingbird-preview-connect") shared(event)
+    if (event.data?.type === "emulates-preview-connect") shared(event)
   }
   scope.addEventListener("connect", shared)
   scope.addEventListener("message", dedicated)
@@ -74,7 +74,7 @@ export function installPreviewWorkerHost(
 }
 
 /**
- * Inside an iframe app (`mount: "iframe"` in `@crvouga/mockingbird-ui`'s registry): waits for the
+ * Inside an iframe app (`mount: "iframe"` in `@crvouga/emulates-ui`'s registry): waits for the
  * shell's connect message and returns a Fetch client on the same bridge inline apps use, so the
  * app reaches the same backends without sharing the shell's globals. Only messages from `parent`
  * (and, when given, from `origin`) are accepted.
@@ -91,7 +91,7 @@ export function acceptPreviewFrame(
   const parent = options.parent ?? (globalThis as { parent?: unknown }).parent
   return new Promise((resolve) => {
     const receive = (event: MessageEvent) => {
-      if (event.data?.type !== "mockingbird-preview-connect") return
+      if (event.data?.type !== "emulates-preview-connect") return
       if (parent !== undefined && event.source !== null && event.source !== parent) return
       if (options.origin !== undefined && event.origin !== options.origin) return
       const port = event.ports[0]

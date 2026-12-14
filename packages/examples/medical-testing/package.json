@@ -1,5 +1,5 @@
 {
-  "name": "@crvouga/mockingbird-example-medical-testing",
+  "name": "@crvouga/emulates-example-medical-testing",
   "version": "0.0.0-development",
   "private": true,
   "description": "A plain full-stack example. Sign in with an emailed code (Resend) or a Google or Apple OAuth emulator, verify a phone number with Twilio Verify, shop lab tests, pay with a Stripe Checkout emulator, and the paid order is fulfilled as a Junction lab order. Patients get receipts and order updates by email, SMS or WhatsApp and push through Resend, Twilio and FCM emulators, staff get Slack alerts, and everything is persisted to an in-process Postgres engine, in one process.",
@@ -16,7 +16,7 @@
       "default": "./dist/browser.js"
     }
   },
-  "mockingbird": {
+  "emulates": {
     "runtime": "portable",
     "layer": "example"
   },
@@ -30,19 +30,19 @@
     "preview:dev": "bun scripts/dev-preview.ts"
   },
   "dependencies": {
-    "@crvouga/mockingbird-adapter-browser": "workspace:*",
-    "@crvouga/mockingbird-notifications": "workspace:*",
-    "@crvouga/mockingbird-preview": "workspace:*",
-    "@crvouga/mockingbird-service": "workspace:*",
-    "@crvouga/mockingbird-service-fcm": "workspace:*",
-    "@crvouga/mockingbird-service-junction": "workspace:*",
-    "@crvouga/mockingbird-service-oauth": "workspace:*",
-    "@crvouga/mockingbird-service-postgres": "workspace:*",
-    "@crvouga/mockingbird-service-resend": "workspace:*",
-    "@crvouga/mockingbird-service-slack": "workspace:*",
-    "@crvouga/mockingbird-service-stripe": "workspace:*",
-    "@crvouga/mockingbird-service-twilio": "workspace:*",
-    "@crvouga/mockingbird-ui": "workspace:*",
+    "@crvouga/emulates-adapter-browser": "workspace:*",
+    "@crvouga/emulates-notifications": "workspace:*",
+    "@crvouga/emulates-preview": "workspace:*",
+    "@crvouga/emulates-service": "workspace:*",
+    "@crvouga/emulates-service-fcm": "workspace:*",
+    "@crvouga/emulates-service-junction": "workspace:*",
+    "@crvouga/emulates-service-oauth": "workspace:*",
+    "@crvouga/emulates-service-postgres": "workspace:*",
+    "@crvouga/emulates-service-resend": "workspace:*",
+    "@crvouga/emulates-service-slack": "workspace:*",
+    "@crvouga/emulates-service-stripe": "workspace:*",
+    "@crvouga/emulates-service-twilio": "workspace:*",
+    "@crvouga/emulates-ui": "workspace:*",
     "@gravity-ui/icons": "2.23.1",
     "@heroui/react": "3.2.7",
     "@heroui/styles": "3.2.7",
@@ -52,7 +52,7 @@
     "react-dom": "19.3.0"
   },
   "devDependencies": {
-    "@crvouga/mockingbird-admin-ui": "workspace:*",
+    "@crvouga/emulates-admin-ui": "workspace:*",
     "@types/bun": "1.4.0",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",

@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-prism
+# emulates/prism
 
-> **Prism Labs emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/prism).
+> **Prism Labs emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/prism).
 
 Stateful emulator of the **Prism Labs** body-scan API for test suites: subject upsert, scan
 creation, the presigned capture upload the capture page PUTs its video to, per-stage
@@ -9,17 +9,17 @@ measurements, health report with metabolic age, asset URLs). Scans move through 
 lifecycle (`CREATED` → `PROCESSING` → `READY` / `FAILED`) on command or on the emulator clock, and
 results are computed deterministically from the subject's height, weight, sex and age.
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/prism/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/prism/SUPPORT.md)
 - The hand-authored contract covers the body-scan and capture-upload operations. [Prism Labs developer documentation](https://www.prismlabs.tech/developers)
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-prism
+npm install -D emulates
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-prism serve`, `createServer` from `./server` (Node), or `createRuntime` with
+`npx emulates-prism serve`, `createServer` from `./server` (Node), or `createRuntime` with
 any Fetch server.
 
 ## Usage
@@ -28,11 +28,11 @@ Point `PRISM_API_URL` at the emulator (http is allowed) and set `PRISM_API_KEY` 
 pin it with `--api-key`). Without both, our adapter reports `unavailable` and never calls out.
 
 ```bash
-npx mockingbird-prism serve --port 8825 --auto-advance 2000
+npx emulates-prism serve --port 8825 --auto-advance 2000
 ```
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-prism/server"
+import { createServer } from "emulates/prism/server"
 
 // Test setup: a local Prism.
 const server = await createServer()
@@ -107,7 +107,7 @@ Fault presets (`POST /__admin/faults {"preset": "<name>", "count"?: n}`): `unaut
 
 ### Namespaces
 
-`x-mockingbird-namespace`, a `/__admin/ns/<name>` prefix on `PRISM_API_URL`, or by API key:
+`x-emulates-namespace`, a `/__admin/ns/<name>` prefix on `PRISM_API_URL`, or by API key:
 `PUT /__admin/credentials {"credentials": {"<PRISM_API_KEY>": "<namespace>"}}`. Presigned
 upload and asset URLs carry the namespace in their path, since the capture page's PUT has no
 other carrier.
@@ -133,4 +133,4 @@ other carrier.
 | `document`, `operationIds`, `supportedOperationIds` | values | The OpenAPI contract and its operation ids. |
 | `createServer`, `serveTarget`, `DEFAULT_PORT` (`./server`) | Node | Serve over `node:http` (auto-advance ticks every 100 ms); the `serve` CLI target (`--api-key`, `--auto-advance`); port 8825. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).

@@ -11,8 +11,8 @@ const customerRequest = async (subject: FleetSubject, namespace: string, method 
   const response = await fetch(`${subject.manifest.services.stripe?.url}/v1/customers`, {
     method,
     headers: {
-      authorization: "Bearer sk_test_mockingbird",
-      "x-mockingbird-namespace": namespace,
+      authorization: "Bearer sk_test_emulates",
+      "x-emulates-namespace": namespace,
       ...(method === "POST" ? { "content-type": "application/x-www-form-urlencoded" } : {}),
     },
     ...(method === "POST"

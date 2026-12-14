@@ -1,5 +1,5 @@
-export type { FetchAPI } from "@crvouga/mockingbird-core"
-export type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+export type { FetchAPI } from "@crvouga/emulates-core"
+export type { SqliteClient } from "@crvouga/emulates-sqlite"
 export type { MedplumAPIOptions, MedplumSecurityRequest, MedplumUserFixture } from "./api.js"
 export {
   DEFAULT_BASE_URL,

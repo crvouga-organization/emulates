@@ -1,14 +1,14 @@
 /// <reference types="node" />
 import { readFileSync } from "node:fs"
 import type { Duplex } from "node:stream"
-import { type Listening, listen, type ServeTarget } from "@crvouga/mockingbird-adapter-node"
-import { memoryStream, serveMqtt } from "@crvouga/mockingbird-mqtt-broker/node"
+import { type Listening, listen, type ServeTarget } from "@crvouga/emulates-adapter-node"
+import { memoryStream, serveMqtt } from "@crvouga/emulates-mqtt-broker/node"
 import { type AwsIotRuntime, type AwsIotRuntimeOptions, createRuntime } from "./runtime.js"
 import { parseSettings, type SettingsPatch } from "./state.js"
 
-/** HTTP port `mockingbird-aws-iot serve` listens on when none is given. */
+/** HTTP port `emulates-aws-iot serve` listens on when none is given. */
 export const DEFAULT_PORT = 8851
-/** MQTT over TCP port `mockingbird-aws-iot serve` listens on when none is given (plain TCP). */
+/** MQTT over TCP port `emulates-aws-iot serve` listens on when none is given (plain TCP). */
 export const DEFAULT_MQTT_PORT = 8883
 
 export type AwsIotServerOptions = AwsIotRuntimeOptions & {
@@ -167,7 +167,7 @@ export const serveTarget: ServeTarget = {
       `mqtt: ${endpoints.mqtt ?? "(not bound)"}  (MQTT 5 over TCP, no TLS)`,
       `websocket: ${endpoints.websocket ?? "(not bound)"}  (subprotocol mqtt)`,
       "publish: POST /topics/<percent-encoded topic>?qos=1, signed with SigV4 (service iotdata)",
-      "namespaces: x-mockingbird-namespace, /__admin/ns/<name>/…, or PUT /__admin/credentials {<access key id | mqtt username | client id>: <ns>}",
+      "namespaces: x-emulates-namespace, /__admin/ns/<name>/…, or PUT /__admin/credentials {<access key id | mqtt username | client id>: <ns>}",
     ]
   },
 }

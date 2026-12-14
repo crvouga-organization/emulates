@@ -5,13 +5,13 @@
  * packages/ui/README.md, "Pages served as strings"), which `src/index.ts` imports lazily through
  * `#ui/server`, so React never loads on the Web API's path.
  */
-import { CenteredCard } from "@crvouga/mockingbird-ui/react"
-import { renderPage } from "@crvouga/mockingbird-ui/react/server"
-import { MOCKINGBIRD_CSS } from "@crvouga/mockingbird-ui/styles"
+import { CenteredCard } from "@crvouga/emulates-ui/react"
+import { renderPage } from "@crvouga/emulates-ui/react/server"
+import { EMULATES_CSS } from "@crvouga/emulates-ui/styles"
 import { Alert } from "@heroui/react"
 
 const PRODUCT = "Fitbit"
-const NOTICE = "A Mockingbird emulator: no real account is used."
+const NOTICE = "A Emulates emulator: no real account is used."
 
 /** An authorize request that cannot continue, and why. */
 export function authorizeErrorPage(message: string): string {
@@ -29,6 +29,6 @@ export function authorizeErrorPage(message: string): string {
         </Alert.Content>
       </Alert>
     </CenteredCard>,
-    { title: `Authorization error · ${PRODUCT}`, css: MOCKINGBIRD_CSS, rememberTheme: true },
+    { title: `Authorization error · ${PRODUCT}`, css: EMULATES_CSS, rememberTheme: true },
   )
 }

@@ -1,8 +1,8 @@
 {
-  "name": "@crvouga/mockingbird-mqtt-broker",
+  "name": "@crvouga/emulates-mqtt-broker",
   "version": "0.0.0-development",
   "private": true,
-  "description": "MQTT 5 broker core shared by Mockingbird's MQTT emulators: packet codec, sessions, subscriptions, QoS 1 flows, offline queues, and TCP/WebSocket transports.",
+  "description": "MQTT 5 broker core shared by Emulates's MQTT emulators: packet codec, sessions, subscriptions, QoS 1 flows, offline queues, and TCP/WebSocket transports.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -22,16 +22,16 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/crvouga-organization/mockingbird.git",
+    "url": "git+https://github.com/crvouga-organization/emulates.git",
     "directory": "packages/mqtt/broker"
   },
-  "homepage": "https://github.com/crvouga-organization/mockingbird/tree/main/packages/mqtt/broker#readme",
+  "homepage": "https://github.com/crvouga-organization/emulates/tree/main/packages/mqtt/broker#readme",
   "keywords": [
-    "mockingbird",
+    "emulates",
     "mqtt",
     "broker"
   ],
-  "mockingbird": {
+  "emulates": {
     "runtime": "portable",
     "entries": {
       "node": "node"
@@ -47,11 +47,11 @@
     "pack:check": "bun ../../../scripts/pack-check.ts"
   },
   "dependencies": {
-    "@crvouga/mockingbird-service": "workspace:*",
-    "@crvouga/mockingbird-sqlite": "workspace:*"
+    "@crvouga/emulates-service": "workspace:*",
+    "@crvouga/emulates-sqlite": "workspace:*"
   },
   "devDependencies": {
-    "@crvouga/mockingbird-testing": "workspace:*",
+    "@crvouga/emulates-testing": "workspace:*",
     "@types/node": "22.20.1",
     "fast-check": "4.9.0"
   }

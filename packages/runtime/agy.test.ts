@@ -30,7 +30,7 @@ test("agy stream-json process isolates quota, clock and stalls", async () => {
         "--settings",
         "{}",
       ],
-      { env: { PATH: process.env.PATH, MOCKINGBIRD_AGY_DIR: dir } },
+      { env: { PATH: process.env.PATH, EMULATES_AGY_DIR: dir } },
     )
     let text = ""
     child.stdout.on("data", (chunk) => {

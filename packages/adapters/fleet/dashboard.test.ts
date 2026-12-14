@@ -105,7 +105,7 @@ describe("startFleet with a dashboard", () => {
         "fixture-admin-key",
       )
       const consolePage = await fetch(fleet.manifest.adminBase.replace(/\/fleet$/, "/ui"), {
-        headers: { "x-mockingbird-admin-key": "fixture-admin-key" },
+        headers: { "x-emulates-admin-key": "fixture-admin-key" },
       })
       expect(await consolePage.text()).toContain(`href="${dashboard}"`)
     } finally {
@@ -148,17 +148,17 @@ describe("startFleet with a dashboard", () => {
   })
 })
 
-describe("mockingbird-fleet serve --dashboard", () => {
+describe("emulates-fleet serve --dashboard", () => {
   let dir = ""
   beforeAll(async () => {
-    dir = await mkdtemp(join(tmpdir(), "mockingbird-fleet-dashboard-"))
+    dir = await mkdtemp(join(tmpdir(), "emulates-fleet-dashboard-"))
   })
   afterAll(async () => {
     await rm(dir, { recursive: true, force: true })
   })
 
   const serve = async (extra: string[], config: Record<string, unknown>) => {
-    const configPath = join(dir, `mockingbird-${extra.length}.json`)
+    const configPath = join(dir, `emulates-${extra.length}.json`)
     await writeFile(configPath, JSON.stringify(config))
     const child = Bun.spawn(
       [

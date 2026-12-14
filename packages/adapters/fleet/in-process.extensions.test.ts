@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test"
 import { createHash } from "node:crypto"
-import { sealArchive, validateArchive } from "@crvouga/mockingbird-core"
-import { Database, Snapshot } from "@crvouga/mockingbird-service-postgres"
-import { createRedis } from "@crvouga/mockingbird-service-redis"
-import { createRuntime } from "@crvouga/mockingbird-service-twilio"
+import { sealArchive, validateArchive } from "@crvouga/emulates-core"
+import { Database, Snapshot } from "@crvouga/emulates-service-postgres"
+import { createRedis } from "@crvouga/emulates-service-redis"
+import { createRuntime } from "@crvouga/emulates-service-twilio"
 import { createMultiRuntime } from "../../service/oauth/src/multi.js"
 import { canonical } from "../node/src/fleet-archive.js"
 import {

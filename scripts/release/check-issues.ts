@@ -5,7 +5,7 @@
  * (scripts/resolve-issues.ts QUEUE_KINDS), so an agent can pick it up and fix it forward.
  *
  * A check that runs turbo tasks (Static, the shards) files one issue per failing task, named after
- * it (`@crvouga/mockingbird-ui#test`), read from the turbo summary in the failed job's log; the
+ * it (`@crvouga/emulates-ui#test`), read from the turbo summary in the failed job's log; the
  * other checks, or a turbo job whose log names no task, file one issue for the check. For each:
  *   failing, issue open     comment with the new run (never a second issue)
  *   failing, issue closed   reopen it with the new run, so its history stays in one place
@@ -82,22 +82,10 @@ export const CHECKS: Record<string, Check> = {
     holds: "nothing: live parity alone does not hold the publish",
   },
   release: {
-    name: "Release prerequisites",
-    jobs: /^Release prerequisites$/,
-    locally: "bun run release:plan",
-    holds: "every package the prerequisites publish, and those that pin them",
-  },
-  publish: {
-    name: "Publish",
-    jobs: /^Release shard /,
-    locally: "bun run release:plan (then the failing shard's group with .github/actions/release)",
-    holds: "the packages of the failing shard",
-  },
-  reconcile: {
-    name: "Reconcile releases",
-    jobs: /^Reconcile releases$/,
-    locally: "bun run release:plan",
-    holds: "the repairs of earlier releases (tags, GitHub releases)",
+    name: "Publish emulates",
+    jobs: /^Publish emulates$/,
+    locally: "bun run build && bun run release:smoke",
+    holds: "the emulates release",
   },
 }
 

@@ -1,7 +1,7 @@
 // Only reviewed, public SQL belongs here. Publish new IDs instead of replacing
 // a released template. User queries and migrations never enter this generator.
 import { gzipSync } from "node:zlib"
-import { Database } from "@crvouga/mockingbird-service-postgres"
+import { Database } from "@crvouga/emulates-service-postgres"
 
 const extensions = ["CREATE EXTENSION pgcrypto", 'CREATE EXTENSION "uuid-ossp"']
 const schema = [...extensions, "CREATE TABLE notes(id serial primary key, body text not null)"]

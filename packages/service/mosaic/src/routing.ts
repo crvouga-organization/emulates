@@ -1,8 +1,4 @@
-import {
-  forwardRequestContext,
-  isAdminPath,
-  matchNamespacePath,
-} from "@crvouga/mockingbird-service"
+import { forwardRequestContext, isAdminPath, matchNamespacePath } from "@crvouga/emulates-service"
 import { document } from "./generated/openapi.js"
 
 const templates = Object.keys(document.paths ?? {})

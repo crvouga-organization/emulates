@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-persona
+# emulates/persona
 
-> **Persona emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/persona).
+> **Persona emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/persona).
 
 Stateful emulator of **Persona**'s identity-verification API for test suites: create an inquiry,
 the "reusable inquiry" list lookup, fetch one inquiry, the hosted flow page members are sent
@@ -8,18 +8,18 @@ to, and the `Persona-Signature`-signed events Persona posts back. Inquiries move
 test says so (an admin action or a click on the hosted page), so the Rx consultation's ID
 verification step (flag `rx-id-verification`) runs without a real sandbox or a real selfie.
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/persona/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/persona/SUPPORT.md)
 - Persona publishes no OpenAPI document: the contract (`openapi.yaml`) is hand-authored from
   Persona's API reference (JSON:API, `Persona-Version: 2023-01-05`) and our EMR's zod schemas.
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-persona
+npm install -D emulates
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-persona serve`, `createServer` from `./server` (Node), or `createRuntime` with
+`npx emulates-persona serve`, `createServer` from `./server` (Node), or `createRuntime` with
 any Fetch server.
 
 ## Usage
@@ -35,13 +35,13 @@ Point the EMR at the emulator (all of these are required in `E/config/env.ts`):
 | `PERSONA_WEBHOOK_SECRET` | the value passed as `--webhook-secret` |
 
 ```bash
-npx mockingbird-persona serve --port 8815 \
+npx emulates-persona serve --port 8815 \
   --webhook-url http://127.0.0.1:4000/v1/identify-verification/webhook \
   --webhook-secret "$PERSONA_WEBHOOK_SECRET"
 ```
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-persona/server"
+import { createServer } from "emulates/persona/server"
 
 // Test setup: a local Persona that posts its signed events to the app's webhook route.
 const server = await createServer({
@@ -134,7 +134,7 @@ reusable lookup 500s; our client fails open and creates), `create_fails`, `not_f
 
 ### Namespaces
 
-`x-mockingbird-namespace`, a `/__admin/ns/<name>` prefix on `PERSONA_API_URL` and
+`x-emulates-namespace`, a `/__admin/ns/<name>` prefix on `PERSONA_API_URL` and
 `PERSONA_WEB_INQUIRY_URL` (the hosted page's links keep it), or by API key:
 `PUT /__admin/credentials {"credentials": {"<PERSONA_API_KEY>": "<namespace>"}}`.
 
@@ -173,4 +173,4 @@ reusable lookup 500s; our client fails open and creates), `create_fails`, `not_f
 | `document`, `operationIds`, `supportedOperationIds` | values | The vendored OpenAPI contract and its operation ids. |
 | `createServer`, `serveTarget`, `DEFAULT_PORT` (`./server`) | Node | Serve over `node:http`; the `serve` CLI target; port 8815. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).

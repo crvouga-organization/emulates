@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import { readdir } from "node:fs/promises"
 import { join } from "node:path"
-import { createClock } from "@crvouga/mockingbird-service"
-import { createDefaultSqlite } from "@crvouga/mockingbird-sqlite"
+import { createClock } from "@crvouga/emulates-service"
+import { createDefaultSqlite } from "@crvouga/emulates-sqlite"
 import { CATALOG_DATA, createRuntime, PRODUCTION_STATUSES, SANDBOX_STATUSES } from "./src/index.js"
 import { SERVE_LIMITS, serveTarget } from "./src/server.js"
 import { consumer, orderBody } from "./test/consumer.js"
@@ -165,7 +165,7 @@ describe("serve limits for a long-lived local stack", () => {
         }),
       )
       expect(response.status).toBe(200)
-      return response.headers.get("x-mockingbird-checkpoint")
+      return response.headers.get("x-emulates-checkpoint")
     }
     expect(await created({ "no-latency": true })).toBeNull()
     expect(await created({ "no-latency": true, "checkpoint-mutations": true })).not.toBeNull()
@@ -697,7 +697,7 @@ describe("a bearer token lives only in the namespace state that issued it", () =
         headers: {
           authorization: `Bearer ${bearer}`,
           "x-vendor-id": "10001",
-          ...(namespace ? { "x-mockingbird-namespace": namespace } : {}),
+          ...(namespace ? { "x-emulates-namespace": namespace } : {}),
         },
       }),
     ).then((r) => r.status)
@@ -709,7 +709,7 @@ describe("a bearer token lives only in the namespace state that issued it", () =
         headers: {
           authorization: `Bearer ${bearer}`,
           "x-vendor-id": "10001",
-          ...(namespace ? { "x-mockingbird-namespace": namespace } : {}),
+          ...(namespace ? { "x-emulates-namespace": namespace } : {}),
         },
       }),
     ).then((r) => r.status)

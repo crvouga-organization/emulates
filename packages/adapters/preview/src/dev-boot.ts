@@ -11,7 +11,7 @@
 import { type BootPreviewOptions, bootPreview } from "./boot.js"
 import type { PreviewStatusSnapshot } from "./preview-status.js"
 
-export const DEV_ERROR_ID = "mockingbird-preview-dev-error"
+export const DEV_ERROR_ID = "emulates-preview-dev-error"
 
 /** Draws (or, with `undefined`, removes) the build error card. Styled in a shadow root. */
 export function showDevBuildError(doc: Document, message: string | undefined): void {

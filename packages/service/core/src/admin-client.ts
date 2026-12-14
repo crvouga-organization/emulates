@@ -6,15 +6,15 @@
  * `scripts/bundle-service.ts` emits it as `dist/admin-ui.js` beside each service's entries.
  * Service imports stay DOM-free and nothing here imports the bundle statically.
  */
-export type { AdminConfig as AdminBootConfig } from "@crvouga/mockingbird-admin-ui"
+export type { AdminConfig as AdminBootConfig } from "@crvouga/emulates-admin-ui"
 
-export type AdminClient = typeof import("@crvouga/mockingbird-admin-ui/document")
+export type AdminClient = typeof import("@crvouga/emulates-admin-ui/document")
 
 let loading: Promise<AdminClient> | undefined
 
 /** The browser client, imported once per process on first use. A failed import is retried. */
 export const loadAdminClient = (): Promise<AdminClient> => {
-  loading ??= import("@crvouga/mockingbird-admin-ui/document").catch((error: unknown) => {
+  loading ??= import("@crvouga/emulates-admin-ui/document").catch((error: unknown) => {
     loading = undefined
     throw error
   })

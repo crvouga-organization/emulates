@@ -4,10 +4,10 @@ import {
   ProviderAPI,
   type ProviderOptions,
   seedOkta,
-} from "@crvouga/mockingbird-http-provider"
+} from "@crvouga/emulates-http-provider"
 import { document, operationIds, supportedOperationIds } from "./generated/openapi.js"
 
-export type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+export type { SqliteClient } from "@crvouga/emulates-sqlite"
 export const OKTA_NAMESPACE = "okta"
 export type OktaAPIOptions = ProviderOptions & { fixtures?: OktaSeedConfig }
 export class OktaAPI extends ProviderAPI {

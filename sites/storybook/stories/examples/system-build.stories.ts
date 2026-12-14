@@ -1,6 +1,6 @@
-import { mount } from "@crvouga/mockingbird-ui/react/client"
-import { renderPage } from "@crvouga/mockingbird-ui/react/server"
-import { MOCKINGBIRD_CSS } from "@crvouga/mockingbird-ui/styles"
+import { mount } from "@crvouga/emulates-ui/react/client"
+import { renderPage } from "@crvouga/emulates-ui/react/server"
+import { EMULATES_CSS } from "@crvouga/emulates-ui/styles"
 import type { Meta, StoryObj } from "@storybook/html-vite"
 import { createElement } from "react"
 import { expect, userEvent, waitFor, within } from "storybook/test"
@@ -34,8 +34,8 @@ export default {
 
 const THIS = "4f9c2a1e7b3d5f60a8c9e1d2b3a4f5e6c7d8e9f0"
 const NEXT = "b81e07c4d2a95f3e6c1b8a7d0e9f2c3b4a5d6e7f"
-const PR = { number: 827, url: "https://github.com/crvouga/mockingbird/pull/827" }
-const RUN = "https://github.com/crvouga/mockingbird/actions/runs/123456789"
+const PR = { number: 827, url: "https://github.com/crvouga-organization/emulates/pull/827" }
+const RUN = "https://github.com/crvouga-organization/emulates/actions/runs/123456789"
 
 const minutes = (n: number) => new Date(Date.now() - n * 60_000).toISOString()
 const seconds = (n: number) => new Date(Date.now() - n * 1000).toISOString()
@@ -247,7 +247,7 @@ const live =
   (name: Scenario, options: { delay?: number; fail?: string; initial?: string } = {}) =>
   () => {
     stop?.()
-    for (const key of [ROTATION_KEY, ORDER_KEY, "mockingbird.system-switcher.dock"])
+    for (const key of [ROTATION_KEY, ORDER_KEY, "emulates.system-switcher.dock"])
       localStorage.removeItem(key)
     const host = document.createElement("div")
     host.style.height = "100vh"
@@ -700,7 +700,7 @@ const cardWithSnapshot = (fail?: string) => () => {
   const iframe = frame(
     renderPage(createElement("div", { id: "card", style: { padding: "16px" } }), {
       title: "Preview card",
-      css: MOCKINGBIRD_CSS,
+      css: EMULATES_CSS,
     }),
   )
   iframe.addEventListener(

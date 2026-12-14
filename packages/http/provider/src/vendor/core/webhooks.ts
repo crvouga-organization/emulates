@@ -1,5 +1,5 @@
-/*! Adapted from vercel-labs/emulate (Apache-2.0), modified for Mockingbird. See port.json, LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
-import { Collection as Records, bootSqlite } from "@crvouga/mockingbird-service";
+/*! Adapted from vercel-labs/emulate (Apache-2.0), modified for Emulates. See port.json, LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
+import { Collection as Records, bootSqlite } from "@crvouga/emulates-service";
 import type { Store } from "./store.js";
 import { createHmac } from "./crypto.js";
 

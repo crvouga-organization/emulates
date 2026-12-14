@@ -54,7 +54,7 @@ export const endpointsFromServices = (
       return {
         name,
         service: input.service ?? asServiceKind(name),
-        adminUrl: `http://${name}.mockingbird.local${input.adminPrefix ?? "/__admin"}`,
+        adminUrl: `http://${name}.emulates.local${input.adminPrefix ?? "/__admin"}`,
         fetch: input.fetch,
       }
     return {

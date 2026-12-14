@@ -1,13 +1,13 @@
-# @crvouga/mockingbird-service-tempo
+# emulates/tempo
 
-> **Grafana Tempo emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/tempo).
+> **Grafana Tempo emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/tempo).
 
 Stateful emulator of **Grafana Tempo** for test suites: the OTLP/HTTP trace receiver
 (`POST /v1/traces`, JSON and protobuf) and the query routes a trace reader calls (TraceQL search,
 trace by id, tag names), over one store. A test exports spans the way its application does and
 reads them back with the requests its production reader sends, with no Docker and no Tempo.
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/tempo/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/tempo/SUPPORT.md)
 - Status: **work in progress**. Tempo publishes no OpenAPI document and no instance was
   available while this was written, so the contract (`openapi.yaml`) follows Grafana's
   [HTTP API reference](https://grafana.com/docs/tempo/latest/api_docs/) and Tempo's source at
@@ -17,11 +17,11 @@ reads them back with the requests its production reader sends, with no Docker an
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-tempo
+npm install -D emulates
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-tempo serve`, `createServer` from `./server` (Node), or `createRuntime` with any
+`npx emulates-tempo serve`, `createServer` from `./server` (Node), or `createRuntime` with any
 Fetch server.
 
 ## Usage
@@ -30,19 +30,19 @@ Tempo listens on two ports (4318 for OTLP, 3200 for queries); the emulator serve
 origin. Point the exporter's endpoint and the reader's Tempo URL at it:
 
 ```bash
-npx mockingbird-tempo serve --port 8930
+npx emulates-tempo serve --port 8930
 # OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:8930   (the exporter posts /v1/traces)
 # TEMPO_URL=http://127.0.0.1:8930                     (the reader calls /api/…)
 
 # Grafana Cloud style credentials, and tenants:
-npx mockingbird-tempo serve --basic-auth 123456:fixture-token --multitenancy
+npx emulates-tempo serve --basic-auth 123456:fixture-token --multitenancy
 ```
 
 ```ts
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http"
 import { resourceFromAttributes } from "@opentelemetry/resources"
 import { BasicTracerProvider, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-base"
-import { createServer } from "@crvouga/mockingbird-service-tempo/server"
+import { createServer } from "emulates/tempo/server"
 
 const server = await createServer()
 
@@ -104,7 +104,7 @@ Anything else is a 400 and never a looser match:
   `{ user.id = "u" }` (the dot is missing).
 - Valid TraceQL outside the subset (`=~`, `!=`, `>`, `||`, intrinsics such as `status` or
   `duration`, `event.`/`link.`/`parent.` scopes, pipelines, spanset operators, hints) answers
-  `invalid TraceQL query: <construct> not yet supported (Mockingbird emulates a TraceQL subset)`.
+  `invalid TraceQL query: <construct> not yet supported (Emulates emulates a TraceQL subset)`.
   The first part is the wording Tempo's validator uses for features it lacks; a real Tempo
   evaluates these queries.
 
@@ -148,7 +148,7 @@ encoding.
 
 ### Namespaces
 
-Parallel workers each get their own store by `x-mockingbird-namespace`, by a
+Parallel workers each get their own store by `x-emulates-namespace`, by a
 `/__admin/ns/<name>` prefix on the base URL, or by credential:
 `PUT /__admin/credentials {"credentials": {"<bearer token or Basic username>": "<namespace>"}}`.
 Tenants (`X-Scope-OrgID`) are a separate wall inside a namespace.
@@ -243,4 +243,4 @@ with a 400.
 | `document`, `operationIds`, `supportedOperationIds` | values | The OpenAPI contract and its operation ids. |
 | `createServer`, `serveTarget`, `DEFAULT_PORT` (`./server`) | Node | Serve over `node:http`; the `serve` CLI target; port 8930. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).

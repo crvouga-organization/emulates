@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-customerio
+# emulates/customerio
 
-> **Customer.io emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/customerio).
+> **Customer.io emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/customerio).
 
 Stateful emulator of **Customer.io** for test suites, serving all three hosts our code talks to from
 one process: the Segment-compatible **CDP** (`identify`, `track`, `batch`, exactly as
@@ -10,18 +10,18 @@ push, inbox message), message catalog, profile attribute reads with device lists
 of); reporting events (`unsubscribed`, `subscribed`, `spammed`, subscription preferences,
 `clicked`) are posted to our reporting webhook, signed the way Customer.io signs them.
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/customerio/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/customerio/SUPPORT.md)
 - The contract (`openapi.yaml`) is hand-authored from Customer.io's CDP (Segment spec) and App API
   references, trimmed to what our consumers send.
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-customerio
+npm install -D emulates
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-customerio serve`, `createServer` from `./server` (Node), or `createRuntime`
+`npx emulates-customerio serve`, `createServer` from `./server` (Node), or `createRuntime`
 with any Fetch server.
 
 ## Usage
@@ -32,14 +32,14 @@ tracking domain at the emulator. Customer.io only runs when `CUSTOMERIO_RUNTIME_
 the stage is in `CUSTOMERIO_ALLOWED_STAGES`.
 
 ```bash
-npx mockingbird-customerio serve --port 8810 \
+npx emulates-customerio serve --port 8810 \
   --webhook-url http://127.0.0.1:3000/v1/customer-io/reporting-webhook \
   --webhook-secret "$CUSTOMERIO_REPORTING_WEBHOOK_SIGNING_KEY"
 ```
 
 ```ts
 import { Analytics } from "@customerio/cdp-analytics-node"
-import { createServer } from "@crvouga/mockingbird-service-customerio/server"
+import { createServer } from "emulates/customerio/server"
 
 const cio = await createServer({
   webhooks: { url: "http://127.0.0.1:3000/v1/customer-io/reporting-webhook", secret: "k".repeat(32) },
@@ -65,7 +65,7 @@ emulator. The test then reads back what the app sent:
 ```ts
 import { Analytics } from "@customerio/cdp-analytics-node"
 import { APIClient, SendEmailRequest } from "customerio-node"
-import { createServer } from "@crvouga/mockingbird-service-customerio/server"
+import { createServer } from "emulates/customerio/server"
 
 const cio = await createServer()
 
@@ -149,7 +149,7 @@ two namespaces do not, including faults and clock offsets. Resetting one namespa
 
 ### Namespaces
 
-`x-mockingbird-namespace`, a `/__admin/ns/<name>` prefix on a host, or by key: the CDP write key (Basic
+`x-emulates-namespace`, a `/__admin/ns/<name>` prefix on a host, or by key: the CDP write key (Basic
 username) or the App API key (Bearer) through `PUT /__admin/credentials {"credentials":
 {"<key>": "<namespace>"}}`. The click endpoint carries no credential: use the header or prefix.
 
@@ -183,7 +183,7 @@ Each of these is a **best guess, not oracle-verified**:
 
 ### Workspace reads and exports (best guess, not oracle-verified)
 
-Added for [#759](https://github.com/crvouga/mockingbird/issues/759). No live Customer.io workspace
+Added for [#759](https://github.com/crvouga-organization/emulates/issues/759). No live Customer.io workspace
 backs these routes (no parity keys); the shapes follow the vendor's published App API OpenAPI
 document (<https://docs.customer.io/files/journeys-app.json>, operations `listWebhooks`,
 `getTopics`, `exportPeopleData`, `getExport`, `downloadExport`, `listSnippets`, `listCampaigns`,
@@ -294,14 +294,14 @@ Identify people before adding them to segments.
 | `document`, `operationIds`, `supportedOperationIds` | values | The vendored OpenAPI contract and its operation ids. |
 | `createServer`, `serveTarget`, `DEFAULT_PORT` (`./server`) | Node | Serve over `node:http`; the `serve` CLI target; port 8810. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).
 
 ## Forwarding through an injected transport
 
 `createRuntime({ upstream: { baseUrl, fetch, rewriteAuth?, mode? } })` opts into the shared
 forwarding controls. There is no default upstream transport or production URL: supply both
 explicitly. Mode starts as `emulated`; `PUT /__admin/upstream {"mode":"forward"}` changes only
-the selected namespace. The per-request `x-mockingbird-upstream` override, faults, journal,
+the selected namespace. The per-request `x-emulates-upstream` override, faults, journal,
 reset and snapshot controls work in both modes. Admin requests always stay local.
 
 Authentication rewriting happens on a separate outgoing Request. Rewritten credentials are

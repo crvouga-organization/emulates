@@ -10,8 +10,8 @@ import {
   signers,
   type WebhookEndpoint,
   type WebhookHub,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { bodySha256, jwt } from "./crypto.js"
 import { document } from "./generated/openapi.js"
 import { LIVEKIT_NAMESPACE, LiveKitAPI } from "./index.js"
@@ -63,7 +63,7 @@ export type LiveKitRuntimeOptions = {
 }
 export type LiveKitRuntime = ServiceRuntime<LiveKitAPI> & { readonly webhooks: WebhookHub }
 const error = (status: number, message: string) =>
-  Response.json({ error: { type: "mockingbird_admin", message } }, { status })
+  Response.json({ error: { type: "emulates_admin", message } }, { status })
 const admin = (runtime: ServiceRuntime<LiveKitAPI>): AdminRoutes => ({
   ...signalControls(runtime),
   "POST /faults/presets/network_loss": ({ namespace }) => {

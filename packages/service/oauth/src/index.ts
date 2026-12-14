@@ -1,5 +1,5 @@
-import { type APIOptions, bootSqlite, Collection, seedFrom } from "@crvouga/mockingbird-service"
-import { clearNamespace } from "@crvouga/mockingbird-sqlite"
+import { type APIOptions, bootSqlite, Collection, seedFrom } from "@crvouga/emulates-service"
+import { clearNamespace } from "@crvouga/emulates-sqlite"
 import { type BehaviorInput, BehaviorState, type OAuthBehavior } from "./behavior.js"
 import { type CredentialOptions, Credentials } from "./credentials.js"
 import { halfHash, hash, type Signer, verifyAppleSecret } from "./crypto.js"

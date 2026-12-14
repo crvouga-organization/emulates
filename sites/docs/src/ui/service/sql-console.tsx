@@ -1,4 +1,4 @@
-import { ErrorState, StatusChip } from "@crvouga/mockingbird-ui/react"
+import { ErrorState, StatusChip } from "@crvouga/emulates-ui/react"
 import { Button, Card, Kbd, Spinner, Table } from "@heroui/react"
 import { useEffect, useRef, useState } from "react"
 import { highlightSql } from "../../client/render.ts"

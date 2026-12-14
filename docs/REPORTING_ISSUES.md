@@ -20,7 +20,7 @@ around the emulator in your own project. The issue is how the emulator gets fixe
 | The emulator crashes, leaks state, contradicts its README, or does not install or build | `bug` | `[<service>] bug: <what breaks>` | [bug.md][t-bug] |
 | No package emulates the vendor you depend on | `new-service` | `[new-service] <Vendor>: <API surface>` | [new-service.md][t-new] |
 
-`<service>` is the package suffix: `stripe` for `@crvouga/mockingbird-service-stripe`. The
+`<service>` is the package suffix: `stripe` for `emulates/stripe`. The
 catalog is listed in [`llms.txt`](../llms.txt).
 
 1. [Search for an existing issue](#1-search-first). Comment on it rather than opening a duplicate.
@@ -29,7 +29,7 @@ catalog is listed in [`llms.txt`](../llms.txt).
 4. File it:
 
    ```bash
-   gh issue create --repo crvouga/mockingbird \
+   gh issue create --repo crvouga/emulates \
      --title "[stripe] parity: POST /v1/customers accepts an invalid email" \
      --label agent-reported,parity \
      --body-file issue.md
@@ -65,7 +65,7 @@ Do not file when:
   know (a live response, the vendor docs, the SDK source). "Stripe probably returns 400" is a
   guess, not a report.
 - The cause is your own code or configuration: a wrong base URL, a missing
-  `x-mockingbird-namespace`, or state left over from an earlier test.
+  `x-emulates-namespace`, or state left over from an earlier test.
 
 ## Never include
 
@@ -83,7 +83,7 @@ When you cannot show the problem without sensitive data, stop and ask your human
 ## 1. Search first
 
 ```bash
-gh issue list --repo crvouga/mockingbird --state all --search "<service or vendor> <operation or field> in:title,body"
+gh issue list --repo crvouga/emulates --state all --search "<service or vendor> <operation or field> in:title,body"
 ```
 
 If an open issue covers the same thing, add a comment with your evidence (package version,
@@ -97,7 +97,7 @@ Reduce the failure to the smallest sequence of requests against a fresh emulator
 a self-contained script that runs the emulator in-process:
 
 ```ts
-import { createRuntime } from "@crvouga/mockingbird-service-<service>"
+import { createRuntime } from "emulates/<service>"
 
 const emulator = createRuntime()
 const res = await emulator.fetch(
@@ -123,8 +123,8 @@ agent needs and cannot guess.
 
 **How you will use it.** Say whether your code calls the API through the vendor's official SDK
 (name and exact version) or through raw `fetch`, how you point it at a different base URL (an SDK
-option or environment variable), and whether you will run the emulator in a [fleet](FLEETS.md) (`npx mockingbird-fleet serve --config mockingbird.json`,
-the recommended way), as a single server (`npx mockingbird-<service> serve`) or in-process
+option or environment variable), and whether you will run the emulator in a [fleet](FLEETS.md) (`npx emulates serve --config emulates.json`,
+the recommended way), as a single server (`npx emulates-<service> serve`) or in-process
 (`createRuntime().fetch`). The SDK version decides the wire format the
 emulator must speak.
 
@@ -179,7 +179,7 @@ Copy the template for the kind (links below), fill in every section, delete the 
 and save it to a file. Then run:
 
 ```bash
-gh issue create --repo crvouga/mockingbird \
+gh issue create --repo crvouga/emulates \
   --title "<title in the format from the quick reference>" \
   --label agent-reported,<kind> \
   --body-file issue.md
@@ -187,16 +187,16 @@ gh issue create --repo crvouga/mockingbird \
 
 | Kind | Template (raw, for copying) |
 | --- | --- |
-| `parity` | <https://raw.githubusercontent.com/crvouga/mockingbird/main/.github/ISSUE_TEMPLATE/parity.md> |
-| `feature` | <https://raw.githubusercontent.com/crvouga/mockingbird/main/.github/ISSUE_TEMPLATE/feature.md> |
-| `bug` | <https://raw.githubusercontent.com/crvouga/mockingbird/main/.github/ISSUE_TEMPLATE/bug.md> |
-| `new-service` | <https://raw.githubusercontent.com/crvouga/mockingbird/main/.github/ISSUE_TEMPLATE/new-service.md> |
+| `parity` | <https://raw.githubusercontent.com/crvouga-organization/emulates/main/.github/ISSUE_TEMPLATE/parity.md> |
+| `feature` | <https://raw.githubusercontent.com/crvouga-organization/emulates/main/.github/ISSUE_TEMPLATE/feature.md> |
+| `bug` | <https://raw.githubusercontent.com/crvouga-organization/emulates/main/.github/ISSUE_TEMPLATE/bug.md> |
+| `new-service` | <https://raw.githubusercontent.com/crvouga-organization/emulates/main/.github/ISSUE_TEMPLATE/new-service.md> |
 
 Each template begins with a `---` front-matter block; leave it out of the body file.
 
 If `gh` is not installed or not authenticated, do not install it or log in on your own. Give your
 human the finished title and body and the link to the matching form, for example
-<https://github.com/crvouga/mockingbird/issues/new?template=new-service.md>.
+<https://github.com/crvouga-organization/emulates/issues/new?template=new-service.md>.
 
 ## What happens next
 
@@ -210,12 +210,12 @@ Agents in this repository run `/resolve-issues` on the `agent-reported` queue.
   it to the contract, and ships it with an acceptance test for each behavior you listed.
 - **new-service**: the agent builds a new package by following
   [AUTHORING_A_SERVICE.md](AUTHORING_A_SERVICE.md). Your behaviors become its acceptance suite and
-  your SDK version its drop-in test. It ships with a `mockingbird.parity` statement naming the vendor surface that first release keeps in step.
+  your SDK version its drop-in test. It ships with a `emulates.parity` statement naming the vendor surface that first release keeps in step.
 
 An issue labelled `needs-info` is waiting on you: answer the question in the comments. Fixes ship
 in the next release of the package; see [RELEASING.md](RELEASING.md).
 
-[t-parity]: https://github.com/crvouga/mockingbird/blob/main/.github/ISSUE_TEMPLATE/parity.md
-[t-feature]: https://github.com/crvouga/mockingbird/blob/main/.github/ISSUE_TEMPLATE/feature.md
-[t-bug]: https://github.com/crvouga/mockingbird/blob/main/.github/ISSUE_TEMPLATE/bug.md
-[t-new]: https://github.com/crvouga/mockingbird/blob/main/.github/ISSUE_TEMPLATE/new-service.md
+[t-parity]: https://github.com/crvouga-organization/emulates/blob/main/.github/ISSUE_TEMPLATE/parity.md
+[t-feature]: https://github.com/crvouga-organization/emulates/blob/main/.github/ISSUE_TEMPLATE/feature.md
+[t-bug]: https://github.com/crvouga-organization/emulates/blob/main/.github/ISSUE_TEMPLATE/bug.md
+[t-new]: https://github.com/crvouga-organization/emulates/blob/main/.github/ISSUE_TEMPLATE/new-service.md

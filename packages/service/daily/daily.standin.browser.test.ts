@@ -57,7 +57,7 @@ test("served Daily stand-in joins two Chromium pages, exposes media, observes pe
       a.goto("https://daily.test/fixture.html"),
       b.goto("https://daily.test/fixture.html"),
     ])
-    const join = `globalThis.events=[]; globalThis.call=DailyIframe.createCallObject({pollIntervalMs:10}); for(const name of ["joining-meeting","joined-meeting","participant-joined","participant-left","participant-updated","track-started","track-stopped"])call.on(name,e=>events.push(e.action)); call.join(${JSON.stringify({ url: "https://mockingbird.daily.co/fixture", token: h.token })})`
+    const join = `globalThis.events=[]; globalThis.call=DailyIframe.createCallObject({pollIntervalMs:10}); for(const name of ["joining-meeting","joined-meeting","participant-joined","participant-left","participant-updated","track-started","track-stopped"])call.on(name,e=>events.push(e.action)); call.join(${JSON.stringify({ url: "https://emulates.daily.co/fixture", token: h.token })})`
     await a.evaluate(join)
     await b.evaluate(join)
     await a.waitForFunction("Object.keys(call.participants()).length === 2")

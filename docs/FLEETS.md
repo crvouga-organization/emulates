@@ -1,19 +1,19 @@
-# Fleets: run every emulator from one mockingbird.json
+# Fleets: run every emulator from one emulates.json
 
-A fleet is a set of emulators started together from one `mockingbird.json`, and it is the
-recommended way to run Mockingbird. One process runs every emulator your application calls on its
+A fleet is a set of emulators started together from one `emulates.json`, and it is the
+recommended way to run Emulates. One process runs every emulator your application calls on its
 own port, one controller resets and snapshots them together, and one dashboard shows their admin
 UIs and the notifications your app sent.
 
-<!-- search: fleet mockingbird.json mockingbird-fleet serve dashboard ready file connections controller namespace reset snapshot ports -->
+<!-- search: fleet emulates.json emulates-fleet serve dashboard ready file connections controller namespace reset snapshot ports -->
 
 ## Quick start
 
 ```sh
-npm install -D @crvouga/mockingbird-fleet @crvouga/mockingbird-service-stripe @crvouga/mockingbird-service-twilio @crvouga/mockingbird-service-resend
+npm install -D emulates
 ```
 
-`mockingbird.json`:
+`emulates.json`:
 
 ```json
 {
@@ -27,7 +27,7 @@ npm install -D @crvouga/mockingbird-fleet @crvouga/mockingbird-service-stripe @c
 ```
 
 ```sh
-npx mockingbird-fleet serve --config mockingbird.json --dashboard --ready-file ready.json
+npx emulates serve --config emulates.json --dashboard --ready-file ready.json
 # fleet ready: http://127.0.0.1:9000/__admin/fleet
 # dashboard:   http://127.0.0.1:8790
 ```
@@ -46,7 +46,7 @@ the same steps.
 | One dashboard | `--dashboard`: every admin UI on one page |
 | Notifications | The same `--dashboard`: phone, inbox and chat views, and a JSON API for tests |
 
-A service is named by its package suffix: `stripe` loads `@crvouga/mockingbird-service-stripe`
+A service is named by its package suffix: `stripe` loads `emulates/stripe`
 from the project's `node_modules`. To run two instances of one emulator, give each entry a name of
 its own and a `target` (`"billing": { "target": "stripe", "port": 0 }`). The fleet never installs
 packages. Node.js 22 or newer.
@@ -76,23 +76,23 @@ closes listeners that already started, and exits nonzero. SIGINT/SIGTERM closes 
 ```
 
 ```sh
-mockingbird-fleet serve --config mockingbird.json --ready-file ready.json --ready-json
+emulates-fleet serve --config emulates.json --ready-file ready.json --ready-json
 ```
 
-Every service CLI starts the same fleet from the same file (`mockingbird-stripe serve --config
-mockingbird.json`), which suits a project that already installs that one package.
+Every service CLI starts the same fleet from the same file (`emulates-stripe serve --config
+emulates.json`), which suits a project that already installs that one package.
 
 Set top-level `adminControls` to boot HTTP services and protocol clocks with the same
 [admin controls](admin-controls/BOOT.md) (clock, latency, faults, a starting snapshot); a service
 entry's own `adminControls` replaces the keys it names. On a service CLI, `--admin-controls`,
-`--clock`, `--freeze`, `--latency`, `--fault` and `MOCKINGBIRD_ADMIN_CONTROLS` apply on top of the
-file; `mockingbird-fleet serve` takes them from the file only.
+`--clock`, `--freeze`, `--latency`, `--fault` and `EMULATES_ADMIN_CONTROLS` apply on top of the
+file; `emulates-fleet serve` takes them from the file only.
 A document that cannot be read stops the fleet before any listener opens, and names the service.
 
 Two more keys boot HTTP services apart from one run to the next. `idBase` (a non-negative integer
 or `"boot"`, top-level for every service or on one entry, which replaces the fleet's) starts
 generated ids at a base so a restart does not reissue the last boot's ids; a service CLI's `--id-base` and
-`MOCKINGBIRD_ID_BASE` fill in a top-level one the file leaves out. A service entry's `settings`
+`EMULATES_ID_BASE` fill in a top-level one the file leaves out. A service entry's `settings`
 object is that emulator's own boot settings, the same document `serve --settings` takes, checked by
 the emulator's schema before any listener opens (see [Boot](admin-controls/BOOT.md#settings)).
 
@@ -108,11 +108,11 @@ the emulator's schema before any listener opens (see [Boot](admin-controls/BOOT.
 
 Set top-level `adminPrefix` (default `/__admin`) to move the aggregate API and all
 HTTP children together. A service entry may override `adminPrefix`. A service CLI's
-`--admin-prefix` and `MOCKINGBIRD_ADMIN_PREFIX` also apply; ready manifests always
+`--admin-prefix` and `EMULATES_ADMIN_PREFIX` also apply; ready manifests always
 report the actual URLs. Aggregate controls are under `<adminPrefix>/fleet`, and
 readiness is `<adminPrefix>/health`. Old `/__fleet` and `/health` routes are removed.
 
-HTTP namespace selection uses `x-mockingbird-namespace` or `/__admin/ns/{name}`. Protocol namespaces
+HTTP namespace selection uses `x-emulates-namespace` or `/__admin/ns/{name}`. Protocol namespaces
 must be declared in the config; each gets its own engine and listener. Use the URL from
 `services[name].namespaces.endpoints[namespace]`. This isolates scripts, Pub/Sub, faults and
 clocks as well as records. Within one Redis endpoint, `SELECT` retains Redis's logical-database
@@ -121,9 +121,9 @@ semantics: keys are partitioned, but scripts, Pub/Sub and time belong to the ser
 The aggregate `/__admin/health` endpoint reports `processReady`, `protocolReady` and `status` per child.
 If any child stops, it returns 503. The control listener defaults to a loopback ephemeral port.
 
-## Multi-fleet declarations (`mockingbird.yaml`)
+## Multi-fleet declarations (`emulates.yaml`)
 
-`mockingbird-fleet serve --config` also accepts YAML and `mockingbird.yaml` declarations. A
+`emulates-fleet serve --config` also accepts YAML and `emulates.yaml` declarations. A
 declaration names an organization, its projects and their fleets; each fleet's `services` are the
 entries described on this page.
 
@@ -140,8 +140,8 @@ projects:
 ```
 
 ```sh
-mockingbird-fleet serve --config mockingbird.yaml                  # the one declared fleet
-mockingbird-fleet serve --config mockingbird.yaml --fleet acme-staging
+emulates-fleet serve --config emulates.yaml                  # the one declared fleet
+emulates-fleet serve --config emulates.yaml --fleet acme-staging
 ```
 
 Cloud-only keys (`durability`, `flushIntervalMs`, `webhookOrigins`, `local`, and a fleet's
@@ -183,29 +183,29 @@ Public URLs omit passwords. `--connections-file private.json` writes credential-
 connection URLs to a separate file, atomically and with mode 0600. Keep configuration and this
 private payload outside tracked files. PostgreSQL accepts `user`, `password` and `database`;
 Redis accepts `password`. Protocol seeds are numeric. An admin key belongs in the config's
-`adminKey` field or `MOCKINGBIRD_ADMIN_KEY`; it is never part of discovery.
+`adminKey` field or `EMULATES_ADMIN_KEY`; it is never part of discovery.
 
 ## Seeing notifications
 
-`@crvouga/mockingbird-notifications` reads the same fleet and shows every SMS, WhatsApp message, email, push and chat message the
+`emulates/notifications` reads the same fleet and shows every SMS, WhatsApp message, email, push and chat message the
 messaging emulators accepted (Twilio, Resend, FCM, SES, SNS, Customer.io, Mailosaur, Slack) on phone,
 webmail and chat screens, with a JSON API tests can wait on. Point it at the controller or the ready file:
 
 ```sh
-mockingbird-notifications serve --fleet http://127.0.0.1:9000/__admin/fleet
-mockingbird-notifications serve --manifest ready.json
+emulates-notifications serve --fleet http://127.0.0.1:9000/__admin/fleet
+emulates-notifications serve --manifest ready.json
 ```
 
 See [its README](../packages/notifications/README.md).
 
 ## Dashboard
 
-`mockingbird-fleet serve --dashboard` starts one more listener next to the fleet: a page with every
+`emulates-fleet serve --dashboard` starts one more listener next to the fleet: a page with every
 HTTP emulator's admin UI under an **Emulators** tab and the notifications above under a
-**Notifications** tab. It comes with `@crvouga/mockingbird-fleet`; there is nothing else to install.
+**Notifications** tab. It comes with `emulates/fleet`; there is nothing else to install.
 
 ```sh
-mockingbird-fleet serve --config mockingbird.json --dashboard
+emulates-fleet serve --config emulates.json --dashboard
 # fleet ready: http://127.0.0.1:9000/__admin/fleet
 # dashboard:   http://127.0.0.1:8790
 ```
@@ -228,13 +228,13 @@ The ready record carries the URL as `dashboard`, the fleet console at `<adminPre
 and it closes with the fleet. Emulators keep their own isolated ports; the dashboard reaches each
 one's admin API itself and serves them all from its one origin, sending the fleet's admin key, so
 keep it on loopback (the default) or another private address. A port already in use stops startup
-with a message that names it. Service CLIs (`mockingbird-stripe serve --config …`) start the same
+with a message that names it. Service CLIs (`emulates-stripe serve --config …`) start the same
 fleet without the dashboard.
 
-From code, `startFleet` from `@crvouga/mockingbird-fleet` takes the same option:
+From code, `startFleet` from `emulates/fleet` takes the same option:
 
 ```ts
-import { createInstalledServiceLoader, startFleet } from "@crvouga/mockingbird-fleet"
+import { createInstalledServiceLoader, startFleet } from "emulates/fleet"
 
 const fleet = await startFleet(config, {
   load: createInstalledServiceLoader({ projectRoot: process.cwd(), services: ["stripe", "twilio"] }),
@@ -247,7 +247,7 @@ await fleet.close()                   // stops the dashboard too
 ## Fleet controls
 
 Call these paths under the manifest's `adminBase`. Every control request requires
-`x-mockingbird-admin-key` when a fleet admin key is configured.
+`x-emulates-admin-key` when a fleet admin key is configured.
 
 | Method | Path relative to `adminBase` | Behavior |
 | --- | --- | --- |
@@ -285,7 +285,7 @@ assuming a package version supplies a route. `GET <adminPrefix>/ui` serves the a
 console with child links, namespace actions and operation/rollback results. Supply the admin key
 as an HTTP header when loading the console and in its key field for control calls.
 
-Fleet failures use `{error:{type:"mockingbird_admin",code,message}}`, with `namespace`, `services`,
+Fleet failures use `{error:{type:"emulates_admin",code,message}}`, with `namespace`, `services`,
 `failedService`, `rollback`, `rolledBack` and `operationId` alongside it where applicable. This
 replaces the former string `error`. Invalid documents/encoding return 400, missing namespaces or
 checkpoints 404, conflicting/active work 409, and failed transactions 500. Unknown control fields,
@@ -321,7 +321,7 @@ count an active delivery once.
 
 Namespace generations change after successful reset, restore and provisioning, including a repeat
 restore of the same archive. They never rewind with saved data. HTTP responses advertise
-`x-mockingbird-generation`; an HTTP write supplying an old generation receives 409. Protocol
+`x-emulates-generation`; an HTTP write supplying an old generation receives 409. Protocol
 clients must reconnect/resynchronize using discovery after replacement. Failed operations do not
 advance the generation. Aggregate clocks start from shared/per-namespace boot controls; empty
 clock documents preserve every child clock. Relative advances preserve intentional child offsets.
@@ -342,7 +342,7 @@ fleet. Dropping a checkpoint releases its opaque handles for garbage collection.
 | POST | `/archives/inspect` | `{archive:<document>}` |
 | POST | `/archives/diff` | `{left:<document>,right:<document>,namespace?,service?,values?:false,limit?:100}` |
 
-`mockingbird.fleet/v1` archives carry source/creation metadata, namespace clocks, service protocol
+`emulates.fleet/v1` archives carry source/creation metadata, namespace clocks, service protocol
 and codec version, package provenance and a SHA-256 digest of canonical content. HTTP state carries
 records, sequences, random/control streams, latency/faults and quiescent webhook endpoints/history.
 PostgreSQL carries encoded PGMM snapshots for every database, PRNG state, faults and clock. Redis
@@ -360,7 +360,7 @@ clock/control changes and protocol metadata changes are compared without restori
 
 ## Operations, events and retry safety
 
-Mutations return `x-mockingbird-operation-id`. `GET /operations?namespace={name}` and
+Mutations return `x-emulates-operation-id`. `GET /operations?namespace={name}` and
 `GET /operations/{id}?namespace={name}` expose phase, measured completed/total child work,
 terminal status and bounded result metadata. `POST /operations/{id}/cancel` requests cancellation
 before commit; committed work is never described as cancelled. Retain at most 200 operations per
@@ -416,7 +416,7 @@ Unsupported latency/fault controls are rejected rather than skipped. Partial fai
 captured children. `POST /profiles/baseline` accepts optional `services` and clears HTTP faults and
 latency, leaving data intact. Use namespace reset for a full configured boot baseline.
 
-`scenarios` registers bundles with `format:"mockingbird.scenario/v1"`, positive `version`, service
+`scenarios` registers bundles with `format:"emulates.scenario/v1"`, positive `version`, service
 protocol requirements, optional deterministic `seed`/`clock`, per-service `controls`/`fixtures`, and
 an optional async `seedApplication` hook. The bundle seed applies to HTTP random streams; protocol engines retain their configured numeric seeds. Fixtures are portable HTTP snapshot record arrays.
 `GET /scenarios` describes available bundles; `POST /scenarios/{name}/apply?namespace={customer}`
@@ -457,7 +457,7 @@ uploads leave the namespace present for a later retry. Default cleanup cadence i
 
 ## Client, configuration rendering and preflight tools
 
-`@crvouga/mockingbird-fleet` (and the older `@crvouga/mockingbird-service-stripe/fleet` entry point, with the same API) exports `FleetClient`, `FleetClientError`, `renderConnections`, `writeConnections`,
+`emulates/fleet` (and the older `emulates/stripe/fleet` entry point, with the same API) exports `FleetClient`, `FleetClientError`, `renderConnections`, `writeConnections`,
 `doctorFleet` and `rehearseFleet`. Use the discovered `adminBase`, including a custom prefix, and
 pass keys in client options/headers. Namespace-specific private URL mappings must come from actual
 discovery. Explicit variable mappings avoid guessing application variable names:
@@ -473,16 +473,16 @@ await writeConnections("app.env", values, "dotenv")
 
 Missing services/namespaces are refused; HTTP URLs include the namespace base path.
 `writeConnections` atomically publishes JSON/dotenv with mode 0600. Re-render after listener
-replacement. `mockingbird-fleet` and the common HTTP service CLIs offer:
+replacement. `emulates-fleet` and the common HTTP service CLIs offer:
 
 ```sh
-mockingbird-fleet fleet doctor --config mockingbird.json --json
-mockingbird-fleet fleet control --base http://127.0.0.1:9000/__admin/fleet --action namespaces
-mockingbird-fleet fleet render --manifest ready.json --connections private.json --mapping mapping.json --namespace synthetic-customer --output app.env --format dotenv
-mockingbird-fleet fleet rehearse --config mockingbird.json --archive saved-archive.json
+emulates-fleet fleet doctor --config emulates.json --json
+emulates-fleet fleet control --base http://127.0.0.1:9000/__admin/fleet --action namespaces
+emulates-fleet fleet render --manifest ready.json --connections private.json --mapping mapping.json --namespace synthetic-customer --output app.env --format dotenv
+emulates-fleet fleet rehearse --config emulates.json --archive saved-archive.json
 ```
 
-Control uses `MOCKINGBIRD_ADMIN_KEY` (or `--key-env NAME`); `--body FILE`, `--method` and
+Control uses `EMULATES_ADMIN_KEY` (or `--key-env NAME`); `--body FILE`, `--method` and
 `--idempotency-key` support other routes. Doctor performs read-only load/schema/output-path and
 optional `--endpoint URL` reachability checks, reports versions and a dry startup plan, and returns
 nonzero for failures. It never resets state or probes storage by writing. Programmatic rehearsals
@@ -495,7 +495,7 @@ quoted table; Redis lists keys, type/TTL and queue counters. Inspection is separ
 and cannot execute arbitrary SQL/Redis commands. Limits are 1–1000 rows/keys.
 
 `GET /diagnostics?namespace={name}&service={optional-service}` exports
-`mockingbird.diagnostics/v1`: timestamp/process/generation, package/capability versions, configuration
+`emulates.diagnostics/v1`: timestamp/process/generation, package/capability versions, configuration
 fingerprint, selected diagnostic counters and up to 50 unmatched-request method/path fingerprints, limits and the last 50 operation summaries. It excludes
 credentials, request bodies, raw records, model text and operation payloads. Truncation is explicit;
 use a separately requested private archive for privileged state capture.
@@ -514,20 +514,20 @@ limits are needed; ordinary fleet CLI listeners use these defaults.
 
 <!-- search: host hosted deploy cloudflare worker durable object sqlite persistence serverless wrangler lazy websocket createDurableFleet routeToFleet restrictFetch catalog -->
 
-`@crvouga/mockingbird-fleet/cloudflare` runs emulators inside Durable Objects. Each one's code loads
+`emulates/fleet/cloudflare` runs emulators inside Durable Objects. Each one's code loads
 when it is first used, its state is saved in the object's own SQLite database and survives eviction
 and deploys, and an object nobody uses deletes itself.
 
 ```sh
-npm install @crvouga/mockingbird-fleet @crvouga/mockingbird-service-stripe @crvouga/mockingbird-service-postgres
-npx mockingbird-fleet catalog --out src/services.ts   # every emulator package.json depends on
+npm install emulates
+npx emulates catalog --out src/services.ts   # every emulator package.json depends on
 ```
 
 `src/worker.ts`:
 
 ```ts
 import { DurableObject } from "cloudflare:workers"
-import { createDurableFleet, routeToFleet } from "@crvouga/mockingbird-fleet/cloudflare"
+import { createDurableFleet, routeToFleet } from "emulates/fleet/cloudflare"
 import { services } from "./services"
 
 export class Emulators extends DurableObject<Env> {
@@ -572,21 +572,21 @@ A request names its emulator and whose state it wants:
 
 ```sh
 curl https://emulators.example.com/v1/customers -u sk_test_x: \
-  -H 'x-mockingbird-service: stripe' -H 'x-mockingbird-key: 9f2c41d7a0b84e6f'
+  -H 'x-emulates-service: stripe' -H 'x-emulates-key: 9f2c41d7a0b84e6f'
 ```
 
 | Header | |
 | --- | --- |
-| `x-mockingbird-service` | Which emulator |
-| `x-mockingbird-key` | Whose state: 16 to 128 letters, digits, `_`, `.` or `-`. Nothing to sign up for; the caller makes one up and treats it like a password. Only its hash is used, and the emulator never sees it |
-| `x-mockingbird-origin` | Optional: where a local proxy is reached, so links an emulator prints point there |
+| `x-emulates-service` | Which emulator |
+| `x-emulates-key` | Whose state: 16 to 128 letters, digits, `_`, `.` or `-`. Nothing to sign up for; the caller makes one up and treats it like a password. Only its hash is used, and the emulator never sees it |
+| `x-emulates-origin` | Optional: where a local proxy is reached, so links an emulator prints point there |
 
 `routeToFleet`'s `headers` renames them, and `keyPattern` changes what a key looks like.
 
 | `objectPer` | Each key gets | Choose it for |
 | --- | --- | --- |
 | `"service"` (default) | An object, and a 128 MB isolate, per emulator | Many emulators or large state |
-| `"key"` | One object for all of them | The [fleet controls](#fleet-controls): one reset, snapshot or clock for every emulator, sent without `x-mockingbird-service` |
+| `"key"` | One object for all of them | The [fleet controls](#fleet-controls): one reset, snapshot or clock for every emulator, sent without `x-emulates-service` |
 
 | `createDurableFleet` option | Default | |
 | --- | --- | --- |
@@ -607,7 +607,7 @@ refuses everything but public https hosts, never follows a redirect, and takes `
 `timeoutMs` and `perMinute`:
 
 ```ts
-import { restrictFetch } from "@crvouga/mockingbird-fleet/in-process"
+import { restrictFetch } from "emulates/fleet/in-process"
 
 globalThis.fetch = restrictFetch(globalThis.fetch, { perMinute: 60 })
 ```
@@ -626,7 +626,7 @@ than gigabytes; and a webhook retry waits while the object is asleep, until its 
 The same persistence works in any host of `createFleet`, over any storage with four methods:
 
 ```ts
-import { createFleet } from "@crvouga/mockingbird-fleet/in-process"
+import { createFleet } from "emulates/fleet/in-process"
 import { services } from "./services"
 
 const blobs = new Map<string, Uint8Array>() // or a directory, or a bucket
@@ -660,9 +660,9 @@ changes that.
 
 ## Isolated runs, namespace forks and warm leases
 
-All helpers below ship from `@crvouga/mockingbird-service-stripe/fleet`; the standalone internal
+All helpers below ship from `emulates/stripe/fleet`; the standalone internal
 adapter package is not a consumer dependency. Load supported service `serveTarget` exports from
-matching installed `@crvouga/mockingbird-service-*/server` packages. Independently bundled runtime
+matching installed `emulates/*/server` packages. Independently bundled runtime
 declarations are accepted at the loader boundary and their fleet protocol is checked before
 listening. Missing/incompatible packages fail with concrete installation/version diagnostics.
 
@@ -870,7 +870,7 @@ that bypass its API.
 
 ## Schema, ordering, ingress and container deployment
 
-Set `schemaVersion:1` and `$schema:"https://mockingbird.codes/schemas/fleet-v1.json"` in fleet
+Set `schemaVersion:1` and `$schema:"https://emulates.dev/schemas/fleet-v1.json"` in fleet
 JSON. The published JSON Schema and runtime validator share one source. `composeFleetSchema` admits
 only declared target flags and registered extensions for authoring tools. Runtime config errors
 include precise paths; unknown fields/future versions reject before listeners. Programmatic

@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto"
 import { lstat, mkdir, open, realpath, rename, rm, rmdir, writeFile } from "node:fs/promises"
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path"
-import { type Clock, createClock, restoreClock } from "@crvouga/mockingbird-service"
+import { type Clock, createClock, restoreClock } from "@crvouga/emulates-service"
 import type { FleetChild } from "./fleet.js"
 
 type FilePoint = {
-  format: "mockingbird.files/v1"
+  format: "emulates.files/v1"
   files: Record<string, string | null>
   clock: { now: number; frozen: boolean }
 }
@@ -114,12 +114,12 @@ export async function fileParticipant(
       if (total > max) throw new Error("file participant exceeds total byte limit")
       contents[path] = value ? Buffer.from(value).toString("base64") : null
     }
-    return { format: "mockingbird.files/v1", files: contents, clock: state.clock.state() }
+    return { format: "emulates.files/v1", files: contents, clock: state.clock.state() }
   }
   const validate = (input: unknown): FilePoint => {
     const point = input as FilePoint
     if (
-      point?.format !== "mockingbird.files/v1" ||
+      point?.format !== "emulates.files/v1" ||
       !point.files ||
       Array.isArray(point.files) ||
       Object.keys(point.files).length !== files.length ||

@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-sentry
+# emulates/sentry
 
-> **Sentry emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/sentry).
+> **Sentry emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/sentry).
 
 A stateful Sentry SDK transport and event/issue assertion emulator. This initial package is **wip**:
 its bounded surface follows the official envelope protocol and Relay responses, not the entire
@@ -9,15 +9,15 @@ Sentry product. No vendor account, container, secret or outbound call is needed 
 ## Install
 
 ```sh
-bun add -d @crvouga/mockingbird-service-sentry
+bun add -d emulates
 ```
 
 ## Usage
 
 ```ts
 import * as Sentry from "@sentry/node"
-import { DEFAULT_PROJECT } from "@crvouga/mockingbird-service-sentry"
-import { createServer } from "@crvouga/mockingbird-service-sentry/server"
+import { DEFAULT_PROJECT } from "emulates/sentry"
+import { createServer } from "emulates/sentry/server"
 
 // Test setup: the emulator, and a DSN that points the Sentry SDK at it.
 const server = await createServer()
@@ -47,7 +47,7 @@ slug, name and 32-hex public key. The defaults are obviously synthetic. Each nam
 its own constructor fixtures and returns to them on reset.
 
 ```sh
-mockingbird-sentry serve --port 8810
+emulates-sentry serve --port 8810
 ```
 
 ## Routes and behavior
@@ -94,7 +94,7 @@ approximations. The default payload ceiling is 20 MiB, configurable with `maxPay
 ## Test controls
 
 All internal endpoints move together with `adminPrefix` (default `/__admin`). Namespace carriers:
-`x-mockingbird-namespace`, `/__admin/ns/<suite>/…`, or DSN query/header credentials and REST tokens
+`x-emulates-namespace`, `/__admin/ns/<suite>/…`, or DSN query/header credentials and REST tokens
 mapped with `PUT /__admin/credentials`. Self-authenticated envelope-only DSNs use header/path
 namespaces; credential mapping cannot inspect a body before the shared runtime selects a namespace.
 Clock, reset, Timeline checkpoints/branches and snapshot aliases, request journal, metrics, admin

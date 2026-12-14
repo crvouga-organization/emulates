@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-llamacloud
+# emulates/llamacloud
 
-> **LlamaCloud emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/llamacloud).
+> **LlamaCloud emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/llamacloud).
 
 Stateful emulator of the **LlamaCloud** platform API (LlamaIndex's managed indexes) for test suites:
 project and pipeline lookup, pipeline documents (list, get, insert, upsert, delete), and
@@ -9,24 +9,24 @@ term-overlap ranking over the documents in the pipeline. The chat knowledge tool
 (`search_health_knowledge`, `search_faq`) and the EMR chatbot-admin knowledge CRUD run against
 it with no vendor account, no embeddings and no nondeterminism.
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/llamacloud/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/llamacloud/SUPPORT.md)
 - The contract (`openapi.yaml`) is hand-authored from the official Python client's wire models
   (llama-cloud 0.1.45) and our backend adapter.
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-llamacloud
+npm install -D emulates
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-llamacloud serve`, `createServer` from `./server` (Node), or `createRuntime` with
+`npx emulates-llamacloud serve`, `createServer` from `./server` (Node), or `createRuntime` with
 any Fetch server.
 
 ## Usage
 
 ```bash
-npx mockingbird-llamacloud serve --port 8805 --index acme-member-kb-v1 --project Default
+npx emulates-llamacloud serve --port 8805 --index acme-member-kb-v1 --project Default
 ```
 
 Point the app at it:
@@ -38,7 +38,7 @@ Point the app at it:
 
 ```ts
 import LlamaCloud from "@llamaindex/llama-cloud"
-import { createRuntime } from "@crvouga/mockingbird-service-llamacloud"
+import { createRuntime } from "emulates/llamacloud"
 
 // Test setup: a pipeline, and what retrieval answers for queries mentioning "apob".
 // Anything else is ranked by term overlap over the documents the app upserted.
@@ -57,7 +57,7 @@ await emulator.fetch(
 // The LlamaCloud SDK your application already uses. Only its fetch changes: requests reach
 // the emulator in this process instead of api.cloud.llamaindex.ai.
 const llama = new LlamaCloud({
-  apiKey: "llx-mockingbird",
+  apiKey: "llx-emulates",
   fetch: (url: RequestInfo | URL, init?: RequestInit) => emulator.fetch(new Request(url, init)),
 })
 const [pipeline] = await llama.pipelines.list({ project_name: "Default", pipeline_name: "acme-member-kb-v1" })
@@ -132,8 +132,8 @@ To run the SDK test:
 ```bash
 uv venv /tmp/llama && VIRTUAL_ENV=/tmp/llama uv pip install \
   llama-cloud-services==0.6.88 llama-cloud==0.1.45 llama-index-core==0.14.10
-MOCKINGBIRD_LLAMACLOUD_PYTHON=/tmp/llama/bin/python \
-  MOCKINGBIRD_LLAMACLOUD_PY_CLIENT=/path/to/llamacloud_client.py bun test llamacloud.sdk
+EMULATES_LLAMACLOUD_PYTHON=/tmp/llama/bin/python \
+  EMULATES_LLAMACLOUD_PY_CLIENT=/path/to/llamacloud_client.py bun test llamacloud.sdk
 ```
 
 ### Admin (beyond the standard contract)
@@ -164,7 +164,7 @@ Fault presets (`POST /__admin/faults {"preset": "<name>", "count"?: n}`; `GET /_
 
 Neither consumer can add headers, so a namespace can be chosen three ways:
 
-- the `x-mockingbird-namespace` header;
+- the `x-emulates-namespace` header;
 - a `/__admin/ns/<name>` prefix on the base URL;
 - the API key: `PUT /__admin/credentials {"credentials": {"<LLAMACLOUD_API_KEY>": "<namespace>"}}`.
 
@@ -196,4 +196,4 @@ never records queries, document text or titles.
 | `document`, `operationIds`, `supportedOperationIds` | values | The vendored OpenAPI contract and its operation ids. |
 | `createServer`, `serveTarget`, `DEFAULT_PORT` (`./server`) | Node | Serve over `node:http`; the `serve` CLI target (`--index`, `--project`, `--api-key`); port 8805. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).

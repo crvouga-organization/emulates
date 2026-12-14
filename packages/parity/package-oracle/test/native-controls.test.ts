@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { createClock } from "@crvouga/mockingbird-service"
+import { createClock } from "@crvouga/emulates-service"
 import { scenarios } from "./scenarios.js"
 import { nativeProviders, target } from "./targets.js"
 
@@ -21,7 +21,7 @@ for (const name of nativeProviders) {
           ...init,
           headers: {
             ...Object.fromEntries(new Headers(init?.headers)),
-            "x-mockingbird-namespace": "isolated",
+            "x-emulates-namespace": "isolated",
           },
           redirect: "manual",
         }),
@@ -40,7 +40,7 @@ test("Vercel: branch mutations and historical reads isolate provider state", asy
   const created = await runtime.fetch(
     new Request("http://mock.local/v11/projects", {
       method: "POST",
-      headers: { ...headers, "x-mockingbird-branch": "experiment" },
+      headers: { ...headers, "x-emulates-branch": "experiment" },
       body: JSON.stringify({ name: "branch-project" }),
     }),
   )
@@ -50,10 +50,10 @@ test("Vercel: branch mutations and historical reads isolate provider state", asy
       .fetch(new Request("http://mock.local/v10/projects", { headers: { ...headers, ...extra } }))
       .then((response) => response.json())
   expect(JSON.stringify(await list({}))).not.toContain("branch-project")
-  expect(JSON.stringify(await list({ "x-mockingbird-branch": "experiment" }))).toContain(
+  expect(JSON.stringify(await list({ "x-emulates-branch": "experiment" }))).toContain(
     "branch-project",
   )
-  expect(JSON.stringify(await list({ "x-mockingbird-at": initial.id }))).not.toContain(
+  expect(JSON.stringify(await list({ "x-emulates-at": initial.id }))).not.toContain(
     "branch-project",
   )
 })

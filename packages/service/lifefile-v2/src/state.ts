@@ -1,5 +1,5 @@
-import { Collection, IdSequence, idBaseOf, opaqueToken } from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+import { Collection, IdSequence, idBaseOf, opaqueToken } from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import {
   DEFAULT_API_USER_ID,
   DEFAULT_CLIENT,

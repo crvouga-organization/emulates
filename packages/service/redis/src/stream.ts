@@ -1,6 +1,6 @@
 /**
  * The client connection a listener-free server accepts. The same shape is used by
- * `@crvouga/mockingbird-service-postgres/transport`, so one in-memory or worker transport serves both.
+ * `@crvouga/emulates-service-postgres/transport`, so one in-memory or worker transport serves both.
  *
  * No `node:` import here: this file is part of the browser-safe `/transport` entry.
  *

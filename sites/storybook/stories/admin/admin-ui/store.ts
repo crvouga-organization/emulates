@@ -20,7 +20,7 @@ export function control(emulator: Emulator, origin = ORIGIN, prefix = "/__admin"
     const response = await emulator.fetch(
       new Request(`${origin}${prefix}${path}`, {
         method,
-        headers: { "content-type": "application/json", "x-mockingbird-namespace": namespace },
+        headers: { "content-type": "application/json", "x-emulates-namespace": namespace },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       }),
     )

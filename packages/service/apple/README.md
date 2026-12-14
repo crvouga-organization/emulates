@@ -1,20 +1,20 @@
-# @crvouga/mockingbird-service-apple
+# emulates/apple
 
-> **Apple emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/apple).
+> **Apple emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/apple).
 
-OAuth authorize, token exchange, JWKS. Runs through Mockingbird's portable Fetch runtime with SQLite persistence, namespaces, checkpoints, faults and admin controls.
+OAuth authorize, token exchange, JWKS. Runs through Emulates’ portable Fetch runtime with SQLite persistence, namespaces, checkpoints, faults and admin controls.
 
 ## Install
 
 ```sh
-npm install @crvouga/mockingbird-service-apple
+npm install emulates
 ```
 
 ## Usage
 
 ```ts
 import * as oidc from "openid-client"
-import { createServer } from "@crvouga/mockingbird-service-apple/server"
+import { createServer } from "emulates/apple/server"
 
 const server = await createServer({ seed: 1 })
 const redirect_uri = "http://localhost:3000/callback"

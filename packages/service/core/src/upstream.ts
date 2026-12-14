@@ -30,7 +30,7 @@ export const upstreamRequest = (request: Request, baseUrl: string): Request => {
   target.search = source.search
   const headers = new Headers(request.headers)
   for (const name of [...headers.keys()]) {
-    if (name.toLowerCase().startsWith("x-mockingbird-") || name.toLowerCase() === "host")
+    if (name.toLowerCase().startsWith("x-emulates-") || name.toLowerCase() === "host")
       headers.delete(name)
   }
   return new Request(target, {

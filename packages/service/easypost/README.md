@@ -1,24 +1,24 @@
-# @crvouga/mockingbird-service-easypost
+# emulates/easypost
 
-> **EasyPost emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/easypost).
+> **EasyPost emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/easypost).
 
 Stateful emulator of the **EasyPost** trackers API for test suites: `POST /v2/trackers` (create or
 re-use a tracker for a tracking code), `GET /v2/trackers/{id}` and `GET /v2/trackers`. EasyPost's
 documented test tracking codes answer their fixed statuses, and any other code moves through
 admin transitions, so the genomics admin's shipping-leg states can be driven deterministically.
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/easypost/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/easypost/SUPPORT.md)
 - The contract (`openapi.yaml`) is trimmed from EasyPost's published reference to what our
   tracking lookup (`packages/lib/src/shipment-tracking-status/easypost-client.ts`) calls.
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-easypost
+npm install -D emulates
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-easypost serve`, `createServer` from `./server` (Node), or `createRuntime` with
+`npx emulates-easypost serve`, `createServer` from `./server` (Node), or `createRuntime` with
 any Fetch server.
 
 ## Usage
@@ -28,12 +28,12 @@ The app hardcodes `https://api.easypost.com/v2/trackers` (seam **G-Y1**: add a b
 (`--api-key` restricts it).
 
 ```bash
-npx mockingbird-easypost serve --port 8818
+npx emulates-easypost serve --port 8818
 ```
 
 ```ts
 import EasyPostClient from "@easypost/api"
-import { createServer } from "@crvouga/mockingbird-service-easypost/server"
+import { createServer } from "emulates/easypost/server"
 
 const server = await createServer()
 
@@ -86,7 +86,7 @@ records `unknown` and warns), `slow` (5 s).
 
 ### Namespaces
 
-`x-mockingbird-namespace`, a `/__admin/ns/<name>` prefix on the base URL, or by API key:
+`x-emulates-namespace`, a `/__admin/ns/<name>` prefix on the base URL, or by API key:
 `PUT /__admin/credentials {"credentials": {"<EASYPOST_API_KEY>": "<namespace>"}}`.
 
 ### Deliberately not modelled
@@ -114,4 +114,4 @@ records `unknown` and warns), `slow` (5 s).
 | `document`, `operationIds`, `supportedOperationIds` | values | The vendored OpenAPI contract and its operation ids. |
 | `createServer`, `serveTarget`, `DEFAULT_PORT` (`./server`) | Node | Serve over `node:http`; the `serve` CLI target; port 8818. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).

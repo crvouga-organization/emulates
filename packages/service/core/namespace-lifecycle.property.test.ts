@@ -7,7 +7,7 @@
  * Replay a failure with the seed fast-check prints: `FC_SEED=<seed> bun test namespace-lifecycle`.
  */
 import { describe, expect, test } from "bun:test"
-import { fcParameters } from "@crvouga/mockingbird-testing"
+import { fcParameters } from "@crvouga/emulates-testing"
 import fc from "fast-check"
 import { admin, create, list, mock, ns } from "./controls.fixture.js"
 import type { ResourceReport } from "./src/index.js"

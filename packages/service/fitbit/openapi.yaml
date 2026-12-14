@@ -19,7 +19,7 @@ paths:
       description: |
         The browser consent page (https://www.fitbit.com/oauth2/authorize on the vendor). The
         emulator decides consent from its consent setting (approve by default) and redirects.
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -48,7 +48,7 @@ paths:
     post:
       operationId: OAuthToken
       summary: Exchange an authorization code or a refresh token
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: true, safe: false }
       requestBody:
@@ -76,10 +76,10 @@ paths:
                 properties:
                   access_token:
                     type: string
-                    x-mockingbird-volatile: { kind: token }
+                    x-emulates-volatile: { kind: token }
                   refresh_token:
                     type: string
-                    x-mockingbird-volatile: { kind: token }
+                    x-emulates-volatile: { kind: token }
                   expires_in: { type: integer }
                   token_type: { type: string }
                   scope: { type: string }
@@ -90,7 +90,7 @@ paths:
     post:
       operationId: RevokeToken
       summary: Revoke an access or refresh token and every sibling token
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: true, safe: false }
       requestBody:
@@ -115,7 +115,7 @@ paths:
     get:
       operationId: GetProfile
       summary: The authorized user's profile
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: true, safe: true }
       parameters:
@@ -141,7 +141,7 @@ paths:
     get:
       operationId: ListActivityLogs
       summary: Activity log entries before or after a date, paginated
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: true, safe: true }
       parameters:
@@ -187,7 +187,7 @@ paths:
     get:
       operationId: GetDailyActivitySummary
       summary: The activities, goals and summary of one day
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: true, safe: true }
       parameters:
@@ -228,7 +228,7 @@ paths:
     get:
       operationId: GetActivityLog
       summary: One activity log entry of the user by its logId
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: true, safe: true }
       parameters:
@@ -262,7 +262,7 @@ paths:
     get:
       operationId: GetSleepByDate
       summary: The sleep logs that ended on one day (path version 1)
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: true, safe: true }
       parameters:
@@ -277,7 +277,7 @@ paths:
     get:
       operationId: GetSleepByDateV12
       summary: The sleep logs that ended on one day (path version 1.2, as the reference documents)
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: true, safe: true }
       parameters:

@@ -277,7 +277,7 @@ describe("controls()", () => {
         "Dev resources are available: switch a service to send its requests to its dev resource",
     })
     expect(DEV_STORAGE_KEYS).toEqual({
-      modes: "mockingbird.dev.modes",
+      modes: "emulates.dev.modes",
     })
   })
 

@@ -34,12 +34,12 @@ for (const name of readdirSync(servicesDir).sort()) {
   if (!existsSync(manifestPath)) continue
   const pkg = JSON.parse(readFileSync(manifestPath, "utf8")) as Json & {
     name?: string
-    private?: boolean
+    emulatesEntry?: boolean
     files?: string[]
     exports?: Record<string, unknown>
-    mockingbird?: Json & { layer?: string; parity?: string; parityTier?: string }
+    emulates?: Json & { layer?: string; parity?: string; parityTier?: string }
   }
-  if (pkg.private || pkg.mockingbird?.layer !== "service" || !pkg.name) continue
+  if (!pkg.emulatesEntry || pkg.emulates?.layer !== "service" || !pkg.name) continue
 
   const http = existsSync(join(dir, "openapi.yaml"))
   const capabilities = existsSync(join(dir, "SUPPORT.md")) ? "SUPPORT.md" : "COMPATIBILITY.md"
@@ -84,16 +84,16 @@ for (const name of readdirSync(servicesDir).sort()) {
       ...(http ? ["openapi.yaml"] : []),
     ]),
   ]
-  pkg.mockingbird = { ...pkg.mockingbird, discovery }
+  pkg.emulates = { ...pkg.emulates, discovery }
 
   sync(manifestPath, `${JSON.stringify(pkg, null, 2)}\n`)
   sync(
     join(dir, "DISCOVERY.md"),
     renderGuide(
-      pkg.name,
+      `emulates/${name}`,
       name,
-      pkg.mockingbird.parity ?? "",
-      pkg.mockingbird.parityTier,
+      pkg.emulates.parity ?? "",
+      pkg.emulates.parityTier,
       discovery,
       fleetEntry(name, http, pkg.exports),
     ),
@@ -184,12 +184,12 @@ function oracleFor(name: string): Discovery["oracle"] {
   return {
     kind: "Live vendor API or sandbox",
     command: `bun run parity:service -- ${name}`,
-    note: "Run from a Mockingbird checkout; credentials come only from .env.local or GitHub Actions secrets. Missing credentials exit 2.",
+    note: "Run from an Emulates checkout; credentials come only from .env.local or GitHub Actions secrets. Missing credentials exit 2.",
   }
 }
 
 /**
- * This service's entry in a fleet's `mockingbird.json`, or nothing when the package has no
+ * This service's entry in a fleet's `emulates.json`, or nothing when the package has no
  * `./server` export for the fleet to load (an in-process engine such as SQLite).
  */
 function fleetEntry(
@@ -202,19 +202,19 @@ function fleetEntry(
 }
 
 /** The recommended way to run the emulator, first in the file an agent reads. */
-function fleetSection(packageName: string, entry: string): string {
-  const GUIDE = "https://mockingbird.codes/docs/fleets"
+function fleetSection(entry: string): string {
+  const GUIDE = "https://emulates.dev/docs/fleets"
   return `
 ## Run it in a fleet
 
 The recommended way to run this emulator is in a fleet, next to the other emulators the
-application calls: one \`mockingbird.json\`, one process, each emulator on its own port.
+application calls: one \`emulates.json\`, one process, each emulator on its own port.
 
 \`\`\`sh
-npm install -D @crvouga/mockingbird-fleet ${packageName}
+npm install -D emulates
 \`\`\`
 
-\`mockingbird.json\` (add one entry per installed emulator; \`"port": 0\` picks a free port):
+\`emulates.json\` (add one entry per installed emulator; \`"port": 0\` picks a free port):
 
 \`\`\`json
 {
@@ -225,7 +225,7 @@ npm install -D @crvouga/mockingbird-fleet ${packageName}
 \`\`\`
 
 \`\`\`sh
-npx mockingbird-fleet serve --config mockingbird.json --dashboard --ready-file ready.json
+npx emulates serve --config emulates.json --dashboard --ready-file ready.json
 \`\`\`
 
 Read this emulator's URL from \`services.<name>.url\` in \`ready.json\` and point the client at it.
@@ -238,7 +238,7 @@ emulator alone or in-process.
 
 /** The shared controls, in the one file an agent reads without leaving \`node_modules\`. */
 function adminControlsSection(): string {
-  const GUIDE = "https://mockingbird.codes/docs/admin-controls"
+  const GUIDE = "https://emulates.dev/docs/admin-controls"
   return `
 ## Admin controls
 
@@ -247,14 +247,14 @@ Every HTTP emulator takes the same controls, and each means the same thing at bo
 
 | Control | Admin API | Request header | Interface |
 | --- | --- | --- | --- |
-| Isolate state by key | \`GET /__admin/namespaces\` | \`x-mockingbird-namespace: <key>\` | [Namespaces](${GUIDE}/namespaces) |
-| Reset to boot | \`POST /__admin/reset\` | \`x-mockingbird-reset: true\` | [Reset](${GUIDE}/reset) |
-| Snapshot and restore | \`POST /__admin/snapshots\`, \`POST /__admin/snapshots/<id>/restore\` | \`x-mockingbird-snapshot: <name>\`, \`x-mockingbird-restore: <name>\` | [Snapshot and restore](${GUIDE}/snapshot-and-restore) |
-| Move the clock | \`POST /__admin/clock\` | \`x-mockingbird-time: <instant>\`, \`x-mockingbird-advance: <duration>\` | [Clock](${GUIDE}/clock) |
-| Read or branch from old state | \`GET /__admin/timeline\` | \`x-mockingbird-at: <checkpoint>\`, \`x-mockingbird-branch: <name>\` | [Checkpoints and branches](${GUIDE}/checkpoints-and-branches) |
-| Inject a fault | \`POST /__admin/faults\` | \`x-mockingbird-fault: <fault>\` | [Faults](${GUIDE}/faults) |
-| Latency and timeouts | \`PUT /__admin/latency\` | \`x-mockingbird-delay: <duration>\`, \`x-mockingbird-timeout: <duration>\` | [Latency and timeouts](${GUIDE}/latency-and-timeouts) |
-| Replay from a seed | \`PUT /__admin/controls\` | \`x-mockingbird-seed: <seed>\` | [Seed and determinism](${GUIDE}/seed-and-determinism) |
+| Isolate state by key | \`GET /__admin/namespaces\` | \`x-emulates-namespace: <key>\` | [Namespaces](${GUIDE}/namespaces) |
+| Reset to boot | \`POST /__admin/reset\` | \`x-emulates-reset: true\` | [Reset](${GUIDE}/reset) |
+| Snapshot and restore | \`POST /__admin/snapshots\`, \`POST /__admin/snapshots/<id>/restore\` | \`x-emulates-snapshot: <name>\`, \`x-emulates-restore: <name>\` | [Snapshot and restore](${GUIDE}/snapshot-and-restore) |
+| Move the clock | \`POST /__admin/clock\` | \`x-emulates-time: <instant>\`, \`x-emulates-advance: <duration>\` | [Clock](${GUIDE}/clock) |
+| Read or branch from old state | \`GET /__admin/timeline\` | \`x-emulates-at: <checkpoint>\`, \`x-emulates-branch: <name>\` | [Checkpoints and branches](${GUIDE}/checkpoints-and-branches) |
+| Inject a fault | \`POST /__admin/faults\` | \`x-emulates-fault: <fault>\` | [Faults](${GUIDE}/faults) |
+| Latency and timeouts | \`PUT /__admin/latency\` | \`x-emulates-delay: <duration>\`, \`x-emulates-timeout: <duration>\` | [Latency and timeouts](${GUIDE}/latency-and-timeouts) |
+| Replay from a seed | \`PUT /__admin/controls\` | \`x-emulates-seed: <seed>\` | [Seed and determinism](${GUIDE}/seed-and-determinism) |
 | See what happened | \`GET /__admin/requests\`, \`GET /__admin/state\` | | [Journal, metrics and state](${GUIDE}/journal-and-state) |
 
 \`GET /__admin\` lists every route and header with a one-line summary, and \`GET /__admin/controls\`
@@ -300,7 +300,7 @@ function renderGuide(
     [
       "Package metadata",
       "package.json",
-      "Runtime/entry-point claims, vendor links, parity scope/tier and `mockingbird.discovery`.",
+      "Runtime/entry-point claims, vendor links, parity scope/tier and `emulates.discovery`.",
     ],
   ]
   return `# ${packageName} discovery
@@ -308,7 +308,7 @@ function renderGuide(
 This is the installed-package index for coding agents and tooling. All relative links resolve
 inside \`node_modules/${packageName}/\`; no repository checkout is needed to discover the emulator's
 supported surface or documented behavior.
-${fleet ? fleetSection(packageName, fleet) : ""}
+${fleet ? fleetSection(fleet) : ""}
 ## Capability and behavior sources
 
 | Question | Authoritative file | What it contains |
@@ -328,14 +328,14 @@ ${tier ? `- Parity tier: **${tier}** (the repository controls when live checks r
 - Evidence model: ${discovery.oracle.note}
 
 The npm package contains evidence summaries and the exact contract, not credentials or the
-repository-only parity harness. Self-parity/property and acceptance tests run in the Mockingbird
+repository-only parity harness. Self-parity/property and acceptance tests run in the Emulates
 repository; live parity is an additional oracle check, not a substitute for the packaged matrix.
 
 ## Runtime introspection
 
 ${discovery.introspection.map((item) => `- \`${item}\``).join("\n")}
 
-For HTTP services, use \`x-mockingbird-namespace\` (or the documented credential/path carrier) so
+For HTTP services, use \`x-emulates-namespace\` (or the documented credential/path carrier) so
 parallel tests do not share state. Admin state, journal, metrics and fault-preset endpoints are
 designed for assertions and diagnosis by consuming test suites.
 ${discovery.contract ? adminControlsSection() : ""}

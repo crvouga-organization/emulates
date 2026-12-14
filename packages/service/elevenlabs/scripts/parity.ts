@@ -17,8 +17,8 @@
  * `FC_NUM_RUNS` small). Audio bytes compare as "present"; status, error bodies and the
  * `content-type` and `character-cost` headers are compared exactly.
  */
-import { CredentialError } from "@crvouga/mockingbird-credentials"
-import { parity } from "@crvouga/mockingbird-parity"
+import { CredentialError } from "@crvouga/emulates-credentials"
+import { parity } from "@crvouga/emulates-parity"
 import { elevenLabsParityOptions } from "../src/parity-options.js"
 
 try {

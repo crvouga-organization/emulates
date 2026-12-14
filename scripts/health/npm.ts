@@ -1,4 +1,4 @@
-import { discoverPackages, REPO, retiredPackages } from "../release/lib.ts"
+import { REPO } from "../release/lib.ts"
 import { command, githubPages, inspect, pool, request, safeError } from "./io.ts"
 import { type HealthItem, report } from "./report.ts"
 import { registryPackagePath, repositoryMatchesProject } from "./trusted-publisher.ts"
@@ -48,7 +48,7 @@ export function packageHealth(
         id: name,
         status: "fail",
         message: "Package is missing from npm.",
-        remedy: "bun run release:seed",
+        remedy: "see docs/RELEASING.md",
         url,
       },
     ]
@@ -109,7 +109,6 @@ export async function readPackument(name: string): Promise<Packument | null> {
 }
 
 export async function runNpmHealth() {
-  const packages = discoverPackages()
   const items: HealthItem[] = []
   let tags: Map<string, string> | undefined
   try {
@@ -119,7 +118,7 @@ export async function runNpmHealth() {
   } catch (error) {
     items.push({ id: "release-tags", status: "unknown", message: safeError(error) })
   }
-  const publicPackages = packages.filter((pkg) => pkg.isPublic)
+  const publicPackages = [{ name: "emulates" }]
   const documents = new Map<string, Packument | null>()
   const rows = await pool(publicPackages, async (pkg) => {
     const read = await inspect(pkg.name, async () => {
@@ -153,43 +152,6 @@ export async function runNpmHealth() {
     return entries
   })
   items.push(...rows.flat())
-  // Exact internal pins must point at a version consumers can actually install.
-  for (const [name, doc] of documents) {
-    const latest = doc?.["dist-tags"]?.latest
-    const value = latest ? doc?.versions?.[latest] : undefined
-    for (const deps of [
-      value?.dependencies,
-      value?.peerDependencies,
-      value?.optionalDependencies,
-    ]) {
-      for (const [dep, pin] of Object.entries(deps ?? {})) {
-        if (!documents.has(dep) || !/^\d+\.\d+\.\d+$/.test(pin)) continue
-        if (!documents.get(dep)?.versions?.[pin])
-          items.push({
-            id: `${name} → ${dep}`,
-            status: "fail",
-            message: `Dependency ${pin} is not published.`,
-            remedy: "Release the dependency before the consumer.",
-          })
-      }
-    }
-  }
-  items.push(
-    ...(await pool(retiredPackages(packages), (retired) =>
-      inspect(retired.name, async () => {
-        const doc = await readPackument(retired.name)
-        const active = Object.entries(doc?.versions ?? {}).filter(([, value]) => !value.deprecated)
-        return {
-          id: `retired:${retired.name}`,
-          status: active.length ? "fail" : "ok",
-          message: active.length
-            ? `${active.length} retired version(s) still advertised without a deprecation.`
-            : "Absent or deprecated on npm.",
-          ...(active.length ? { remedy: "bun run release:seed" } : {}),
-        }
-      }),
-    )),
-  )
   items.push(
     await inspect("github-releases", async () => {
       const releases = await githubPages<{ tag_name: string; draft: boolean }>(

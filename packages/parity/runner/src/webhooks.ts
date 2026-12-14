@@ -1,10 +1,6 @@
-import {
-  canonicalizeValue,
-  formatDifference,
-  structuralDiff,
-} from "@crvouga/mockingbird-canonicalize"
-import type { ResourceTable, Side } from "@crvouga/mockingbird-model"
-import { parseOpenAPIDocument } from "@crvouga/mockingbird-openapi"
+import { canonicalizeValue, formatDifference, structuralDiff } from "@crvouga/emulates-canonicalize"
+import type { ResourceTable, Side } from "@crvouga/emulates-model"
+import { parseOpenAPIDocument } from "@crvouga/emulates-openapi"
 
 // Read only alongside a schema, and events carry none.
 const noDocument = parseOpenAPIDocument({

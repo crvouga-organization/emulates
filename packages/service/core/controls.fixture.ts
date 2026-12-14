@@ -2,7 +2,7 @@
  * A mock with one of everything an admin control can act on: records, generated ids, a
  * clock that stamps them, and a random stream. Shared by the admin controls test files.
  */
-import { type OpenAPIDocument, parseOpenAPIDocument } from "@crvouga/mockingbird-openapi"
+import { type OpenAPIDocument, parseOpenAPIDocument } from "@crvouga/emulates-openapi"
 import {
   CONTROL_HEADERS,
   Collection,

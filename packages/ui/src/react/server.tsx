@@ -11,14 +11,14 @@
 import type { ReactNode } from "react"
 import { renderToString } from "react-dom/server.edge"
 import { type DocumentOptions, renderDocument } from "../document.js"
-import { MockingbirdProvider } from "./provider.js"
+import { EmulatesProvider } from "./provider.js"
 
 /**
- * `element` inside `MockingbirdProvider`, as HTML. `renderToString` (not `renderToStaticMarkup`)
+ * `element` inside `EmulatesProvider`, as HTML. `renderToString` (not `renderToStaticMarkup`)
  * so a client bundle can hydrate it; without one it is still a complete, working page.
  */
 export function renderToHtml(element: ReactNode): string {
-  return renderToString(<MockingbirdProvider>{element}</MockingbirdProvider>)
+  return renderToString(<EmulatesProvider>{element}</EmulatesProvider>)
 }
 
 export type PageOptions = Omit<DocumentOptions, "body">
@@ -26,7 +26,7 @@ export type PageOptions = Omit<DocumentOptions, "body">
 /**
  * A whole page: `element` server-rendered into `renderDocument`. Forms inside post natively, so
  * the page works with no client JavaScript at all; pass `script` to hydrate it (the client entry
- * calls `mount` from `@crvouga/mockingbird-ui/react/client` with the same element).
+ * calls `mount` from `@crvouga/emulates-ui/react/client` with the same element).
  */
 export function renderPage(element: ReactNode, options: PageOptions): string {
   return renderDocument({ ...options, body: renderToHtml(element) })

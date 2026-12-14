@@ -1,5 +1,5 @@
-import type { UpstreamOptions } from "@crvouga/mockingbird-service"
-import { createRuntime } from "@crvouga/mockingbird-service-resend"
+import type { UpstreamOptions } from "@crvouga/emulates-service"
+import { createRuntime } from "@crvouga/emulates-service-resend"
 import type { OutboundEmail } from "../../app/ports/notifier.js"
 import type { MockAdmin } from "../admin.js"
 
@@ -8,7 +8,7 @@ const FROM = "Cove Lab testing <care@cove.example>"
 const BASE_URL = "https://api.resend.com"
 
 /**
- * Emails through Mockingbird's in-process Resend emulator with the call the
+ * Emails through Emulates’ in-process Resend emulator with the call the
  * Resend SDK makes: `POST /emails`, JSON, Bearer API key.
  */
 export const createResendMockEmail = (upstream?: UpstreamOptions) => {

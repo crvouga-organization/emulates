@@ -9,7 +9,7 @@ Reset returns a [namespace](NAMESPACES.md) to exactly the state it booted in: re
 | Carrier | How |
 | --- | --- |
 | Admin API | `POST /__admin/reset` · `POST /__admin/reset?all=1` · `DELETE /__admin/controls` |
-| Request header | `x-mockingbird-reset: true` |
+| Request header | `x-emulates-reset: true` |
 | In process | `await runtime.reset(key?)` · `await runtime.reset("*")` |
 | Admin page | **Overview** → Reset namespace |
 
@@ -31,7 +31,7 @@ curl -X POST localhost:8787/__admin/reset
 { "status": "ok", "reset": ["default"] }
 ```
 
-Reset another namespace with `?namespace=<key>` or the `x-mockingbird-namespace` header.
+Reset another namespace with `?namespace=<key>` or the `x-emulates-namespace` header.
 
 ### `POST /__admin/reset?all=1`
 
@@ -55,14 +55,14 @@ curl -X DELETE localhost:8787/__admin/controls
 
 ## Request header
 
-`x-mockingbird-reset: true` resets the namespace before the request is handled, so a test's first request can start from a clean state without a separate call.
+`x-emulates-reset: true` resets the namespace before the request is handled, so a test's first request can start from a clean state without a separate call.
 
 ```bash
-curl -X POST localhost:8787/v1/customers -H 'x-mockingbird-reset: true' \
-  -H 'x-mockingbird-namespace: worker-3' -H 'authorization: Bearer sk_test_mockingbird'
+curl -X POST localhost:8787/v1/customers -H 'x-emulates-reset: true' \
+  -H 'x-emulates-namespace: worker-3' -H 'authorization: Bearer sk_test_emulates'
 ```
 
-It cannot be combined with `x-mockingbird-restore` or `x-mockingbird-at`: a reset discards the snapshots and history those name, so the request is refused with `400` and nothing is reset.
+It cannot be combined with `x-emulates-restore` or `x-emulates-at`: a reset discards the snapshots and history those name, so the request is refused with `400` and nothing is reset.
 
 ## In process
 
@@ -95,7 +95,7 @@ A reset discards snapshots. To keep a baseline across tests, [snapshot it and re
 
 | Status | When |
 | --- | --- |
-| `400` | `x-mockingbird-reset` is not `true` or `false`, or is combined with `x-mockingbird-restore` or `x-mockingbird-at` |
+| `400` | `x-emulates-reset` is not `true` or `false`, or is combined with `x-emulates-restore` or `x-emulates-at` |
 | `401` | The emulator has an admin key and the request did not carry it |
 
 ## Related

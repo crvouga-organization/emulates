@@ -1,4 +1,4 @@
-import { MOCKINGBIRD_CSS } from "@crvouga/mockingbird-ui/styles"
+import { EMULATES_CSS } from "@crvouga/emulates-ui/styles"
 import { createElement } from "react"
 import { createRoot } from "react-dom/client"
 import { Example, type ExampleOptions } from "./harness.js"
@@ -14,8 +14,8 @@ export async function mount(host: HTMLElement, options: ExampleOptions = {}) {
   const shadow = host.shadowRoot ?? host.attachShadow({ mode: "open" })
   const style = document.createElement("style")
   // A shadow tree has no :root; the theme's root tokens apply to the shadow host instead.
-  style.textContent = MOCKINGBIRD_CSS.replace(/:root\b/g, ":host")
-  registerProperties(document, MOCKINGBIRD_CSS)
+  style.textContent = EMULATES_CSS.replace(/:root\b/g, ":host")
+  registerProperties(document, EMULATES_CSS)
   const container = document.createElement("div")
   shadow.replaceChildren(style, container)
   const root = createRoot(container)

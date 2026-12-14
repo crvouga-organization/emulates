@@ -92,7 +92,7 @@ describe("USER_SRP_AUTH (#746)", () => {
       expect(result.status).toBe(400)
       expect(result.body).toEqual({
         __type: "InvalidParameterException",
-        message: `AuthFlow ${flow} is not supported by the Mockingbird Cognito emulator.`,
+        message: `AuthFlow ${flow} is not supported by the Emulates Cognito emulator.`,
       })
     }
     const admin = await initiateAuth("ADMIN_USER_PASSWORD_AUTH", { USERNAME: ada.username })

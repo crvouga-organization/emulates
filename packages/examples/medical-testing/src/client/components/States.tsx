@@ -1,4 +1,4 @@
-import { type Status, StatusChip, useHold } from "@crvouga/mockingbird-ui/react"
+import { type Status, StatusChip, useHold } from "@crvouga/emulates-ui/react"
 import { Card } from "@heroui/react"
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react"
 import { message, statusLabel } from "../format.js"

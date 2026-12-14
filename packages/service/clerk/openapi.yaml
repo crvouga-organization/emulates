@@ -15,7 +15,7 @@
       "delete": {
         "operationId": "DELETE /v1/email_addresses/:emailId",
         "summary": "DELETE /v1/email_addresses/:emailId",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -42,7 +42,7 @@
       "get": {
         "operationId": "GET /v1/email_addresses/:emailId",
         "summary": "GET /v1/email_addresses/:emailId",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -69,7 +69,7 @@
       "patch": {
         "operationId": "PATCH /v1/email_addresses/:emailId",
         "summary": "PATCH /v1/email_addresses/:emailId",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -98,7 +98,7 @@
       "delete": {
         "operationId": "DELETE /v1/organizations/:orgId",
         "summary": "DELETE /v1/organizations/:orgId",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -125,7 +125,7 @@
       "get": {
         "operationId": "GET /v1/organizations/:orgId",
         "summary": "GET /v1/organizations/:orgId",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -152,7 +152,7 @@
       "patch": {
         "operationId": "PATCH /v1/organizations/:orgId",
         "summary": "PATCH /v1/organizations/:orgId",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -181,7 +181,7 @@
       "delete": {
         "operationId": "DELETE /v1/organizations/:orgId/memberships/:userId",
         "summary": "DELETE /v1/organizations/:orgId/memberships/:userId",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -216,7 +216,7 @@
       "patch": {
         "operationId": "PATCH /v1/organizations/:orgId/memberships/:userId",
         "summary": "PATCH /v1/organizations/:orgId/memberships/:userId",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -253,7 +253,7 @@
       "delete": {
         "operationId": "DELETE /v1/users/:userId",
         "summary": "DELETE /v1/users/:userId",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -280,7 +280,7 @@
       "get": {
         "operationId": "GET /v1/users/:userId",
         "summary": "GET /v1/users/:userId",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -307,7 +307,7 @@
       "patch": {
         "operationId": "PATCH /v1/users/:userId",
         "summary": "PATCH /v1/users/:userId",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -336,7 +336,7 @@
       "get": {
         "operationId": "GET /.well-known/openid-configuration",
         "summary": "GET /.well-known/openid-configuration",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -356,7 +356,7 @@
       "get": {
         "operationId": "GET /oauth/authorize",
         "summary": "GET /oauth/authorize",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -376,7 +376,7 @@
       "get": {
         "operationId": "GET /oauth/userinfo",
         "summary": "GET /oauth/userinfo",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -396,7 +396,7 @@
       "get": {
         "operationId": "GET /v1/jwks",
         "summary": "GET /v1/jwks",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -416,7 +416,7 @@
       "get": {
         "operationId": "GET /v1/organizations",
         "summary": "GET /v1/organizations",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -434,7 +434,7 @@
       "post": {
         "operationId": "POST /v1/organizations",
         "summary": "POST /v1/organizations",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -454,7 +454,7 @@
       "get": {
         "operationId": "GET /v1/organizations/:orgId/invitations",
         "summary": "GET /v1/organizations/:orgId/invitations",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -481,7 +481,7 @@
       "post": {
         "operationId": "POST /v1/organizations/:orgId/invitations",
         "summary": "POST /v1/organizations/:orgId/invitations",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -510,7 +510,7 @@
       "get": {
         "operationId": "GET /v1/organizations/:orgId/invitations/:invitationId",
         "summary": "GET /v1/organizations/:orgId/invitations/:invitationId",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -547,7 +547,7 @@
       "get": {
         "operationId": "GET /v1/organizations/:orgId/memberships",
         "summary": "GET /v1/organizations/:orgId/memberships",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -574,7 +574,7 @@
       "post": {
         "operationId": "POST /v1/organizations/:orgId/memberships",
         "summary": "POST /v1/organizations/:orgId/memberships",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -603,7 +603,7 @@
       "get": {
         "operationId": "GET /v1/sessions",
         "summary": "GET /v1/sessions",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -621,7 +621,7 @@
       "post": {
         "operationId": "POST /v1/sessions",
         "summary": "POST /v1/sessions",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -641,7 +641,7 @@
       "get": {
         "operationId": "GET /v1/sessions/:sessionId",
         "summary": "GET /v1/sessions/:sessionId",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -670,7 +670,7 @@
       "get": {
         "operationId": "GET /v1/users",
         "summary": "GET /v1/users",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -688,7 +688,7 @@
       "post": {
         "operationId": "POST /v1/users",
         "summary": "POST /v1/users",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -708,7 +708,7 @@
       "get": {
         "operationId": "GET /v1/users/count",
         "summary": "GET /v1/users/count",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -728,7 +728,7 @@
       "patch": {
         "operationId": "PATCH /v1/organizations/:orgId/memberships/:userId/metadata",
         "summary": "PATCH /v1/organizations/:orgId/memberships/:userId/metadata",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -765,7 +765,7 @@
       "patch": {
         "operationId": "PATCH /v1/organizations/:orgId/metadata",
         "summary": "PATCH /v1/organizations/:orgId/metadata",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -794,7 +794,7 @@
       "patch": {
         "operationId": "PATCH /v1/users/:userId/metadata",
         "summary": "PATCH /v1/users/:userId/metadata",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -823,7 +823,7 @@
       "post": {
         "operationId": "POST /oauth/authorize/callback",
         "summary": "POST /oauth/authorize/callback",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -843,7 +843,7 @@
       "post": {
         "operationId": "POST /oauth/token",
         "summary": "POST /oauth/token",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -863,7 +863,7 @@
       "post": {
         "operationId": "POST /v1/email_addresses",
         "summary": "POST /v1/email_addresses",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -883,7 +883,7 @@
       "post": {
         "operationId": "POST /v1/organizations/:orgId/invitations/:invitationId/revoke",
         "summary": "POST /v1/organizations/:orgId/invitations/:invitationId/revoke",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -920,7 +920,7 @@
       "post": {
         "operationId": "POST /v1/organizations/:orgId/invitations/bulk",
         "summary": "POST /v1/organizations/:orgId/invitations/bulk",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -949,7 +949,7 @@
       "post": {
         "operationId": "POST /v1/sessions/:sessionId/revoke",
         "summary": "POST /v1/sessions/:sessionId/revoke",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -978,7 +978,7 @@
       "post": {
         "operationId": "POST /v1/sessions/:sessionId/tokens",
         "summary": "POST /v1/sessions/:sessionId/tokens",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1007,7 +1007,7 @@
       "post": {
         "operationId": "POST /v1/sessions/:sessionId/tokens/:template",
         "summary": "POST /v1/sessions/:sessionId/tokens/:template",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1044,7 +1044,7 @@
       "post": {
         "operationId": "POST /v1/users/:userId/ban",
         "summary": "POST /v1/users/:userId/ban",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1073,7 +1073,7 @@
       "post": {
         "operationId": "POST /v1/users/:userId/lock",
         "summary": "POST /v1/users/:userId/lock",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1102,7 +1102,7 @@
       "post": {
         "operationId": "POST /v1/users/:userId/unban",
         "summary": "POST /v1/users/:userId/unban",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1131,7 +1131,7 @@
       "post": {
         "operationId": "POST /v1/users/:userId/unlock",
         "summary": "POST /v1/users/:userId/unlock",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1160,7 +1160,7 @@
       "post": {
         "operationId": "POST /v1/users/:userId/verify_password",
         "summary": "POST /v1/users/:userId/verify_password",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,

@@ -2,7 +2,7 @@
  * The admin gateway: every emulator's admin API and the shared admin UI, on the harness's own
  * origin. The browser then needs one port and no CORS, however many emulators the fleet runs.
  *
- *   /admin/ui.js             the admin UI (defines `MockingbirdAdmin.mount(host, config)`)
+ *   /admin/ui.js             the admin UI (defines `EmulatesAdmin.mount(host, config)`)
  *   /admin/ui                the admin UI as a page of its own
  *   /admin/apis/<name>/…     that emulator's admin API, forwarded unchanged
  *
@@ -14,15 +14,15 @@ import {
   adminClientScript,
   type ComposableAdminApi,
   composeAdminApis,
-} from "@crvouga/mockingbird-admin-ui"
+} from "@crvouga/emulates-admin-ui"
 import type { AdminTarget } from "./discovery.js"
 import type { AdminGatewayFactory } from "./harness.js"
 
 /** Where the admin UI reads each vendor's logo and links from, as every emulator's own admin does. */
-export const ADMIN_BRANDS_URL = "https://mockingbird.codes/brands.json"
+export const ADMIN_BRANDS_URL = "https://emulates.dev/brands.json"
 
 const PREFIX = "/admin"
-const KEY_HEADER = "x-mockingbird-admin-key"
+const KEY_HEADER = "x-emulates-admin-key"
 /** Describe one hop, not the resource: never forwarded in either direction. */
 const HOP_HEADERS = [
   "connection",
@@ -34,7 +34,7 @@ const HOP_HEADERS = [
 ]
 
 let script: string | undefined
-/** The admin UI bundle as a script file: it defines `MockingbirdAdmin` and mounts nothing. */
+/** The admin UI bundle as a script file: it defines `EmulatesAdmin` and mounts nothing. */
 const adminScript = (): string => {
   script ??= adminClientScript()
   return script
@@ -55,7 +55,7 @@ const idFor = (name: string, taken: Set<string>): string => {
 }
 
 const failure = (status: number, message: string) =>
-  new Response(JSON.stringify({ error: { type: "mockingbird_notifications", message } }), {
+  new Response(JSON.stringify({ error: { type: "emulates_notifications", message } }), {
     status,
     headers: { "content-type": "application/json; charset=utf-8" },
   })

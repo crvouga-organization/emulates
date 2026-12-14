@@ -1,4 +1,4 @@
-import type { Clock } from "@crvouga/mockingbird-service"
+import type { Clock } from "@crvouga/emulates-service"
 import type { FleetChild } from "./fleet.js"
 
 export type ClockSynchronization = (context: {
@@ -68,7 +68,7 @@ export class FleetTimeController {
                 reject(
                   Object.assign(
                     new Error("time-control host budget exceeded; recovery may be required"),
-                    { code: "MOCKINGBIRD_WORKLOAD_UNCERTAIN" },
+                    { code: "EMULATES_WORKLOAD_UNCERTAIN" },
                   ),
                 ),
               Math.max(1, deadline - Date.now()),

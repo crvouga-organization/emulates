@@ -1,27 +1,27 @@
-# @crvouga/mockingbird-parity
+# @crvouga/emulates-parity
 
 The runner is an internal workspace package. From an installed service, run live parity with
-[`mockingbird-fleet parity`](../../adapters/fleet/README.md#live-parity). That command loads the
+[`emulates-fleet parity`](../../adapters/fleet/README.md#live-parity). That command loads the
 service's bundled parity entry.
 
 Differential property-based test runner. From an OpenAPI spec it generates random stateful API walks with [fast-check](https://fast-check.dev/), runs every command against a "real" side and a fresh emulator, canonicalizes both responses (ids, timestamps and tokens), and fails with a shrunk, replayable reproduction on the first divergence. Use it to prove an emulator behaves like the real API (**live parity**, needs sandbox credentials) or like an independent instance of itself while conforming to the spec (**self-parity**, runs in CI with no network). This is the entry point of the parity packages; you rarely need the lower-level ones directly.
 
 ## Usage
 
-Self-parity with a tiny inline spec and emulator (swap in `document` and `new StripeAPI()` from a Mockingbird service to test a real one):
+Self-parity with a tiny inline spec and emulator (swap in `document` and `new StripeAPI()` from an Emulates service to test a real one):
 
 ```ts
-import { parseOpenAPIDocument } from "@crvouga/mockingbird-openapi"
-import { parity } from "@crvouga/mockingbird-parity"
+import { parseOpenAPIDocument } from "@crvouga/emulates-openapi"
+import { parity } from "@crvouga/emulates-parity"
 
-// The contract, annotated with x-mockingbird-* extensions (see @crvouga/mockingbird-openapi-metadata).
+// The contract, annotated with x-emulates-* extensions (see @crvouga/emulates-openapi-metadata).
 const note = {
   type: "object",
   required: ["id", "text", "created"],
   properties: {
-    id: { type: "string", "x-mockingbird-resource": { type: "note", identity: true } },
+    id: { type: "string", "x-emulates-resource": { type: "note", identity: true } },
     text: { type: "string" },
-    created: { type: "integer", "x-mockingbird-volatile": { kind: "timestamp" } },
+    created: { type: "integer", "x-emulates-volatile": { kind: "timestamp" } },
   },
 }
 const json = (schema: object) => ({ description: "response", content: { "application/json": { schema } } })
@@ -57,7 +57,7 @@ const spec = parseOpenAPIDocument({
             in: "path",
             required: true,
             schema: { type: "string" },
-            "x-mockingbird-resource-ref": { type: "note" },
+            "x-emulates-resource-ref": { type: "note" },
           },
         ],
         responses: { "200": json(note), "404": json({ type: "object" }) },
@@ -104,7 +104,7 @@ const report = await parity({
   },
   mock: { create: () => new NotesAPI() },
   cleanup: async () => reference.reset(), // walks must be independent
-  env: process.env, // honour FC_SEED / FC_NUM_RUNS / MOCKINGBIRD_MAX_COMMANDS / MOCKINGBIRD_TRACE
+  env: process.env, // honour FC_SEED / FC_NUM_RUNS / EMULATES_MAX_COMMANDS / EMULATES_TRACE
   latencyToleranceMs: 1_000, // both sides are in-process: don't fail on scheduler noise
   sleep: async () => {}, // skip the clock-skew gap between walks (~3 s each) when nothing is remote
   log: () => {},
@@ -122,7 +122,7 @@ real: {
   minIntervalMs: 40,                              // rate-limit spacing
 },
 mock: { create: () => new StripeAPI(), headers: () => ({ authorization: "Bearer sk_test_x" }) },
-redact: createRedactor(credentials.secrets),      // from @crvouga/mockingbird-credentials
+redact: createRedactor(credentials.secrets),      // from @crvouga/emulates-credentials
 cleanup: async ({ table, real }) => { /* delete table.all() real ids via real.fetch */ },
 ```
 
@@ -132,7 +132,7 @@ Replay a failure with the seed printed in the error: `FC_SEED=12345 bun test` (r
 
 1. `planOperations` picks operations that are `supported`, `parity.enabled` and (unless `includeUnsafe`) `parity.safe`, filtered by `only` / extended by `forceInclude`.
 2. fast-check generates up to `maxCommands` commands per walk (`numRuns` walks). References are symbolic (`note #1`) and resolved to each side's own ids; ~15% of bodies are invalid by one constraint.
-3. For each command: send to real, then to emulate. Unless `validateMock: false`, the emulator's status must be declared and its body must validate against the response schema. New ids at `x-mockingbird-resource` locations are paired. Both exchanges are canonicalized and structurally diffed (status, declared parity headers, body).
+3. For each command: send to real, then to emulate. Unless `validateMock: false`, the emulator's status must be declared and its body must validate against the response schema. New ids at `x-emulates-resource` locations are paired. Both exchanges are canonicalized and structurally diffed (status, declared parity headers, body).
 4. After each walk: optional webhook comparison, then `cleanup`. On failure fast-check shrinks the walk (unless `shrink: false`) and the runner throws.
 
 ## Failures
@@ -158,10 +158,10 @@ Other errors (host not allowed, no parity-enabled operations, bad env integers) 
 | `real` | required | `RealTarget`: `baseUrl`; `allowedHosts` (host incl. port must be listed, and the URL must be `https:` unless the host ends in `.local` or is `localhost` / `127.0.0.1`); `headers?` (sync or async, added to every request); `fetch?` (default global `fetch`); `minIntervalMs?` (default 0). |
 | `mock` | required | `MockTarget`: `create()` returns a fresh `FetchAPI` per walk (sync or async); `baseUrl?` (default `https://mock.<provider>.local`); `headers?`. |
 | `numRuns` | `FC_NUM_RUNS` or `DEFAULT_PROPERTY_RUNS` (25) | Walks. |
-| `maxCommands` | `MOCKINGBIRD_MAX_COMMANDS` or `DEFAULT_PARITY_STEPS` (30) | Max commands per walk. |
+| `maxCommands` | `EMULATES_MAX_COMMANDS` or `DEFAULT_PARITY_STEPS` (30) | Max commands per walk. |
 | `seed` | `FC_SEED` or `Date.now()`-based | fast-check seed. |
-| `env` | `{}` | Where the env vars above and `MOCKINGBIRD_TRACE=1\|true` (per-request trace) are read. **`process.env` is not read unless you pass it.** Explicit options win over env. |
-| `runId` | derived from seed | Value for `x-mockingbird-scope: run-id`. |
+| `env` | `{}` | Where the env vars above and `EMULATES_TRACE=1\|true` (per-request trace) are read. **`process.env` is not read unless you pass it.** Explicit options win over env. |
+| `runId` | derived from seed | Value for `x-emulates-scope: run-id`. |
 | `includeUnsafe` | `false` | Also generate `parity.safe: false` operations. |
 | `only` | all | Restrict to these operationIds. |
 | `forceInclude` | none | Include these operationIds even if `parity.enabled: false` or unsafe. |
@@ -186,7 +186,7 @@ Returns `ParityReport`: `{ provider, seed, walks, operations, exercised: Record<
 
 ## `seedParity`
 
-`seedParity(options: SeedParityOptions)` is seed-then-walk parity for APIs whose state cannot be created from scratch on the emulator: per walk it runs `warmupCommands` (default 15) against the real side only, records GET (and area/psc/availability) responses in an observation cache keyed by `observationCacheKey`, calls your `seedMock({ mock, real, table, getCache, history })` to import that state into the fresh emulator, then compares `compareCommands` (default `maxCommands`) commands in lockstep. Extra options on top of `ParityOptions`: `explore` (`"dynamic"` default, re-weights each step with `weightFn`, default `defaultDynamicWeight` from `@crvouga/mockingbird-commands`; or `"static"` fast-check commands), `weightFn`, `reshapeCommand(command, state, rng)`, `prefetchObservations({ real, table, getCache, history })`, and the required `seedMock`. The `real` target passed to `seedMock` / `prefetchObservations` is a `Target` whose `fetch` does **not** add auth headers — call `await real.headers()` yourself. In `dynamic` mode the property input is a salt, so failures replay by seed but the walk itself is not shrunk.
+`seedParity(options: SeedParityOptions)` is seed-then-walk parity for APIs whose state cannot be created from scratch on the emulator: per walk it runs `warmupCommands` (default 15) against the real side only, records GET (and area/psc/availability) responses in an observation cache keyed by `observationCacheKey`, calls your `seedMock({ mock, real, table, getCache, history })` to import that state into the fresh emulator, then compares `compareCommands` (default `maxCommands`) commands in lockstep. Extra options on top of `ParityOptions`: `explore` (`"dynamic"` default, re-weights each step with `weightFn`, default `defaultDynamicWeight` from `@crvouga/emulates-commands`; or `"static"` fast-check commands), `weightFn`, `reshapeCommand(command, state, rng)`, `prefetchObservations({ real, table, getCache, history })`, and the required `seedMock`. The `real` target passed to `seedMock` / `prefetchObservations` is a `Target` whose `fetch` does **not** add auth headers — call `await real.headers()` yourself. In `dynamic` mode the property input is a salt, so failures replay by seed but the walk itself is not shrunk.
 
 ## API
 
@@ -210,8 +210,8 @@ Exported types: `ParityOptions`, `ParityReport`, `RealTarget`, `MockTarget`, `Wa
 
 ## Related
 
-- [`@crvouga/mockingbird-openapi-metadata`](https://www.npmjs.com/package/@crvouga/mockingbird-openapi-metadata) — the `x-mockingbird-*` annotations your spec needs.
-- [`@crvouga/mockingbird-credentials`](https://github.com/crvouga/mockingbird/tree/main/packages/auth/credentials) — load sandbox credentials and build `redact`.
-- Lower level: [`@crvouga/mockingbird-commands`](https://www.npmjs.com/package/@crvouga/mockingbird-commands), [`@crvouga/mockingbird-canonicalize`](https://www.npmjs.com/package/@crvouga/mockingbird-canonicalize), [`@crvouga/mockingbird-model`](https://www.npmjs.com/package/@crvouga/mockingbird-model), [`@crvouga/mockingbird-openapi`](https://www.npmjs.com/package/@crvouga/mockingbird-openapi).
+- [`@crvouga/emulates-openapi-metadata`](https://github.com/crvouga-organization/emulates/tree/main/packages/openapi/metadata) — the `x-emulates-*` annotations your spec needs.
+- [`@crvouga/emulates-credentials`](https://github.com/crvouga-organization/emulates/tree/main/packages/auth/credentials) — load sandbox credentials and build `redact`.
+- Lower level: [`@crvouga/emulates-commands`](https://github.com/crvouga-organization/emulates/tree/main/packages/parity/commands), [`@crvouga/emulates-canonicalize`](https://github.com/crvouga-organization/emulates/tree/main/packages/parity/canonicalize), [`@crvouga/emulates-model`](https://github.com/crvouga-organization/emulates/tree/main/packages/parity/model), [`@crvouga/emulates-openapi`](https://github.com/crvouga-organization/emulates/tree/main/packages/openapi/core).
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).

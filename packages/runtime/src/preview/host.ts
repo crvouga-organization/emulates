@@ -1,4 +1,4 @@
-import { createPreviewHost as createHost } from "@crvouga/mockingbird-preview"
+import { createPreviewHost as createHost } from "@crvouga/emulates-preview"
 import { attachPreviewHost, type PreviewPort } from "./bridge.js"
 import type { FetchHandler } from "./types.js"
 

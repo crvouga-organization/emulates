@@ -5,11 +5,11 @@ import {
   providerServeOptions,
   providerServeValues,
   type ServeTarget,
-} from "@crvouga/mockingbird-adapter-node"
+} from "@crvouga/emulates-adapter-node"
 import { createRuntime, type SlackRuntime, type SlackRuntimeOptions } from "./runtime.js"
 import { attachSocketServer } from "./socket-server.js"
 
-/** Port `mockingbird-slack serve` listens on when none is given. */
+/** Port `emulates-slack serve` listens on when none is given. */
 export const DEFAULT_PORT = 8808
 
 export type SlackServerOptions = SlackRuntimeOptions & {

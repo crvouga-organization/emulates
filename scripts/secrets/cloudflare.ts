@@ -5,27 +5,27 @@ import { REPO } from "../release/lib.ts"
 import { readSecret, run } from "./lib.ts"
 
 const repo = `https://github.com/${REPO}`
-const guide = `Cloudflare setup for the existing mockingbird Worker
+const guide = `Cloudflare setup for the existing emulates Worker
 
-1. Edit the current token or create a custom token for the account owning mockingbird.codes.
+1. Edit the current token or create a custom token for the account owning emulates.dev.
    https://dash.cloudflare.com/profile/api-tokens
    https://dash.cloudflare.com/?to=/:account/api-tokens
    Account / Workers Scripts / Edit
    Account / Billing / Read
-   Zone / Zone / Read for mockingbird.codes
-   Zone / DNS / Edit for mockingbird.codes when deploying the PostgreSQL gateway
+   Zone / Zone / Read for emulates.dev
+   Zone / DNS / Edit for emulates.dev when deploying the PostgreSQL gateway
    https://developers.cloudflare.com/fundamentals/api/get-started/create-token/
 2. Manage Workers and Durable Objects spending limits in Cloudflare.
    https://dash.cloudflare.com/?to=/:account/billing
    https://developers.cloudflare.com/billing/manage/spend-management/
 3. Check the existing Worker and the GitHub Actions secrets.
-   https://dash.cloudflare.com/?to=/:account/workers/services/view/mockingbird/production
+   https://dash.cloudflare.com/?to=/:account/workers/services/view/emulates/production
    ${repo}/settings/secrets/actions
 4. After manual merge, review deployment, scheduled checks and public health.
    ${repo}/actions/workflows/publish.yml
    ${repo}/actions/workflows/hosted-fleet.yml
-   https://mockingbird.codes/fleet
-   https://fleet.mockingbird.codes/healthz
+   https://emulates.dev/fleet
+   https://fleet.emulates.dev/healthz
 
 bun run cloudflare:setup           Validate the saved GitHub credentials and repair missing settings
 bun run cloudflare:setup --rotate  Explicitly replace the GitHub token
@@ -99,14 +99,14 @@ export async function upsert(
 }
 
 const fixes = {
-  zone: "Check token validity and Zone / Zone / Read for mockingbird.codes.",
+  zone: "Check token validity and Zone / Zone / Read for emulates.dev.",
   account:
-    "The saved account ID does not match mockingbird.codes. Copy the correct ID from https://dash.cloudflare.com/",
+    "The saved account ID does not match emulates.dev. Copy the correct ID from https://dash.cloudflare.com/",
   billing: "Enable Account / Billing / Read for the hosting account on the existing token.",
   limits:
     "Open Billing → Spend Management. Workers and Durable Objects each need a positive monthly limit switched On. Review account-wide usage first.\nhttps://dash.cloudflare.com/?to=/:account/billing",
   worker:
-    "Check Account / Workers Scripts / Edit and confirm the domains belong to mockingbird.\nhttps://dash.cloudflare.com/?to=/:account/workers/services/view/mockingbird/production",
+    "Check Account / Workers Scripts / Edit and confirm the domains belong to emulates.\nhttps://dash.cloudflare.com/?to=/:account/workers/services/view/emulates/production",
 }
 type Result = keyof typeof fixes | "passed"
 
@@ -290,7 +290,7 @@ export async function wizard(
       if (result === "passed" || result === "worker")
         console.log("[PASS] Billing Read and both spending limits.")
       if (result === "passed") {
-        console.log("[PASS] Existing mockingbird Worker and custom domain access.")
+        console.log("[PASS] Existing emulates Worker and custom domain access.")
         console.log("Only deployment proves Workers Scripts Edit. No deployment started.")
         return
       }
@@ -337,10 +337,7 @@ async function main() {
       console.log(stamps[name] ? `[PRESENT] ${name} (value unverified)` : `[MISSING] ${name}`)
       if (!stamps[name]) process.exitCode = 1
     }
-    for (const url of [
-      "https://mockingbird.codes/fleet",
-      "https://fleet.mockingbird.codes/healthz",
-    ]) {
+    for (const url of ["https://emulates.dev/fleet", "https://fleet.emulates.dev/healthz"]) {
       const response = await fetch(url, {
         redirect: "manual",
         signal: AbortSignal.timeout(15000),
@@ -381,8 +378,8 @@ async function main() {
 
 async function writeSecrets(values: Values, initial: Stamps) {
   const dir = await run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"])
-  if (!dir.ok) throw new SetupError("Run inside the Mockingbird checkout.")
-  const file = Bun.file(join(dir.stdout, "mockingbird-cloudflare-receipt.json"))
+  if (!dir.ok) throw new SetupError("Run inside the Emulates checkout.")
+  const file = Bun.file(join(dir.stdout, "emulates-cloudflare-receipt.json"))
   const previous = (await file.exists()) ? await file.json() : {}
   const result = await upsert(
     values,

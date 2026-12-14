@@ -1,4 +1,4 @@
-import type { UpstreamOptions } from "@crvouga/mockingbird-service"
+import type { UpstreamOptions } from "@crvouga/emulates-service"
 import type { Notifier } from "../../app/ports/notifier.js"
 import { createFcmMockPush } from "./fcmMockPush.js"
 import { createResendMockEmail } from "./resendMockEmail.js"

@@ -6,7 +6,7 @@ import {
   type MockControls,
   type RequestLog,
   type ServiceRuntime,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 import { document } from "./generated/openapi.js"
 import { WORKOS_NAMESPACE, WorkOSAPI, type WorkOSAPIOptions } from "./index.js"
 export const WORKOS_PRESETS: Record<string, FaultPreset> = {

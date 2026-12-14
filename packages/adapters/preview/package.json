@@ -1,5 +1,5 @@
 {
-  "name": "@crvouga/mockingbird-preview",
+  "name": "@crvouga/emulates-preview",
   "version": "0.0.0-development",
   "description": "Portable worker preview hosts, streaming Fetch bridges, artifact verification and static preview lifecycle helpers.",
   "license": "MIT",
@@ -62,18 +62,14 @@
     }
   },
   "bin": {
-    "mockingbird-preview": "./dist/cli.js"
-  },
-  "publishConfig": {
-    "access": "public",
-    "provenance": true
+    "emulates-preview": "./dist/cli.js"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/crvouga-organization/mockingbird.git",
+    "url": "git+https://github.com/crvouga-organization/emulates.git",
     "directory": "packages/adapters/preview"
   },
-  "mockingbird": {
+  "emulates": {
     "runtime": "portable",
     "layer": "adapter",
     "entries": {
@@ -112,5 +108,7 @@
     "esbuild": {
       "optional": true
     }
-  }
+  },
+  "private": true,
+  "emulatesEntry": true
 }

@@ -1,9 +1,9 @@
-import { toBase64, type WebhookSigner } from "@crvouga/mockingbird-service"
+import { toBase64, type WebhookSigner } from "@crvouga/emulates-service"
 import type { OrderRecord, StatusSummary, TrackingRecord } from "./types.js"
 
 export const PUSH_EVENT = "order.status.changed"
 
-export const PUSH_SHAPE_HEADER = "x-mockingbird-push-shape"
+export const PUSH_SHAPE_HEADER = "x-emulates-push-shape"
 
 export const PROVISIONAL_PUSH_SHAPE = "provisional-2026-11"
 

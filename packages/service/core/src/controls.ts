@@ -7,9 +7,9 @@ import { upstreamState } from "./upstream.js"
  * The same shape is accepted in three places, and means the same thing in each:
  *
  * - at boot: `createRuntime({ adminControls })`, `serve --admin-controls`,
- *   `MOCKINGBIRD_ADMIN_CONTROLS`
+ *   `EMULATES_ADMIN_CONTROLS`
  * - over HTTP: `PUT /__admin/controls`
- * - per request: the `x-mockingbird-*` headers in {@link CONTROL_HEADERS}
+ * - per request: the `x-emulates-*` headers in {@link CONTROL_HEADERS}
  *
  * Every control is deterministic: given the same seed, clock and requests, a mock answers
  * the same bytes. Nothing here reads the wall clock or `Math.random`.
@@ -104,7 +104,7 @@ export type FaultInput =
   | ({ preset: string } & Partial<FaultRule>)
 
 /** Identifies a {@link SnapshotDocument}. */
-export const SNAPSHOT_FORMAT = "mockingbird.snapshot/v1"
+export const SNAPSHOT_FORMAT = "emulates.snapshot/v1"
 
 /**
  * A namespace, as portable JSON: what `GET /__admin/snapshots/:id` returns and what
@@ -423,21 +423,21 @@ export const normalizeBootControls = (value: unknown, label = "controls"): BootP
  * reads; the rest act exactly like the matching admin call made just before the request.
  */
 export const CONTROL_HEADERS = {
-  namespace: "x-mockingbird-namespace",
-  adminKey: "x-mockingbird-admin-key",
-  branch: "x-mockingbird-branch",
-  at: "x-mockingbird-at",
-  reset: "x-mockingbird-reset",
-  upstream: "x-mockingbird-upstream",
-  restore: "x-mockingbird-restore",
-  seed: "x-mockingbird-seed",
-  time: "x-mockingbird-time",
-  advance: "x-mockingbird-advance",
-  virtualTime: "x-mockingbird-virtual-time",
-  fault: "x-mockingbird-fault",
-  delay: "x-mockingbird-delay",
-  timeout: "x-mockingbird-timeout",
-  snapshot: "x-mockingbird-snapshot",
+  namespace: "x-emulates-namespace",
+  adminKey: "x-emulates-admin-key",
+  branch: "x-emulates-branch",
+  at: "x-emulates-at",
+  reset: "x-emulates-reset",
+  upstream: "x-emulates-upstream",
+  restore: "x-emulates-restore",
+  seed: "x-emulates-seed",
+  time: "x-emulates-time",
+  advance: "x-emulates-advance",
+  virtualTime: "x-emulates-virtual-time",
+  fault: "x-emulates-fault",
+  delay: "x-emulates-delay",
+  timeout: "x-emulates-timeout",
+  snapshot: "x-emulates-snapshot",
 } as const
 
 export type ControlHeaderName = keyof typeof CONTROL_HEADERS
@@ -451,7 +451,7 @@ export const CONTROL_HEADER_REFERENCE: readonly {
   value: string
   /** `select` picks what is read; `namespace` changes it and persists; `request` is one request. */
   scope: "select" | "namespace" | "request"
-  /** Needs `x-mockingbird-admin-key` when the mock has an admin key. */
+  /** Needs `x-emulates-admin-key` when the mock has an admin key. */
   guarded: boolean
   summary: string
 }[] = [
@@ -598,7 +598,7 @@ const FAULT_PAIRS = new Set([
 ])
 
 /**
- * Parse an `x-mockingbird-fault` value into a fault rule (or preset reference):
+ * Parse an `x-emulates-fault` value into a fault rule (or preset reference):
  *
  * - `503` — answer with that status
  * - `drop` — drop the connection
@@ -668,7 +668,7 @@ export const parseControlHeaders = (headers: Headers): RequestControls | undefin
   const upstream = read("upstream")
   if (upstream !== null) {
     if (upstream !== "emulated" && upstream !== "forward")
-      throw new ControlError("x-mockingbird-upstream: expected emulated or forward")
+      throw new ControlError("x-emulates-upstream: expected emulated or forward")
     controls.upstream = upstream
   }
   const reset = read("reset")

@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-elevenlabs
+# emulates/elevenlabs
 
-> **ElevenLabs emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/elevenlabs).
+> **ElevenLabs emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/elevenlabs).
 
 Emulator of **ElevenLabs text to speech** for test suites: `POST /v1/text-to-speech/{voice_id}`
 answers with audio that really is what `output_format` says (decodable MPEG Layer III frames,
@@ -8,7 +8,7 @@ headerless PCM samples, or a WAV file), with the vendor's error envelopes, and w
 a test queues. Nothing is synthesized by a model and nothing is billed: the default audio is a
 tone whose pitch and length are functions of the request.
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/elevenlabs/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/elevenlabs/SUPPORT.md)
 - Status: **work in progress**. No vendor credentials were available, so several answers follow
   the vendor's documentation without a live check; each is marked **unverified** under
   [Errors](#errors) and [Audio](#audio).
@@ -16,11 +16,11 @@ tone whose pitch and length are functions of the request.
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-elevenlabs
+npm install -D emulates
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-elevenlabs serve`, `createServer` from `./server` (Node), or `createRuntime`
+`npx emulates-elevenlabs serve`, `createServer` from `./server` (Node), or `createRuntime`
 with any Fetch server.
 
 ## Usage
@@ -29,7 +29,7 @@ Point the app's ElevenLabs base URL at the emulator (`http://127.0.0.1:8841/v1` 
 one is `https://api.elevenlabs.io/v1`) and give it the key the emulator accepts.
 
 ```bash
-npx mockingbird-elevenlabs serve --port 8841 \
+npx emulates-elevenlabs serve --port 8841 \
   --api-key "$ELEVENLABS_API_KEY" \
   --voices "$ELEVENLABS_VOICE_ID" \
   --models eleven_multilingual_v2,eleven_flash_v2_5
@@ -44,7 +44,7 @@ import {
   DEFAULT_API_KEY,
   DEFAULT_VOICES,
   mp3Audio,
-} from "@crvouga/mockingbird-service-elevenlabs"
+} from "emulates/elevenlabs"
 
 // Test setup. A reply the test controls: exact bytes for one text. Here they are a valid MP3,
 // but any bytes are returned as given.
@@ -127,7 +127,7 @@ same pitch; queue a script when a test needs bytes that are certainly distinct).
 | `mp3_22050_32`, `mp3_24000_48` | MPEG-2 Layer III, mono, 576-sample frames. | `audio/mpeg` |
 | `pcm_8000` … `pcm_48000` | Raw signed 16-bit little-endian mono samples. No container and no header: the first byte is the first sample. | `audio/pcm` (**unverified**) |
 | `wav_8000` … `wav_48000` | The same samples behind a canonical 44-byte RIFF/WAVE header. | `audio/wav` (**unverified**) |
-| `opus_48000_*`, `ulaw_8000`, `alaw_8000` | Not generated. `501` with `detail.type: "mockingbird_not_modelled"` until a script supplies the bytes; then `audio/opus`, `audio/basic`, `audio/x-alaw-basic` (**unverified**). | |
+| `opus_48000_*`, `ulaw_8000`, `alaw_8000` | Not generated. `501` with `detail.type: "emulates_not_modelled"` until a script supplies the bytes; then `audio/opus`, `audio/basic`, `audio/x-alaw-basic` (**unverified**). | |
 
 `pcm_44100` is not a WAV file, whatever the request's `Accept` header says: a client that sends
 `Accept: audio/wav` and treats the answer as WAV gets headerless samples from the vendor and
@@ -271,7 +271,7 @@ make that wait virtual. A request aborted while it is held back rejects when the
 ### Namespaces
 
 A namespace has its own keys, voices, models, scripts and call records. Choose one with the
-`x-mockingbird-namespace` header, with a `/__admin/ns/<name>` prefix on the base URL
+`x-emulates-namespace` header, with a `/__admin/ns/<name>` prefix on the base URL
 (`http://127.0.0.1:8841/__admin/ns/worker-1/v1`), or by API key:
 `PUT /__admin/credentials {"credentials": {"<key>": "<namespace>"}}`, after adding that key to
 the namespace with `PUT /__admin/keys`.
@@ -290,7 +290,7 @@ From a consumer project with the pinned ElevenLabs emulator and the fleet CLI in
 add `"services": { "elevenlabs": {} }` to the fleet configuration and run:
 
 ```sh
-npx mockingbird-fleet parity --config mockingbird.json --service elevenlabs --seed 42 --out report.json
+npx emulates parity --config emulates.json --service elevenlabs --seed 42 --out report.json
 ```
 
 The repository runs the same walks with `bun run parity:service -- elevenlabs`. Both use
@@ -334,4 +334,4 @@ invalid bodies and requests for a nonexistent voice, which the vendor rejects be
 | `document`, `operationIds`, `supportedOperationIds` | values | The OpenAPI contract and its operation ids. |
 | `createServer`, `serveTarget`, `DEFAULT_PORT` (`./server`) | Node | Serve over `node:http`; the `serve` CLI target; port 8841. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).

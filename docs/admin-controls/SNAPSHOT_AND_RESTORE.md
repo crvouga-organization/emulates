@@ -9,7 +9,7 @@ A snapshot is a saved copy of a whole [namespace](NAMESPACES.md). Take one after
 | Carrier | How |
 | --- | --- |
 | Admin API | `POST /__admin/snapshots` · `GET /__admin/snapshots` · `GET /__admin/snapshots/<id>` · `PUT /__admin/snapshots/<id>` · `POST /__admin/snapshots/<id>/restore` · `DELETE /__admin/snapshots/<id>` |
-| Request header | `x-mockingbird-snapshot: <name>` · `x-mockingbird-restore: <name>` |
+| Request header | `x-emulates-snapshot: <name>` · `x-emulates-restore: <name>` |
 | At boot | `adminControls.snapshot` · `--snapshot <file>` |
 | In process | `runtime.snapshots.create()` · `.list()` · `.export()` · `.import()` · `.restore()` · `.delete()` |
 | Admin page | **Snapshot & restore** at `/__admin/ui#snapshots`: Take snapshot, Import snapshot, and on each row View, Restore, Delete |
@@ -128,7 +128,7 @@ curl localhost:8787/__admin/snapshots/baseline
 
 ```json
 {
-  "format": "mockingbird.snapshot/v1",
+  "format": "emulates.snapshot/v1",
   "service": "stripe",
   "records": [],
   "sequences": [],
@@ -147,7 +147,7 @@ Store a document as a snapshot under this id. Nothing in the namespace changes u
 
 ```bash
 curl -X PUT localhost:8787/__admin/snapshots/seeded -d '{
-  "format": "mockingbird.snapshot/v1",
+  "format": "emulates.snapshot/v1",
   "records": [
     { "collection": "customers", "id": "cus_1", "value": { "id": "cus_1", "email": "ada@example.com" } }
   ]
@@ -174,7 +174,7 @@ Only `format` and `records` are required, so a hand-written seed file is a valid
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `format` | `"mockingbird.snapshot/v1"` | Required. Identifies the document |
+| `format` | `"emulates.snapshot/v1"` | Required. Identifies the document |
 | `service` | string | The emulator that wrote it. A document from another emulator is refused |
 | `records` | list | Required. Each `{collection, id, value, seq?}`. `seq` orders a collection; without it rows keep their listed order |
 | `sequences` | list of `{name, kind, value}` | Id counters, so generated ids continue where the snapshot left off |
@@ -193,17 +193,17 @@ A document restores what it holds and leaves the rest of the namespace as it is.
 
 | Header | Does |
 | --- | --- |
-| `x-mockingbird-restore: <name>` | Restore the snapshot before the request is handled |
-| `x-mockingbird-snapshot: <name>` | Take a snapshot after the request is handled. The response echoes the name in `x-mockingbird-snapshot` |
+| `x-emulates-restore: <name>` | Restore the snapshot before the request is handled |
+| `x-emulates-snapshot: <name>` | Take a snapshot after the request is handled. The response echoes the name in `x-emulates-snapshot` |
 
 ```bash
 # Create a customer and save the result as "one-customer".
-curl -X POST localhost:8787/v1/customers -H 'x-mockingbird-snapshot: one-customer' \
-  -H 'authorization: Bearer sk_test_mockingbird' -d email=ada@example.com
+curl -X POST localhost:8787/v1/customers -H 'x-emulates-snapshot: one-customer' \
+  -H 'authorization: Bearer sk_test_emulates' -d email=ada@example.com
 
 # Later: go back to it, then list.
-curl localhost:8787/v1/customers -H 'x-mockingbird-restore: one-customer' \
-  -H 'authorization: Bearer sk_test_mockingbird'
+curl localhost:8787/v1/customers -H 'x-emulates-restore: one-customer' \
+  -H 'authorization: Bearer sk_test_emulates'
 ```
 
 A snapshot asked for in a header is taken only when there is a response to carry its name: not when the connection is dropped.
@@ -214,7 +214,7 @@ Start every namespace from a document instead of the emulator's own seed data:
 
 ```bash
 curl localhost:8787/__admin/snapshots/baseline > baseline.json
-npx mockingbird-stripe serve --snapshot baseline.json
+npx emulates-stripe serve --snapshot baseline.json
 ```
 
 ```ts
@@ -254,7 +254,7 @@ runtime.snapshots.delete("baseline")                      // → true
 | `404` | No snapshot of that id in this namespace |
 | `401` | The emulator has an admin key and the request did not carry it |
 
-A request with `x-mockingbird-restore` naming a snapshot that is not there answers `404` and changes nothing.
+A request with `x-emulates-restore` naming a snapshot that is not there answers `404` and changes nothing.
 
 ## Related
 

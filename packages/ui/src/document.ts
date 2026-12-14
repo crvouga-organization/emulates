@@ -1,15 +1,15 @@
 /**
- * The HTML document around every page Mockingbird serves as a string: an emulator's sign-in,
+ * The HTML document around every page Emulates serves as a string: an emulator's sign-in,
  * consent or pairing page, an inspector, a report, a harness. One function, so every one of them
- * has the same head (charset, viewport, color scheme, title suffix, the bird favicon), the same
+ * has the same head (charset, viewport, color scheme, title suffix, the puzzle piece favicon), the same
  * stylesheet, the same theme switch and the same way of starting a prebuilt client bundle.
  *
  * Framework-free and DOM-free: it runs in any runtime, on the request path, and pulls in neither
  * React nor the stylesheet. The caller passes the markup (`renderPage` from
- * `@crvouga/mockingbird-ui/react/server` renders it with React) and the CSS (`MOCKINGBIRD_CSS`
- * from `@crvouga/mockingbird-ui/styles`, or a URL the page links to).
+ * `@crvouga/emulates-ui/react/server` renders it with React) and the CSS (`EMULATES_CSS`
+ * from `@crvouga/emulates-ui/styles`, or a URL the page links to).
  */
-import { MARK_FONT_FAMILY, MOCKINGBIRD } from "./brand.js"
+import { EMULATES, MARK_FONT_FAMILY } from "./brand.js"
 import { THEME_SCRIPT } from "./theme-preference.js"
 
 export type DocumentTheme = "system" | "light" | "dark"
@@ -21,7 +21,7 @@ export type DocumentScript = {
   /**
    * The global function the bundle defines that starts the page, called as
    * `call(document.getElementById(rootId), props)` once the bundle has run. Example:
-   * `"MockingbirdOAuth.mountConsent"`.
+   * `"EmulatesOAuth.mountConsent"`.
    */
   call: string
   /** JSON-serializable; it is embedded in the page, so never put a secret here. */
@@ -29,14 +29,14 @@ export type DocumentScript = {
 }
 
 export type DocumentOptions = {
-  /** The page's own title; " · Mockingbird" is appended. */
+  /** The page's own title; " · Emulates" is appended. */
   title: string
   /**
    * Markup for the root element: server-rendered HTML, which works without JavaScript (forms
    * post natively). A `script` hydrates it, or renders into an empty root.
    */
   body?: string
-  /** The stylesheet: `MOCKINGBIRD_CSS` inlined, or `{ href }` to link a served copy. */
+  /** The stylesheet: `EMULATES_CSS` inlined, or `{ href }` to link a served copy. */
   css: string | { href: string }
   /** Extra trusted markup for `<head>` (meta tags, a page-specific `<style>`). */
   head?: string
@@ -80,14 +80,14 @@ export const scriptJson = (value: unknown): string =>
 /** A JavaScript source that is safe inside `<script>`: no `</script` can end the element. */
 export const scriptSource = (source: string): string => source.replace(/<\/script/gi, "<\\/script")
 
-/** The bird, as a favicon that needs no request. */
+/** The puzzle piece, as a favicon that needs no request. */
 export const MARK_FAVICON = `data:image/svg+xml,${encodeURIComponent(
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><text x="32" y="53" text-anchor="middle" font-size="54" font-family='${MARK_FONT_FAMILY}'>${MOCKINGBIRD.icon}</text></svg>`,
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><text x="32" y="53" text-anchor="middle" font-size="54" font-family='${MARK_FONT_FAMILY}'>${EMULATES.icon}</text></svg>`,
 )}`
 
 const CALL = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/
 
-/** A complete `<!doctype html>` document for a Mockingbird page. */
+/** A complete `<!doctype html>` document for a Emulates page. */
 export function renderDocument(options: DocumentOptions): string {
   const rootId = options.rootId ?? "root"
   const nonce = options.nonce ? ` nonce="${escapeHtml(options.nonce)}"` : ""
@@ -108,5 +108,5 @@ export function renderDocument(options: DocumentOptions): string {
       throw new Error(`renderDocument: script.call must be a global name, got ${call}`)
     script = `<script${nonce}>${scriptSource(source)}\n;${call}(document.getElementById(${scriptJson(rootId)}), ${scriptJson(props)});</script>`
   }
-  return `<!doctype html><html lang="${escapeHtml(options.lang ?? "en")}"${themeAttr}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="${theme === "system" ? "light dark" : theme}"><title>${escapeHtml(options.title)} · ${MOCKINGBIRD.name}</title><link rel="icon" href="${MARK_FAVICON}">${remember}${css}${options.head ?? ""}</head><body><div id="${escapeHtml(rootId)}" data-mockingbird-root>${options.body ?? ""}</div>${script}</body></html>`
+  return `<!doctype html><html lang="${escapeHtml(options.lang ?? "en")}"${themeAttr}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="${theme === "system" ? "light dark" : theme}"><title>${escapeHtml(options.title)} · ${EMULATES.name}</title><link rel="icon" href="${MARK_FAVICON}">${remember}${css}${options.head ?? ""}</head><body><div id="${escapeHtml(rootId)}" data-emulates-root>${options.body ?? ""}</div>${script}</body></html>`
 }

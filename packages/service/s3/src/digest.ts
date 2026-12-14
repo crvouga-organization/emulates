@@ -1,4 +1,4 @@
-import { awsMd5 } from "@crvouga/mockingbird-service"
+import { awsMd5 } from "@crvouga/emulates-service"
 
 /** Lowercase hex MD5, an S3 ETag without its quotes. */
 export const md5Hex = (bytes: Uint8Array): string => awsMd5(bytes)

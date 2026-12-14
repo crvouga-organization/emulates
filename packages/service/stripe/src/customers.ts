@@ -1,4 +1,4 @@
-import { jsonResponse, type OperationHandler, opaqueToken } from "@crvouga/mockingbird-service"
+import { jsonResponse, type OperationHandler, opaqueToken } from "@crvouga/emulates-service"
 import {
   applyDiscountRequests,
   cancelSubscription,

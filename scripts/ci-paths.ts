@@ -49,7 +49,7 @@ export const SHARD_IRRELEVANT = [
  * run them. Skipping such a task cannot hide a failure, and `main` runs every task on push.
  */
 export const HASH_ONLY_READERS: Record<string, string> = {
-  "@crvouga/mockingbird-docs#build":
+  "@crvouga/emulates-docs#build":
     "hashes every scripts/** file into /health.json's source fingerprint (sites/docs/src/lib/deployment.ts) and imports none of them",
 }
 

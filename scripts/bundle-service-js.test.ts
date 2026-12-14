@@ -2,7 +2,7 @@
  * The admin page's browser client (~1.3 MB) stays out of every service entry's static import
  * graph (#699, #707): a service bundle emits it as `dist/admin-ui.js`, loads it with a dynamic
  * import on the first `/__admin/ui` request, and an app bundle can split it off or leave it out.
- * Bundles the real runtime (`@crvouga/mockingbird-service`, built) the way bundle-service.ts does.
+ * Bundles the real runtime (`@crvouga/emulates-service`, built) the way bundle-service.ts does.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import {
@@ -104,7 +104,7 @@ describe("bundleServiceJs keeps the admin client lazy", () => {
     const page = await runtime.fetch(new Request("http://x/__admin/ui"))
     expect(page.status).toBe(200)
     const html = await page.text()
-    expect(html).toContain("MockingbirdAdmin.mount(")
+    expect(html).toContain("EmulatesAdmin.mount(")
     expect(html).toContain(NOTICE)
   })
 

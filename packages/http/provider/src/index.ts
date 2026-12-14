@@ -1,7 +1,7 @@
-import { listOperations, type OpenAPIDocument } from "@crvouga/mockingbird-openapi"
-import { operationMetadata } from "@crvouga/mockingbird-openapi-metadata"
-import { type APIOptions, bootSqlite, requestBaseUrl } from "@crvouga/mockingbird-service"
-import { clearNamespace, type SqliteClient } from "@crvouga/mockingbird-sqlite"
+import { listOperations, type OpenAPIDocument } from "@crvouga/emulates-openapi"
+import { operationMetadata } from "@crvouga/emulates-openapi-metadata"
+import { type APIOptions, bootSqlite, requestBaseUrl } from "@crvouga/emulates-service"
+import { clearNamespace, type SqliteClient } from "@crvouga/emulates-sqlite"
 import { useRandom, withRandom } from "./vendor/core/crypto.js"
 import {
   type AppEnv,
@@ -98,7 +98,7 @@ export class ProviderAPI {
       useRandom(this.options.random)
       await next()
     })
-    const docs = `https://docs.mockingbird.dev/services/${this.plugin.name}`
+    const docs = `https://docs.emulates.dev/services/${this.plugin.name}`
     app.onError(createApiErrorHandler(docs))
     app.use("*", cors())
     app.use("*", createErrorHandler(docs))
@@ -219,7 +219,7 @@ export function providerDocument(
     group[method] = {
       operationId: `${method.toUpperCase()} ${source}`,
       summary: `${method.toUpperCase()} ${source}`,
-      "x-mockingbird": {
+      "x-emulates": {
         supported: true,
         ...(/:([\w]+)\{\.\+\}$/.test(source)
           ? { path: { parameter: /:([\w]+)\{\.\+\}$/.exec(source)?.[1] } }

@@ -6,7 +6,7 @@
  * (coverage, recordings and the synthetic model all use the target); an override then edits the
  * answer for a ZIP: `phlebotomy.is_served` on `area/info`, and an empty PSC list.
  */
-import { jsonRes, type OperationContext } from "@crvouga/mockingbird-service"
+import { jsonRes, type OperationContext } from "@crvouga/emulates-service"
 import type { JunctionState } from "./state.js"
 
 export type ZipOverride = {

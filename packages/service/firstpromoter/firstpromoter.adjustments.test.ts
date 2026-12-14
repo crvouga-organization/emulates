@@ -23,7 +23,7 @@ const serve = async () => {
         "account-id": "fixture",
         "x-api-key": "fixture",
         "content-type": "application/json",
-        "x-mockingbird-namespace": namespace,
+        "x-emulates-namespace": namespace,
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })

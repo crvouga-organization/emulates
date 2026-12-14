@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-app-store-connect
+# emulates/app-store-connect
 
-> **App Store Connect emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/app-store-connect).
+> **App Store Connect emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/app-store-connect).
 
 WIP App Store Connect emulator for JSON:API apps, users, user invitations, beta groups and
 beta testers. ES256 signatures are actually verified; no real Apple account or emails.
@@ -8,14 +8,14 @@ beta testers. ES256 signatures are actually verified; no real Apple account or e
 ## Install
 
 ```sh
-bun add -d @crvouga/mockingbird-service-app-store-connect
+bun add -d emulates
 ```
 
 ## Usage
 
 ```ts
 import { SignJWT } from "jose"
-import { createServer } from "@crvouga/mockingbird-service-app-store-connect/server"
+import { createServer } from "emulates/app-store-connect/server"
 
 // Test setup: a throwaway ES256 key pair. The emulator only gets the public half.
 // Never use a real Apple private key here.

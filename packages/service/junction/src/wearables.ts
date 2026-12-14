@@ -9,7 +9,7 @@
  * deterministically from (user, provider, day), so they need no storage and identical inputs
  * read back identical numbers on independent emulator instances.
  */
-import { HttpError, jsonRes, type OperationContext } from "@crvouga/mockingbird-service"
+import { HttpError, jsonRes, type OperationContext } from "@crvouga/emulates-service"
 import { missing } from "./not-found.js"
 import { deterministicUuid, type JunctionState, type UserRecord } from "./state.js"
 
@@ -868,7 +868,7 @@ export const wearableHandlers = (state: JunctionState) => ({
         })
     }
     const sequence = state.ids.next("link_")
-    const token = btoa(`mockingbird-link:${userId}:${sequence}`)
+    const token = btoa(`emulates-link:${userId}:${sequence}`)
     return jsonRes(200, {
       link_token: token,
       link_web_url: `https://link.tryvital.io/?token=${encodeURIComponent(token)}&env=sandbox&region=us`,
@@ -966,7 +966,7 @@ export const wearableHandlers = (state: JunctionState) => ({
     if (!(TIMESERIES_RESOURCES as readonly string[]).includes(resource)) {
       if (KNOWN_TIMESERIES.has(resource))
         throw new HttpError(UNSUPPORTED_RESOURCE_STATUS, {
-          detail: `mockingbird: the Junction emulator does not model the ${resource} timeseries; modelled: ${TIMESERIES_RESOURCES.join(", ")}`,
+          detail: `emulates: the Junction emulator does not model the ${resource} timeseries; modelled: ${TIMESERIES_RESOURCES.join(", ")}`,
         })
       throw new HttpError(404, { detail: "Not Found" })
     }

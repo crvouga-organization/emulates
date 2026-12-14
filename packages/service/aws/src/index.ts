@@ -4,10 +4,10 @@ import {
   ProviderAPI,
   type ProviderOptions,
   seedAws,
-} from "@crvouga/mockingbird-http-provider"
+} from "@crvouga/emulates-http-provider"
 import { document, operationIds, supportedOperationIds } from "./generated/openapi.js"
 
-export type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+export type { SqliteClient } from "@crvouga/emulates-sqlite"
 export const AWS_NAMESPACE = "aws"
 export type AwsAPIOptions = ProviderOptions & { fixtures?: AwsSeedConfig }
 export class AwsAPI extends ProviderAPI {

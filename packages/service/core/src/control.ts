@@ -79,7 +79,7 @@ export const hasAdminKey = (headers: Headers, adminKey: string): boolean => {
 /** Selects the isolated namespace a request reads and writes. */
 export const NAMESPACE_HEADER = CONTROL_HEADERS.namespace
 /** Where the admin controls are documented, for people and agents. */
-export const ADMIN_DOCS_URL = "https://mockingbird.codes/docs/admin-controls"
+export const ADMIN_DOCS_URL = "https://emulates.dev/docs/admin-controls"
 
 /**
  * The guide's page for each control, with the shared routes (by first path segment) and the
@@ -304,7 +304,7 @@ const json = (status: number, body: unknown): Response =>
 
 /** Admin errors use one documented shape, distinct from any vendor's error body. */
 export const adminError = (status: number, message: string): Response =>
-  json(status, { error: { type: "mockingbird_admin", message } })
+  json(status, { error: { type: "emulates_admin", message } })
 
 /** Parameters before literals lose, so `/faults/presets` is never read as `/faults/:id`. */
 const paramCount = (pattern: string): number => (pattern.match(/\/:/g) ?? []).length
@@ -503,7 +503,7 @@ export const createControlPlane = (context: ControlContext): ControlPlane => {
       (() =>
         json(501, {
           error: {
-            type: "mockingbird_unsupported",
+            type: "emulates_unsupported",
             message: "This adapter does not support HTTP forwarding",
           },
         })),

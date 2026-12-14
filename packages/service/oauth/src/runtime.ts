@@ -4,8 +4,8 @@ import {
   type MockControls,
   type ServiceRuntime,
   createRuntime as serviceRuntime,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { OAUTH_SCENARIOS } from "./behavior.js"
 import { document } from "./generated/openapi.js"
 import { OAuthAPI, type OAuthAPIOptions } from "./index.js"

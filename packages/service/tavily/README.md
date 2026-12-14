@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-tavily
+# emulates/tavily
 
-> **Tavily emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/tavily).
+> **Tavily emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/tavily).
 
 WIP scripted Tavily search and extraction. No public URLs are fetched. Contract references:
 [Search](https://docs.tavily.com/documentation/api-reference/endpoint/search),
@@ -9,13 +9,13 @@ WIP scripted Tavily search and extraction. No public URLs are fetched. Contract 
 
 ## Install
 
-`bun add @crvouga/mockingbird-service-tavily`
+`bun add emulates`
 
 ## Usage
 
 ```ts
 import { tavily } from "@tavily/core"
-import { createServer } from "@crvouga/mockingbird-service-tavily/server"
+import { createServer } from "emulates/tavily/server"
 
 // Test setup: script the results for one query.
 const server = await createServer({
@@ -32,7 +32,7 @@ console.log(results[0]?.title, results[0]?.url) // Example https://example.test
 await server.close()
 ```
 
-CLI: `mockingbird-tavily serve --port 12130`. Configure the SDK's base URL (`apiBaseURL` in
+CLI: `emulates-tavily serve --port 12130`. Configure the SDK's base URL (`apiBaseURL` in
 `@tavily/core`, `api_base_url` in tavily-python); neither SDK has a required global endpoint
 environment variable. If your app reads TAVILY_API_KEY,
 set it to emulate_tavily_key in local tests. HTTP authentication is Bearer, exactly as emitted by
@@ -55,7 +55,7 @@ Invalid/missing keys return 401 with detail.error. No real credentials belong in
 Search results may include scripted answer and response_time (numeric seconds, default zero).
 
 The standard /__admin provides state, reset, Timeline, clock, journal, metrics, health and UI.
-Namespaces: x-mockingbird-namespace, /__admin/ns/name and Bearer credential mapping through
+Namespaces: x-emulates-namespace, /__admin/ns/name and Bearer credential mapping through
 PUT /__admin/credentials. Journals contain metadata only, not query text, content or credentials.
 No webhooks are emitted. Presets: invalid_key, quota_exceeded, plan_limit, payg_limit,
 internal_error, timeout (one-second latency), connection_drop. Generic faults also support

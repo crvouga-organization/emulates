@@ -3,7 +3,7 @@
  * translates. Each request becomes the AWS JSON input the handlers already take, and each JSON
  * answer becomes the documented XML, so both protocols share one implementation of every operation.
  */
-import { awsXmlEscape } from "@crvouga/mockingbird-service"
+import { awsXmlEscape } from "@crvouga/emulates-service"
 
 type Input = Record<string, unknown>
 type Params = [string, string][]

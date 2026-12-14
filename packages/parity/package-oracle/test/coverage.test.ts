@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { listOperations, type OpenAPIDocument } from "@crvouga/mockingbird-openapi"
-import { operationMetadata } from "@crvouga/mockingbird-openapi-metadata"
+import { listOperations, type OpenAPIDocument } from "@crvouga/emulates-openapi"
+import { operationMetadata } from "@crvouga/emulates-openapi-metadata"
 import coverage from "../coverage.json" with { type: "json" }
 import { nativeProviders } from "./targets.js"
 

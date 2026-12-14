@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-swf
+# emulates/swf
 
-> **Amazon Simple Workflow Service emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/swf).
+> **Amazon Simple Workflow Service emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/swf).
 
 Transport scaffold for Amazon Simple Workflow Service. ESM; Node 22+ or Bun 1.2+.
 
@@ -8,7 +8,7 @@ Transport scaffold for Amazon Simple Workflow Service. ESM; Node 22+ or Bun 1.2+
 
 ```ts
 import { ListDomainsCommand, SWFClient } from "@aws-sdk/client-swf"
-import { createServer } from "@crvouga/mockingbird-service-swf/server"
+import { createServer } from "emulates/swf/server"
 
 // Test setup: start the emulator and point the SDK's endpoint at it.
 const server = await createServer()
@@ -48,7 +48,7 @@ No vendor operations are implemented. Requests fail explicitly with `UnknownOper
 ## Install
 
 ```sh
-bun add @crvouga/mockingbird-service-swf
+bun add emulates
 ```
 
 ## API

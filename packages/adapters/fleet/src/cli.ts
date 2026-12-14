@@ -3,13 +3,13 @@ import type { EventEmitter } from "node:events"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import {
   createInstalledServiceLoader,
+  type EmulatesConfig,
   fleetCommands,
   isDeclaration,
   localFleetConfig,
-  type MockingbirdConfig,
   parseDeclaration,
   runCli,
-} from "@crvouga/mockingbird-adapter-node"
+} from "@crvouga/emulates-adapter-node"
 import { parse as parseYaml } from "yaml"
 import { fleetCatalog } from "./catalog.js"
 import { DASHBOARD_PORT } from "./dashboard.js"
@@ -23,14 +23,14 @@ const readDocument = async (path: string): Promise<unknown> =>
   parseYaml(await readFile(path, "utf8"))
 
 /**
- * The fleet to run locally. `mockingbird.yaml` (a multi-fleet declaration) and a plain local
+ * The fleet to run locally. `emulates.yaml` (a multi-fleet declaration) and a plain local
  * fleet configuration are both accepted.
  */
-async function localConfig(path: string, fleet: unknown): Promise<MockingbirdConfig> {
+async function localConfig(path: string, fleet: unknown): Promise<EmulatesConfig> {
   const document = await readDocument(path)
   if (!isDeclaration(document)) {
-    if (fleet !== undefined) throw new Error("--fleet applies to a mockingbird.yaml declaration")
-    return document as MockingbirdConfig
+    if (fleet !== undefined) throw new Error("--fleet applies to a emulates.yaml declaration")
+    return document as EmulatesConfig
   }
   return localFleetConfig(parseDeclaration(document), typeof fleet === "string" ? fleet : undefined)
 }
@@ -45,8 +45,8 @@ async function main() {
       (args[0] === "create" && (positional.length !== 1 || positional[0] !== "postgres")) ||
       (args[0] === "start" && positional.length)
     )
-      throw Error("Usage: mockingbird create postgres [--hosted] or mockingbird start [--hosted]")
-    const directory = ".mockingbird"
+      throw Error("Usage: emulates create postgres [--hosted] or emulates start [--hosted]")
+    const directory = ".emulates"
     await mkdir(directory, { recursive: true, mode: 0o700 })
     const ignore = `${directory}/.gitignore`
     try {
@@ -56,10 +56,10 @@ async function main() {
         (error as NodeJS.ErrnoException).code !== "EEXIST" ||
         !(await readFile(ignore, "utf8")).split("\n").includes("*")
       )
-        throw Error("Protect .mockingbird with an internal .gitignore containing *")
+        throw Error("Protect .emulates with an internal .gitignore containing *")
     }
     if (hosted) {
-      const response = await fetch("https://fleet.mockingbird.codes/v1/fleets", {
+      const response = await fetch("https://fleet.emulates.dev/v1/fleets", {
         method: "POST",
         redirect: "error",
         signal: AbortSignal.timeout(15000),
@@ -72,14 +72,14 @@ async function main() {
       console.log(`Private hosted URLs and owner credentials saved in ${file}`)
       return 0
     }
-    const file = "mockingbird.local.json"
+    const file = "emulates.local.json"
     if (args[0] === "create") {
       await writeFile(
         file,
         `${JSON.stringify({ services: { postgres: { protocol: "postgres", port: 0 } } }, null, 2)}\n`,
         { flag: "wx" },
       )
-      console.log("Created mockingbird.local.json. Run mockingbird start.")
+      console.log("Created emulates.local.json. Run emulates start.")
       return 0
     }
     const connections = `${directory}/connections-${process.pid}.json`
@@ -88,8 +88,8 @@ async function main() {
   }
   return runCli(
     {
-      bin: "mockingbird-fleet",
-      description: "Run and manage installed Mockingbird emulators",
+      bin: "emulates-fleet",
+      description: "Run and manage installed Emulates emulators",
       commands: {
         ...fleetCommands(load),
         catalog: {
@@ -146,15 +146,15 @@ async function main() {
           },
         },
         serve: {
-          summary: "Start a fleet locally from mockingbird.yaml or a fleet configuration",
+          summary: "Start a fleet locally from emulates.yaml or a fleet configuration",
           options: {
             config: {
               type: "string",
-              description: "mockingbird.yaml, or a fleet configuration in YAML or JSON (required)",
+              description: "emulates.yaml, or a fleet configuration in YAML or JSON (required)",
             },
             fleet: {
               type: "string",
-              description: "Which fleet of mockingbird.yaml to run, when it declares several",
+              description: "Which fleet of emulates.yaml to run, when it declares several",
             },
             "project-root": { type: "string", description: "Consumer package root (default: cwd)" },
             "ready-json": { type: "boolean", description: "Print public readiness JSON" },
@@ -173,8 +173,8 @@ async function main() {
           async run(values) {
             if (typeof values.config !== "string") throw new Error("--config required")
             const config = await localConfig(values.config, values.fleet)
-            if (!config.adminKey && process.env.MOCKINGBIRD_ADMIN_KEY)
-              config.adminKey = process.env.MOCKINGBIRD_ADMIN_KEY
+            if (!config.adminKey && process.env.EMULATES_ADMIN_KEY)
+              config.adminKey = process.env.EMULATES_ADMIN_KEY
             const dashboardPort =
               values["dashboard-port"] === undefined ? undefined : Number(values["dashboard-port"])
             if (
@@ -228,6 +228,6 @@ async function main() {
 }
 // A mistake in a file, a flag or the environment is a message and exit code 1, not a stack trace.
 process.exitCode = await main().catch((error: unknown) => {
-  console.error(`mockingbird-fleet: ${error instanceof Error ? error.message : String(error)}`)
+  console.error(`emulates-fleet: ${error instanceof Error ? error.message : String(error)}`)
   return 1
 })

@@ -1,5 +1,5 @@
-import { mount } from "@crvouga/mockingbird-core"
-import { createRuntime as resend } from "@crvouga/mockingbird-service-resend"
+import { mount } from "@crvouga/emulates-core"
+import { createRuntime as resend } from "@crvouga/emulates-service-resend"
 import type { Meta, StoryObj } from "@storybook/html-vite"
 import { expect } from "storybook/test"
 import { hands } from "../../../src/interact.js"

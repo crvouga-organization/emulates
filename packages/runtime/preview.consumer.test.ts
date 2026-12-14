@@ -17,7 +17,7 @@ async function run(args: string[], cwd: string) {
 }
 
 test("packed runtime exposes harness UI and shared worker previews outside the workspace", async () => {
-  const work = await mkdtemp(join(tmpdir(), "mockingbird-harness-consumer-"))
+  const work = await mkdtemp(join(tmpdir(), "emulates-harness-consumer-"))
   try {
     const tarballs = new Map<string, string>()
     for (const relative of ["../service/sqlite", "../adapters/preview", "../ui", "."]) {
@@ -41,7 +41,7 @@ test("packed runtime exposes harness UI and shared worker previews outside the w
       )
       tarballs.set(manifest.name, join(work, packed[0].filename))
     }
-    const runtimeTarball = tarballs.get("@crvouga/mockingbird-runtime")
+    const runtimeTarball = tarballs.get("@crvouga/emulates-runtime")
     if (!runtimeTarball) throw new Error("runtime tarball missing")
     const app = join(work, "app")
     await mkdir(app)
@@ -61,7 +61,7 @@ test("packed runtime exposes harness UI and shared worker previews outside the w
     await writeFile(
       join(app, "worker.js"),
       `
-      import { createPreviewHost } from '@crvouga/mockingbird-runtime/preview/host';
+      import { createPreviewHost } from '@crvouga/emulates-runtime/preview/host';
       const host = createPreviewHost(() => ({
         fetch: request => new Response(new URL(request.url).pathname === '/one' ? 'App one' : 'App two'),
         dispose() {},
@@ -72,8 +72,8 @@ test("packed runtime exposes harness UI and shared worker previews outside the w
     await writeFile(
       join(app, "entry.js"),
       `
-      import { createPreviewClient } from '@crvouga/mockingbird-runtime/preview/bridge';
-      import { mountSystemHarness } from '@crvouga/mockingbird-runtime/ui';
+      import { createPreviewClient } from '@crvouga/emulates-runtime/preview/bridge';
+      import { mountSystemHarness } from '@crvouga/emulates-runtime/ui';
       globalThis.result = (async () => {
         const worker = new Worker('/worker.js', {type:'module'});
         const channel = new MessageChannel();
@@ -103,9 +103,9 @@ test("packed runtime exposes harness UI and shared worker previews outside the w
       join(app, "build.mjs"),
       `
       import { build } from 'esbuild';
-      import { createPreviewClient, attachPreviewHost } from '@crvouga/mockingbird-runtime/preview/bridge';
-      import { startPreviewHarness } from '@crvouga/mockingbird-runtime/preview/harness';
-      import { loadPreviewArtifact } from '@crvouga/mockingbird-runtime/preview/artifacts';
+      import { createPreviewClient, attachPreviewHost } from '@crvouga/emulates-runtime/preview/bridge';
+      import { startPreviewHarness } from '@crvouga/emulates-runtime/preview/harness';
+      import { loadPreviewArtifact } from '@crvouga/emulates-runtime/preview/artifacts';
       if(typeof loadPreviewArtifact !== 'function') throw Error('artifact export');
       const channel = new MessageChannel();
       const host = attachPreviewHost(channel.port1, () => new Response('node harness'));

@@ -85,8 +85,8 @@ export async function runSecretsHealth() {
   for (const requirement of requirements) {
     const pkg = JSON.parse(
       readFileSync(join(root, "packages/service", requirement.service, "package.json"), "utf8"),
-    ) as { mockingbird?: { parityTier?: string } }
-    const expected = pkg.mockingbird?.parityTier === "hot" || pkg.mockingbird?.parityTier === "warm"
+    ) as { emulates?: { parityTier?: string } }
+    const expected = pkg.emulates?.parityTier === "hot" || pkg.emulates?.parityTier === "warm"
     if (expected) for (const name of requirement.env) required.add(name)
     const missing = requirement.env.filter((name) => !names.has(name))
     const unmapped = requirement.env.filter((name) => !mapped.has(name))

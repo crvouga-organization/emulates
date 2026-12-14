@@ -1,4 +1,4 @@
-import { createFleet, postgresEmulator } from "@crvouga/mockingbird-fleet/in-process"
+import { createFleet, postgresEmulator } from "@crvouga/emulates-fleet/in-process"
 import { services } from "./src/services.js"
 
 // Routine local and CI runs share lazy service factories. Explicit hosted
@@ -17,9 +17,9 @@ export function localFleet() {
       postgres: postgresEmulator({
         version: "0.0.0-development",
         load: async () => ({
-          ...(await import("@crvouga/mockingbird-service-postgres")),
-          ...(await import("@crvouga/mockingbird-service-postgres/transport")),
-          ...(await import("@crvouga/mockingbird-service-postgres/admin")),
+          ...(await import("@crvouga/emulates-service-postgres")),
+          ...(await import("@crvouga/emulates-service-postgres/transport")),
+          ...(await import("@crvouga/emulates-service-postgres/admin")),
         }),
       }),
     },

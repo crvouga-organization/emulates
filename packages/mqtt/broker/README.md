@@ -1,8 +1,8 @@
-# @crvouga/mockingbird-mqtt-broker
+# @crvouga/emulates-mqtt-broker
 
-> **Internal package — not published to npm.** Mockingbird publishes only its emulator services (`@crvouga/mockingbird-service-*`), which bundle this code. It is documented here for contributors to this repo.
+> **Internal package — not published to npm.** The emulates distribution bundles the helpers it needs. It is documented here for contributors to this repo.
 
-The MQTT 5 broker that Mockingbird's MQTT emulators share
+The MQTT 5 broker that Emulates’ MQTT emulators share
 ([`emqx`](../../service/emqx), [`aws-iot`](../../service/aws-iot)): the packet codec, sessions,
 subscriptions, QoS 1 flows, offline queues, session expiry on an injected clock, client-id
 takeover, and the TCP and WebSocket transports. A service supplies what its vendor decides
@@ -13,7 +13,7 @@ section numbers in the source comments are that document's.
 
 ## Install
 
-Workspace only: add `"@crvouga/mockingbird-mqtt-broker": "workspace:*"` to a service's
+Workspace only: add `"@crvouga/emulates-mqtt-broker": "workspace:*"` to a service's
 `devDependencies`; `scripts/bundle-service.ts` inlines it into the service's `dist`.
 
 The default entry is portable (Node >= 22, Bun >= 1.2, browsers, workers). `./node` needs
@@ -22,9 +22,9 @@ The default entry is portable (Node >= 22, Bun >= 1.2, browsers, workers). `./no
 ## Usage
 
 ```ts
-import { Broker, type BrokerPolicy, ReasonCode } from "@crvouga/mockingbird-mqtt-broker"
-import { listenTcp } from "@crvouga/mockingbird-mqtt-broker/node"
-import { bootSqlite } from "@crvouga/mockingbird-service"
+import { Broker, type BrokerPolicy, ReasonCode } from "@crvouga/emulates-mqtt-broker"
+import { listenTcp } from "@crvouga/emulates-mqtt-broker/node"
+import { bootSqlite } from "@crvouga/emulates-service"
 
 const policy: BrokerPolicy = {
   authenticate: ({ username }) =>

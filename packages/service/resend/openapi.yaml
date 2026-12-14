@@ -1,10 +1,10 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Resend API (Mockingbird subset)",
+    "title": "Resend API (Emulates subset)",
     "description": "Stateful emulator subset of the Resend email API: send (with `Idempotency-Key`), retrieve a sent\nemail, and the received-email (inbound) endpoints our care-chat hydration reads, including\nthe attachment download URL. Trimmed from Resend's published API reference to what\n`resend@4.8.0` and our backend call.\n",
     "version": "1",
-    "x-mockingbird-upstream": {
+    "x-emulates-upstream": {
       "note": "Trimmed from https://resend.com/docs/api-reference (emails/send-email, emails/retrieve-email, receiving/retrieve-received-email, receiving/list-attachments); request/response shapes cross-checked against resend@4.8.0 (dist/index.mjs) and our consumer (send-emails.service.ts, notification-dispatcher email.ts, resend-inbound-email.client.ts)."
     }
   },
@@ -22,7 +22,7 @@
     "/emails": {
       "get": {
         "operationId": "ListEmails",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -131,7 +131,7 @@
       },
       "post": {
         "operationId": "SendEmail",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -172,11 +172,11 @@
                   "properties": {
                     "id": {
                       "type": "string",
-                      "x-mockingbird-resource": {
+                      "x-emulates-resource": {
                         "type": "email",
                         "identity": true
                       },
-                      "x-mockingbird-volatile": {
+                      "x-emulates-volatile": {
                         "kind": "id"
                       }
                     }
@@ -236,7 +236,7 @@
           "required": true,
           "schema": {
             "type": "string",
-            "x-mockingbird-resource-ref": {
+            "x-emulates-resource-ref": {
               "type": "email",
               "missing": "00000000-0000-4000-8000-000000000000"
             }
@@ -245,7 +245,7 @@
       ],
       "get": {
         "operationId": "GetEmail",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -289,7 +289,7 @@
     "/emails/receiving": {
       "get": {
         "operationId": "ListReceivedEmails",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -405,7 +405,7 @@
       ],
       "get": {
         "operationId": "GetReceivedEmail",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -454,7 +454,7 @@
       ],
       "get": {
         "operationId": "ListReceivedEmailAttachments",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -521,7 +521,7 @@
         "operationId": "DownloadReceivedAttachment",
         "description": "The `download_url` of a received attachment: unauthenticated (it stands in for Resend's signed CDN URL), the raw bytes with their content type and length.",
         "security": [],
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -535,7 +535,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "x-mockingbird-resource-ref": {
+              "x-emulates-resource-ref": {
                 "type": "received_attachment",
                 "missing": "00000000-0000-4000-8000-000000000000"
               }
@@ -571,7 +571,7 @@
       "delete": {
         "operationId": "DELETE /api-keys/:id",
         "summary": "DELETE /api-keys/:id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -600,7 +600,7 @@
       "delete": {
         "operationId": "DELETE /audiences/:audience_id/contacts/:id",
         "summary": "DELETE /audiences/:audience_id/contacts/:id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -637,7 +637,7 @@
       "delete": {
         "operationId": "DELETE /audiences/:id",
         "summary": "DELETE /audiences/:id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -666,7 +666,7 @@
       "get": {
         "operationId": "GET /domains/:id",
         "summary": "GET /domains/:id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -693,7 +693,7 @@
       "delete": {
         "operationId": "DELETE /domains/:id",
         "summary": "DELETE /domains/:id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -722,7 +722,7 @@
       "get": {
         "operationId": "GET /api-keys",
         "summary": "GET /api-keys",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -740,7 +740,7 @@
       "post": {
         "operationId": "POST /api-keys",
         "summary": "POST /api-keys",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -760,7 +760,7 @@
       "get": {
         "operationId": "GET /audiences",
         "summary": "GET /audiences",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -778,7 +778,7 @@
       "post": {
         "operationId": "POST /audiences",
         "summary": "POST /audiences",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -798,7 +798,7 @@
       "get": {
         "operationId": "GET /audiences/:audience_id/contacts",
         "summary": "GET /audiences/:audience_id/contacts",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -825,7 +825,7 @@
       "post": {
         "operationId": "POST /audiences/:audience_id/contacts",
         "summary": "POST /audiences/:audience_id/contacts",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -854,7 +854,7 @@
       "get": {
         "operationId": "GET /domains",
         "summary": "GET /domains",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -872,7 +872,7 @@
       "post": {
         "operationId": "POST /domains",
         "summary": "POST /domains",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -892,7 +892,7 @@
       "get": {
         "operationId": "GET /inbox",
         "summary": "GET /inbox",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -912,7 +912,7 @@
       "get": {
         "operationId": "GET /inbox/:id",
         "summary": "GET /inbox/:id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -941,7 +941,7 @@
       "post": {
         "operationId": "POST /domains/:id/verify",
         "summary": "POST /domains/:id/verify",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -970,7 +970,7 @@
       "post": {
         "operationId": "POST /emails/:id/cancel",
         "summary": "POST /emails/:id/cancel",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -999,7 +999,7 @@
       "post": {
         "operationId": "POST /emails/batch",
         "summary": "POST /emails/batch",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1031,7 +1031,7 @@
         "required": true,
         "schema": {
           "type": "string",
-          "x-mockingbird-resource-ref": {
+          "x-emulates-resource-ref": {
             "type": "received_email",
             "missing": "00000000-0000-4000-8000-000000000000"
           }
@@ -1205,11 +1205,11 @@
         "properties": {
           "id": {
             "type": "string",
-            "x-mockingbird-resource": {
+            "x-emulates-resource": {
               "type": "email",
               "identity": true
             },
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "id"
             }
           },
@@ -1224,7 +1224,7 @@
           },
           "created_at": {
             "type": "string",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "timestamp"
             }
           },
@@ -1233,7 +1233,7 @@
           },
           "message_id": {
             "type": "string",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "id"
             }
           },
@@ -1296,11 +1296,11 @@
         "properties": {
           "id": {
             "type": "string",
-            "x-mockingbird-resource": {
+            "x-emulates-resource": {
               "type": "received_email",
               "identity": true
             },
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "id"
             }
           },
@@ -1315,7 +1315,7 @@
           },
           "created_at": {
             "type": "string",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "timestamp"
             }
           },
@@ -1327,7 +1327,7 @@
           },
           "message_id": {
             "type": "string",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "id"
             }
           },
@@ -1364,7 +1364,7 @@
               "properties": {
                 "id": {
                   "type": "string",
-                  "x-mockingbird-volatile": {
+                  "x-emulates-volatile": {
                     "kind": "id"
                   }
                 },
@@ -1419,7 +1419,7 @@
           },
           "id": {
             "type": "string",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "id"
             }
           },
@@ -1434,7 +1434,7 @@
           },
           "created_at": {
             "type": "string",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "timestamp"
             }
           },
@@ -1528,11 +1528,11 @@
         "properties": {
           "id": {
             "type": "string",
-            "x-mockingbird-resource": {
+            "x-emulates-resource": {
               "type": "received_attachment",
               "identity": true
             },
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "id"
             }
           },
@@ -1559,13 +1559,13 @@
           },
           "download_url": {
             "type": "string",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "url"
             }
           },
           "expires_at": {
             "type": "string",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "timestamp"
             }
           }
@@ -1594,11 +1594,11 @@
           },
           "id": {
             "type": "string",
-            "x-mockingbird-resource": {
+            "x-emulates-resource": {
               "type": "received_email",
               "identity": true
             },
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "id"
             }
           },
@@ -1631,7 +1631,7 @@
           },
           "created_at": {
             "type": "string",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "timestamp"
             }
           },

@@ -1,10 +1,10 @@
 openapi: 3.1.0
 info:
-  title: Hermes Agent peer runs (Mockingbird)
+  title: Hermes Agent peer runs (Emulates)
   version: "2026.8.31"
   description: Pinned public peer-run submission and polling with explicit synthetic
     observations. No agent or inference executes.
-  x-mockingbird-upstream:
+  x-emulates-upstream:
     url: https://github.com/NousResearch/hermes-agent/blob/29112bef099274229cadff79cdff7bf7b99c4b77/gateway/platforms/api_server_runs.py
     note: Pinned v2026.8.31 peer API with additional v2026.9.24 and v0.22.5 scripted fixtures. See API_EVIDENCE.md.
 servers:
@@ -14,7 +14,7 @@ paths:
     post:
       operationId: RunCreate
       summary: Admit a synthetic tracked run
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -47,7 +47,7 @@ paths:
                 properties:
                   run_id:
                     type: string
-                    x-mockingbird-resource:
+                    x-emulates-resource:
                       type: run
                       identity: true
                   status:
@@ -99,7 +99,7 @@ paths:
     get:
       operationId: RunGet
       summary: Poll a tracked run without advancing execution
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -110,7 +110,7 @@ paths:
           required: true
           schema:
             type: string
-            x-mockingbird-resource-ref:
+            x-emulates-resource-ref:
               type: run
       responses:
         "200":
@@ -129,7 +129,7 @@ paths:
     post:
       operationId: RunStop
       summary: Request run interruption without assuming execution has settled
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -140,7 +140,7 @@ paths:
           required: true
           schema:
             type: string
-            x-mockingbird-resource-ref:
+            x-emulates-resource-ref:
               type: run
       responses:
         "200":
@@ -175,7 +175,7 @@ paths:
     get:
       operationId: RunEvents
       summary: Scripted RunEvents fixture
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -202,7 +202,7 @@ paths:
     post:
       operationId: RunApproval
       summary: Scripted RunApproval fixture
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -234,7 +234,7 @@ paths:
     post:
       operationId: RunSteer
       summary: Scripted RunSteer fixture
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -266,7 +266,7 @@ paths:
     post:
       operationId: RunClarify
       summary: Scripted RunClarify fixture
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -298,7 +298,7 @@ paths:
     post:
       operationId: RunResolveUnknown
       summary: Scripted RunResolveUnknown fixture
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -330,7 +330,7 @@ paths:
     get:
       operationId: Capabilities
       summary: Scripted Capabilities fixture
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -346,7 +346,7 @@ paths:
     get:
       operationId: SessionList
       summary: List stored synthetic sessions in descending activity order
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -375,7 +375,7 @@ paths:
     delete:
       operationId: SessionDelete
       summary: Delete a synthetic session and its transcript
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -400,7 +400,7 @@ paths:
     get:
       operationId: SessionGet
       summary: Scripted SessionGet fixture
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -421,7 +421,7 @@ paths:
     get:
       operationId: SessionMessages
       summary: Scripted SessionMessages fixture
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -442,7 +442,7 @@ paths:
     get:
       operationId: JobList
       summary: Scripted JobList fixture
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -457,7 +457,7 @@ paths:
     post:
       operationId: JobCreate
       summary: Scripted JobCreate fixture
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -478,7 +478,7 @@ paths:
     get:
       operationId: JobGet
       summary: Scripted JobGet fixture
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -498,7 +498,7 @@ paths:
     patch:
       operationId: JobUpdate
       summary: Scripted JobUpdate fixture
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -523,7 +523,7 @@ paths:
     delete:
       operationId: JobDelete
       summary: Scripted JobDelete fixture
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -544,7 +544,7 @@ paths:
     post:
       operationId: JobPause
       summary: Scripted JobPause fixture
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -565,7 +565,7 @@ paths:
     post:
       operationId: JobResume
       summary: Scripted JobResume fixture
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -586,7 +586,7 @@ paths:
     post:
       operationId: JobRun
       summary: Scripted JobRun fixture
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -715,7 +715,7 @@ components:
               type: string
             type:
               type: string
-              const: mockingbird_unsupported
+              const: emulates_unsupported
             param:
               type: "null"
             code:

@@ -2,7 +2,7 @@ import {
   devProviders,
   devProxyWorker,
   NON_PROD_PATTERNS,
-} from "@crvouga/mockingbird-preview/dev-proxy"
+} from "@crvouga/emulates-preview/dev-proxy"
 
 /** Must match `DEV_PROXY_PATH` in `composition/dev.ts` and `run_worker_first` in wrangler.jsonc. */
 export const DEV_PROXY_BASE_PATH = "/__dev"

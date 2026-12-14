@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-meta
+# emulates/meta
 
-> **Meta emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/meta).
+> **Meta emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/meta).
 
 Stateful Meta Graph v26 emulator for server-side Conversions API events and marketing reporting. It
 preserves privacy-safe hashed user fields, event deduplication, ambiguous writes, Graph errors,
@@ -9,10 +9,10 @@ campaign objects, dated insights, breakdowns, and cursor pagination without cont
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-meta
+npm install -D emulates
 ```
 
-ESM only. Node >= 22 or Bun >= 1.2. Serve with `npx mockingbird-meta serve`, `createServer` from
+ESM only. Node >= 22 or Bun >= 1.2. Serve with `npx emulates-meta serve`, `createServer` from
 `./server`, or mount `createRuntime()` in any Fetch-compatible process.
 
 ## Usage
@@ -21,7 +21,7 @@ Make the Graph origin injectable and point it at the emulator. Any non-empty syn
 `access_token` query value authenticates unless `/__admin/settings` restricts tokens.
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-meta/server"
+import { createServer } from "emulates/meta/server"
 
 const server = await createServer()
 
@@ -53,7 +53,7 @@ await server.close()
 | `GET /v26.0/:accountId/insights` | Filters seeded or admin-inserted insight rows by inclusive JSON `time_range` and paginates with `limit`/`after` (`paging.cursors.after`, and `paging.next` while rows remain). `level` (`account`, `campaign`, `adset`, `ad`) and `time_increment` (`all_days`, `monthly`, or 1–90 days) roll the daily rows up: counts, spend and per-`action_type` actions are summed and purchase ROAS is recomputed. `fields` returns only the listed fields plus `date_start`/`date_stop`; a field outside the insight schema, an unknown `level` or an out-of-range `time_increment` answers Graph error 100. `country` is included when requested as a breakdown. |
 | `GET /v26.0/:objectId` | Reads seeded/admin-inserted campaign, ad-set, or ad records. |
 
-Seed fixtures are `act_mockingbird`, `cmp_mockingbird`, `set_mockingbird`, and `ad_mockingbird`,
+Seed fixtures are `act_emulates`, `cmp_emulates`, `set_emulates`, and `ad_emulates`,
 with three dated insight rows from 2026-01-01 through 2026-01-03.
 
 ### Admin and faults
@@ -69,7 +69,7 @@ Graph error is `{"error": {message, type, code, error_subcode?, is_transient, fb
 token and rate-limit codes are typed `OAuthException`. The ambiguous-write preset persists the event before dropping the
 connection; retrying the same `event_id` remains deduplicated.
 
-Namespaces use `x-mockingbird-namespace`, `/__admin/ns/<name>/…`, or credential mapping through
+Namespaces use `x-emulates-namespace`, `/__admin/ns/<name>/…`, or credential mapping through
 `PUT /__admin/credentials`.
 
 ## API
@@ -77,7 +77,7 @@ Namespaces use `x-mockingbird-namespace`, `/__admin/ns/<name>/…`, or credentia
 The main entry exports `MetaAPI`, `MetaState`, `createRuntime`, `META_NAMESPACE`, `META_PRESETS`,
 `DEFAULT_SETTINGS`, `OAUTH_CODES`, `accessTokenCredential`, the generated `document`, `operationIds`,
 `supportedOperationIds`, and their public option/state/event/insight types.
-`@crvouga/mockingbird-service-meta/server` exports
+`emulates/meta/server` exports
 `createServer`, `serveTarget`, `DEFAULT_PORT`, and server option/result types.
 
 ## Deliberately not modelled

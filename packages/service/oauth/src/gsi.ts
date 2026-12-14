@@ -9,11 +9,11 @@
  */
 export const GSI_REDIRECT_URI = "postmessage"
 /** `type` of the message the popup page posts to its opener. */
-export const GSI_MESSAGE_TYPE = "mockingbird:gsi"
+export const GSI_MESSAGE_TYPE = "emulates:gsi"
 
 export function gsiClientScript(authorizeUrl: string): string {
   const origin = new URL(authorizeUrl).origin
-  return `/* Mockingbird: Google Identity Services (oauth2) emulation. Not Google's script. */
+  return `/* Emulates: Google Identity Services (oauth2) emulation. Not Google's script. */
 (function (window) {
   "use strict";
   var AUTHORIZE = ${JSON.stringify(authorizeUrl)};
@@ -46,7 +46,7 @@ export function gsiClientScript(authorizeUrl: string): string {
   }
   // Opens the authorization popup; reports the response to done() or a popup failure to error_callback.
   function popupFlow(config, params, done) {
-    var popup = window.open(AUTHORIZE + "?" + query(params), "mockingbird-google-oauth", "popup,width=500,height=640");
+    var popup = window.open(AUTHORIZE + "?" + query(params), "emulates-google-oauth", "popup,width=500,height=640");
     if (!popup) return fail(config, "popup_failed_to_open");
     var timer;
     function stop() {

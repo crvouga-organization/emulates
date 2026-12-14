@@ -3,16 +3,16 @@
 Build from a pinned checkout at the repository root:
 
 ```sh
-docker build --platform linux/arm64 -f packages/examples/fleet-reference/Dockerfile -t mockingbird-fleet:local .
+docker build --platform linux/arm64 -f packages/examples/fleet-reference/Dockerfile -t emulates-fleet:local .
 # Use linux/amd64 on x64 hosts. No Docker socket is mounted in the container.
 docker run --rm --name synthetic-fleet --stop-timeout 35 \
-  --env MOCKINGBIRD_ADMIN_KEY \
+  --env EMULATES_ADMIN_KEY \
   --mount type=volume,source=synthetic-fleet-state,target=/state \
   -p 127.0.0.1:9000:9000 -p 127.0.0.1:9001:9001 \
-  -p 127.0.0.1:5432:5432 -p 127.0.0.1:6379:6379 mockingbird-fleet:local
+  -p 127.0.0.1:5432:5432 -p 127.0.0.1:6379:6379 emulates-fleet:local
 ```
 
-Set `MOCKINGBIRD_ADMIN_KEY` in the caller's environment before running; it is required and never
+Set `EMULATES_ADMIN_KEY` in the caller's environment before running; it is required and never
 included in the build context. This is a reproducible reference Dockerfile, not a published fleet
 image. Both build/runtime stages pin Bun 1.4.2 by a multi-platform digest. `bun.lock` pins the
 checkout's package inventory. `/app/inventory.json` records the Bun version, lock hash and three
@@ -47,7 +47,7 @@ all three real protocols, readiness, a controlled stop, a fresh container with t
 and restored HTTP/SQL/Redis state:
 
 ```sh
-bun run --cwd packages/examples/fleet-reference smoke --image=mockingbird-fleet:local
+bun run --cwd packages/examples/fleet-reference smoke --image=emulates-fleet:local
 # Contributor check without Docker, after building the workspace:
 bun run --cwd packages/examples/fleet-reference smoke --host
 ```

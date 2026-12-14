@@ -1,1 +1,1 @@
-export * from "@crvouga/mockingbird-core"
+export * from "@crvouga/emulates-core"

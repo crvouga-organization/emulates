@@ -7,8 +7,8 @@ import {
   FirstLoad,
   LoadingState,
   ThemeSwitch,
-} from "@crvouga/mockingbird-ui/react"
-import { mount } from "@crvouga/mockingbird-ui/react/client"
+} from "@crvouga/emulates-ui/react"
+import { mount } from "@crvouga/emulates-ui/react/client"
 import { Gear, House, ListUl, Person, ShoppingCart, SquareListUl } from "@gravity-ui/icons"
 import { Alert, Button, Card } from "@heroui/react"
 import { type ComponentType, useEffect, useState } from "react"

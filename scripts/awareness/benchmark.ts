@@ -22,8 +22,8 @@ interface Engine {
   open: () => Promise<Database>
 }
 
-const mockingbird: Engine = {
-  name: "Mockingbird PostgreSQL",
+const emulates: Engine = {
+  name: "Emulates PostgreSQL",
   async open() {
     const db = new Postgres()
     return { query: async (sql) => db.query(sql) }
@@ -66,7 +66,7 @@ function median(values: number[]) {
 }
 
 async function run(withDocker: boolean) {
-  const engines = [mockingbird, pglite]
+  const engines = [emulates, pglite]
   if (withDocker) {
     const { dockerEngine } = await import("./benchmarks/docker.ts")
     engines.push(await dockerEngine(postgresDir))

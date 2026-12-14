@@ -71,7 +71,7 @@ export type PreviewBackendDeclaration = {
 
 /**
  * The load manifest the build writes (`parts.json`). Structurally identical to
- * `PreviewLoadManifest` in `@crvouga/mockingbird-preview`; its pins are the content-addressed
+ * `PreviewLoadManifest` in `@crvouga/emulates-preview`; its pins are the content-addressed
  * part pins (`parts/<app>/<pin>/`) a deploy shares across previews.
  */
 export type PreviewLoadManifestLike = {
@@ -438,7 +438,7 @@ export function createPartRuntime(
 }
 
 /** The message an iframe app receives with its end of the bridge (see `acceptPreviewFrame`). */
-export const PREVIEW_FRAME_CONNECT = "mockingbird-preview-connect"
+export const PREVIEW_FRAME_CONNECT = "emulates-preview-connect"
 
 /**
  * An iframe app: its own document and globals. Each time the frame loads, it gets a fresh

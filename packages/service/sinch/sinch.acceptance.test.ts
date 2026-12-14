@@ -33,7 +33,7 @@ const admin = (
       method,
       headers: {
         "content-type": "application/json",
-        ...(namespace && { "x-mockingbird-namespace": namespace }),
+        ...(namespace && { "x-emulates-namespace": namespace }),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     }),
@@ -296,7 +296,7 @@ test("clock expires codes and cached tokens, client fetches a fresh token after 
 
 test("namespace carriers, snapshots, health and reset preserve isolation", async () => {
   const runtime = startRuntime()
-  const alpha = consumer(bases, runtime.fetch, () => NOW, { "x-mockingbird-namespace": "alpha" })
+  const alpha = consumer(bases, runtime.fetch, () => NOW, { "x-emulates-namespace": "alpha" })
   const regular = consumer(bases, runtime.fetch)
   expect((await admin(runtime, "/health")).status).toBe(200)
   expect((await alpha.start("isolated")).status).toBe(201)

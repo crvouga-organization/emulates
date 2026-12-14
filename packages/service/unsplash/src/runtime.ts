@@ -5,8 +5,8 @@ import {
   type MockControls,
   type RequestLog,
   type ServiceRuntime,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { document } from "./generated/openapi.js"
 import { accessKey, type PhotoFixture, UNSPLASH_NAMESPACE, UnsplashAPI } from "./index.js"
 export const UNSPLASH_PRESETS: Record<string, FaultPreset> = {

@@ -48,7 +48,7 @@ export const OnAPhone: StoryObj = {
 }
 export const Dark: StoryObj = markup(() => dark(pairingPage(providers, "fixture-user")))
 export const NoProviders: StoryObj = markup(() => pairingPage([], "fixture-user"))
-export const Consent: StoryObj = markup(() => consentPage("Garmin", "/mockingbird/oauth/fixture"), {
+export const Consent: StoryObj = markup(() => consentPage("Garmin", "/emulates/oauth/fixture"), {
   play: async ({ canvasElement }) => {
     const doc = await frameDocument(canvasElement)
     const buttons = [...doc.querySelectorAll('form[method="post"] button[name="decision"]')]
@@ -59,7 +59,7 @@ export const Consent: StoryObj = markup(() => consentPage("Garmin", "/mockingbir
   },
 })
 export const ConsentDark: StoryObj = markup(() =>
-  dark(consentPage("Garmin", "/mockingbird/oauth/fixture")),
+  dark(consentPage("Garmin", "/emulates/oauth/fixture")),
 )
 export const Connected: StoryObj = markup(() => completionPage(true))
 export const Cancelled: StoryObj = markup(() => completionPage(false))

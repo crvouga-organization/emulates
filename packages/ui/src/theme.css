@@ -1,13 +1,13 @@
 /*
- * Mockingbird's design system for a Tailwind CSS v4 pipeline: Tailwind, HeroUI v3's component
- * styles, and the Mockingbird tokens. A consumer that compiles its own CSS (the docs site, through
+ * Emulates’ design system for a Tailwind CSS v4 pipeline: Tailwind, HeroUI v3's component
+ * styles, and the Emulates tokens. A consumer that compiles its own CSS (the docs site, through
  * @tailwindcss/vite) imports this file and adds `@source` lines for its own markup:
  *
- *   @import "@crvouga/mockingbird-ui/theme.css";
+ *   @import "@crvouga/emulates-ui/theme.css";
  *   @source "../";
  *
- * Everything else uses the precompiled `@crvouga/mockingbird-ui/styles.css` (built from
- * stylesheet.css), which already scans every Mockingbird surface.
+ * Everything else uses the precompiled `@crvouga/emulates-ui/styles.css` (built from
+ * stylesheet.css), which already scans every Emulates surface.
  */
 
 /* @heroui/styles imports tailwindcss itself; importing it here too would emit Preflight twice. */

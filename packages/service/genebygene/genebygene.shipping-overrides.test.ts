@@ -43,7 +43,7 @@ const client = async (runtime: ReturnType<typeof createRuntime>, namespace = "de
   const token = await runtime.fetch(
     new Request("http://mock/connect/token", {
       method: "POST",
-      headers: { "x-mockingbird-namespace": namespace },
+      headers: { "x-emulates-namespace": namespace },
       body: new URLSearchParams({
         grant_type: "client_credentials",
         client_id: "example",
@@ -59,7 +59,7 @@ const client = async (runtime: ReturnType<typeof createRuntime>, namespace = "de
         headers: {
           authorization: `Bearer ${auth}`,
           "content-type": "application/json",
-          "x-mockingbird-namespace": namespace,
+          "x-emulates-namespace": namespace,
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       }),

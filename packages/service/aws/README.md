@@ -1,20 +1,20 @@
-# @crvouga/mockingbird-service-aws
+# emulates/aws
 
-> **AWS emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/aws).
+> **AWS emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/aws).
 
-Combined S3 object storage, SQS queues, IAM identities and STS credentials. Runs through Mockingbird's portable Fetch runtime with SQLite persistence, namespaces, checkpoints, faults and admin controls.
+Combined S3 object storage, SQS queues, IAM identities and STS credentials. Runs through Emulates’ portable Fetch runtime with SQLite persistence, namespaces, checkpoints, faults and admin controls.
 
 ## Install
 
 ```sh
-npm install @crvouga/mockingbird-service-aws
+npm install emulates
 ```
 
 ## Usage
 
 ```ts
 import { ListBucketsCommand, S3Client } from "@aws-sdk/client-s3"
-import { createServer } from "@crvouga/mockingbird-service-aws/server"
+import { createServer } from "emulates/aws/server"
 
 // Test setup: start the emulator and point the AWS SDK client your application uses at it.
 const emulator = await createServer({ seed: 1 })

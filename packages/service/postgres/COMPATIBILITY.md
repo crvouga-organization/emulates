@@ -64,7 +64,7 @@ The wire server also runs without a TCP listener (`createWireServer` from `/tran
 import), accepting each connection as injected web streams or a Node `Duplex`. Connections share
 one cluster exactly as TCP connections to `serve()` do; `serve()` is that server behind
 `net.createServer`. Over `/transport`, durable mode takes an injected `DurableStorage` only. This is
-a Mockingbird transport, not a PostgreSQL behaviour, so it has no oracle comparison; real `pg`
+an Emulates transport, not a PostgreSQL behaviour, so it has no oracle comparison; real `pg`
 drives it over in-memory streams in `tests/wire/transport.test.ts`.
 
 ## Status vocabulary
@@ -213,7 +213,7 @@ Do not treat isolated unit tests of internal modules as proof of PostgreSQL comp
 
 The wire fleet adapter supports dynamic isolated namespace listeners, finite numeric seeds,
 boot/reset logical clocks, connection admission limits, private pre-ready initialization listeners
-and bounded read-only inspection of the same wire engine. `mockingbird.postgres/v1` archives carry
+and bounded read-only inspection of the same wire engine. `emulates.postgres/v1` archives carry
 PGMM bytes for every database plus clock, fault and PRNG state, decoded before restoring. Live
 sessions remain a capture/reset conflict. Cross-service latency/fault profiles are rejected for
 PostgreSQL; clock profiles are supported. This adds fleet orchestration around existing SQL and

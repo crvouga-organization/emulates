@@ -1,8 +1,8 @@
 /// <reference types="node" />
-import { type Listening, listen, type ServeTarget } from "@crvouga/mockingbird-adapter-node"
+import { type Listening, listen, type ServeTarget } from "@crvouga/emulates-adapter-node"
 import { createRuntime, type ElevenLabsRuntime, type ElevenLabsRuntimeOptions } from "./runtime.js"
 
-/** Port `mockingbird-elevenlabs serve` listens on when none is given. */
+/** Port `emulates-elevenlabs serve` listens on when none is given. */
 export const DEFAULT_PORT = 8841
 
 export type ElevenLabsServerOptions = ElevenLabsRuntimeOptions & {
@@ -82,6 +82,6 @@ export const serveTarget: ServeTarget = {
   },
   banner: () => [
     "auth: xi-api-key: <key> (default fixture-elevenlabs-key); answers are local synthetic audio",
-    "namespaces: x-mockingbird-namespace, /__admin/ns/<name>/…, or PUT /__admin/credentials {<key>: <ns>}",
+    "namespaces: x-emulates-namespace, /__admin/ns/<name>/…, or PUT /__admin/credentials {<key>: <ns>}",
   ],
 }

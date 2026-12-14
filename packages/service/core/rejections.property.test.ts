@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import { parseOpenAPIDocument } from "@crvouga/mockingbird-openapi"
-import { fcParameters } from "@crvouga/mockingbird-testing"
+import { parseOpenAPIDocument } from "@crvouga/emulates-openapi"
+import { fcParameters } from "@crvouga/emulates-testing"
 import fc from "fast-check"
 import {
   type BodyIssue,

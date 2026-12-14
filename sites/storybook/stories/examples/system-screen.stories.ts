@@ -150,7 +150,7 @@ const screen =
     stop?.()
     localStorage.removeItem(ROTATION_KEY)
     localStorage.removeItem(ORDER_KEY)
-    localStorage.removeItem("mockingbird.system-switcher.dock")
+    localStorage.removeItem("emulates.system-switcher.dock")
     const host = document.createElement("div")
     host.style.height = "100vh"
     const harness = mountSystemHarness(
@@ -164,7 +164,7 @@ const screen =
       })),
       {
         ...(services ? { services: fakeServices(services) } : {}),
-        ...(extra.docs ? { docsUrl: "https://mockingbird.codes/docs/dev-resources" } : {}),
+        ...(extra.docs ? { docsUrl: "https://emulates.dev/docs/dev-resources" } : {}),
       },
     )
     stop = () => harness.destroy()
@@ -475,7 +475,7 @@ export const Reorder: StoryObj = {
     await expect(await page.findByRole("list", { name: "Switcher order" })).toBeVisible()
     await expect(rows(canvasElement)).toEqual(["system", "app", "emulators", "notifications"])
 
-    // Icons: Mockingbird's own as SVG; the app's as an image.
+    // Icons: Emulates’ own as SVG; the app's as an image.
     const mark = (id: string) =>
       canvasElement.querySelector<HTMLElement>(`li[data-app="${id}"] .msh-mark`)
     await expect(mark("emulators")?.dataset.icon).toBe("svg")
@@ -612,7 +612,7 @@ export const Dark: StoryObj = {
   },
   play: async ({ canvasElement }) => {
     await loaded(canvasElement)
-    const wrapper = canvasElement.querySelector(".msh-home")?.closest("[data-mockingbird]")
+    const wrapper = canvasElement.querySelector(".msh-home")?.closest("[data-emulates]")
     await expect(wrapper).toHaveAttribute("data-theme", "dark")
   },
 }

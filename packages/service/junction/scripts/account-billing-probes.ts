@@ -31,7 +31,7 @@ export async function probeAccountBilling(call: SimulationProbeCall, runId: stri
         cleanup,
       }
     const created = await call("POST", "/v2/user", {
-      client_user_id: `mockingbird-account-billing-${runId}`,
+      client_user_id: `emulates-account-billing-${runId}`,
     })
     userId =
       typeof record(created.body).user_id === "string"

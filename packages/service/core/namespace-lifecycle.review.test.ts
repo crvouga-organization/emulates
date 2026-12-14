@@ -4,7 +4,7 @@
  * flight, and the counters that say what clean-up did.
  */
 import { describe, expect, test } from "bun:test"
-import { Database } from "@crvouga/mockingbird-service-sqlite"
+import { Database } from "@crvouga/emulates-service-sqlite"
 import { admin, create, list, mock, ns, send } from "./controls.fixture.js"
 import {
   Collection,
@@ -167,8 +167,8 @@ describe("a request refused at the record cap stores nothing", () => {
     const accepted = await create(runtime, "1")
     const refused = await create(runtime, "2")
     expect(refused.status).toBe(507)
-    expect(refused.headers.get("x-mockingbird-checkpoint")).toBeNull()
-    expect(accepted.headers.get("x-mockingbird-checkpoint")).not.toBeNull()
+    expect(refused.headers.get("x-emulates-checkpoint")).toBeNull()
+    expect(accepted.headers.get("x-emulates-checkpoint")).not.toBeNull()
     const journal = await admin<{ requests: unknown[] }>(runtime, "GET", "/requests?status=507")
     expect(journal.body.requests).toHaveLength(1)
     expect(runtime.resources().recordLimitRefusals).toBe(1)

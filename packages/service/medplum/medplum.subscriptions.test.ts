@@ -4,7 +4,7 @@ import type { Subscription } from "@medplum/fhirtypes"
 import { createRuntime } from "./src/runtime.js"
 import { mockTarget, type Project, provisionProject, type Target } from "./test/harness/target.js"
 
-const oracleUrl = process.env.MOCKINGBIRD_MEDPLUM_ORACLE_URL
+const oracleUrl = process.env.EMULATES_MEDPLUM_ORACLE_URL
 let target: Target
 let project: Project
 let listener: ReturnType<typeof Bun.serve>

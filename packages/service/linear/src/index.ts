@@ -4,10 +4,10 @@ import {
   ProviderAPI,
   type ProviderOptions,
   seedLinear,
-} from "@crvouga/mockingbird-http-provider"
+} from "@crvouga/emulates-http-provider"
 import { document, operationIds, supportedOperationIds } from "./generated/openapi.js"
 
-export type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+export type { SqliteClient } from "@crvouga/emulates-sqlite"
 export const LINEAR_NAMESPACE = "linear"
 export type LinearAPIOptions = ProviderOptions & { fixtures?: LinearSeedConfig }
 export class LinearAPI extends ProviderAPI {

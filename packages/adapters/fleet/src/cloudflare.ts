@@ -28,21 +28,30 @@ export function durableObjectStorage(
 ) {
   if (!Number.isSafeInteger(chunkBytes) || chunkBytes < 1 || chunkBytes > CHUNK_BYTES)
     throw new RangeError("Invalid SQLite chunk size")
+  // A pre-existing Durable Object may still use a prefixed v1 table.
+  const previous = [
+    ...storage.sql.exec("SELECT name,sql FROM sqlite_master WHERE type='table'"),
+  ] as { name: string; sql: string }[]
+  const [table] = previous.filter((row) =>
+    row.sql?.endsWith("(name TEXT, part INTEGER, bytes BLOB, PRIMARY KEY (name, part))"),
+  )
+  if (table && /^[a-z]+_fleet$/.test(table.name) && table.name !== "emulates_fleet")
+    storage.sql.exec(`ALTER TABLE ${table.name} RENAME TO emulates_fleet`)
   // Created when used, not once: `deleteAll` drops it.
   const exec = (query: string, ...bindings: (string | number | ArrayBuffer)[]) => {
     storage.sql.exec(
-      "CREATE TABLE IF NOT EXISTS mockingbird_fleet (name TEXT, part INTEGER, bytes BLOB, PRIMARY KEY (name, part))",
+      "CREATE TABLE IF NOT EXISTS emulates_fleet (name TEXT, part INTEGER, bytes BLOB, PRIMARY KEY (name, part))",
     )
     return [...storage.sql.exec(query, ...bindings)]
   }
   return {
     list: () =>
-      (exec("SELECT DISTINCT name FROM mockingbird_fleet") as { name: string }[]).map(
+      (exec("SELECT DISTINCT name FROM emulates_fleet") as { name: string }[]).map(
         ({ name }) => name,
       ),
     read(name) {
       const parts = (
-        exec("SELECT part, bytes FROM mockingbird_fleet WHERE name = ? ORDER BY part", name) as {
+        exec("SELECT part, bytes FROM emulates_fleet WHERE name = ? ORDER BY part", name) as {
           part: number
           bytes: ArrayBuffer
         }[]
@@ -63,10 +72,10 @@ export function durableObjectStorage(
     write(name, bytes) {
       storage.transactionSync(() => {
         const parts = Math.max(1, Math.ceil(bytes.length / chunkBytes))
-        exec("DELETE FROM mockingbird_fleet WHERE name = ? AND part >= ?", name, parts)
+        exec("DELETE FROM emulates_fleet WHERE name = ? AND part >= ?", name, parts)
         for (let part = 0; part < parts; part++)
           storage.sql.exec(
-            `INSERT INTO mockingbird_fleet VALUES (?, ?, ?)
+            `INSERT INTO emulates_fleet VALUES (?, ?, ?)
              ON CONFLICT(name, part) DO UPDATE SET bytes = excluded.bytes
              WHERE bytes != excluded.bytes`,
             name,
@@ -80,18 +89,18 @@ export function durableObjectStorage(
       })
     },
     delete(name) {
-      exec("DELETE FROM mockingbird_fleet WHERE name = ?", name)
+      exec("DELETE FROM emulates_fleet WHERE name = ?", name)
     },
   } satisfies FleetStorage
 }
 
 /** Set by {@link routeToFleet} on the request a Durable Object receives. */
-const SERVICE_HEADER = "x-mockingbird-service"
-const KEY_HEADER = "x-mockingbird-key"
-const ORIGIN_HEADER = "x-mockingbird-origin"
+const SERVICE_HEADER = "x-emulates-service"
+const KEY_HEADER = "x-emulates-key"
+const ORIGIN_HEADER = "x-emulates-origin"
 
 const problem = (status: number, message: string, headers: Record<string, string> = {}) =>
-  Response.json({ error: { type: "mockingbird_fleet", message } }, { status, headers })
+  Response.json({ error: { type: "emulates_fleet", message } }, { status, headers })
 
 export type FleetRoute = {
   /** Names the Durable Object: `namespace.getByName(id)`. Derived from a hash of the key. */
@@ -108,9 +117,9 @@ export type FleetRoute = {
  *
  * | Header | |
  * | --- | --- |
- * | `x-mockingbird-service` | Which emulator. |
- * | `x-mockingbird-key` | Whose state. |
- * | `x-mockingbird-origin` | Optional: where a proxy is reached, so links an emulator prints point there. |
+ * | `x-emulates-service` | Which emulator. |
+ * | `x-emulates-key` | Whose state. |
+ * | `x-emulates-origin` | Optional: where a proxy is reached, so links an emulator prints point there. |
  *
  * Answers the route, or the error to send back. The key itself goes no further.
  */
@@ -348,7 +357,7 @@ export function createDurableFleet<S extends Record<string, InProcessService>>(
           .control(request)
           .catch((error: unknown) => problem(500, `the fleet failed: ${reasonOf(error)}`))
       if (request.headers.get("upgrade")?.toLowerCase() === "websocket")
-        return connect(service, headers.get("x-mockingbird-namespace") ?? "default")
+        return connect(service, headers.get("x-emulates-namespace") ?? "default")
       return answer(service, request)
     },
     /** The object's alarm: delete everything, unless it was used after the alarm was set. */

@@ -1,26 +1,26 @@
-# @crvouga/mockingbird-service
+# @crvouga/emulates-service
 
-> **Internal package — not published to npm.** Mockingbird publishes only its emulator services (`@crvouga/mockingbird-service-*`), which bundle this code. It is documented here for contributors to this repo.
+> **Internal package — not published to npm.** The emulates distribution bundles the helpers it needs. It is documented here for contributors to this repo.
 
-The generic runtime behind every Mockingbird provider emulator: turns an OpenAPI document plus one handler
+The generic runtime behind every Emulates provider emulator: turns an OpenAPI document plus one handler
 per `operationId` into a Fetch-native `FetchAPI` (Hono routing), with SQLite-backed collections,
 deterministic ids, bracket-decoded queries/bodies and schema-driven form parsing. Use it to build a
-emulator for an API Mockingbird does not ship. To emulator Stripe, Junction, etc., install that provider
-package (e.g. `@crvouga/mockingbird-service-stripe`) instead.
+emulator for an API Emulates does not ship. To emulator Stripe, Junction, etc., install that provider
+package (e.g. `emulates/stripe`) instead.
 
 ## Install
 
 ```bash
-npm install @crvouga/mockingbird-service @crvouga/mockingbird-openapi
+bun run setup   # from the repository root
 ```
 
-ESM only (Node >=22, Bun >=1.2, workers). `@crvouga/mockingbird-openapi` provides
+ESM only (Node >=22, Bun >=1.2, workers). `@crvouga/emulates-openapi` provides
 `parseOpenAPIDocument` and the `OpenAPIDocument` type used below.
 
 ## Usage
 
 ```ts
-import { parseOpenAPIDocument } from "@crvouga/mockingbird-openapi"
+import { parseOpenAPIDocument } from "@crvouga/emulates-openapi"
 import {
   bootSqlite,
   Collection,
@@ -29,7 +29,7 @@ import {
   HttpError,
   IdSequence,
   jsonRes,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 
 const document = parseOpenAPIDocument({
   openapi: "3.1.0",
@@ -92,7 +92,7 @@ await api.reset() // wipes every record and id sequence in the "widgets" namespa
 ```
 
 `createService` throws `OperationRegistryError` unless handlers match the document exactly: one per
-supported operation, none for unknown ids or operations marked `x-mockingbird: { supported: false }`
+supported operation, none for unknown ids or operations marked `x-emulates: { supported: false }`
 (those answer via `unsupported`, else `notFound`). Static path segments win over parameters
 (`/v1/widgets/search` beats `/v1/widgets/{id}`). `before` runs only for supported operations, after
 the body is read.
@@ -107,7 +107,7 @@ the body is read.
 | `verifyOperations` | `(document, handlers) => string[]` | Registry problems (missing, extra, unsupported-with-handler, duplicate ids); `[]` if consistent. |
 | `OperationRegistryError` | `class extends Error { problems: string[] }` | Thrown by `createService` when `verifyOperations` finds problems. |
 | `Collection` | `new Collection<T>(sqlite, namespace, name)` | JSON records by id: `get`, `has`, `insert` (upsert; moves to newest), `update` (keeps position; `undefined` if missing), `delete`, `list({ where?, order?: "newest" \| "oldest" })` (default newest first), `count()`, `nextSequence`. |
-| `IdSequence` | `new IdSequence(sqlite, namespace, salt = "mockingbird")` | `next(prefix, length = 14)` gives deterministic ids like `cus_` + 14 alphanumerics, stable for a given history. `RuntimeOptions.idBase` (or `runtime.setIdBase(n)`; `serve --id-base`, `MOCKINGBIRD_ID_BASE`) mixes a boot base into every `IdSequence` over the runtime's SQLite client, so a boot issues ids no other base does; `"boot"` derives it from the wall clock, and the default `0` changes nothing. |
+| `IdSequence` | `new IdSequence(sqlite, namespace, salt = "emulates")` | `next(prefix, length = 14)` gives deterministic ids like `cus_` + 14 alphanumerics, stable for a given history. `RuntimeOptions.idBase` (or `runtime.setIdBase(n)`; `serve --id-base`, `EMULATES_ID_BASE`) mixes a boot base into every `IdSequence` over the runtime's SQLite client, so a boot issues ids no other base does; `"boot"` derives it from the wall clock, and the default `0` changes nothing. |
 | `opaqueToken` | `(input: string, length: number) => string` | Deterministic alphanumeric token derived from `input` (non-cryptographic). |
 | `jsonRes` | `(status, body, headers?) => Response` | JSON response with `content-type: application/json`. |
 | `jsonResponse` | alias of `jsonRes` | |
@@ -116,17 +116,17 @@ the body is read.
 | `codePointLength` | `(value: string) => number` | String length in Unicode code points (JSON Schema `maxLength` semantics). |
 | `parseForm` | `(document, schema, raw: FormValue \| undefined, path?) => ParsedForm` | Validate and coerce a bracket-decoded form value against an OpenAPI schema. |
 | `sortIssues` | `(issues: FormIssue[]) => FormIssue[]` | Stable sort: `unknown`, then `missing`, then value errors. |
-| `MOCKINGBIRD_HEADER` | `"x-mockingbird"` | Set by `createRuntime` on every response: `<service>@<version>; ns=<namespace>`. |
-| `PACKAGE_VERSION` / `UNRELEASED_VERSION` | `string` | The bundled service's version (stamped by `release:publish`); `"0.0.0-development"` from source. |
+| `EMULATES_HEADER` | `"x-emulates"` | Set by `createRuntime` on every response: `<service>@<version>; ns=<namespace>`. |
+| `PACKAGE_VERSION` / `UNRELEASED_VERSION` | `string` | The bundled service's version (stamped by `release:build`); `"0.0.0-development"` from source. |
 | `createJournal` | `(size = 1000) => Journal` | Per-namespace ring buffer of request logs behind `GET /__admin/requests`. |
 | `annotateResponse` / `responseNotes` | `(response, { ids?, adopted?, issues? }) => Response` | Attach the ids a handler touched (and, on a rejection, the body issues behind it) to a response for the journal and log, without changing what the client sees. |
 | `createRuntime` | `(options: RuntimeOptions) => ServiceRuntime` | Wrap a service in the full contract: `/__admin/health`, `/__admin/*`, namespaces (header, `/__admin/ns/<name>/…` prefix, or `credential`-mapped via `PUT /__admin/credentials`), clock, faults and `presets`, metrics, journal, optional `webhooks` hub, `GET /__admin/state`, and `GET /__admin/ui`. |
-| `BRANCH_HEADER` / `AT_HEADER` / `CHECKPOINT_HEADER` | HTTP header constants | `x-mockingbird-branch` selects an isolated branch; `x-mockingbird-at` reads/forks from a checkpoint; successful mutations return `x-mockingbird-checkpoint`. Omitting them preserves normal behavior. |
+| `BRANCH_HEADER` / `AT_HEADER` / `CHECKPOINT_HEADER` | HTTP header constants | `x-emulates-branch` selects an isolated branch; `x-emulates-at` reads/forks from a checkpoint; successful mutations return `x-emulates-checkpoint`. Omitting them preserves normal behavior. |
 | `FaultRule.requestBody` | `Record<string, string \| number \| boolean \| null>` | Match a fault rule on fields of the parsed JSON request body: dotted paths (`"patient_details.email"`, `"items.0.sku"`) to the exact value wanted (`"*"` = any present value). A missing, non-JSON, array or scalar body never matches; a rule without it never reads the body. Not `body`, which is the injected response. [Faults](../../../docs/admin-controls/FAULTS.md#match-on-the-request-body). |
 | `faultEffect` / `faultEffects` | `(request, name?) => params \| list` | The `effect` fault rules that fired for a request, so a handler can switch on a named vendor misbehaviour. |
 | `DroppedConnectionError` | `class extends TypeError` | What an in-process `runtime.fetch` throws when a fault drops the connection; `reason` is `"drop"`, `"timeout"` or `"truncate"`. The Node adapter destroys the socket instead. |
 | `MockControls` / `NamespaceControlsInput` / `SnapshotDocument` | types | The [admin control document](../../../docs/admin-controls/CONTROL_DOCUMENT.md): `seed`, `clock`, `virtualTime`, `latency`, `faults`, `snapshot`, plus `namespaces` and `credentials` at boot. Passed as `RuntimeOptions.adminControls`, applied by `PUT /__admin/controls` and `runtime.configure`. |
-| `CONTROL_HEADERS` / `CONTROL_HEADER_REFERENCE` / `controlHeaders` / `parseControlHeaders` / `parseFaultHeader` | | The `x-mockingbird-*` request headers: their names, what each does (served by `GET /__admin`), a checked builder, and the parsers. `FAULT_HEADER` and `SNAPSHOT_HEADER` name the two a response echoes. |
+| `CONTROL_HEADERS` / `CONTROL_HEADER_REFERENCE` / `controlHeaders` / `parseControlHeaders` / `parseFaultHeader` | | The `x-emulates-*` request headers: their names, what each does (served by `GET /__admin`), a checked builder, and the parsers. `FAULT_HEADER` and `SNAPSHOT_HEADER` name the two a response echoes. |
 | `ADMIN_ROUTE_REFERENCE` / `ADMIN_DOCS_URL` | | One-line summary of every shared admin route, and where the guide lives. `STANDARD_ADMIN_ROUTES` is its keys. |
 | `normalizeControls` / `normalizeBootControls` / `normalizeFault` / `ControlError` | | Check a control document or a fault rule and put it in stored form (durations in ms, windows as epoch ms). A bad value throws `ControlError`, which the admin API answers as `400`. |
 | `createNamespaceControls` | `(options) => NamespaceControls` | Per-namespace seed, clock settings, latency and faults: the one owner of the seeded streams, and the one place a control document is checked (`check`) and applied (`apply`). `createRuntime` builds one; `createControlPlane` builds a default one for engines. |
@@ -159,7 +159,7 @@ Types:
 - `OperationContext` (handler argument): `{ request; url; params; query: FormObject; body: DecodedBody; sqlite; namespace; operation; now }`.
 - `OperationHandler`: `(context) => Response | Promise<Response>`; `OperationHandlers`: `Record<string, OperationHandler>`.
 - `APIOptions`: `{ sqlite?: SqliteClient; now?: () => number }`, the options every provider emulator accepts.
-- `ServiceRuntime`: also exposes `state(namespace?)` (the same collection view as `GET /__admin/state`), `checkpoint(namespace?, branch?)`, `branch(name, { namespace?, at? })`, `checkout(id, { namespace?, branch? })`, and `timeline(namespace?)`. Equivalent HTTP control routes are `GET /__admin/timeline`, `POST /__admin/checkpoints`, `POST /__admin/branches/:name`, and `POST /__admin/branches/:name/checkout`. `RuntimeOptions.state` declares collections before any row exists. `RuntimeOptions.adminUi` adds `panels`, first-class `extensions` (`panel` markup or the built-in `sql` table explorer), or replaces `GET /__admin/ui`. The SQL engines mount that explorer through `@crvouga/mockingbird-service/admin`.
+- `ServiceRuntime`: also exposes `state(namespace?)` (the same collection view as `GET /__admin/state`), `checkpoint(namespace?, branch?)`, `branch(name, { namespace?, at? })`, `checkout(id, { namespace?, branch? })`, and `timeline(namespace?)`. Equivalent HTTP control routes are `GET /__admin/timeline`, `POST /__admin/checkpoints`, `POST /__admin/branches/:name`, and `POST /__admin/branches/:name/checkout`. `RuntimeOptions.state` declares collections before any row exists. `RuntimeOptions.adminUi` adds `panels`, first-class `extensions` (`panel` markup or the built-in `sql` table explorer), or replaces `GET /__admin/ui`. The SQL engines mount that explorer through `@crvouga/emulates-service/admin`.
 - `ServiceRuntime` controls: `controls(namespace?)` and `configure(document, namespace?)` (the body of `GET` / `PUT /__admin/controls`), `snapshots.{create, list, export, import, restore, delete}`, `latency`, `namespaceClock(namespace)`, `dropNamespace(name)` and `headers(input)`.
 - `RuntimeIO`: injectable `wallNow`, `monotonicNow`, and `sleep`; pass a partial value as `RuntimeOptions.io` for fully controlled observations and fault delays. `WebhookHubOptions` likewise accepts `now`, `id`, `schedule`, `cancel`, and `fetch`.
 
@@ -174,13 +174,13 @@ enforces this rule.
 
 ## Related
 
-- `@crvouga/mockingbird-core`: the `FetchAPI` contract `Service` implements.
-- `@crvouga/mockingbird-sqlite`: the `SqliteClient` port and migrations.
-- `@crvouga/mockingbird-http-codec`: the body/query codecs behind `OperationContext`.
-- `@crvouga/mockingbird-openapi`, `@crvouga/mockingbird-openapi-metadata`: document parsing and `x-mockingbird` metadata.
-- `@crvouga/mockingbird-adapter-node` / `@crvouga/mockingbird-adapter-bun`: serve the result over HTTP.
+- `@crvouga/emulates-core`: the `FetchAPI` contract `Service` implements.
+- `@crvouga/emulates-sqlite`: the `SqliteClient` port and migrations.
+- `@crvouga/emulates-http-codec`: the body/query codecs behind `OperationContext`.
+- `@crvouga/emulates-openapi`, `@crvouga/emulates-openapi-metadata`: document parsing and `x-emulates` metadata.
+- `@crvouga/emulates-adapter-node` / `@crvouga/emulates-adapter-bun`: serve the result over HTTP.
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).
 
 ### Accepted mutations and response loss
 
@@ -212,7 +212,7 @@ The annotation is private object metadata, not a client-controlled header.
 ### Slash-bearing terminal path parameters
 
 Operations can opt into a terminal parameter spanning multiple path segments with
-`x-mockingbird: { path: { parameter: "ref" } }`. The named placeholder must be the
+`x-emulates: { path: { parameter: "ref" } }`. The named placeholder must be the
 last entire segment of the OpenAPI path. Add `allowEmpty: true` when the provider
 also accepts an omitted suffix (with or without its preceding slash). The handler
 receives the decoded parameter, or an empty string for that omitted suffix.

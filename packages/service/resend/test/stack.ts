@@ -10,7 +10,7 @@ import tls from "node:tls"
 import {
   createServer as createInbox,
   type MailosaurServer,
-} from "@crvouga/mockingbird-service-mailosaur/server"
+} from "@crvouga/emulates-service-mailosaur/server"
 import { createServer, type ResendServer } from "../src/server.js"
 
 export type Stack = {
@@ -66,7 +66,7 @@ export const admin = async (path: string, namespace: string, body?: unknown) => 
   const { resend } = await sharedStack()
   return fetch(`${resend.url}/__admin${path}`, {
     method: body === undefined ? "GET" : "POST",
-    headers: { "content-type": "application/json", "x-mockingbird-namespace": namespace },
+    headers: { "content-type": "application/json", "x-emulates-namespace": namespace },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
 }

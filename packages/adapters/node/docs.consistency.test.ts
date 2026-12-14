@@ -3,11 +3,11 @@ import { readFile } from "node:fs/promises"
 
 test("Node README uses supported distribution and matches streaming/error behavior (#427)", async () => {
   const readme = await readFile(new URL("./README.md", import.meta.url), "utf8")
-  expect(readme).not.toContain("npm install @crvouga/mockingbird-adapter-node")
+  expect(readme).not.toContain("npm install @crvouga/emulates-adapter-node")
   expect(readme).not.toContain("(no streaming)")
-  expect(readme).toContain("@crvouga/mockingbird-service-stripe/fleet")
+  expect(readme).toContain("@crvouga/emulates-service-stripe/fleet")
   for (const documented of [
-    "MOCKINGBIRD_DROP",
+    "EMULATES_DROP",
     "Set-Cookie",
     "maxBodyBytes",
     "requestTimeoutMs",

@@ -8,7 +8,7 @@ paths:
   /higgsfield-ai/soul/v2/standard:
     post:
       operationId: Submit
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -60,7 +60,7 @@ paths:
   "/requests/{id}/status":
     get:
       operationId: Status
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -100,7 +100,7 @@ paths:
   "/assets/{id}":
     get:
       operationId: Asset
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false

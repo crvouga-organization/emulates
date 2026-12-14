@@ -7,10 +7,10 @@
 import { CHECKOUT } from "./quick-start.ts"
 
 const DOCS_PUBLIC = "sites/docs/public/"
-const HOME = "https://github.com/crvouga/mockingbird"
+const HOME = "https://github.com/crvouga-organization/emulates"
 
 /** Emoji SVG used for the docs favicon. */
-export const MARK_REPO_PATH = `${DOCS_PUBLIC}identity/mockingbird.svg`
+export const MARK_REPO_PATH = `${DOCS_PUBLIC}identity/emulates.svg`
 
 function docsPublicHref(repoFile: string): string {
   if (!repoFile.startsWith(DOCS_PUBLIC)) {
@@ -24,15 +24,15 @@ export const MARK_HREF = docsPublicHref(MARK_REPO_PATH)
 
 /** Shared identity for the site, GitHub and the READMEs published to npm. */
 export const IDENTITY = {
-  name: "Mockingbird",
-  icon: "🐦‍⬛",
+  name: "Emulates",
+  icon: "🧩",
   tagline: "Local emulators. Real API contracts.",
   /** The social card's summary (identity/social-card.png is a screenshot of it). */
   note: "Emulators for Stripe, Postgres, S3, Twilio, Redis and more, in TypeScript. Each runs in-process in your tests: no Docker, no network.",
   guide: `${HOME}/blob/main/docs/DESIGN.md`,
   home: HOME,
   /** Public docs site, including the service catalog at `/services`. */
-  docs: "https://mockingbird.codes",
+  docs: "https://emulates.dev",
 }
 
 /**
@@ -51,7 +51,7 @@ export const SOCIAL_CARD = {
  * `llms-full.txt`, `catalog.json` and every package README. Plain text, no markdown.
  */
 export const DEFINITION =
-  "Mockingbird is a catalog of emulators for the services your code depends on (Postgres, S3, Stripe, Twilio, Redis and more), written in isomorphic TypeScript, so each one runs in-process in Node, Bun, browsers, and Workers."
+  "Emulates is a catalog of emulators for the services your code depends on (Postgres, S3, Stripe, Twilio, Redis and more), written in isomorphic TypeScript, so each one runs in-process in Node, Bun, browsers, and Workers."
 
 /** The services the homepage headline and title name, by package suffix, in that order. */
 export const HEADLINE_SERVICES = ["stripe", "postgres", "s3", "twilio"] as const
@@ -65,7 +65,7 @@ export const EPIGRAPH = `> ${IDENTITY.tagline} Part of [${IDENTITY.name}](${IDEN
 /**
  * Opening line of a service package README (line 3): what it is, where it runs, and a link back
  * to its page on the docs site. `pack:check` requires it verbatim, from the package's
- * `mockingbird.displayName`.
+ * `emulates.displayName`.
  */
 export const serviceEpigraph = (name: string, displayName: string): string =>
   `> **${displayName} emulator** in isomorphic TypeScript: it runs in-process in ${RUNTIMES}, with no Docker and no network. Part of [${IDENTITY.name}](${IDENTITY.docs}), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](${IDENTITY.docs}/services/${name}).`
@@ -76,7 +76,7 @@ export const serviceEpigraph = (name: string, displayName: string): string =>
  */
 export const RISK_DISCLAIMER = {
   enabled: false,
-  text: "**Use at your own risk.** Mockingbird is under active development — APIs, behavior and package names may change without notice.",
+  text: "**Use at your own risk.** Emulates is under active development — APIs, behavior and package names may change without notice.",
 }
 
 export const HEADLINE = {
@@ -128,17 +128,11 @@ export const FEATURES = [
 export const FLEET = {
   title: "One config. Every emulator on its own port. One dashboard.",
   intro:
-    "A fleet runs several emulators together, for an app that talks to more than one service. One `mockingbird.json` names the emulators your app needs, and one command starts each of them on its own isolated port, with one controller to reset, snapshot and namespace them together and one dashboard for every emulator's admin UI and every notification your app sent.",
+    "A fleet runs several emulators together, for an app that talks to more than one service. One `emulates.json` names the emulators your app needs, and one command starts each of them on its own isolated port, with one controller to reset, snapshot and namespace them together and one dashboard for every emulator's admin UI and every notification your app sent.",
   guide: "docs/FLEETS.md",
-  package: "@crvouga/mockingbird-fleet",
-  /** The fleet tool, then one package per emulator the config names. */
-  packages: [
-    "@crvouga/mockingbird-fleet",
-    "@crvouga/mockingbird-service-stripe",
-    "@crvouga/mockingbird-service-twilio",
-    "@crvouga/mockingbird-service-resend",
-  ],
-  configFile: "mockingbird.json",
+  package: "emulates/fleet",
+  packages: ["emulates"],
+  configFile: "emulates.json",
   config: `{
   "control": { "port": 9000 },
   "services": {
@@ -147,7 +141,7 @@ export const FLEET = {
     "resend": { "port": 9003 }
   }
 }`,
-  serve: `npx mockingbird-fleet serve --config mockingbird.json --dashboard --ready-file ready.json
+  serve: `npx emulates serve --config emulates.json --dashboard --ready-file ready.json
 # fleet ready: http://127.0.0.1:9000/__admin/fleet
 # dashboard:   http://127.0.0.1:8790`,
   control: `# Every emulator back to its boot state, in one call
@@ -155,11 +149,11 @@ curl -X POST http://127.0.0.1:9000/__admin/fleet/namespaces/default/reset`,
   steps: [
     {
       title: "Install",
-      body: "The fleet tool and one package per emulator, as development dependencies.",
+      body: "Install emulates once as a development dependency.",
     },
     {
       title: "Declare",
-      body: '`mockingbird.json` names each emulator by its package suffix and gives it a port. `"port": 0` takes a free one.',
+      body: '`emulates.json` names each emulator by its service name and gives it a port. `"port": 0` takes a free one.',
     },
     {
       title: "Start",
@@ -178,7 +172,7 @@ curl -X POST http://127.0.0.1:9000/__admin/fleet/namespaces/default/reset`,
     {
       icon: "layers",
       title: "One config, one process",
-      body: "`mockingbird.json` is the whole stack: HTTP emulators, PostgreSQL and Redis. One command starts it and Ctrl+C stops it; a failed boot names the service and closes the rest.",
+      body: "`emulates.json` is the whole stack: HTTP emulators, PostgreSQL and Redis. One command starts it and Ctrl+C stops it; a failed boot names the service and closes the rest.",
     },
     {
       icon: "plug",
@@ -205,7 +199,7 @@ curl -X POST http://127.0.0.1:9000/__admin/fleet/namespaces/default/reset`,
   alternatives: [
     {
       title: "One emulator",
-      body: "`npx mockingbird-stripe serve --port 8787` serves a single emulator with the same admin controls. Use it when the app talks to one vendor.",
+      body: "`npx emulates-stripe serve --port 8787` serves a single emulator with the same admin controls. Use it when the app talks to one vendor.",
     },
     {
       title: "In-process, in a test",
@@ -217,14 +211,14 @@ curl -X POST http://127.0.0.1:9000/__admin/fleet/namespaces/default/reset`,
     },
     {
       title: "From code",
-      body: "`startFleet(config, { load, dashboard: true })` from `@crvouga/mockingbird-fleet` starts the same fleet inside a test runner's global setup. See [Fleets](docs/FLEETS.md#dashboard).",
+      body: "`startFleet(config, { load, dashboard: true })` from `emulates/fleet` starts the same fleet inside a test runner's global setup. See [Fleets](docs/FLEETS.md#dashboard).",
     },
   ],
 } as const
 
 /** The in-process alternative: the site and generated README share an executable Data → API → Client checkout. */
 export const QUICK_START = {
-  package: "@crvouga/mockingbird-service-stripe",
+  package: "emulates/stripe",
   ...CHECKOUT,
 }
 
@@ -245,7 +239,7 @@ export const ADMIN_CONTROLS = {
       icon: "key",
       title: "Isolation by key",
       page: "NAMESPACES",
-      body: "`x-mockingbird-namespace: worker-3` gives a request its own records, clock, random streams, faults, latency, journal and snapshots. Parallel workers share one process and never see each other.",
+      body: "`x-emulates-namespace: worker-3` gives a request its own records, clock, random streams, faults, latency, journal and snapshots. Parallel workers share one process and never see each other.",
     },
     {
       icon: "reset",
@@ -312,9 +306,9 @@ curl -X POST :8787/__admin/snapshots/base/restore`,
       file: "request",
       lang: "http",
       code: `POST /v1/charges
-x-mockingbird-namespace: worker-3
-x-mockingbird-time: 2030-01-01T00:00:00Z
-x-mockingbird-fault: status=503; delay=2s`,
+x-emulates-namespace: worker-3
+x-emulates-time: 2030-01-01T00:00:00Z
+x-emulates-fault: status=503; delay=2s`,
     },
   ],
   determinism:
@@ -333,7 +327,7 @@ export const NOTIFICATIONS = {
   guide: "docs/NOTIFICATIONS.md",
   /** Where each topic's page lives: `<pages>/<page>.md`, served at `/docs/notifications/<page>`. */
   pages: "docs/notifications",
-  package: "@crvouga/mockingbird-notifications",
+  package: "emulates/notifications",
   channels: [
     {
       icon: "message",
@@ -365,7 +359,7 @@ export const NOTIFICATIONS = {
       icon: "terminal",
       title: "Run against a fleet",
       page: "RUN_AGAINST_A_FLEET",
-      body: "`mockingbird-fleet serve --config mockingbird.json --dashboard` starts the harness with the fleet. It finds the messaging emulators, follows every namespace, and skips the rest.",
+      body: "`emulates-fleet serve --config emulates.json --dashboard` starts the harness with the fleet. It finds the messaging emulators, follows every namespace, and skips the rest.",
     },
     {
       icon: "grid",
@@ -403,8 +397,8 @@ export const NOTIFICATIONS = {
       label: "With a fleet",
       file: "terminal",
       lang: "bash",
-      code: `npx mockingbird-fleet serve \\
-  --config mockingbird.json \\
+      code: `npx emulates serve \\
+  --config emulates.json \\
   --dashboard
 # dashboard: http://127.0.0.1:8790
 # Emulators tab · Notifications tab`,
@@ -441,17 +435,17 @@ mountNotifications(panel, {
 
 export const CONTRACT = {
   intro:
-    "Every HTTP service ships an in-process `fetch`, a Node server and a CLI, runs in a fleet, and answers the same control surface in each, so a stack learns it once. Every internal path is under `/__admin` by default. Set `adminPrefix` or `serve --admin-prefix` (`MOCKINGBIRD_ADMIN_PREFIX`) to relocate the entire tree; `/health` and `/ns` aliases are removed.",
-  serve: `npx mockingbird-fleet serve --config mockingbird.json --dashboard  # recommended: every service in the config
-npx mockingbird-junction serve --port 8787                           # one service`,
+    "Every HTTP service ships an in-process `fetch`, a Node server and a CLI, runs in a fleet, and answers the same control surface in each, so a stack learns it once. Every internal path is under `/__admin` by default. Set `adminPrefix` or `serve --admin-prefix` (`EMULATES_ADMIN_PREFIX`) to relocate the entire tree; `/health` and `/ns` aliases are removed.",
+  serve: `npx emulates serve --config emulates.json --dashboard  # recommended: every service in the config
+npx emulates-junction serve --port 8787                           # one service`,
   rows: [
     [
-      "`createRuntime()` · `createServer()` (`./server`) · `mockingbird-<service> serve`",
+      "`createRuntime()` · `createServer()` (`./server`) · `emulates-<service> serve`",
       "The emulator as one runtime-neutral `fetch`, or a listening server from Node or the CLI",
     ],
     ["`GET /__admin/health`", "Unauthenticated readiness probe, outside the vendor's auth gate"],
     [
-      "`/__admin/*` (`x-mockingbird-admin-key` optional)",
+      "`/__admin/*` (`x-emulates-admin-key` optional)",
       "The [admin controls](docs/ADMIN_CONTROLS.md): reset, snapshot and restore, clock, faults, latency, a request journal, metrics with unmatched-route counts, plus service-specific routes. `GET /__admin` lists every route and header",
     ],
     [
@@ -463,11 +457,11 @@ npx mockingbird-junction serve --port 8787                           # one servi
       "The shared admin UI. An emulator can add panels or replace the document; the shell still reads the same state API. Its header fetches that service's logo, website, and docs from the docs site when the page opens",
     ],
     [
-      "`x-mockingbird-namespace`",
+      "`x-emulates-namespace`",
       "Per-request isolation: parallel workers share one process without sharing data, clocks, faults or ids",
     ],
     [
-      "`adminControls` · `--admin-controls` · `x-mockingbird-*`",
+      "`adminControls` · `--admin-controls` · `x-emulates-*`",
       "The same control document at boot, on the command line, and in request headers",
     ],
     [
@@ -488,11 +482,11 @@ npx mockingbird-junction serve --port 8787                           # one servi
   }
 }`,
   configNote:
-    "`mockingbird.json` names services by their package suffix. HTTP services, PostgreSQL and Redis share a supervisor that gives each its own port (`0` picks a free one), readiness discovery and namespace controls. Use `--ready-file` or `--ready-json` to discover endpoints and `--dashboard` for the combined admin and notifications page; see [Fleets](docs/FLEETS.md). SQLite remains an in-process engine.",
+    "`emulates.json` names services by their package suffix. HTTP services, PostgreSQL and Redis share a supervisor that gives each its own port (`0` picks a free one), readiness discovery and namespace controls. Use `--ready-file` or `--ready-json` to discover endpoints and `--dashboard` for the combined admin and notifications page; see [Fleets](docs/FLEETS.md). SQLite remains an in-process engine.",
 }
 
 export const AGENTS =
-  "Run the emulators as a fleet: install `@crvouga/mockingbird-fleet` and the service packages, write `mockingbird.json`, and start `npx mockingbird-fleet serve --config mockingbird.json --dashboard --ready-file ready.json`; read each emulator's URL from `ready.json` rather than guessing a port. Every npm package ships an agent index at `node_modules/<package>/DISCOVERY.md`. It points to the local behavior guide, exact capability matrix, machine-readable contract or compatibility evidence, public types, parity oracle, runtime introspection, and issue-reporting contract. [`llms.txt`](llms.txt) indexes those files with the parity each service declares, and the docs site publishes the same source material as markdown and JSON. When an emulator diverges from the real API, lacks a feature you call, or the vendor you need is not in the catalog, file an issue: [the filing guide](https://github.com/crvouga/mockingbird/blob/main/docs/REPORTING_ISSUES.md) gives the title format, templates and the behavior spec for feature and service requests."
+  "Run the emulators as a fleet: install `emulates`, write `emulates.json`, and start `npx emulates serve --config emulates.json --dashboard --ready-file ready.json`; read each emulator's URL from `ready.json` rather than guessing a port. Each service ships an agent index at `node_modules/emulates/<service>/DISCOVERY.md`. It points to the local behavior guide, exact capability matrix, machine-readable contract or compatibility evidence, public types, parity oracle, runtime introspection, and issue-reporting contract. [`llms.txt`](llms.txt) indexes those files with the parity each service declares, and the docs site publishes the same source material as markdown and JSON. When an emulator diverges from the real API, lacks a feature you call, or the vendor you need is not in the catalog, file an issue: [the filing guide](https://github.com/crvouga-organization/emulates/blob/main/docs/REPORTING_ISSUES.md) gives the title format, templates and the behavior spec for feature and service requests."
 
 /**
  * The pages of a guide that has them: `docs/ADMIN_CONTROLS.md` is the hub, and each control is
@@ -534,7 +528,7 @@ export const CONTROL_GROUPS = [
   {
     title: "State",
     controls: [
-      { page: "NAMESPACES", call: "x-mockingbird-namespace: <key>" },
+      { page: "NAMESPACES", call: "x-emulates-namespace: <key>" },
       { page: "RESET", call: "POST /__admin/reset" },
       { page: "SNAPSHOT_AND_RESTORE", call: "POST /__admin/snapshots/<id>/restore" },
     ],
@@ -543,7 +537,7 @@ export const CONTROL_GROUPS = [
     title: "Time",
     controls: [
       { page: "CLOCK", call: "POST /__admin/clock" },
-      { page: "CHECKPOINTS_AND_BRANCHES", call: "x-mockingbird-at: <checkpoint>" },
+      { page: "CHECKPOINTS_AND_BRANCHES", call: "x-emulates-at: <checkpoint>" },
     ],
   },
   {
@@ -559,7 +553,7 @@ export const CONTROL_GROUPS = [
       { page: "SEED_AND_DETERMINISM", call: "--seed <seed>" },
       { page: "CONTROL_DOCUMENT", call: "PUT /__admin/controls" },
       { page: "BOOT", call: "adminControls" },
-      { page: "REQUEST_HEADERS", call: "x-mockingbird-fault" },
+      { page: "REQUEST_HEADERS", call: "x-emulates-fault" },
     ],
   },
   {

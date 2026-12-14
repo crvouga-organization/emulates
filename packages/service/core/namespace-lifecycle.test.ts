@@ -4,8 +4,8 @@
  * stop at a cap with a clear error, and `GET /__admin/metrics` reports what is held.
  */
 import { describe, expect, test } from "bun:test"
-import { Database } from "@crvouga/mockingbird-service-sqlite"
-import { migrateCore } from "@crvouga/mockingbird-sqlite"
+import { Database } from "@crvouga/emulates-service-sqlite"
+import { migrateCore } from "@crvouga/emulates-sqlite"
 import { admin, create, list, mock, ns, send } from "./controls.fixture.js"
 import {
   Collection,
@@ -157,7 +157,7 @@ describe("per-namespace caps", () => {
     const refused = await create(runtime, "3", ns("w"))
     expect(refused.status).toBe(507)
     const body = (await refused.json()) as { error: { type: string; message: string } }
-    expect(body.error.type).toBe("mockingbird_admin")
+    expect(body.error.type).toBe("emulates_admin")
     expect(body.error.message).toContain("maxRecords")
     expect((await list(runtime, ns("w"))).map((note) => note.text)).toEqual(["1", "2"])
     expect((await create(runtime, "elsewhere", ns("other"))).status).toBe(200)
@@ -202,7 +202,7 @@ describe("per-namespace caps", () => {
   test("a snapshot header past maxSnapshots is refused before the request runs", async () => {
     const runtime = mock({ maxSnapshots: 1 })
     await admin(runtime, "POST", "/snapshots", { name: "a" })
-    const refused = await create(runtime, "x", { "x-mockingbird-snapshot": "b" })
+    const refused = await create(runtime, "x", { "x-emulates-snapshot": "b" })
     expect(refused.status).toBe(400)
     expect(await list(runtime)).toEqual([])
   })

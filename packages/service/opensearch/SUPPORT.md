@@ -1,4 +1,4 @@
-# Amazon OpenSearch Service (Mockingbird subset) — operation support
+# Amazon OpenSearch Service (Emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

@@ -4,10 +4,10 @@ import {
   ProviderAPI,
   type ProviderOptions,
   seedApple,
-} from "@crvouga/mockingbird-http-provider"
+} from "@crvouga/emulates-http-provider"
 import { document, operationIds, supportedOperationIds } from "./generated/openapi.js"
 
-export type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+export type { SqliteClient } from "@crvouga/emulates-sqlite"
 export const APPLE_NAMESPACE = "apple"
 export type AppleAPIOptions = ProviderOptions & { fixtures?: AppleSeedConfig }
 export class AppleAPI extends ProviderAPI {

@@ -1,12 +1,12 @@
 openapi: 3.1.0
 info:
-  title: Grafana Tempo (Mockingbird subset)
+  title: Grafana Tempo (Emulates subset)
   description: |
     The OTLP/HTTP trace receiver of Tempo's distributor and the query-frontend routes a trace
     reader calls (TraceQL search, trace by id, tag names), over one tenant-scoped store: a test
     exports spans the way its application does and reads them back as its reader does.
   version: '1'
-  x-mockingbird-upstream:
+  x-emulates-upstream:
     note: Hand-authored from Grafana's Tempo HTTP API reference
       (https://grafana.com/docs/tempo/latest/api_docs/) and Tempo's source at v3.1.0
       (pkg/api/http.go, pkg/tempopb/tempo.proto, modules/frontend); ingest follows OTLP/HTTP
@@ -22,7 +22,7 @@ paths:
     post:
       operationId: ExportTraces
       summary: OTLP/HTTP trace export (ExportTraceServiceRequest)
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -106,7 +106,7 @@ paths:
     get:
       operationId: Search
       summary: Find traces with a TraceQL query
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -161,19 +161,19 @@ paths:
       - name: tags
         in: query
         description: The logfmt tag search that predates TraceQL.
-        x-mockingbird-unsupported:
+        x-emulates-unsupported:
           reason: Only TraceQL search (`q`) is emulated; a `tags` search is refused with a 400.
         schema:
           type: string
       - name: minDuration
         in: query
-        x-mockingbird-unsupported:
+        x-emulates-unsupported:
           reason: A tag-search parameter; refused with a 400.
         schema:
           type: string
       - name: maxDuration
         in: query
-        x-mockingbird-unsupported:
+        x-emulates-unsupported:
           reason: A tag-search parameter; refused with a 400.
         schema:
           type: string
@@ -206,13 +206,13 @@ paths:
       description: Hex trace id. Up to 32 characters; a shorter id is left-padded with zeros.
       schema:
         type: string
-        x-mockingbird-resource-ref:
+        x-emulates-resource-ref:
           type: trace
           missing: 00000000000000000000000000000abc
     get:
       operationId: GetTrace
       summary: One trace by id
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -261,7 +261,7 @@ paths:
     get:
       operationId: SearchTagsV2
       summary: Attribute names seen, by scope
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -306,7 +306,7 @@ paths:
       - name: q
         in: query
         description: A TraceQL filter narrowing the tag names.
-        x-mockingbird-unsupported:
+        x-emulates-unsupported:
           reason: Filtered tag names are not emulated; a non-empty `q` is refused with a 400.
         schema:
           type: string
@@ -549,17 +549,17 @@ components:
         spanID:
           type: string
           description: 16 hex characters.
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         name:
           type: string
         startTimeUnixNano:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         durationNanos:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: opaque
         attributes:
           type: array
@@ -585,10 +585,10 @@ components:
           type: string
           description: Hex, without leading zeros unless `left_pad_trace_ids` is set (so absent
             for the all-zero id).
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: trace
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         rootServiceName:
           type: string
@@ -597,11 +597,11 @@ components:
         startTimeUnixNano:
           type: string
           description: uint64 nanoseconds as a decimal string.
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         durationMs:
           type: integer
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: opaque
         spanSet:
           $ref: '#/components/schemas/SpanSet'
@@ -632,31 +632,31 @@ components:
           properties:
             inspectedTraces:
               type: integer
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: opaque
             inspectedBytes:
               type: string
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: opaque
             inspectedSpans:
               type: string
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: opaque
             totalBlocks:
               type: integer
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: opaque
             completedJobs:
               type: integer
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: opaque
             totalJobs:
               type: integer
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: opaque
             totalBlockBytes:
               type: string
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: opaque
     WireSpan:
       type: object
@@ -667,19 +667,19 @@ components:
         traceId:
           type: string
           description: base64 of the 16 id bytes.
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         spanId:
           type: string
           description: base64 of the 8 id bytes.
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         traceState:
           type: string
         parentSpanId:
           type: string
           description: base64; absent on a root span.
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         flags:
           type: integer
@@ -693,11 +693,11 @@ components:
             for a value the enum does not name.
         startTimeUnixNano:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         endTimeUnixNano:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         attributes:
           type: array
@@ -712,7 +712,7 @@ components:
             properties:
               timeUnixNano:
                 type: string
-                x-mockingbird-volatile:
+                x-emulates-volatile:
                   kind: timestamp
               name:
                 type: string
@@ -823,21 +823,21 @@ components:
           properties:
             inspectedBytes:
               type: string
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: opaque
             totalJobs:
               type: integer
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: opaque
             completedJobs:
               type: integer
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: opaque
             totalBlocks:
               type: integer
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: opaque
             totalBlockBytes:
               type: string
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: opaque

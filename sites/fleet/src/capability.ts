@@ -58,8 +58,8 @@ export async function verify(secret: string | undefined, token: string, db = fal
 export function authorize(headers: Headers, grant: Grant) {
   const selected = templates[parseInt(grant.id.slice(10, 12), 16)]
   if (!selected) throw Error("Unknown template")
-  headers.set("x-mockingbird-template", selected)
-  headers.set("x-mockingbird-activate", String(grant.until))
-  headers.set("x-mockingbird-owner", grant.admin)
-  headers.set("x-mockingbird-retention", String(grant.days))
+  headers.set("x-emulates-template", selected)
+  headers.set("x-emulates-activate", String(grant.until))
+  headers.set("x-emulates-owner", grant.admin)
+  headers.set("x-emulates-retention", String(grant.days))
 }

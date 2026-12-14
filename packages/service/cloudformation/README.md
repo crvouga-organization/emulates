@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-cloudformation
+# emulates/cloudformation
 
-> **Amazon CloudFormation emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/cloudformation).
+> **Amazon CloudFormation emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/cloudformation).
 
 Transport scaffold for Amazon CloudFormation. ESM; Node 22+ or Bun 1.2+.
 
@@ -8,7 +8,7 @@ Transport scaffold for Amazon CloudFormation. ESM; Node 22+ or Bun 1.2+.
 
 ```ts
 import { CloudFormationClient, DescribeStacksCommand } from "@aws-sdk/client-cloudformation"
-import { createServer } from "@crvouga/mockingbird-service-cloudformation/server"
+import { createServer } from "emulates/cloudformation/server"
 
 // Test setup: start the emulator and point the AWS SDK client your application uses at it.
 const emulator = await createServer()
@@ -46,7 +46,7 @@ No vendor operations are implemented. Requests fail explicitly with `UnknownOper
 ## Install
 
 ```sh
-bun add @crvouga/mockingbird-service-cloudformation
+bun add emulates
 ```
 
 ## API

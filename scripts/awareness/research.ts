@@ -1,6 +1,6 @@
 // Read-only discovery. Keep just the public discussion IDs, dates and fixed topics.
 // Do not persist author details, copy comments into reports or treat mentions as adoption.
-const queries = ["testcontainers", "playwright email", "localstack", "mockingbird.codes"]
+const queries = ["testcontainers", "playwright email", "localstack", "emulates.dev"]
 
 export async function research(now = Date.now()) {
   const since = Math.floor(now / 1000) - 14 * 86400
@@ -26,7 +26,7 @@ export async function research(now = Date.now()) {
         if (!/^\d+$/.test(id) || findings.has(id)) continue
         const text = [item.title, item.comment_text, item.story_text, item.url].join(" ")
         if (
-          topic === "mockingbird.codes"
+          topic === "emulates.dev"
             ? !text.includes(topic)
             : !/\b(slow|latency|wait|flaky|parallel|isolation|overhead|startup|setup|docker|CI)\b/i.test(
                 text,

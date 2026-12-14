@@ -1,4 +1,4 @@
-import catalog from "virtual:mockingbird/catalog"
+import catalog from "virtual:emulates/catalog"
 import type { APIRoute } from "astro"
 import { CATEGORIES, type CategorySlug } from "../lib/categories.ts"
 import { DEFINITION } from "../lib/content.ts"
@@ -30,7 +30,7 @@ export const GET: APIRoute = () => {
       coverage: coveragePhrase(s),
       kind: s.kind,
       surfaces: s.surfaces,
-      install: `npm install -D ${s.packageName}`,
+      install: `npm install -D emulates`,
       entry: s.surfaces.inProcess
         ? `import { createRuntime } from "${s.packageName}"`
         : s.kind === "sql"

@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-emqx
+# emulates/emqx
 
-> **EMQX emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/emqx).
+> **EMQX emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/emqx).
 
 Stateful emulator of an **EMQX 5** MQTT broker for test suites and local development: an MQTT 5
 broker over TCP and WebSocket (`/mqtt`), EMQX's password and JWT authentication with JWT ACLs,
@@ -9,7 +9,7 @@ client needs (`POST /api/v5/publish`, `DELETE /api/v5/clients/{clientid}`). It r
 process on OS-assigned ports, with no installed broker, Docker, or native binary, and session
 expiry follows a clock the suite moves instead of waiting.
 
-- Operation coverage (HTTP): [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/emqx/SUPPORT.md)
+- Operation coverage (HTTP): [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/emqx/SUPPORT.md)
 - No EMQX broker was available as an oracle, so behaviour follows the
   [MQTT 5.0 specification](https://docs.oasis-open.org/mqtt/mqtt/v5.0/os/mqtt-v5.0-os.html), the
   [EMQX documentation](https://docs.emqx.com/en/emqx/latest/) and the EMQX 5.8.6 source. What
@@ -18,11 +18,11 @@ expiry follows a clock the suite moves instead of waiting.
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-emqx
+npm install -D emulates
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-emqx serve` or `createServer` from `./server` (Node and Bun). `createRuntime`
+`npx emulates-emqx serve` or `createServer` from `./server` (Node and Bun). `createRuntime`
 (the default entry) is portable: it serves the REST API over `fetch` and MQTT through
 `runtime.attach`, with no listener.
 
@@ -32,7 +32,7 @@ Point the app's MQTT URL at `mqttUrl` (or `wsUrl`), its EMQX API origin at `url`
 API key, MQTT user and JWT secret you configured here.
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-emqx/server"
+import { createServer } from "emulates/emqx/server"
 import mqtt from "mqtt"
 
 const emqx = await createServer({
@@ -75,7 +75,7 @@ await emqx.close() // closes every listener and drops every client
 ```
 
 ```bash
-npx mockingbird-emqx serve --port 8850 --mqtt-port 1883 \
+npx emulates-emqx serve --port 8850 --mqtt-port 1883 \
   --api-key test-key:test-secret --mqtt-user service:service-password \
   --jwt-secret test-jwt-secret --no-match deny
 ```
@@ -158,7 +158,7 @@ forced: `{"operationId": "MqttConnect", "effect": "connack", "params": {"reasonC
 
 ### Namespaces
 
-Parallel workers isolate themselves by namespace. HTTP: `x-mockingbird-namespace`, a
+Parallel workers isolate themselves by namespace. HTTP: `x-emulates-namespace`, a
 `/__admin/ns/<name>` prefix on the API origin, or by API key
 (`PUT /__admin/credentials {"credentials": {"<api key>": "<namespace>"}}`). MQTT: the WebSocket
 URL `ws://…/__admin/ns/<name>/mqtt`, or the same credential map keyed by the CONNECT's username,
@@ -208,4 +208,4 @@ Taken from the EMQX 5.8.6 source or left open, not observed on a broker:
 | `document`, `operationIds`, `supportedOperationIds` | values | The REST contract and its operation ids. |
 | `createServer`, `connectStream`, `serveTarget`, `DEFAULT_PORT`, `DEFAULT_MQTT_PORT` (`./server`) | Node | Serve HTTP, WebSocket and TCP (`{url, mqttUrl, mqttPort, wsUrl, runtime, close()}`; options add `port`, `mqttPort`, `host`, `sweepMs`); an in-process MQTT stream; the `serve` CLI target; ports 8850 and 1883. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).

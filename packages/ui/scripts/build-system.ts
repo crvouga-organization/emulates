@@ -1,7 +1,7 @@
 /**
  * Bundle the System harness's React view (src/system-view.tsx) into dist/system-view.js, over the
  * module tsc emitted: React, react-dom, HeroUI and the shared components inlined as one minified
- * ES module, so `@crvouga/mockingbird-ui/system` keeps working in an app that installs neither
+ * ES module, so `@crvouga/emulates-ui/system` keeps working in an app that installs neither
  * React nor HeroUI (they stay optional peers). `mountSystemHarness` imports it lazily, so nothing
  * of it loads until a harness mounts. The stylesheet stays an import of the sibling
  * dist/styles.js, so it ships once. Run after build-css.ts and tsc (`bun run build`).
