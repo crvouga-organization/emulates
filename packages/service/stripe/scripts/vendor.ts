@@ -1451,7 +1451,11 @@ export type OperationConfig = {
 const OPERATIONS: Record<string, OperationConfig> = {
   // customers
   PostCustomers: { safe: true },
-  GetCustomers: { safe: true },
+  GetCustomers: {
+    safe: true,
+    reason:
+      "Out-of-range integer limits return a list. Clamping page lengths to 1–100 is a best guess, not oracle-verified.",
+  },
   GetCustomersSearch: { safe: true },
   GetCustomersCustomer: { safe: true },
   PostCustomersCustomer: { safe: true },

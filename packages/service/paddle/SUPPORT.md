@@ -8,7 +8,7 @@ Generated from `openapi.yaml`; do not edit by hand.
 
 | operationId | route | emulator | parity | notes |
 | --- | --- | --- | --- | --- |
-| `ListCustomers` | `GET /customers` | ✅ supported | ✅ | Best guess, not oracle-verified. Zero uses the default page size. Negative or fractional page sizes are invalid requests. |
+| `ListCustomers` | `GET /customers` | ✅ supported | ✅ | Zero uses the default page size. Negative or fractional page sizes are invalid requests. |
 | `CreateCustomer` | `POST /customers` | ✅ supported | ⚠️ unsafe (opt-in) |  |
 | `GetCustomer` | `GET /customers/{customer_id}` | ✅ supported | ✅ |  |
 | `UpdateCustomer` | `PATCH /customers/{customer_id}` | ✅ supported | ⚠️ unsafe (opt-in) |  |
@@ -27,17 +27,17 @@ Generated from `openapi.yaml`; do not edit by hand.
 | `GetProduct` | `GET /products/{product_id}` | ✅ supported | ✅ |  |
 | `UpdateProduct` | `PATCH /products/{product_id}` | ✅ supported | ⚠️ unsafe (opt-in) |  |
 | `ListPrices` | `GET /prices` | ✅ supported | ✅ |  |
-| `CreatePrice` | `POST /prices` | ✅ supported | ⚠️ unsafe (opt-in) | Best guess, not oracle-verified. Free trials return interval, frequency and requires_payment_method, which defaults to true. |
+| `CreatePrice` | `POST /prices` | ✅ supported | ⚠️ unsafe (opt-in) | Free trials return interval, frequency and requires_payment_method, which defaults to true. |
 | `GetPrice` | `GET /prices/{price_id}` | ✅ supported | ✅ |  |
 | `UpdatePrice` | `PATCH /prices/{price_id}` | ✅ supported | ⚠️ unsafe (opt-in) |  |
-| `ListTransactions` | `GET /transactions` | ✅ supported | ✅ | Best guess, not oracle-verified. Invalid status tokens produce invalid_field. |
+| `ListTransactions` | `GET /transactions` | ✅ supported | ✅ | Invalid status tokens produce invalid_field. |
 | `CreateTransaction` | `POST /transactions` | ✅ supported | ⚠️ unsafe (opt-in) |  |
 | `PreviewTransaction` | `POST /transactions/preview` | ✅ supported | ✅ |  |
 | `GetTransaction` | `GET /transactions/{transaction_id}` | ✅ supported | ✅ |  |
 | `UpdateTransaction` | `PATCH /transactions/{transaction_id}` | ✅ supported | ⚠️ unsafe (opt-in) |  |
 | `GetTransactionInvoice` | `GET /transactions/{transaction_id}/invoice` | ✅ supported | ✅ |  |
 | `ReviseTransaction` | `POST /transactions/{transaction_id}/revise` | ❌ unsupported | — | Invoice revision (customer, business and address corrections on billed transactions) is not modelled. |
-| `ListSubscriptions` | `GET /subscriptions` | ✅ supported | ✅ | Best guess, not oracle-verified. Invalid status tokens produce bad_request. |
+| `ListSubscriptions` | `GET /subscriptions` | ✅ supported | ✅ | Invalid status tokens produce bad_request. |
 | `GetSubscription` | `GET /subscriptions/{subscription_id}` | ✅ supported | ✅ |  |
 | `UpdateSubscription` | `PATCH /subscriptions/{subscription_id}` | ✅ supported | ⚠️ unsafe (opt-in) | Best guess, not oracle-verified: interval changes reset the billing period; immediate modes charge additions in full without proration. |
 | `PreviewSubscriptionUpdate` | `PATCH /subscriptions/{subscription_id}/preview` | ❌ unsupported | — | Update previews (proration credit/charge summaries) are not modelled; apply the update instead. |

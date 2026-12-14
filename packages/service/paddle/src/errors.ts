@@ -14,7 +14,7 @@ export const errorBody = (
     type: status >= 500 ? "api_error" : "request_error",
     code,
     detail,
-    documentation_url: `https://developer.paddle.com/errors/shared/${code}`,
+    documentation_url: `https://developer.paddle.com/v1/errors/shared/${code}`,
     ...(errors ? { errors } : {}),
   },
   meta: { request_id: requestId },

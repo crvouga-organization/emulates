@@ -48,7 +48,7 @@ export const paginate = <T extends { id: string }>(
   if (rawPerPage !== undefined) {
     if (typeof rawPerPage !== "string" || !/^\d+$/.test(rawPerPage)) {
       throw new PaddleError(400, "bad_request", "Invalid request.", [
-        { field: "per_page", message: "must be an unsigned integer" },
+        { field: "per_page", message: "invalid input" },
       ])
     }
     const parsed = Number(rawPerPage)

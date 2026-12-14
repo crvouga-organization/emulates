@@ -85,8 +85,11 @@ function eventInvoice(value: Json): Json {
             details.proration ??
             object(parent.invoice_item_details).proration ??
             null,
-          type:
-            item.type ??
+          // Legacy prorations are invoice items, but their Basil parent is the
+          // subscription item. Retain the separate proration and price comparisons.
+          type: item.type === "invoiceitem" && item.proration === true && item.subscription_item
+            ? "subscription"
+            : item.type ??
             (parent.type === "subscription_item_details"
               ? "subscription"
               : parent.type === "invoice_item_details"

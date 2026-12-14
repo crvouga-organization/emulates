@@ -23,7 +23,7 @@ paths:
       operationId: ListCustomers
       x-mockingbird:
         supported: true
-        reason: "Best guess, not oracle-verified. Zero uses the default page size. Negative or fractional page sizes are invalid requests."
+        reason: "Zero uses the default page size. Negative or fractional page sizes are invalid requests."
         parity:
           enabled: true
           safe: true
@@ -668,7 +668,7 @@ paths:
       operationId: CreatePrice
       x-mockingbird:
         supported: true
-        reason: "Best guess, not oracle-verified. Free trials return interval, frequency and requires_payment_method, which defaults to true."
+        reason: "Free trials return interval, frequency and requires_payment_method, which defaults to true."
         parity:
           enabled: true
           safe: false
@@ -749,7 +749,7 @@ paths:
       operationId: ListTransactions
       x-mockingbird:
         supported: true
-        reason: "Best guess, not oracle-verified. Invalid status tokens produce invalid_field."
+        reason: "Invalid status tokens produce invalid_field."
         parity:
           enabled: true
           safe: true
@@ -1008,7 +1008,7 @@ paths:
       operationId: ListSubscriptions
       x-mockingbird:
         supported: true
-        reason: "Best guess, not oracle-verified. Invalid status tokens produce bad_request."
+        reason: "Invalid status tokens produce bad_request."
         parity:
           enabled: true
           safe: true

@@ -431,16 +431,22 @@ export class PaddleAPI implements FetchAPI {
   private statusFilter(
     context: OperationContext,
     allowed: readonly string[] = ["active", "archived"],
-    errorCode: "bad_request" | "invalid_field" = "invalid_field",
+    resource?: "transactions" | "subscriptions",
   ): Set<string> | undefined {
     const values = listParam(context.query.status)
     if (values === undefined) return undefined
     const unknown = values.find((v) => !allowed.includes(v))
     if (unknown !== undefined) {
-      const errors = [{ field: "status", message: `status: ${unknown} is not a valid status` }]
-      if (errorCode === "bad_request")
-        throw new PaddleError(400, errorCode, "Invalid request.", errors)
-      throw invalidField(errors)
+      if (resource === "subscriptions")
+        throw new PaddleError(400, "bad_request", "Invalid request.", [
+          {field:"status",message:"must be one of [inactive trialing active past_due past_due canceled paused]"},
+        ])
+      if (resource === "transactions")
+        throw invalidField([{
+          field: `querystring.status[${values.indexOf(unknown)}]`,
+          message: `must be one of the following values: ${allowed.join("|")}. provided: ${unknown}`,
+        }])
+      throw invalidField([{ field: "status", message: `status: ${unknown} is not a valid status` }])
     }
     return new Set(values)
   }
@@ -1632,14 +1638,8 @@ export class PaddleAPI implements FetchAPI {
     const customerIds = listParam(context.query.customer_id)
     const subscriptionIds = listParam(context.query.subscription_id)
     const statuses = this.statusFilter(context, [
-      "draft",
-      "ready",
-      "billed",
-      "paid",
-      "completed",
-      "canceled",
-      "past_due",
-    ])
+      "paid","completed","ready","billed","draft","canceled","past_due",
+    ], "transactions")
     const origins = listParam(context.query.origin)
     const collectionMode = str(context.query.collection_mode)
     const invoiceNumbers = listParam(context.query.invoice_number)
@@ -2340,7 +2340,7 @@ export class PaddleAPI implements FetchAPI {
     const statuses = this.statusFilter(
       context,
       ["active", "canceled", "past_due", "paused", "trialing"],
-      "bad_request",
+      "subscriptions",
     )
     const collectionMode = str(context.query.collection_mode)
     const actions = listParam(context.query.scheduled_change_action)

@@ -66,7 +66,7 @@ describe("the service contract", () => {
       type: "request_error",
       code: "authentication_malformed",
       detail: "Authentication header included, but incorrectly formatted.",
-      documentation_url: "https://developer.paddle.com/errors/shared/authentication_malformed",
+      documentation_url: "https://developer.paddle.com/v1/errors/shared/authentication_malformed",
     })
     const unknown = await call("/customers/ctm_00000000000000000000000000")
     expect(unknown.status).toBe(404)
@@ -74,7 +74,7 @@ describe("the service contract", () => {
       type: "request_error",
       code: "not_found",
       detail: "Entity ctm_00000000000000000000000000 not found",
-      documentation_url: "https://developer.paddle.com/errors/shared/not_found",
+      documentation_url: "https://developer.paddle.com/v1/errors/shared/not_found",
     })
     expect(unknown.headers.get("x-mockingbird")).toMatch(/^paddle@.+; ns=default$/)
     const invalid = await json<ErrorEnvelope>("/customers", { body: { name: "No email" } })
@@ -391,7 +391,7 @@ describe("hardening", () => {
       const result = await call(`/customers?per_page=${size}`)
       expect(result.status).toBe(400)
       expect(await result.json()).toMatchObject({
-        error: { code: "bad_request", errors: [{ field: "per_page" }] },
+        error: { code: "bad_request", errors: [{ field: "per_page", message: "invalid input" }] },
       })
     }
   })

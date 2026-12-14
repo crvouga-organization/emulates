@@ -487,9 +487,9 @@ See [Stripe currencies](https://docs.stripe.com/currencies) and the
 Paginated lists require integer `limit` values. [List customers](https://docs.stripe.com/api/customers/list?api-version=2024-06-20)
 clamps integers below 1 or above 100 to the nearest bound. Other lists refuse out-of-range
 values with 400 `invalid_request_error` and `param: "limit"`. Customer clamping is a
-**best guess, not oracle-verified** based on the historical implementation and live reports
-#1243–1246, which showed a different response envelope for each out-of-range limit.
-The reports omitted the actual page contents.
+**best guess, not oracle-verified** for nonempty pages. The [sandbox run](https://github.com/crvouga-organization/mockingbird/actions/runs/49254803135)
+confirmed successful empty lists at limits 0, -1, 101 and 1000. A 101-customer local fixture
+checks the assumed page lengths.
 HTTP Basic authentication takes the API key as its username (empty password), and resolves
 accounts and credential namespaces identically to Bearer authentication. Invalid encodings are
 refused. Invalid keys return a 401 with a masked identifier and no error code. The long
@@ -498,8 +498,8 @@ Keys of 12 characters or fewer are fully masked.
 
 Pre-Basil [recurring prices](https://docs.stripe.com/api/prices/object?api-version=2024-06-20)
 include `aggregate_usage: null` for licensed plans, including nested subscription and invoice
-prices. The exact key set is a **best guess, not oracle-verified** from the Stripe SDK and the
-first differing price in #1240–1242. These reports do not confirm the rest of the billing walk.
+prices. The sandbox returned this field with a null value for the daily licensed price
+on API version `2024-06-20`.
 
 ### Proration and deferred renewal invoices
 

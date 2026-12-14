@@ -35,7 +35,7 @@ const harness = () => {
     })
   return { runtime, stripe, raw, seed }
 }
-const setup = async (stripe: Stripe, trial = false) => {
+const setup = async (stripe: Stripe, trial = false, interval: "month" | "day" = "month") => {
   const clock = await stripe.testHelpers.testClocks.create({ frozen_time: 1_800_000_000 })
   const customer = await stripe.customers.create({ test_clock: clock.id })
   const method = await stripe.paymentMethods.attach("pm_card_visa", { customer: customer.id })
@@ -46,12 +46,12 @@ const setup = async (stripe: Stripe, trial = false) => {
     product_data: { name: "Plan" },
     unit_amount: 700,
     currency: "usd",
-    recurring: { interval: "month" },
+    recurring: { interval },
   })
   const subscription = await stripe.subscriptions.create({
     customer: customer.id,
     items: [{ price: price.id }],
-    ...(trial ? { trial_period_days: 7 } : {}),
+    ...(trial ? { trial_period_days: interval === "day" ? 1 : 7 } : {}),
   })
   const advance = (time: number) =>
     stripe.testHelpers.testClocks.advance(clock.id, { frozen_time: time })
@@ -59,6 +59,32 @@ const setup = async (stripe: Stripe, trial = false) => {
 }
 
 describe("reported Stripe audit regressions", () => {
+  for (const trial of [false,true]) {
+    test(`#1241–1242 daily renewals publish one draft and one collection update (trial=${trial})`, async () => {
+      const { stripe } = harness()
+      const { subscription, advance } = await setup(stripe, trial, "day")
+      await advance(subscription.current_period_end + 60)
+      await advance(subscription.current_period_end + 3660)
+      const events = (await stripe.events.list({limit:100})).data
+      expect(events.filter(e=>e.type==="customer.subscription.updated")).toHaveLength(1)
+      expect(events.filter(e=>e.type==="invoice.upcoming")).toHaveLength(0)
+      expect(events.filter(e=>e.type==="invoice.updated")).toHaveLength(1)
+      expect(events.filter(e=>e.type==="invoice.created")).toHaveLength(2)
+      expect(events.filter(e=>e.type==="invoice.paid")).toHaveLength(2)
+    })
+  }
+  test("#1240 a same-period upgrade emits one subscription change and invoice item prorations", async () => {
+    const {stripe}=harness()
+    const { subscription, advance, price }=await setup(stripe,false,"day")
+    const replacement=await stripe.prices.create({product:price.product as string,unit_amount:1400,currency:"usd",recurring:{interval:"day"}})
+    await advance(subscription.current_period_start+43200)
+    const next=await stripe.subscriptions.update(subscription.id,{items:[{id:subscription.items.data[0]?.id as string,price:replacement.id}],proration_behavior:"always_invoice"})
+    const invoice=await stripe.invoices.retrieve(next.latest_invoice as string)
+    expect(invoice.lines.data.map(line=>line.type)).toEqual(["invoiceitem","invoiceitem"])
+    const updates=(await stripe.events.list({type:"customer.subscription.updated"})).data
+    expect(updates).toHaveLength(1)
+    expect(updates[0]?.data.object).toMatchObject({latest_invoice:invoice.id})
+  })
   test("#1240–1242 pre-Basil prices expose aggregate_usage at every depth", async () => {
     const { stripe, raw } = harness()
     const { price, subscription } = await setup(stripe)
@@ -220,7 +246,7 @@ describe("reported Stripe audit regressions", () => {
       statusCode: 400,
       code: "amount_too_small",
       param: undefined,
-      message: "The Checkout Session's total amount due must add up to at least $0.50 usd.",
+      message: "The Checkout Session's total amount due must add up to at least $0.50 usd",
     })
     expect((await make(50)).amount_total).toBe(50)
     expect((await make(0)).amount_total).toBe(0)

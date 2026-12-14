@@ -267,21 +267,17 @@ renewal, and refund → approval → transaction readback, including webhook con
 - Transaction and subscription status filters validate every comma-separated value against
   their documented enums ([transactions](https://developer.paddle.com/api-reference/transactions/list-transactions),
   [subscriptions](https://developer.paddle.com/api-reference/subscriptions/list-subscriptions)).
-  The [live comparison](https://github.com/crvouga-organization/mockingbird/actions/runs/49229481123)
-  identifies a different detail for transactions, a different code for subscriptions and
-  malformed page sizes, and a different response shape for zero. It omits the payloads.
-  Our **best guess, not oracle-verified** is that transactions return 400
-  [`invalid_field`](https://developer.paddle.com/errors/shared/invalid_field), while subscriptions
-  and negative or fractional page sizes return 400
-  [`bad_request`](https://developer.paddle.com/errors/shared/bad_request) with field errors.
-  Zero selects the [default customer page size](https://developer.paddle.com/api-reference/customers/list-customers)
+  The [sandbox comparison](https://github.com/crvouga-organization/mockingbird/actions/runs/49255140830)
+  returned 400 [`invalid_field`](https://developer.paddle.com/errors/shared/invalid_field)
+  for invalid transactions and 400 [`bad_request`](https://developer.paddle.com/errors/shared/bad_request)
+  for invalid subscriptions and negative or fractional page sizes. Zero selects the
+  [default customer page size](https://developer.paddle.com/api-reference/customers/list-customers)
   of 50. The malformed authorization response uses Paddle's
   [documented detail](https://developer.paddle.com/errors/shared/authentication_malformed).
 - [Trial prices](https://developer.paddle.com/api-reference/prices/create-price) default
-  `trial_period.requires_payment_method` to true and preserve an explicit false. Updating
-  the billing interval leaves the trial intact. Returning only the interval, frequency and
-  payment method flag for free trials is a **best guess, not oracle-verified**. Paid trial
-  pricing is outside this emulator's coverage.
+  `trial_period.requires_payment_method` to true and preserve an explicit false. The sandbox
+  confirmed the default and retained the trial on a monthly-to-annual update. Explicit false
+  is covered locally. Paid trial pricing is outside this emulator's coverage.
 - [Subscription webhook docs](https://developer.paddle.com/webhooks/subscriptions/subscription-created)
   explicitly exclude `management_urls`. API/admin links remain emulator placeholders, without
   expiry or a hosted portal; the [subscription API](https://developer.paddle.com/api-reference/subscriptions/get-subscription)

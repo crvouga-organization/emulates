@@ -60,8 +60,11 @@ walks create an isolated test clock, customer, test card and daily prices:
 - Trial signup compares a zero-amount invoice, conversion to active, and the first paid invoice.
 
 The runner polls the vendor test clock until ready, with a bounded deadline. It also compares
-Checkout at 0/49/50 USD cents, Basic and Bearer access to the same customer, invalid list limits,
-an unknown parameter and bad credentials. Test-mode keys are mandatory; production keys and
+Checkout at 0/49/50 USD cents, Basic and Bearer access to the same customer, out-of-range
+customer list limits, an unknown parameter and bad credentials. The list requests use
+`created[lt]=1` to compare the complete empty-list envelope without reading unrelated customers.
+Package tests check the returned page lengths against 101 synthetic customers.
+Test-mode keys are mandatory. Production keys and
 nonvendor destinations are refused. Redirects are disabled and individual requests time out.
 
 Stripe billing events come from the existing `stripe listen` receiver on the live side and the
@@ -82,9 +85,10 @@ covers the fields declared in the corpus, not every possible vendor response att
 Paddle API calls pin Billing v1 and use `sandbox-api.paddle.com`. The positive sequence creates a
 product and monthly price with a fourteen-day trial, changes that **catalog price** to annual,
 retrieves it, and archives both resources. This does not start a subscription. Negative sequences
-compare complete error bodies for invalid transaction/subscription filters, nonpositive or
-fractional page sizes, and malformed authentication. Request IDs are removed. Overflow is a
-positive case: [Paddle documents that values above the maximum are capped](https://developer.paddle.com/api-reference/products/list-products),
+compare complete error bodies for invalid transaction/subscription filters, negative or
+fractional page sizes, and malformed authentication. Request IDs are removed. The zero-size
+case compares the effective page size, keeping sandbox customer records out of the comparison.
+For overflow, [Paddle documents that values above the maximum are capped](https://developer.paddle.com/api-reference/products/list-products),
 so `per_page=201` must return `meta.pagination.per_page=200`, not an invented error.
 
 GitHub uses an explicit empty token allowlist in the emulator. Its permissive compatibility
