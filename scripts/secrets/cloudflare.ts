@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto"
+import { createHash, generateKeyPairSync, privateDecrypt } from "node:crypto"
 import { join } from "node:path"
 import { preflight, SetupError } from "../../sites/fleet/preflight.ts"
 import { REPO } from "../release/lib.ts"
@@ -140,6 +140,8 @@ async function verifyStored(): Promise<Result> {
       throw new SetupError("The read-only workflow is not available on main or this branch.")
   }
   console.log(`Checking saved credentials in GitHub Actions on ${ref}…`)
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 3072 })
+  const identity_public_key = publicKey.export({ format: "der", type: "spki" }).toString("base64")
   const dispatch = await run(
     [
       "gh",
@@ -154,7 +156,9 @@ async function verifyStored(): Promise<Result> {
       "--jq",
       ".workflow_run_id",
     ],
-    { stdin: JSON.stringify({ ref, inputs: { check_credentials_only: true } }) },
+    {
+      stdin: JSON.stringify({ ref, inputs: { check_credentials_only: true, identity_public_key } }),
+    },
   )
   const id = dispatch.stdout
   if (!dispatch.ok || !/^\d+$/.test(id))
@@ -176,6 +180,25 @@ async function verifyStored(): Promise<Result> {
   ])
   const logs = await run(["gh", "run", "view", id, "--repo", REPO, "--log"])
   // Never forward arbitrary workflow output to the terminal.
+  const sealed = logs.stdout.match(/CLOUDFLARE_IDENTITY=([a-zA-Z0-9+/=]+)/)?.[1]
+  if (sealed) {
+    const { scope, id, name } = JSON.parse(
+      privateDecrypt(
+        { key: privateKey, oaepHash: "sha256" },
+        Buffer.from(sealed, "base64"),
+      ).toString(),
+    )
+    if ((scope === "user" || scope === "account") && /^[a-f0-9]{32}$/.test(id)) {
+      console.log(
+        `Cloudflare ${scope} token · ${name ? JSON.stringify(name) : "name unavailable"} · ID ${id}`,
+      )
+      console.log(
+        scope === "user"
+          ? "https://dash.cloudflare.com/profile/api-tokens"
+          : "https://dash.cloudflare.com/?to=/:account/api-tokens",
+      )
+    }
+  }
   const code = logs.stdout.match(
     /CLOUDFLARE_CHECK=(passed|zone|account|billing|limits|worker)\b/,
   )?.[1] as Result | undefined

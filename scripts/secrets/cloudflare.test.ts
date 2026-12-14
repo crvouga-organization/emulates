@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test"
+import { generateKeyPairSync, privateDecrypt } from "node:crypto"
 import { preflight } from "../../sites/fleet/preflight.ts"
+import { sealedIdentity } from "../../sites/fleet/token-identity.ts"
 import { receipt, upsert, wizard } from "./cloudflare.ts"
 
 const account = "a".repeat(32)
@@ -170,4 +172,30 @@ test("explicit rotation validates before upserting only the token and rechecks G
     true,
   )
   expect(steps).toEqual(["preflight", "update", "verify"])
+})
+
+test("private wizard identifies user and account tokens even without permission to read names", async () => {
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 3072 })
+  const key = publicKey.export({ format: "der", type: "spki" }).toString("base64")
+  const id = "b".repeat(32)
+  for (const scope of ["user", "account"]) {
+    const request = async (url: string) => {
+      if (scope === "account" && url.includes("/user/")) return new Response(null, { status: 403 })
+      if (url.endsWith("/verify"))
+        return Response.json({ success: true, result: { id, status: "active" } })
+      if (scope === "account") return new Response(null, { status: 403 })
+      return Response.json({
+        success: true,
+        result: { id, name: "Test deployment", policies: ["private"] },
+      })
+    }
+    const sealed = await sealedIdentity("fixture", account, key, request as typeof fetch)
+    const data = JSON.parse(
+      privateDecrypt(
+        { key: privateKey, oaepHash: "sha256" },
+        Buffer.from(sealed ?? "", "base64"),
+      ).toString(),
+    )
+    expect(data).toEqual(scope === "user" ? { scope, id, name: "Test deployment" } : { scope, id })
+  }
 })
