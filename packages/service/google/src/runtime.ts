@@ -1,4 +1,5 @@
 import {
+  jsonRes,
   type RuntimeOptions,
   type ServiceRuntime,
   createRuntime as serviceRuntime,
@@ -23,6 +24,32 @@ export function createRuntime(options: GoogleRuntimeOptions = {}): GoogleRuntime
     ...options,
     name: GOOGLE_NAMESPACE,
     document,
+    admin: (runtime) => ({
+      "POST /google/session": ({ body, namespace }) => {
+        if (
+          !body ||
+          typeof body !== "object" ||
+          !("email" in body) ||
+          typeof body.email !== "string" ||
+          !body.email ||
+          !("auth_time" in body)
+        )
+          return jsonRes(400, {
+            code: "mockingbird_control_invalid",
+            message: "Expected email and auth_time",
+          })
+        const { store } = runtime.instance(namespace)
+        const authTime = body.auth_time === "now" ? Math.floor(store.now() / 1000) : body.auth_time
+        if (authTime !== null && (typeof authTime !== "number" || !Number.isSafeInteger(authTime)))
+          return jsonRes(400, {
+            code: "mockingbird_control_invalid",
+            message: "Expected integer epoch seconds, now or null",
+          })
+        store.meta.insert(`google.oauth.session:${body.email}`, { authTime })
+        runtime.checkpoint(namespace)
+        return jsonRes(200, { simulated: true, auth_time: authTime })
+      },
+    }),
     create: ({ sqlite, namespace, publicNamespace, adminPrefix, clock, rng }) =>
       new GoogleAPI({
         sqlite,

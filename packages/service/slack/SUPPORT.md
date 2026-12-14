@@ -2,15 +2,15 @@
 
 Generated from `openapi.yaml`; do not edit by hand.
 
-- operations in spec: **75**
-- supported by the emulator: **75**
+- operations in spec: **80**
+- supported by the emulator: **80**
 - parity enabled: **21**
 
 | operationId | route | emulator | parity | notes |
 | --- | --- | --- | --- | --- |
 | `PostIncomingWebhook` | `POST /services/{team}/{bot}/{secret}` | ✅ supported | ⚠️ unsafe (opt-in) |  |
-| `ChatPostMessage` | `POST /api/chat.postMessage` | ✅ supported | ⚠️ unsafe (opt-in) |  |
-| `ChatUpdate` | `POST /api/chat.update` | ✅ supported | ⚠️ unsafe (opt-in) |  |
+| `ChatPostMessage` | `POST /api/chat.postMessage` | ✅ supported | ⚠️ unsafe (opt-in) | Optional strict thread validation is a best guess, not oracle-verified. |
+| `ChatUpdate` | `POST /api/chat.update` | ✅ supported | ⚠️ unsafe (opt-in) | Text-only edits remove blocks, per Slack docs. Best guess, not oracle-verified. |
 | `ChatPostEphemeral` | `POST /api/chat.postEphemeral` | ✅ supported | ⚠️ unsafe (opt-in) |  |
 | `ChatGetPermalinkGet` | `GET /api/chat.getPermalink` | ✅ supported | ✅ |  |
 | `ChatGetPermalink` | `POST /api/chat.getPermalink` | ✅ supported | ✅ |  |
@@ -27,7 +27,7 @@ Generated from `openapi.yaml`; do not edit by hand.
 | `UsersLookupByEmail` | `POST /api/users.lookupByEmail` | ✅ supported | ✅ |  |
 | `FilesInfoGet` | `GET /api/files.info` | ✅ supported | ✅ |  |
 | `FilesInfo` | `POST /api/files.info` | ✅ supported | ✅ |  |
-| `ViewsOpen` | `POST /api/views.open` | ✅ supported | ⚠️ unsafe (opt-in) |  |
+| `ViewsOpen` | `POST /api/views.open` | ✅ supported | ⚠️ unsafe (opt-in) | Scripted interactions are a best guess, not oracle-verified. |
 | `AppsConnectionsOpen` | `POST /api/apps.connections.open` | ✅ supported | ⚠️ unsafe (opt-in) |  |
 | `GET /` | `GET /` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
 | `GET /api/files.list` | `GET /api/files.list` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
@@ -53,17 +53,21 @@ Generated from `openapi.yaml`; do not edit by hand.
 | `POST /api/conversations.archive` | `POST /api/conversations.archive` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
 | `POST /api/conversations.close` | `POST /api/conversations.close` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
 | `POST /api/conversations.create` | `POST /api/conversations.create` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
-| `POST /api/conversations.history` | `POST /api/conversations.history` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
+| `GET /api/conversations.history` | `GET /api/conversations.history` | ✅ supported | ❌ disabled | Slack Web API docs, best guess, not oracle-verified. |
+| `POST /api/conversations.history` | `POST /api/conversations.history` | ✅ supported | ❌ disabled | Slack Web API docs, best guess, not oracle-verified. |
+| `GET /api/conversations.info` | `GET /api/conversations.info` | ✅ supported | ❌ disabled | Slack Web API docs, best guess, not oracle-verified. |
 | `POST /api/conversations.info` | `POST /api/conversations.info` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
 | `POST /api/conversations.invite` | `POST /api/conversations.invite` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
 | `POST /api/conversations.kick` | `POST /api/conversations.kick` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
 | `POST /api/conversations.leave` | `POST /api/conversations.leave` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
 | `POST /api/conversations.list` | `POST /api/conversations.list` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
 | `POST /api/conversations.mark` | `POST /api/conversations.mark` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
+| `GET /api/conversations.members` | `GET /api/conversations.members` | ✅ supported | ❌ disabled | Slack Web API docs, best guess, not oracle-verified. |
 | `POST /api/conversations.members` | `POST /api/conversations.members` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
 | `POST /api/conversations.open` | `POST /api/conversations.open` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
 | `POST /api/conversations.rename` | `POST /api/conversations.rename` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
-| `POST /api/conversations.replies` | `POST /api/conversations.replies` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
+| `GET /api/conversations.replies` | `GET /api/conversations.replies` | ✅ supported | ❌ disabled | Slack Web API docs, best guess, not oracle-verified. |
+| `POST /api/conversations.replies` | `POST /api/conversations.replies` | ✅ supported | ❌ disabled | Slack Web API docs, best guess, not oracle-verified. |
 | `POST /api/conversations.setPurpose` | `POST /api/conversations.setPurpose` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
 | `POST /api/conversations.setTopic` | `POST /api/conversations.setTopic` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
 | `POST /api/conversations.unarchive` | `POST /api/conversations.unarchive` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
@@ -74,6 +78,7 @@ Generated from `openapi.yaml`; do not edit by hand.
 | `POST /api/pins.add` | `POST /api/pins.add` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
 | `POST /api/pins.remove` | `POST /api/pins.remove` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
 | `POST /api/team.info` | `POST /api/team.info` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
+| `GET /api/users.list` | `GET /api/users.list` | ✅ supported | ❌ disabled | Slack Web API docs, best guess, not oracle-verified. |
 | `POST /api/users.list` | `POST /api/users.list` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
 | `POST /api/users.profile.set` | `POST /api/users.profile.set` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
 | `POST /api/users.setPresence` | `POST /api/users.setPresence` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |

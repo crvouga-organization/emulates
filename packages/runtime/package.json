@@ -7,6 +7,9 @@
   "sideEffects": false,
   "files": [
     "dist",
+    "examples/agy.mjs",
+    "examples/usage.ts",
+    "examples/README.md",
     "README.md"
   ],
   "main": "./dist/index.js",

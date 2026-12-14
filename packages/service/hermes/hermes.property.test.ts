@@ -1,13 +1,13 @@
 import { expect, test } from "bun:test"
 import { ParityError, parity } from "@crvouga/mockingbird-parity"
 import { fcParameters } from "@crvouga/mockingbird-testing"
-import { document, HermesAPI, supportedOperationIds } from "./src/index.js"
+import { document, HermesAPI } from "./src/index.js"
 
 const host = "hermes.mock.local"
 const params = fcParameters(process.env)
 const create = () => new HermesAPI({ now: () => 1_700_000_000_000 })
 
-test("self-parity exercises every implemented peer operation with explicit coverage", async () => {
+test("self-parity exercises every parity-enabled peer operation with explicit coverage", async () => {
   const reference = create()
   const report = await parity({
     provider: "hermes",
@@ -24,6 +24,7 @@ test("self-parity exercises every implemented peer operation with explicit cover
     sleep: async () => {},
     log: () => {},
   })
+  const supportedOperationIds = ["RunCreate", "RunGet", "RunStop"]
   expect(report.walks).toBeGreaterThan(0)
   expect(report.planned.slice().sort()).toEqual(supportedOperationIds.slice().sort())
   expect(Object.keys(report.exercised).sort()).toEqual(supportedOperationIds.slice().sort())

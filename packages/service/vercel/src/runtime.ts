@@ -16,12 +16,25 @@ export type VercelRuntimeOptions = Pick<
   | "journalSize"
   | "maxCheckpoints"
 > &
-  Pick<VercelAPIOptions, "fixtures" | "baseUrl" | "tokens">
+  Pick<VercelAPIOptions, "deploymentWebhook" | "fixtures" | "baseUrl" | "tokens">
 export type VercelRuntime = ServiceRuntime<VercelAPI>
 export function createRuntime(options: VercelRuntimeOptions = {}): VercelRuntime {
   return serviceRuntime({
     ...options,
     name: VERCEL_NAMESPACE,
+    presets: {
+      deployment_read_forbidden: {
+        description: "Fail one deployment enrichment read independently of webhook delivery",
+        rules: [
+          {
+            operationId: "GET /v13/deployments/:idOrUrl",
+            count: 1,
+            status: 403,
+            body: { error: { code: "forbidden", message: "Access denied" } },
+          },
+        ],
+      },
+    },
     document,
     create: ({ sqlite, namespace, publicNamespace, adminPrefix, clock, rng }) =>
       new VercelAPI({
@@ -31,6 +44,7 @@ export function createRuntime(options: VercelRuntimeOptions = {}): VercelRuntime
         adminPrefix,
         now: clock.now,
         random: rng.next,
+        ...(options.deploymentWebhook ? { deploymentWebhook: options.deploymentWebhook } : {}),
         ...(options.fixtures ? { fixtures: options.fixtures } : {}),
         ...(options.baseUrl ? { baseUrl: options.baseUrl } : {}),
         ...(options.tokens ? { tokens: options.tokens } : {}),

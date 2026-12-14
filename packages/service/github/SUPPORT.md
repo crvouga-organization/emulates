@@ -2,8 +2,8 @@
 
 Generated from `openapi.yaml`; do not edit by hand.
 
-- operations in spec: **239**
-- supported by the emulator: **239**
+- operations in spec: **243**
+- supported by the emulator: **243**
 - parity enabled: **9**
 
 | operationId | route | emulator | parity | notes |
@@ -244,6 +244,10 @@ Generated from `openapi.yaml`; do not edit by hand.
 | `POST /settings/connections/applications/:client_id/revoke` | `POST /settings/connections/applications/{client_id}/revoke` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
 | `PUT /repos/:owner/:repo/actions/workflows/:workflow_id/disable` | `PUT /repos/{owner}/{repo}/actions/workflows/{workflow_id}/disable` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
 | `PUT /repos/:owner/:repo/actions/workflows/:workflow_id/enable` | `PUT /repos/{owner}/{repo}/actions/workflows/{workflow_id}/enable` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
+| `GET /repos/:owner/:repo/pulls/:pull_number/merge` | `GET /repos/{owner}/{repo}/pulls/{pull_number}/merge` | ✅ supported | ❌ disabled | Synthetic merge state based on GitHub REST 2026-03-10. Best guess, not oracle-verified. |
 | `PUT /repos/:owner/:repo/pulls/:pull_number/merge` | `PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
 | `PUT /repos/:owner/:repo/pulls/:pull_number/reviews/:review_id/dismissals` | `PUT /repos/{owner}/{repo}/pulls/{pull_number}/reviews/{review_id}/dismissals` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
 | `PUT /repos/:owner/:repo/pulls/:pull_number/update-branch` | `PUT /repos/{owner}/{repo}/pulls/{pull_number}/update-branch` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
+| `POST /graphql` | `POST /graphql` | ✅ supported | ❌ disabled | Synthetic fixtures based on GitHub documentation. Best guess, not oracle-verified. |
+| `POST /repos/:owner/:repo/actions/runs/:run_id/rerun-failed-jobs` | `POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs` | ✅ supported | ❌ disabled | Synthetic fixtures based on GitHub documentation. Best guess, not oracle-verified. |
+| `GET /:owner/:repo/releases/download/:tag/:name` | `GET /{owner}/{repo}/releases/download/{tag}/{name}` | ✅ supported | ❌ disabled | Synthetic fixtures based on GitHub documentation. Best guess, not oracle-verified. |

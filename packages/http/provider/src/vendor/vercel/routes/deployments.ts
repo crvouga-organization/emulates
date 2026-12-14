@@ -140,14 +140,14 @@ function targetKey(target: VercelDeployment["target"]): "production" | "preview"
   return "preview";
 }
 
-function upsertProjectDeploymentRefs(vs: VercelStore, projectId: number, dep: VercelDeployment): void {
+export function upsertProjectDeploymentRefs(vs: VercelStore, projectId: number, dep: VercelDeployment): void {
   const project = vs.projects.get(projectId);
   if (!project) return;
   const createdAt = new Date(dep.created_at).getTime();
   const entry = { id: dep.uid, url: dep.url, state: dep.state, createdAt };
   const latest = [{ ...entry }, ...project.latestDeployments.filter((d) => d.id !== dep.uid)];
   const targets = { ...project.targets };
-  targets[targetKey(dep.target)] = { ...entry };
+  if (dep.readyState === "READY") targets[targetKey(dep.target)] = { ...entry };
   vs.projects.update(project.id, { latestDeployments: latest, targets });
 }
 
@@ -269,6 +269,21 @@ function deleteDeploymentCascade(vs: VercelStore, dep: VercelDeployment): void {
 
 export function deploymentsRoutes({ app, store, baseUrl }: RouteContext): void {
   const vs = getVercelStore(store);
+
+  // Registration records a destination for the local sink. No HTTP request is sent here.
+  app.post("/v1/webhooks", async (c) => {
+    if (!c.get("authUser")) return vercelErr(c, 401, "not_authenticated", "Authentication required");
+    const scope = resolveTeamScope(c, vs);
+    if (!scope) return vercelErr(c, 400, "bad_request", "Unknown team");
+    const body = await parseJsonBody(c);
+    if (typeof body.url !== "string" || !URL.canParse(body.url) || !/^https?:\/\//.test(body.url) ||
+        !Array.isArray(body.events) || body.events.length !== 1 || body.events[0] !== "deployment.error") {
+      return vercelErr(c, 400, "bad_request", "Expected an HTTP callback URL and only deployment.error");
+    }
+    const hook = { id: generateUid("hook"), url: body.url, events: body.events, accountId: scope.accountId, createdAt: store.now() };
+    store.meta.insert("vercel:hook:" + hook.id, hook);
+    return c.json(hook, 201);
+  });
 
   app.patch("/v12/deployments/:id/cancel", async (c) => {
     const auth = c.get("authUser");
@@ -428,6 +443,7 @@ export function deploymentsRoutes({ app, store, baseUrl }: RouteContext): void {
     const gitSource = parseGitSource(body.gitSource);
     const source = gitSource ? "git" : "cli";
 
+    const scripted = store.meta.has("vercel:fail-next");
     const dep = vs.deployments.insert({
       uid,
       name,
@@ -435,15 +451,15 @@ export function deploymentsRoutes({ app, store, baseUrl }: RouteContext): void {
       projectId: project.uid,
       source,
       target,
-      readyState: "READY",
+      readyState: scripted ? "BUILDING" : "READY",
       readySubstate: null,
-      state: "READY",
+      state: scripted ? "BUILDING" : "READY",
       creatorId: user.uid,
       inspectorUrl,
       meta,
       gitSource,
       buildingAt: t,
-      readyAt: t,
+      readyAt: scripted ? null : t,
       canceledAt: null,
       errorCode: null,
       errorMessage: null,
@@ -451,19 +467,22 @@ export function deploymentsRoutes({ app, store, baseUrl }: RouteContext): void {
       functions: null,
       routes: null,
       plan: "hobby",
-      aliasAssigned: true,
+      aliasAssigned: !scripted,
       aliasError: null,
       bootedAt: t,
     });
 
-    vs.deploymentAliases.insert({
+    if (scripted) {
+      store.meta.insert("vercel:pending:" + dep.uid, store.meta.get("vercel:fail-next"));
+      store.meta.delete("vercel:fail-next");
+    } else vs.deploymentAliases.insert({
       uid: generateUid("als"),
       alias: url,
       deploymentId: dep.uid,
       projectId: project.uid,
     });
 
-    if (target === "production") {
+    if (!scripted && target === "production") {
       vs.deploymentAliases.insert({
         uid: generateUid("als"),
         alias: productionProjectAlias(project.name, baseUrl),
@@ -478,7 +497,7 @@ export function deploymentsRoutes({ app, store, baseUrl }: RouteContext): void {
       uid: generateUid("bld"),
       deploymentId: dep.uid,
       entrypoint: "api/index.ts",
-      readyState: "READY",
+      readyState: scripted ? "BUILDING" : "READY",
       output: [],
       readyStateAt: t,
       fingerprint: generateUid("fgp"),
@@ -497,7 +516,7 @@ export function deploymentsRoutes({ app, store, baseUrl }: RouteContext): void {
     };
     pushEvent("created", "Deployment created");
     pushEvent("building", "Building");
-    pushEvent("ready", "Deployment ready");
+    if (!scripted) pushEvent("ready", "Deployment ready");
 
     const filesIn = body.files;
     if (Array.isArray(filesIn)) {

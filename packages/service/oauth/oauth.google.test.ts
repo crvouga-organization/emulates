@@ -6,7 +6,7 @@
  * https://developers.google.com/identity/oauth2/web/reference/js-reference
  */
 import { describe, expect, test } from "bun:test"
-import { decodeJwt } from "jose"
+import { createLocalJWKSet, decodeJwt, jwtVerify } from "jose"
 import { createRuntime, OAuthAPI, type Provider } from "./src/index.js"
 
 const origin = "https://identity.test"
@@ -88,6 +88,63 @@ const exchange = (api: OAuthAPI, code: string, redirectUri = callback) =>
   )
 const emailOf = async (api: OAuthAPI, code: string) =>
   decodeJwt(((await (await exchange(api, code)).json()) as { id_token: string }).id_token).email
+
+test("#1144 Google v2 userinfo uses the same grant, identity and revocation as OIDC", async () => {
+  const runtime = createRuntime({ provider: "google", accounts, clients: [client] })
+  const api = runtime.instance()
+  const code = await signIn(new Browser(api), "alice")
+  const tokens = await (await exchange(api, code)).json()
+  const jwks = await (await api.fetch(new Request(`${origin}/oauth2/v3/certs`))).json()
+  const { payload } = await jwtVerify(tokens.id_token, createLocalJWKSet(jwks), {
+    issuer: origin,
+    audience: client.id,
+  })
+  const read = (path: string, instance = api) =>
+    instance.fetch(
+      new Request(origin + path, { headers: { authorization: `Bearer ${tokens.access_token}` } }),
+    )
+  const v2 = "/oauth2/v2/userinfo"
+  const profile = await (await read(v2)).json()
+  expect(profile).toMatchObject({
+    id: payload.sub,
+    email: "alice@example.com",
+    verified_email: true,
+    name: "Alice Admin",
+    hd: "example.com",
+  })
+  expect(profile).not.toHaveProperty("sub")
+  expect(profile).not.toHaveProperty("email_verified")
+  expect(await (await read("/oauth2/v3/userinfo")).json()).toMatchObject({
+    sub: payload.sub,
+    email_verified: true,
+  })
+  expect((await read(v2, runtime.instance("other"))).status).toBe(401)
+  const revoked = await api.fetch(
+    new Request(`${origin}/revoke`, {
+      method: "POST",
+      body: new URLSearchParams({
+        client_id: client.id,
+        client_secret: client.secret,
+        token: tokens.access_token,
+      }),
+    }),
+  )
+  expect(revoked.ok).toBe(true)
+  for (const path of [v2, "/v1/userinfo", "/oauth2/v3/userinfo"])
+    expect((await read(path)).status).toBe(401)
+})
+
+test("#1144 Google v2 userinfo omits unrequested fields and unassigned hosted domains", async () => {
+  const api = make()
+  const code = await signIn(new Browser(api), "carol", { scope: "openid" })
+  const tokens = await (await exchange(api, code)).json()
+  const user = await api.fetch(
+    new Request(`${origin}/oauth2/v2/userinfo`, {
+      headers: { authorization: `Bearer ${tokens.access_token}` },
+    }),
+  )
+  expect(await user.json()).toEqual({ id: decodeJwt(tokens.id_token).sub })
+})
 
 describe("Google prompt validation", () => {
   test("rejects prompt=login and prompt=login select_account with invalid_request", async () => {

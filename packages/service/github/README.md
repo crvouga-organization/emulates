@@ -8,6 +8,33 @@ create/get/list/update are implemented. Unsupported features return emulator-onl
 [API_EVIDENCE.md](API_EVIDENCE.md) pins the source and distinguishes research from
 runtime verification. [SUPPORT.md](SUPPORT.md) is generated from the contract.
 
+## Pull requests, deployments and Actions fixtures
+
+These additions are a **best guess, not oracle-verified**. See
+[compatibility notes](COMPATIBILITY.md) and [executable examples](github.scenarios.test.ts).
+On a commit in `POST /__admin/github/repositories`, set
+`files: [{filename: "src/example.ts", patch: "@@ -1 +1 @@\n-old\n+new\n"}]` for a
+head-specific modified-file fixture. The pull's files route and
+`Accept: application/vnd.github.diff` share those hunks. Omission gives an empty diff.
+
+After seeding the repository, POST JSON to `/__admin/github/scenarios` with
+`owner`, `repo`, and one of these objects. IDs in responses are local to the namespace.
+
+| Scenario fields | Effect |
+| --- | --- |
+| `{kind:"workflow",name:"CI",path:".github/workflows/ci.yml",jobs:[{name:"build",conclusion:"failure"},{name:"deploy",needs:["build"],conclusion:"skipped"},{name:"lint",conclusion:"success"}]}` | Register an active workflow. List dependencies before their dependents. |
+| `{kind:"advance",run_id:1}` | Move a queued attempt to in progress, then call again to finish with configured outcomes. |
+| `{kind:"thread",pull_number:1,path:"a.ts",line:2,comments:[{login:"ci[bot]",body:"Review"}]}` | Attach an unresolved review thread to an existing pull. |
+| `{kind:"status",sha,context:"legacy",state:"success",target_url:"https://example.test"}` | Append a legacy status. The latest value per context joins REST check runs. |
+| `{kind:"deployment",sha,environment:"preview"}` | Return a `deployment_id` with no latest status yet. |
+| `{kind:"deployment_status",deployment_id,state:"SUCCESS",environment_url:"https://example.test"}` | Replace the latest status. The URL is optional. |
+
+Dispatch `POST /repos/{owner}/{repo}/actions/workflows/ci.yml/dispatches` with
+`{"ref":"topic"}` and pass the returned `workflow_run_id` to the advance control.
+Read attempts from `actions/runs/{id}` and `actions/runs/{id}/jobs`.
+`POST /graphql` supports review threads and resolution, pull head check contexts and
+commit deployments. See the tests for complete queries and mutation variables.
+
 ## Install
 
 ```sh
@@ -154,9 +181,8 @@ These changes are **best guess, not oracle-verified** for the reported cases. Th
 [API_EVIDENCE.md](API_EVIDENCE.md) records the official 2026-03-10 sources and local
 regressions. Existing bounded live ref/PR evidence does not verify these new behaviors.
 
-No Git transport, real commit creation, token issuance, GitHub App identity,
-branch protection, repository rules, merge execution or outgoing notification is
-provided. Seeded ancestry does not prove a real repository's contents. No
+The fixture operates on local state without Git transport or live GitHub writes.
+Seeded ancestry does not prove a real repository's contents. No
 expected-old-SHA or universal pull-request idempotency guarantee is added.
 Use synthetic fixture names only; journal records omit bodies and credential/query
 values. Package tests require no GitHub account or network service.
@@ -200,9 +226,18 @@ An empty body string clears the description and returns null. Head is not an upd
 are repository-scoped; id/node_id stay stable. The reduced response includes
 head/base names, repository identity and SHAs. Open PRs resolve current branch tips;
 closed PRs retain the last captured tips until explicitly updated. PR timestamps
-track create/update calls, not background provider events. Mergeability and merge
-commit SHA stay null; merged stays false. Author identity, comments, labels,
-reviews, merge execution and provider event propagation are not modeled.
+track create/update calls. `GET .../pulls/{number}/commits` lists commits reachable
+from the head after excluding the base and all of its ancestors. The pull's
+`commits` field reports the full count. The list exposes at most 250 commits.
+
+`PUT .../pulls/{number}/merge` simulates a merge by creating a local commit,
+advancing the base branch, closing the pull and setting `merged`, `merged_at` and
+`merge_commit_sha`. Pass the expected head in `sha` to reject a stale merge with
+409. This does not perform a Git tree merge, detect content conflicts or run CI.
+`GET .../pulls/{number}/merge` returns an empty 204 after success, or 404 for
+open, closed-unmerged and missing pulls. To test reconciliation after a lost
+response, apply the `github_pr_merge_accepted_drop` fault preset before the PUT,
+then use the GET probe and compare the pull's merge SHA with the branch tip.
 
 An open PR for the same head/base yields422 with a PullRequest/custom validation
 error. Consumer-private operation IDs and Idempotency-Key never deduplicate creates.

@@ -115,6 +115,12 @@ function sync(path: string, expected: string): void {
 }
 
 function oracleFor(name: string): Discovery["oracle"] {
+  if (["anthropic", "langfuse", "hugging-face", "expo-push", "fal", "higgsfield"].includes(name))
+    return {
+      kind: "Synthetic HTTP fixtures",
+      command: `bun run --cwd packages/service/${name} test`,
+      note: "Local consumer scenarios only. No live vendor comparison.",
+    }
   if (
     [
       "vercel",

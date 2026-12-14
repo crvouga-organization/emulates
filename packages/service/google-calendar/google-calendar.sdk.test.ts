@@ -56,6 +56,12 @@ describe("googleapis SDK drop-in", () => {
         },
       })
       expect(updated.data.sequence).toBe(1)
+      const patched = await cal.events.patch({
+        calendarId: "primary",
+        eventId: id,
+        requestBody: { summary: "Edited" },
+      })
+      expect(patched.data.summary).toBe("Edited")
       expect(
         (await cal.events.list({ calendarId: "primary", singleEvents: true, orderBy: "startTime" }))
           .data.items,

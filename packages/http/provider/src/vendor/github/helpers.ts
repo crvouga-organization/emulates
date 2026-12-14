@@ -666,12 +666,13 @@ export function formatRelease(release: GitHubRelease, store: GitHubStore, baseUr
     created_at: release.created_at,
     published_at: release.published_at,
     author: author ? formatUser(author, baseUrl) : null,
-    assets: assets.map((a) => formatReleaseAsset(a, repo, baseUrl)),
+    assets: assets.map((a) => formatReleaseAsset(a, repo, baseUrl, store)),
     body: release.body,
   };
 }
 
-export function formatReleaseAsset(asset: GitHubReleaseAsset, repo: GitHubRepo, baseUrl: string) {
+export function formatReleaseAsset(asset: GitHubReleaseAsset, repo: GitHubRepo, baseUrl: string, gh: GitHubStore) {
+  const tag = gh.releases.get(asset.release_id)!.tag_name;
   const repoUrl = `${baseUrl}/repos/${repo.full_name}`;
   const uploader = null;
   return {
@@ -687,7 +688,7 @@ export function formatReleaseAsset(asset: GitHubReleaseAsset, repo: GitHubRepo, 
     download_count: asset.download_count,
     created_at: asset.created_at,
     updated_at: asset.updated_at,
-    browser_download_url: `${baseUrl}/${repo.full_name}/releases/download/${asset.name}`,
+    browser_download_url: `${baseUrl}/${repo.full_name}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(asset.name)}`,
   };
 }
 

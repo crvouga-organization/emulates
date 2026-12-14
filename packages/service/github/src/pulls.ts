@@ -28,6 +28,7 @@ export type PullRequest = {
   merged_at: string | null
   mergeable: boolean | null
   merge_commit_sha: string | null
+  commits: number
   maintainer_can_modify: boolean
   head: Branch
   base: Branch
@@ -68,10 +69,13 @@ export class GitHubPulls {
   }
   private project(pr: PullRequest): PullRequest {
     if (pr.state === "closed") return pr
+    const head = this.branch(pr.head.repo, pr.head.ref)
+    const base = this.branch(pr.base.repo, pr.base.ref)
     return {
       ...pr,
-      head: this.branch(pr.head.repo, pr.head.ref),
-      base: this.branch(pr.base.repo, pr.base.ref),
+      head,
+      base,
+      commits: this.state.pullCommitCount(base.repo, head.sha, base.sha),
     }
   }
   private entries(repo: Repository) {
@@ -166,6 +170,7 @@ export class GitHubPulls {
         merged_at: null,
         mergeable: null,
         merge_commit_sha: null,
+        commits: this.state.pullCommitCount(repo, head.sha, base.sha),
         maintainer_can_modify: input.maintainer_can_modify !== false,
         head,
         base,
@@ -183,8 +188,11 @@ export class GitHubPulls {
       if (input.base !== undefined && (typeof input.base !== "string" || !input.base))
         invalid("base")
       const state = input.state ?? before.state
-      const head = this.branch(repo, before.head.ref)
-      const base = this.branch(repo, typeof input.base === "string" ? input.base : before.base.ref)
+      if (before.merged && (state === "open" || input.base !== undefined)) invalid("state")
+      const head = before.merged ? before.head : this.branch(repo, before.head.ref)
+      const base = before.merged
+        ? before.base
+        : this.branch(repo, typeof input.base === "string" ? input.base : before.base.ref)
       if (state === "open" && (before.state === "closed" || input.base !== undefined))
         this.checkPair(repo, head, base, number)
       const now = new Date(Math.floor(this.now() / 1000) * 1000).toISOString().replace(".000Z", "Z")
@@ -193,6 +201,7 @@ export class GitHubPulls {
         state,
         head,
         base,
+        commits: this.state.pullCommitCount(repo, head.sha, base.sha),
         updated_at: now,
         title: typeof input.title === "string" ? input.title : before.title,
         body: typeof input.body === "string" ? input.body || null : before.body,
@@ -288,7 +297,30 @@ export const pullHandlers = (
         const number = Number(params.pull_number)
         if (kind !== "create" && (!Number.isSafeInteger(number) || number < 1))
           throw new PullError(404, "Not Found")
-        if (kind === "get") return jsonRes(200, pulls.get(repo, number))
+        if (kind === "get") {
+          const pull = pulls.get(repo, number)
+          if (
+            request.headers
+              .get("accept")
+              ?.split(",")
+              .some(
+                (item) =>
+                  item.split(";")[0]?.trim().toLowerCase() === "application/vnd.github.diff",
+              )
+          ) {
+            const files = state.commit(repo.owner.login, repo.name, pull.head.sha)?.files ?? []
+            const diff = files
+              .map(
+                ({ filename, patch }) =>
+                  `diff --git a/${filename} b/${filename}\n--- a/${filename}\n+++ b/${filename}\n${patch}${patch.endsWith("\n") ? "" : "\n"}`,
+              )
+              .join("")
+            return new Response(diff, {
+              headers: { "content-type": "application/vnd.github.diff; charset=utf-8" },
+            })
+          }
+          return jsonRes(200, pull)
+        }
         if (body.kind === "invalid") throw new PullError(400, "Problems parsing JSON")
         if (body.kind === "json" && !record(body.value)) invalid("body")
         if (body.kind !== "empty" && body.kind !== "json")

@@ -1,9 +1,11 @@
 import { Collection } from "@crvouga/mockingbird-service"
 import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+import { RunControls } from "./controls.js"
+import { RunEvents } from "./events.js"
 import { canonicalFingerprintInput, sha256 } from "./fingerprint.js"
+import { type HermesFixtures, invalid, type Scope } from "./fixtures.js"
 import { HermesError, type HermesRuns, type RunRecord, record, terminal } from "./runs.js"
 
-type Scope = { profile: string; identity: string }
 type Owner = { scope: string; keyed: boolean; local: boolean; alive: boolean }
 type Reservation = {
   fingerprint: string
@@ -30,6 +32,8 @@ const defaultScope: Scope = { profile: "default", identity: "unauthenticated-tes
 
 /** Explicit synthetic listener/profile scope; never derive identity from credentials. */
 export class HermesIdempotency {
+  readonly events: RunEvents
+  private readonly controls: RunControls
   private readonly settings: Collection<Scope>
   private readonly reservations: Collection<Reservation>
   private readonly owners: Collection<Owner>
@@ -39,7 +43,10 @@ export class HermesIdempotency {
     namespace: string,
     private readonly runs: HermesRuns,
     private readonly now: () => number = Date.now,
+    private readonly options: HermesFixtures = {},
   ) {
+    this.events = new RunEvents(sqlite, namespace, now)
+    this.controls = new RunControls(sqlite, namespace, now)
     this.settings = new Collection(sqlite, namespace, "hermes-scope")
     this.reservations = new Collection(sqlite, namespace, "hermes-idempotency")
     this.owners = new Collection(sqlite, namespace, "hermes-owners")
@@ -86,6 +93,7 @@ export class HermesIdempotency {
     return { cacheRemoved: this.cacheSweep(this.now() / 1000), simulated: true }
   }
   private cacheSweep(at: number): number {
+    this.events.sweep()
     let removed = 0
     for (const { id, value } of this.runs.records.list()) {
       if (
@@ -105,7 +113,15 @@ export class HermesIdempotency {
   private persist(previous: RunRecord, next: RunRecord, fields: unknown): void {
     const changedPayload =
       record(fields) &&
-      ["output", "error", "usage", "pending_steer", "session_id"].some((key) => key in fields)
+      [
+        "output",
+        "error",
+        "usage",
+        "pending_steer",
+        "session_id",
+        "execution_generation",
+        "pending_controls",
+      ].some((key) => key in fields)
     if (previous.status === next.status && !terminal(next.status) && !changedPayload) return
     const stored = this.reservation(next.run_id)
     if (stored)
@@ -121,9 +137,16 @@ export class HermesIdempotency {
       if (terminal(value.status.status) && value.updatedAt < before) this.reservations.delete(id)
     }
   }
-  async get(id: string): Promise<RunRecord> {
+  async get(id: string, scope?: string): Promise<RunRecord> {
     this.sweepDue()
-    return this.hydrate(id, await this.scope())
+    const run = this.hydrate(id, scope ?? (await this.scope()))
+    if (this.controls.expire(run)) this.save(run)
+    return run
+  }
+  private save(run: RunRecord) {
+    run.updated_at = this.now() / 1000
+    this.runs.records.update(run.run_id, run)
+    this.persist(run, run, { session_id: run.session_id })
   }
   private hydrate(id: string, scope: string): RunRecord {
     const cached = this.runs.records.get(id)
@@ -141,14 +164,56 @@ export class HermesIdempotency {
     }
     return status
   }
+  async adminGet(id: string) {
+    const owner = this.options.identities
+      ? (this.owners.get(id) ?? this.reservation(id)?.value.owner)
+      : undefined
+    return this.get(id, owner?.scope)
+  }
   async observe(id: string, body: unknown): Promise<RunRecord> {
-    const previous = await this.get(id)
-    const next = this.runs.observe(id, body)
-    this.persist(previous, next, body)
+    await this.adminGet(id)
+    if (!record(body)) return invalid()
+    const next = this.sqlite.transaction(() => {
+      const previous = this.runs.get(id)
+      if (previous.status === "unknown")
+        throw new HermesError(409, "Resolve the unknown admission first", "admission_unknown")
+      const fields = { ...body }
+      delete fields.pending_controls
+      delete fields.execution_generation
+      const run = this.runs.observe(id, fields)
+      this.controls.observe(run, body)
+      this.runs.records.update(id, run)
+      this.persist(previous, run, body)
+      return run
+    })
+    if (this.options.profile && terminal(next.status)) this.events.settle(next)
     return next
   }
-  async stop(id: string): Promise<RunRecord | { run_id: string; status: "stopping" }> {
-    const current = await this.get(id)
+  control(
+    id: string,
+    scope: string,
+    kind: "approval" | "clarify" | "steer" | "resolve",
+    body: unknown,
+  ) {
+    const run = this.hydrate(id, scope)
+    if (this.controls.expire(run)) this.save(run)
+    const result =
+      kind === "steer"
+        ? this.controls.steer(run, body)
+        : kind === "resolve"
+          ? this.controls.resolve(run, body)
+          : this.controls.answer(run, kind, body)
+    this.save(run)
+    if (terminal(run.status)) this.events.settle(run)
+    return result
+  }
+  async stop(
+    id: string,
+    scope?: string,
+  ): Promise<RunRecord | { run_id: string; status: "stopping" }> {
+    const current = await this.get(id, scope)
+    if (current.status === "unknown")
+      throw new HermesError(409, "Resolve the unknown admission first", "admission_unknown")
     if (terminal(current.status)) return current
     if (!this.owners.get(id)?.local)
       throw new HermesError(
@@ -157,6 +222,8 @@ export class HermesIdempotency {
         "run_not_active",
       )
     const next = this.runs.observe(id, { status: "stopping", last_event: "run.stopping" })
+    this.controls.observe(next, {})
+    this.runs.records.update(id, next)
     this.persist(current, next, {})
     return { run_id: id, status: "stopping" }
   }
@@ -192,6 +259,7 @@ export class HermesIdempotency {
     raw: string,
     key: string,
     memoryKey: string,
+    requestScope?: string,
   ): Promise<{ run: RunRecord; replayed: boolean }> {
     this.sweepDue()
     let body: unknown
@@ -206,8 +274,8 @@ export class HermesIdempotency {
         "Idempotency-Key must be 1-255 visible ASCII characters",
         "invalid_idempotency_key",
       )
-    this.runs.validate(body)
-    const scopePromise = this.scope()
+    const validated = this.runs.validate(body)
+    const scopePromise = requestScope ?? this.scope()
     const fingerprintPromise = key
       ? sha256(canonicalFingerprintInput(raw, memoryKey))
       : Promise.resolve("")
@@ -228,7 +296,35 @@ export class HermesIdempotency {
           )
         return { run: this.hydrate(existing.runId, scope), replayed: true }
       }
+      const capacity = this.options.capacity ?? 0
+      const canonical = this.options.profile === "v0.22.5"
+      if (capacity || canonical) {
+        const active = this.runs.records.list({ where: (run) => !terminal(run.status) })
+        if (
+          canonical &&
+          active.some(
+            ({ id, value }) =>
+              value.status === "unknown" &&
+              value.session_id === validated.session_id &&
+              this.owners.get(id)?.scope === scope,
+          )
+        )
+          throw new HermesError(409, "Resolve the unknown admission first", "admission_unknown")
+        if (capacity && active.length >= capacity)
+          throw new HermesError(
+            429,
+            `Too many concurrent runs (max ${capacity})`,
+            "rate_limit_exceeded",
+            "rate_limit_error",
+          )
+      }
       const run = this.runs.create(body)
+      if (canonical) {
+        run.admission_id = `admission_${run.run_id}`
+        run.execution_generation = 1
+        run.pending_controls = []
+        this.runs.records.update(run.run_id, run)
+      }
       const owner = { scope, keyed: Boolean(key), local: true, alive: true }
       this.owners.insert(run.run_id, owner)
       if (key)

@@ -17,6 +17,11 @@ import {
 import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
 import type { Hono } from "hono"
 import { document, type SupportedOperationId } from "./generated/openapi.js"
+import { Installations, type PlaneInstallation } from "./installations.js"
+import { PlaneWiki } from "./wiki.js"
+
+export type { PlaneInstallation } from "./installations.js"
+
 import {
   DEFAULT_STATES,
   type PlaneAttachment,
@@ -57,6 +62,7 @@ export { DEFAULT_STATES, uuidFrom } from "./state.js"
 export const PLANE_NAMESPACE = "plane"
 
 export type PlaneAPIOptions = APIOptions & {
+  installations?: readonly PlaneInstallation[]
   adminPrefix?: string
   publicNamespace?: string
   /** Initial per-namespace settings (API keys, rate limit, fixed projects). */
@@ -97,6 +103,7 @@ export class PlaneAPI implements FetchAPI {
   readonly app: Hono
   readonly sqlite: SqliteClient
   readonly state: PlaneState
+  readonly wiki: PlaneWiki
   private readonly adminPrefix: string
   private readonly publicNamespace: string
   private readonly multipart = new WeakMap<Request, FormData>()
@@ -110,7 +117,43 @@ export class PlaneAPI implements FetchAPI {
     const namespace = options.namespace ?? PLANE_NAMESPACE
     this.now = options.now ?? (() => Date.now())
     this.state = new PlaneState(sqlite, namespace, options.settings ?? {})
+    this.wiki = new PlaneWiki(sqlite, namespace, this.now)
+    const installations = new Installations(
+      sqlite,
+      namespace,
+      options.installations ?? [],
+      this.now,
+    )
+    const prefix =
+      this.publicNamespace && this.publicNamespace !== "default"
+        ? `${this.adminPrefix}/ns/${encodeURIComponent(this.publicNamespace)}`
+        : ""
     const handlers = defineOperations<SupportedOperationId>({
+      InstallationToken: (context) => installations.exchange(context),
+      ListWorkspacePages: (context) => this.paginate(context, this.wiki.list(context)),
+      ListProjectPages: (context) => {
+        this.project(context)
+        return this.paginate(context, this.wiki.list(context))
+      },
+      GetWorkspacePage: (context) => this.wiki.detail(context),
+      GetProjectPage: (context) => {
+        this.project(context)
+        return this.wiki.detail(context)
+      },
+      UpdateWorkspacePage: (context) => this.wiki.detail(context),
+      UpdateProjectPage: (context) => {
+        this.project(context)
+        return this.wiki.detail(context)
+      },
+      ReplaceWorkspacePage: (context) => this.wiki.detail(context),
+      ReplaceProjectPage: (context) => {
+        this.project(context)
+        return this.wiki.detail(context)
+      },
+      ListCollections: (context) => jsonRes(200, this.wiki.listGroups(context.params.slug ?? "")),
+      ListCollectionPages: (context) => this.paginate(context, this.wiki.list(context), 50),
+      GetWorkspaceAsset: (context) => this.wiki.lookup(context, prefix),
+      DownloadWorkspaceAsset: (context) => this.wiki.download(context),
       CreateAttachment: (context) => this.createAttachment(context),
       UploadAttachment: (context) => this.uploadAttachment(context),
       ConfirmAttachment: (context) => this.confirmAttachment(context),
@@ -173,11 +216,22 @@ export class PlaneAPI implements FetchAPI {
         throw error
       },
       before: (context) => {
-        if (context.operation.operationId === "UploadAttachment") return undefined
-        const key = apiKeyCredential(context.request)
+        if (
+          ["UploadAttachment", "InstallationToken", "DownloadWorkspaceAsset"].includes(
+            context.operation.operationId,
+          )
+        )
+          return undefined
+        const apiKey = apiKeyCredential(context.request)
+        const key =
+          apiKey ??
+          (context.request.headers.has("authorization")
+            ? installations.authorize(context)
+            : undefined)
+        if (key instanceof Response) return key
         if (!key) return jsonRes(401, { detail: "Authentication credentials were not provided." })
         const settings = this.state.current()
-        if (settings.apiKeys.length > 0 && !settings.apiKeys.includes(key)) {
+        if (apiKey && settings.apiKeys.length > 0 && !settings.apiKeys.includes(key)) {
           return jsonRes(401, { detail: "Given API token is not valid" })
         }
         if (settings.rateLimitPerMinute !== null) {

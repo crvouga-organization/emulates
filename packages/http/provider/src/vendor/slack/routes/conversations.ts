@@ -170,11 +170,11 @@ export function conversationsRoutes(ctx: RouteContext): void {
   });
 
   // conversations.info
-  app.post("/api/conversations.info", async (c) => {
+  const conversations_info = async (c: Context) => {
     const authUser = c.get("authUser");
     if (!authUser) return slackError(c, "not_authed");
 
-    const body = await parseSlackBody(c);
+    const body = c.req.method === "GET" ? Object.fromEntries(new URL(c.req.url).searchParams) : await parseSlackBody(c);
     const channel = typeof body.channel === "string" ? body.channel : "";
 
     const ch = ss().channels.findOneBy("channel_id", channel);
@@ -186,7 +186,9 @@ export function conversationsRoutes(ctx: RouteContext): void {
     if (!canReadConversation(ch, authSlackUser, authUserId)) return slackError(c, "not_in_channel");
 
     return slackOk(c, { channel: formatChannel(ch, authUserId, authSlackUser?.name) });
-  });
+  };
+  app.get("/api/conversations.info", conversations_info);
+  app.post("/api/conversations.info", conversations_info);
 
   // conversations.create
   app.post("/api/conversations.create", async (c) => {
@@ -429,16 +431,51 @@ export function conversationsRoutes(ctx: RouteContext): void {
     return slackOk(c, { purpose, channel: formatChannel(updated, authUserId, authSlackUser?.name) });
   });
 
+  const messagePage = (c: Context, rows: SlackMessage[], body: Record<string, unknown>, authUser: { login: string }, direction: number) => {
+    // Compute parent summaries from the whole channel before applying the caller's window or page.
+    const summaries = new Map<string, { count: number; latest: string; users: Set<string> }>();
+    for (const row of rows) {
+      if (!row.thread_ts || row.ts === row.thread_ts) continue;
+      const info = summaries.get(row.thread_ts) ?? { count: 0, latest: row.ts, users: new Set<string>() };
+      info.count++;
+      info.users.add(row.user);
+      if (Number(row.ts) > Number(info.latest)) info.latest = row.ts;
+      summaries.set(row.thread_ts, info);
+    }
+    const inclusive = body.inclusive === true || body.inclusive === "true" || body.inclusive === "1";
+    const oldest = Number(body.oldest ?? -Infinity);
+    const latest = Number(body.latest ?? Infinity);
+    const messages = rows.filter((row) => {
+      if (direction === -1 && row.thread_ts && row.thread_ts !== row.ts) return false;
+      const ts = Number(row.ts);
+      return inclusive ? ts >= oldest && ts <= latest : ts > oldest && ts < latest;
+    }).sort((a, b) => direction * (Number(a.ts) - Number(b.ts)));
+    const start = body.cursor ? messages.findIndex((row) => row.ts === body.cursor) : 0;
+    if (start < 0) return slackError(c, "invalid_cursor");
+    const limit = Math.max(1, Math.min(Math.floor(Number(body.limit) || 100), 1000));
+    const next = messages[start + limit]?.ts ?? "";
+    return slackOk(c, {
+      messages: messages.slice(start, start + limit).map((message) => {
+        const formatted = formatSlackMessageForAuth(message, authUser);
+        const info = summaries.get(message.ts);
+        if (!info && message.thread_ts !== message.ts) return formatted;
+        return {
+          ...formatted, thread_ts: message.ts, reply_count: info?.count ?? 0,
+          latest_reply: info?.latest, reply_users: info ? [...info.users] : [],
+        };
+      }),
+      has_more: next !== "",
+      response_metadata: { next_cursor: next },
+    });
+  };
+
   // conversations.history
-  app.post("/api/conversations.history", async (c) => {
+  const conversations_history = async (c: Context) => {
     const authUser = c.get("authUser");
     if (!authUser) return slackError(c, "not_authed");
 
-    const body = await parseSlackBody(c);
+    const body = c.req.method === "GET" ? Object.fromEntries(new URL(c.req.url).searchParams) : await parseSlackBody(c);
     const channel = typeof body.channel === "string" ? body.channel : "";
-    const limit = Math.min(Number(body.limit) || 100, 1000);
-    const cursor = typeof body.cursor === "string" ? body.cursor : "";
-
     if (!channel) return slackError(c, "channel_not_found");
 
     const ch = ss().channels.findOneBy("channel_id", channel);
@@ -449,35 +486,18 @@ export function conversationsRoutes(ctx: RouteContext): void {
     const authUserId = getAuthUserId(authUser);
     if (!canReadConversation(ch, authSlackUser, authUserId)) return slackError(c, "not_in_channel");
 
-    // Get top-level messages (no thread_ts or thread_ts === ts)
-    const allMessages = ss()
-      .messages.findBy("channel_id", channel)
-      .filter((m) => !m.thread_ts || m.thread_ts === m.ts)
-      .sort((a, b) => (b.ts > a.ts ? 1 : -1));
-
-    let startIndex = 0;
-    if (cursor) {
-      const idx = allMessages.findIndex((m) => m.ts === cursor);
-      if (idx >= 0) startIndex = idx;
-    }
-
-    const page = allMessages.slice(startIndex, startIndex + limit);
-    const hasMore = startIndex + limit < allMessages.length;
-    const nextCursor = hasMore ? allMessages[startIndex + limit].ts : "";
-
-    return slackOk(c, {
-      messages: page.map((message) => formatSlackMessageForAuth(message, authUser)),
-      has_more: hasMore,
-      response_metadata: { next_cursor: nextCursor },
-    });
-  });
+    const allMessages = ss().messages.findBy("channel_id", channel);
+    return messagePage(c, allMessages, body, authUser, -1);
+  };
+  app.get("/api/conversations.history", conversations_history);
+  app.post("/api/conversations.history", conversations_history);
 
   // conversations.replies
-  app.post("/api/conversations.replies", async (c) => {
+  const conversations_replies = async (c: Context) => {
     const authUser = c.get("authUser");
     if (!authUser) return slackError(c, "not_authed");
 
-    const body = await parseSlackBody(c);
+    const body = c.req.method === "GET" ? Object.fromEntries(new URL(c.req.url).searchParams) : await parseSlackBody(c);
     const channel = typeof body.channel === "string" ? body.channel : "";
     const ts = typeof body.ts === "string" ? body.ts : "";
 
@@ -492,14 +512,12 @@ export function conversationsRoutes(ctx: RouteContext): void {
 
     const allMessages = ss()
       .messages.findBy("channel_id", channel)
-      .filter((m) => m.ts === ts || m.thread_ts === ts)
-      .sort((a, b) => (a.ts > b.ts ? 1 : -1));
-
-    return slackOk(c, {
-      messages: allMessages.map((message) => formatSlackMessageForAuth(message, authUser)),
-      has_more: false,
-    });
-  });
+      .filter((m) => m.ts === ts || m.thread_ts === ts);
+    if (!allMessages.some((m) => m.ts === ts && (!m.thread_ts || m.thread_ts === ts))) return slackError(c, "thread_not_found");
+    return messagePage(c, allMessages, body, authUser, 1);
+  };
+  app.get("/api/conversations.replies", conversations_replies);
+  app.post("/api/conversations.replies", conversations_replies);
 
   // conversations.join
   app.post("/api/conversations.join", async (c) => {
@@ -811,11 +829,11 @@ export function conversationsRoutes(ctx: RouteContext): void {
   });
 
   // conversations.members
-  app.post("/api/conversations.members", async (c) => {
+  const conversations_members = async (c: Context) => {
     const authUser = c.get("authUser");
     if (!authUser) return slackError(c, "not_authed");
 
-    const body = await parseSlackBody(c);
+    const body = c.req.method === "GET" ? Object.fromEntries(new URL(c.req.url).searchParams) : await parseSlackBody(c);
     const channel = typeof body.channel === "string" ? body.channel : "";
 
     const ch = ss().channels.findOneBy("channel_id", channel);
@@ -830,7 +848,9 @@ export function conversationsRoutes(ctx: RouteContext): void {
       members: ch.members,
       response_metadata: { next_cursor: "" },
     });
-  });
+  };
+  app.get("/api/conversations.members", conversations_members);
+  app.post("/api/conversations.members", conversations_members);
 }
 
 function formatChannel(ch: SlackChannel, viewer?: string, viewerName?: string) {

@@ -11908,6 +11908,52 @@
             "description": "Provider response. Exact behavior is exercised against the pinned package oracle; not independently vendor-verified."
           }
         }
+      },
+      "get": {
+        "operationId": "GET /repos/:owner/:repo/pulls/:pull_number/merge",
+        "summary": "Check if a pull request has been merged",
+        "x-mockingbird": {
+          "supported": true,
+          "parity": {
+            "enabled": false,
+            "safe": false,
+            "reason": "Synthetic merge state based on GitHub REST 2026-03-10. Best guess, not oracle-verified."
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "owner",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "repo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "pull_number",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Merged"
+          },
+          "404": {
+            "description": "Unknown or not merged"
+          }
+        }
       }
     },
     "/repos/{owner}/{repo}/pulls/{pull_number}/reviews/{review_id}/dismissals": {
@@ -12004,6 +12050,124 @@
         "responses": {
           "default": {
             "description": "Provider response. Exact behavior is exercised against the pinned package oracle; not independently vendor-verified."
+          }
+        }
+      }
+    },
+    "/graphql": {
+      "post": {
+        "operationId": "POST /graphql",
+        "summary": "POST /graphql",
+        "x-mockingbird": {
+          "supported": true,
+          "parity": {
+            "enabled": false,
+            "safe": false,
+            "reason": "Synthetic fixtures based on GitHub documentation. Best guess, not oracle-verified."
+          }
+        },
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "Fixture response. See README.md for scope."
+          }
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs": {
+      "post": {
+        "operationId": "POST /repos/:owner/:repo/actions/runs/:run_id/rerun-failed-jobs",
+        "summary": "POST /repos/:owner/:repo/actions/runs/:run_id/rerun-failed-jobs",
+        "x-mockingbird": {
+          "supported": true,
+          "parity": {
+            "enabled": false,
+            "safe": false,
+            "reason": "Synthetic fixtures based on GitHub documentation. Best guess, not oracle-verified."
+          }
+        },
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Fixture response. See README.md for scope."
+          }
+        }
+      }
+    },
+    "/{owner}/{repo}/releases/download/{tag}/{name}": {
+      "get": {
+        "operationId": "GET /:owner/:repo/releases/download/:tag/:name",
+        "summary": "GET /:owner/:repo/releases/download/:tag/:name",
+        "x-mockingbird": {
+          "supported": true,
+          "parity": {
+            "enabled": false,
+            "safe": false,
+            "reason": "Synthetic fixtures based on GitHub documentation. Best guess, not oracle-verified."
+          }
+        },
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Fixture response. See README.md for scope."
           }
         }
       }
@@ -12292,17 +12456,25 @@
             ]
           },
           "merged": {
-            "type": "boolean",
-            "const": false
+            "type": "boolean"
           },
           "merged_at": {
-            "type": "null"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "mergeable": {
-            "type": "null"
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "merge_commit_sha": {
-            "type": "null"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "maintainer_can_modify": {
             "type": "boolean"
@@ -12312,6 +12484,10 @@
           },
           "base": {
             "$ref": "#/components/schemas/PullBranch"
+          },
+          "commits": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },

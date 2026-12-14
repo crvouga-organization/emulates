@@ -78,6 +78,7 @@ export interface SlackChannel extends Entity {
 export type SlackJsonObject = Record<string, unknown>;
 
 export interface SlackMessage extends Entity {
+  team?: string;
   ts: string;
   channel_id: string;
   user: string;

@@ -1,5 +1,49 @@
 # GitHub HTTP and issue compatibility
 
+## Pull commit ancestry and merge reconciliation (#1156, #1157)
+
+This is a **best guess, not oracle-verified** based on the
+[2026-03-10 pull request operations](https://docs.github.com/en/rest/pulls/pulls?apiVersion=2026-03-10).
+Commit lists traverse every parent of the captured head, exclude all commits
+reachable from the captured base, then paginate the first 250 results. The
+synthetic order visits parents before children, breaking ties by parent order.
+The full count includes commits beyond the listing cap. Open pulls follow moving
+refs. Merged pulls keep the tips immediately before the merge.
+
+The 204/404 probe observes the stored merge flag. Local merge commits use the
+head tree and both parents. Squash and rebase simulate a single new commit with
+only the base parent. Neither reconstructs individual patches. An accepted
+response drop preserves this state for the next probe.
+
+## Pull and delivery fixtures (#1103–#1109, #1119, #1131)
+
+These additions are a **best guess, not oracle-verified** against REST 2026-03-10 and
+the public GraphQL schema. Verification used local synthetic requests only.
+
+- [Pull requests](https://docs.github.com/en/rest/pulls/pulls?apiVersion=2026-03-10)
+  return 409 on a stale merge SHA. A supplied head file list represents a complete
+  modified-file diff. No tree comparison, renames, binary patches or Git execution.
+- [Review threads](https://docs.github.com/en/graphql/reference/pulls),
+  [checks](https://docs.github.com/en/graphql/reference/checks) and
+  [deployments](https://docs.github.com/en/graphql/reference/deployments) use a bounded
+  GraphQL schema. Pull commit reads require `last:1`. Cursors are offsets in fixture
+  order. Deployment reads select by exact SHA and retain only the latest status.
+  Threads, legacy statuses and deployments use the admin scenarios in README.md.
+- [Workflow dispatch](https://docs.github.com/en/rest/actions/workflows?apiVersion=2026-03-10)
+  returns 200 and run URLs for scripted workflows. Legacy workflow records without
+  a job script retain 204 unless the client requests run details or sends the
+  2026-03-10 API version. [Reruns](https://docs.github.com/en/rest/actions/workflow-runs?apiVersion=2026-03-10)
+  increment the existing run's attempt. Failed-only retries include downstream
+  dependencies. Jobs default to this attempt, with `filter=all` for history.
+  Outcomes repeat across attempts. No runner or workflow YAML interpreter runs.
+  Writers are fixture administrators, repository writers or authorized installations.
+- [Delivery detail](https://docs.github.com/en/rest/repos/webhooks?apiVersion=2026-03-10)
+  adds synthetic request headers and the captured event. The receiver's headers and
+  response body are unrecorded and projected as an empty object and null.
+- [Release assets](https://docs.github.com/en/rest/releases/assets?apiVersion=2026-03-10)
+  round-trip locally by tag and filename or via the REST octet-stream representation.
+  Uploaded contents are retained in namespace state. Use small synthetic files.
+
 The profile below targets REST API **2026-03-10**. It is a **best guess, not
 oracle-verified** for issues #1006–#1011. Official sources support the main behavior;
 local tests establish this emulator's contract. No live credential, account-specific

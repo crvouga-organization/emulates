@@ -4,6 +4,29 @@
 
 OAuth authorize, token exchange, userinfo, RS256 OIDC discovery and JWKS, token revocation, Gmail messages/drafts/threads/labels/history/settings, Calendar discovery/lists/events/freebusy, Drive files/uploads. Runs through Mockingbird's portable Fetch runtime with SQLite persistence, namespaces, checkpoints, faults and admin controls.
 
+## OAuth token aliases and authentication time
+
+Both `POST /token` and `POST /oauth2/token` share authorization codes, refresh grants,
+JWKS and the Google userinfo endpoint. Use form-encoded requests. The following
+synthetic behavior is a **best guess, not oracle-verified**, based on the
+[Google token exchange](https://developers.google.com/identity/protocols/oauth2/web-server#exchange-authorization-code),
+[Google OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect)
+and [OpenID Connect Core](https://openid.net/specs/openid-connect-core-1_0.html#IDToken).
+
+Include `claims=JSON.stringify({id_token:{auth_time:{essential:true}}})` as a form
+parameter at authorization to request an integer `auth_time` claim. Each seeded
+account reuses its first sign-in time in that namespace. The grant captures the
+instant when the code is issued. Refreshing a grant that requested this claim
+issues a signed ID token with the original authentication instant and a new
+issuance time. The default flow continues to omit the claim.
+
+To script a sign-in before the next authorization, POST JSON to
+`/__admin/google/session` with `email` and `auth_time`. Use `"now"` for the runtime
+clock, integer epoch seconds for stale or future sessions, or `null` to omit the
+claim deliberately. Existing grants retain their own instant. The fixture models
+one session per account. It does not model browser-specific Google sessions or
+general OIDC claims negotiation.
+
 ## Install
 
 ```sh

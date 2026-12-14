@@ -6,13 +6,16 @@ import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
  * point of this mock, so it keeps the text and blocks (the request journal never does).
  */
 export type SlackMessage = {
+  client_msg_id?: string
+  bot_id?: string
+  app_id?: string
   upstream?: true
   sentForReal?: true
   id: string
   /** Webhook path (`/services/T/B/X`) and/or channel id and name, for `?to=` matching. */
   to: string[]
   createdAt: string
-  source: "webhook" | "api"
+  source: "webhook" | "api" | "fixture"
   /** The Web API method, or `incoming-webhook`. */
   method: string
   /** `/services/T…/B…/X…` for webhook posts. */
@@ -102,6 +105,8 @@ export type Settings = {
    * name is created on first use, so a suite need not seed the app's channel ids.
    */
   strictChannels: boolean
+  /** Require a live, non-ephemeral root in this channel for chat.postMessage replies. */
+  strictThreads: boolean
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -116,6 +121,7 @@ export const DEFAULT_SETTINGS: Settings = {
   revokedAppTokens: [],
   socketLifetimeMs: null,
   strictChannels: false,
+  strictThreads: false,
 }
 
 export const DEFAULT_CHANNELS: readonly SlackChannel[] = [
@@ -172,6 +178,7 @@ export const DEFAULT_FILES: readonly SlackFile[] = [
 
 export class SlackState {
   readonly outbox: OutboxStore<SlackMessage>
+  readonly incoming: Collection<SlackMessage>
   readonly channels: Collection<SlackChannel>
   readonly users: Collection<SlackUser>
   readonly files: Collection<SlackFile>
@@ -187,6 +194,7 @@ export class SlackState {
     private readonly seed: { settings: Partial<Settings> },
   ) {
     this.outbox = new OutboxStore<SlackMessage>(sqlite, namespace)
+    this.incoming = new Collection(sqlite, namespace, "incoming")
     this.channels = new Collection(sqlite, namespace, "channels")
     this.users = new Collection(sqlite, namespace, "users")
     this.files = new Collection(sqlite, namespace, "files")
@@ -228,9 +236,13 @@ export class SlackState {
   }
 
   /** `1700000000.000042`: mock-clock seconds, then a per-namespace counter as microseconds. */
-  nextTs(nowMs: number): string {
-    const seq = this.tsCounter.nextSequence() % 1_000_000
-    return `${Math.floor(nowMs / 1000)}.${String(seq).padStart(6, "0")}`
+  nextTs(nowMs: number, channel?: string): string {
+    let ts: string
+    do {
+      const seq = this.tsCounter.nextSequence() % 1_000_000
+      ts = `${Math.floor(nowMs / 1000)}.${String(seq).padStart(6, "0")}`
+    } while (channel && this.incoming.has(`${channel}:${ts}`))
+    return ts
   }
 
   /** By id (`C…`), or by name with or without `#`. */
@@ -248,8 +260,9 @@ export class SlackState {
 
   /** The message `ts` in `channel` (webhook posts are addressed by their hook's channel). */
   findMessage(channel: string, ts: string): SlackMessage | undefined {
-    return this.outbox
-      .list({ where: (m) => m.ts === ts && !m.ephemeral && m.channel === channel })
-      .at(0)
+    return (
+      this.incoming.get(`${channel}:${ts}`) ??
+      this.outbox.list({ where: (m) => m.ts === ts && !m.ephemeral && m.channel === channel }).at(0)
+    )
   }
 }

@@ -335,6 +335,11 @@ export function chatRoutes(ctx: RouteContext): void {
     if (!isAuthoredByUser(msg, authUser)) return slackError(c, "cant_delete_message");
 
     ss().messages.delete(msg.id);
+    // Slack retains the parent's thread_ts even after its final reply is deleted.
+    if (msg.thread_ts && msg.thread_ts !== msg.ts) {
+      const root = ss().messages.findBy("channel_id", channel).find((m) => m.ts === msg.thread_ts);
+      if (root && !root.thread_ts) ss().messages.update(root.id, { thread_ts: root.ts });
+    }
     deletePinsForMessage(channel, ts);
 
     const eventTs = generateTs(store.now);

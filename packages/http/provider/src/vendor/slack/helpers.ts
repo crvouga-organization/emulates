@@ -194,6 +194,7 @@ export function formatSlackMessage(msg: SlackMessage) {
     text: msg.text,
     ts: msg.ts,
     ...(msg.subtype ? { subtype: msg.subtype } : {}),
+    ...(msg.team ? { team: msg.team } : {}),
     ...(msg.bot_id ? { bot_id: msg.bot_id } : {}),
     ...(msg.app_id ? { app_id: msg.app_id } : {}),
     ...(msg.username ? { username: msg.username } : {}),

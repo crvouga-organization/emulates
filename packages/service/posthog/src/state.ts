@@ -75,8 +75,9 @@ export class PostHogState {
     namespace: string,
     private readonly seed: { flags: Record<string, FlagSpec>; settings: Partial<Settings> },
     private readonly now: () => number,
+    private readonly projectId?: string,
   ) {
-    this.flags = new Collection(sqlite, namespace, "flags")
+    this.flags = new Collection(sqlite, namespace, projectId ? `flags-${projectId}` : "flags")
     this.experiments = new Collection(sqlite, namespace, "experiments")
     this.events = new Collection(sqlite, namespace, "events")
     this.settings = new Collection(sqlite, namespace, "settings")
@@ -118,6 +119,12 @@ export class PostHogState {
   }
 
   private nextFlagId(): number {
+    if (this.projectId) {
+      const counter = new Collection<number>(this.sqlite, this.flags.namespace, "project-flag-ids")
+      const id = (counter.get("last") ?? 0) + 1
+      counter.insert("last", id)
+      return id
+    }
     return this.listFlags().reduce((max, flag) => Math.max(max, flag.id), 0) + 1
   }
 

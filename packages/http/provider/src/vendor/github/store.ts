@@ -14,6 +14,7 @@ import type {
   GitHubMilestone,
   GitHubComment,
   GitHubReview,
+  GitHubReviewThread, GitHubCommitStatus, GitHubDeployment,
   GitHubIssueEvent,
   GitHubBranch,
   GitHubBranchProtection,
@@ -53,6 +54,9 @@ export interface GitHubStore {
   milestones: Collection<GitHubMilestone>;
   comments: Collection<GitHubComment>;
   reviews: Collection<GitHubReview>;
+  reviewThreads: Collection<GitHubReviewThread>;
+  statuses: Collection<GitHubCommitStatus>;
+  deployments: Collection<GitHubDeployment>;
   issueEvents: Collection<GitHubIssueEvent>;
   branches: Collection<GitHubBranch>;
   branchProtections: Collection<GitHubBranchProtection>;
@@ -93,6 +97,9 @@ export function getGitHubStore(store: Store): GitHubStore {
     milestones: store.collection<GitHubMilestone>("github.milestones", ["repo_id", "number"]),
     comments: store.collection<GitHubComment>("github.comments", ["repo_id"]),
     reviews: store.collection<GitHubReview>("github.reviews", ["repo_id", "pull_number"]),
+    reviewThreads: store.collection<GitHubReviewThread>("github.review_threads", ["repo_id", "pull_number"]),
+    statuses: store.collection<GitHubCommitStatus>("github.statuses", ["repo_id", "sha"]),
+    deployments: store.collection<GitHubDeployment>("github.deployments", ["repo_id", "sha"]),
     issueEvents: store.collection<GitHubIssueEvent>("github.issue_events", ["repo_id", "issue_number"]),
     branches: store.collection<GitHubBranch>("github.branches", ["repo_id"]),
     branchProtections: store.collection<GitHubBranchProtection>("github.branch_protections", ["repo_id"]),

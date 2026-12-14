@@ -16,7 +16,7 @@ import { document } from "./generated/openapi.js"
 import type { SlackAPIOptions } from "./index.js"
 import { SLACK_NAMESPACE, SlackAPI, slackCredential } from "./index.js"
 import { disconnectSockets, listSocketConnections } from "./sockets.js"
-import type { Settings, SlackChannel, SlackFile, SlackUser } from "./state.js"
+import type { Settings, SlackChannel, SlackFile, SlackMessage, SlackUser } from "./state.js"
 
 /**
  * Every named Slack misbehaviour our consumers branch on, switched on with
@@ -99,7 +99,10 @@ export const SLACK_PRESETS: Record<string, FaultPreset> = {
   },
 }
 
-export type SlackRuntimeOptions = Pick<SlackAPIOptions, "fixtures" | "baseUrl" | "tokens"> & {
+export type SlackRuntimeOptions = Pick<
+  SlackAPIOptions,
+  "interactions" | "fixtures" | "baseUrl" | "tokens"
+> & {
   upstream?: UpstreamOptions
   sqlite?: SqliteClient
   clock?: Clock | Pick<Clock, "now">
@@ -162,6 +165,59 @@ const adminRoutes = (runtime: ServiceRuntime<SlackAPI>): AdminRoutes => ({
     (api) => api.state.outbox as unknown as OutboxStore<OutboxItem>,
     outboxFilter,
   ),
+  "POST /messages": ({ body, namespace }) => {
+    if (!isRecord(body)) return adminError(400, "Expected a message")
+    const { channel, user, ts, text, thread_ts, client_msg_id } = body
+    if (
+      typeof channel !== "string" ||
+      typeof user !== "string" ||
+      typeof ts !== "string" ||
+      !/^\d{1,10}\.\d{6}$/.test(ts) ||
+      typeof text !== "string" ||
+      (client_msg_id !== undefined && typeof client_msg_id !== "string") ||
+      (thread_ts !== undefined && typeof thread_ts !== "string")
+    )
+      return adminError(
+        400,
+        "Expected channel, user, ts (seconds.microseconds), text and optional thread_ts and client_msg_id",
+      )
+    const state = runtime.instance(namespace).state
+    const author = state.users.get(user)
+    if (!author || author.is_bot || author.deleted || user === state.current().botUserId)
+      return adminError(400, "Expected an active human user")
+    if (!state.channels.has(channel)) return adminError(404, "Unknown channel")
+    const id = `${channel}:${ts}`
+    if (state.incoming.has(id) || state.outbox.get(id))
+      return adminError(409, "Duplicate message timestamp")
+    if (thread_ts !== undefined) {
+      const parent = state.findMessage(channel, thread_ts)
+      if (!parent || (parent.thread_ts && parent.thread_ts !== parent.ts))
+        return adminError(400, "Expected a thread root in this channel")
+    }
+    const message: SlackMessage = {
+      id,
+      channel,
+      user,
+      ts,
+      text,
+      to: [channel],
+      source: "fixture",
+      method: "message",
+      webhook: null,
+      createdAt: new Date(Number(ts) * 1000).toISOString(),
+      blocks: null,
+      attachments: null,
+      thread_ts: thread_ts ?? null,
+      ...(client_msg_id !== undefined ? { client_msg_id } : {}),
+      ephemeral: false,
+      edited: null,
+      reactions: [],
+      unfurl_links: null,
+      workspace: state.current().teamId,
+    }
+    state.incoming.insert(id, message)
+    return json(201, { message })
+  },
   "GET /hooks": ({ namespace }) =>
     json(200, {
       hooks: runtime
@@ -307,10 +363,11 @@ const adminRoutes = (runtime: ServiceRuntime<SlackAPI>): AdminRoutes => ({
       if (!Array.isArray(body.tokens)) return adminError(400, "tokens: string[]")
       patch.tokens = body.tokens.map(String)
     }
-    if (body.strictChannels !== undefined) {
-      if (typeof body.strictChannels !== "boolean")
-        return adminError(400, "strictChannels: boolean")
-      patch.strictChannels = body.strictChannels
+    for (const key of ["strictChannels", "strictThreads"] as const) {
+      const value = body[key]
+      if (value === undefined) continue
+      if (typeof value !== "boolean") return adminError(400, `${key}: boolean`)
+      patch[key] = value
     }
     for (const key of ["appTokens", "revokedAppTokens"] as const) {
       if (body[key] === undefined) continue
@@ -374,6 +431,7 @@ export const createRuntime = (options: SlackRuntimeOptions = {}): SlackRuntime =
     presets: SLACK_PRESETS,
     create: ({ sqlite, namespace, publicNamespace, adminPrefix, clock, rng }) =>
       new SlackAPI({
+        ...(options.interactions ? { interactions: options.interactions } : {}),
         ...(options.fixtures ? { fixtures: options.fixtures } : {}),
         ...(options.baseUrl ? { baseUrl: options.baseUrl } : {}),
         ...(options.tokens ? { tokens: options.tokens } : {}),
