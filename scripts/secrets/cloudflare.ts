@@ -14,7 +14,7 @@ const guide = `Cloudflare setup for the existing mockingbird Worker
    Account / Billing / Read
    Zone / Zone / Read for mockingbird.codes
    https://developers.cloudflare.com/fundamentals/api/get-started/create-token/
-2. Check the Workers and Durable Objects spending limits ($20 combined maximum).
+2. Manage Workers and Durable Objects spending limits in Cloudflare.
    https://dash.cloudflare.com/?to=/:account/billing
    https://developers.cloudflare.com/billing/manage/spend-management/
 3. Check the existing Worker and the GitHub Actions secrets.
@@ -103,7 +103,7 @@ const fixes = {
     "The saved account ID does not match mockingbird.codes. Copy the correct ID from https://dash.cloudflare.com/",
   billing: "Enable Account / Billing / Read for the hosting account on the existing token.",
   limits:
-    "Open Billing → Spend Management. Workers and Durable Objects each need a positive monthly limit switched On ($20 combined maximum). Review account-wide usage first.\nhttps://dash.cloudflare.com/?to=/:account/billing",
+    "Open Billing → Spend Management. Workers and Durable Objects each need a positive monthly limit switched On. Review account-wide usage first.\nhttps://dash.cloudflare.com/?to=/:account/billing",
   worker:
     "Check Account / Workers Scripts / Edit and confirm the domains belong to mockingbird.\nhttps://dash.cloudflare.com/?to=/:account/workers/services/view/mockingbird/production",
 }
@@ -191,7 +191,7 @@ async function verifyStored(): Promise<Result> {
     if (Number.isSafeInteger(limits?.workers) && Number.isSafeInteger(limits?.durable_objects)) {
       const usd = (cents: number) => `$${(cents / 100).toFixed(2)}`
       console.log(
-        `Workers ${usd(limits.workers)} + Durable Objects ${usd(limits.durable_objects)} = ${usd(limits.workers + limits.durable_objects)} combined (maximum $20.00).`,
+        `Cloudflare spending limits · Workers ${usd(limits.workers)}, Durable Objects ${usd(limits.durable_objects)}.`,
       )
     }
     if ((scope === "user" || scope === "account") && /^[a-f0-9]{32}$/.test(id)) {
@@ -241,8 +241,6 @@ export function checkResult(output: string, success: boolean, url: string): Resu
       /Missing enabled spending limit for (Workers and Durable Objects|Workers|Durable Objects)\./,
     )?.[1]
     if (product) console.log(`[FAIL] Missing enabled spending limit for ${product}.`)
-    else if (output.includes("Existing usage limits exceed $20 combined"))
-      console.log("[FAIL] The combined limits exceed $20.")
   }
   return code
 }

@@ -25,6 +25,4 @@ export function verifyLimits(document: unknown, report?: (limits: Limits) => voi
       `Missing enabled spending limit for ${missing.join(" and ")}. No account settings changed.`,
     )
   report?.(limits)
-  if (limits.workers + limits.durable_objects > 2000)
-    throw new Error("Existing usage limits exceed $20 combined. No account settings changed.")
 }

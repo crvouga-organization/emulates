@@ -44,8 +44,8 @@ bun run cloudflare:setup --rotate   # explicitly replace the saved token
    **Zone Read** to `mockingbird.codes`. The wizard discovers the account via the active zone.
 2. Check [Billing](https://dash.cloudflare.com/?to=/:account/billing) for two enabled
    [spending limits](https://developers.cloudflare.com/billing/manage/spend-management/),
-   one for Workers and one for Durable Objects, totaling at most $20. These limits affect
-   the whole account. The wizard never changes billing, DNS or deployments.
+   one for Workers and one for Durable Objects. Cloudflare alone sets the amounts for the
+   whole account. Changes require no repository update. The wizard never changes billing, DNS or deployments.
 3. Run the wizard. It checks saved credentials inside GitHub Actions, using main or
    the pushed setup branch while the new workflow is pending merge. GitHub never returns
    the values. Fix the permission shown and press Enter to retry the same token. A valid

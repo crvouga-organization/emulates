@@ -77,7 +77,7 @@ export async function preflight(
       "limits",
     )
   }
-  log("[PASS] Billing Read and both usage blocks within $20 combined.")
+  log("[PASS] Billing Read and both Cloudflare spending limits verified.")
   type Domain = { hostname: string; service: string; enabled?: boolean }
   const domains = await get<Domain[]>(
     "worker",

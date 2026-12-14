@@ -111,11 +111,12 @@ Run `bun run cloudflare:setup` for the [guided credential checks](../../docs/SEC
 Only the deploy step and the manually dispatched credential check receive the two
 Cloudflare secrets. The account accepts paid CPU limits. Before publishing, the deploy
 script reads [existing spend policies](https://developers.cloudflare.com/api/billing/spend-policies/methods/list/)
-with Account Billing Read on CLOUDFLARE_API_TOKEN. It requires enabled usage blocks for
-both Workers and Durable Objects totaling at most $20 in usage charges per billing period.
-This leaves $5 for the base subscription in the target budget. Alerts alone cannot block
-traffic. The deployment never changes billing settings. Enforcement can lag. Disable the
-domain before removing either block or increasing the thresholds.
+with Account Billing Read on CLOUDFLARE_API_TOKEN. Manage spending amounts only in
+[Cloudflare Billing → Spend Management](https://dash.cloudflare.com/?to=/:account/billing).
+Every deployment checks that Workers and Durable Objects each have an enabled spending
+limit. Changes to either amount require no repository update or redeployment. These limits
+apply across the account. Alerts alone cannot block traffic. Enforcement can lag.
+The deployment never changes billing settings.
 To stop public access, remove the fleet custom domain in Workers & Pages and from the shared Wrangler config.
 Keep the Worker for cleanup alarms. For a compatible rollback use the previous version in
 Deployments, or revert the change and deploy from main. Preserve the SQLite class names and
