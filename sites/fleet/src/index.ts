@@ -3,7 +3,7 @@ import { readBounded } from "./body.js"
 import { authorize, issue, templates, verify } from "./capability.js"
 import { services } from "./fleet.js"
 import { control as negotiate } from "./negotiation.js"
-import { report } from "./report.js"
+import { billingStatus, report } from "./report.js"
 import { relayAddresses, sourceKey, sourceOf } from "./source.js"
 import { namespacePattern } from "./state.js"
 import { tcpServices } from "./tcp.js"
@@ -203,7 +203,7 @@ async function gateway(request: Request, env: Env): Promise<Response> {
       !env.BUDGET_VERIFIER ||
       !credential ||
       !value ||
-      !["0", "10", "25", "50", "100"].includes(value)
+      !["0", "10", "25", "50", "100", "unavailable"].includes(value)
     )
       return fail(403)
     const verifier = hex(
@@ -215,13 +215,18 @@ async function gateway(request: Request, env: Env): Promise<Response> {
     try {
       const raw = await readBounded(request.body, 4096, 3000)
       if (typeof raw === "string") return fail(400)
-      const snapshot = report(JSON.parse(await raw.text()))
-      if (String(snapshot.percent) !== value) return fail(400)
-      body = JSON.stringify(snapshot)
+      const data = JSON.parse(await raw.text())
+      if (value === "unavailable") body = JSON.stringify(billingStatus(data))
+      else {
+        const snapshot = report(data)
+        if (String(snapshot.percent) !== value) return fail(400)
+        body = JSON.stringify(snapshot)
+      }
     } catch {
       return fail(400)
     }
-    const targets = ["global", ...Array.from("0123456789abcdef", shardFor)]
+    const targets =
+      value === "unavailable" ? ["global"] : ["global", ...Array.from("0123456789abcdef", shardFor)]
     await Promise.all(
       targets.map(async (name) => {
         const response = await env.BUDGET.getByName(name).fetch(

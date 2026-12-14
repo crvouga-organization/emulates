@@ -284,11 +284,14 @@ The relay still enforces 60 seconds idle and 15 minutes total. Direct WebSocket
 clients are also checked on input and admission. Close unused pools, commit or
 roll back promptly and check commit outcomes before retrying writes.
 
-The aggregate allowance is 20 fleet-hours per day, under one continuously active
-Fleet object. It supports bursts, not continuously busy databases. At 0.128 GB per
-active object, spending it for 31 days with every other pool also spent models
-about 356,000 GB-s, inside the 400,000 included. Run `bun bench/ceiling.ts` for the
-whole bound.
+The 45-day profile allows 15.6 active TCP fleet-hours per UTC day at full
+allowance (16 shards × 3,500 seconds), leaving duration for archive uploads,
+restores and cooling alarms. Idle retention is independent of this daily budget.
+The seven-day profile allows 20 fleet-hours per day (16 shards × 4,500 seconds),
+under one continuously active Fleet object. Both support bursts, not continuously
+busy databases. At 0.128 GB per active object, spending either for 31 days with
+every other pool also spent models under 360,000 GB-s, inside the 400,000
+included. Run `bun bench/ceiling.ts` for the whole bound.
 Each new TCP session normally opens two Worker WebSockets. Only the data upgrade
 goes through admission. Incoming Durable Object messages are metered at 20 per
 request. The existing account-wide usage blocks remain the final safeguards.
@@ -314,7 +317,7 @@ per session. It is an illustration, not a throughput or cost guarantee.
 Review actual billed GB-s, requests, CPU, row writes, stored bytes and transfer
 each month. At 30 days the 400,000 included GB-s cover about 29 active hours
 per day across the entire account. Target 20 or fewer for TCP to leave headroom.
-The 20-hour pool keeps TCP at that target. Revisit it only after
+The 20-hour (seven-day) and 15.6-hour (45-day) pools keep TCP at that target. Revisit them only after
 measuring the share spent on pinned sessions and the donations available.
 
 ### Light project capacity

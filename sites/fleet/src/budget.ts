@@ -204,6 +204,16 @@ export class Budget {
 
   async fetch(request: Request) {
     const path = new URL(request.url).pathname
+    if (request.method === "POST" && path === "/allowance/unavailable") {
+      const body = await request.text()
+      // Row 1 remains the last good allowance. Row 2 records diagnostics only.
+      this.sql.exec(
+        "INSERT INTO public_report VALUES(2,?,?) ON CONFLICT(id) DO UPDATE SET updated=excluded.updated,data=excluded.data WHERE updated<=excluded.updated",
+        JSON.parse(body).checked,
+        body,
+      )
+      return new Response(null, { status: 204 })
+    }
     if (request.method === "POST" && /^\/allowance\/(0|10|25|50|100)$/.test(path)) {
       const next = Number(path.slice(11))
       const body = await request.text()
@@ -248,14 +258,19 @@ export class Budget {
         .length
         ? this.sql.exec<{ at: number }>("SELECT at FROM dirty").toArray()[0]?.at
         : undefined
-      const row = this.sql
-        .exec<{ data: string }>("SELECT data FROM public_report WHERE id=1")
-        .toArray()[0]
+      const rows = this.sql
+        .exec<{ id: number; updated: number; data: string }>(
+          "SELECT id,updated,data FROM public_report ORDER BY id",
+        )
+        .toArray()
+      const row = rows.find((r) => r.id === 1)
+      const outage = rows.find((r) => r.id === 2 && r.updated > (row?.updated ?? 0))
       const used =
         this.sql.exec<{ calls: number }>("SELECT calls FROM quota WHERE day=?", day).toArray()[0]
           ?.calls ?? 0
       return Response.json({
         ...(row?.data ? JSON.parse(row.data) : {}),
+        billing: outage ? JSON.parse(outage.data) : undefined,
         percent: this.percent,
         dirty,
         sampled: now,

@@ -50,8 +50,10 @@ failed tests. Local work incurs no hosted calls or quotas.
    schema. Larger single-database images use bounded row deltas and periodic compaction.
    No arbitrary customer schema, extension, fixture or private delta is deduplicated.
    The 5,000,000-byte limit covers the fleet's combined serialized state.
-5. Archives are off by default. To opt in, bind an existing dedicated private R2
-   Standard bucket via FLEET_ARCHIVE_BUCKET. Set ARCHIVE_MIN_BYTES to a positive
+5. Publish binds the private R2 Standard bucket `mockingbird-fleet-archive`.
+   Wrangler provisions it on first deployment with Workers R2 Storage Edit.
+   FLEET_ARCHIVE_BUCKET overrides the name. Keep the bucket stable once in use.
+   Set ARCHIVE_MIN_BYTES to a positive
    byte threshold (default 524288, or 16384 for the extended profile). Do not configure automatic bucket expiration.
    After one idle hour the lifecycle alarm can gzip the private documents. A durable
    pending marker precedes upload. Read-back, size and SHA-256 verification precede
@@ -67,20 +69,25 @@ failed tests. Local work incurs no hosted calls or quotas.
    smoke uses the same two fleets for HTTP and PostgreSQL. Intentional creation pauses
    can prevent this smoke. Health checks and public reporting stay independent of
    admission. Never roll back to a reader that cannot handle issued grants, archived
-   documents or binary journals. This release does not provision resources.
+   documents or binary journals.
 
 ## Funding controls
 
 The scheduled health workflow refreshes at 03:43 and 15:43 UTC and publish refreshes
 after deployment. CI reads [Cloudflare spend policies](https://developers.cloudflare.com/api/billing/spend-policies/methods/list/)
-and verifies both Workers and Durable Objects usage blocks. The Worker has a verifier
+and verifies both Workers and Durable Objects usage blocks. For an incomplete
+or expired balance, CI reads that policy individually and checks its identity,
+product and threshold. Run Hosted fleet health with `check_credentials_only`
+to diagnose billing and R2 access without changing allowances. The Worker has a verifier
 for a scoped control credential derived in CI. Redeploy the verifier after rotating the
 Cloudflare token. Budget updates are timestamped, limited to numeric aggregates and a
 public account login, and recalculated on receipt. Old updates cannot overwrite newer
 snapshots. Each of 16 shards and the HTTP coordinator applies its own update atomically.
 A failed fan-out can leave mixed modes until the next successful refresh. Inspect the
 workflow and rerun the refresh after recovery. Unknown or expired provider telemetry
-keeps the last limits and timestamp. A new installation starts with normal application
+keeps the last limits and timestamp. The public report exposes a separate `billing`
+object with the check time, product statuses, configured ceiling and fixed estimate
+until a valid snapshot supersedes it. A new installation starts with normal application
 caps. The dashboard marks old periods and reports older than 26 hours stale.
 
 Set Actions repository variables in integer USD cents. Defaults are planning settings,
@@ -231,8 +238,9 @@ At 10,000 the model uses 20,000 of 30,000 HTTP calls/day, 20,000 TCP admissions,
 100,000 active seconds before overhead and reservation losses, and 293 GiB/month.
 The duration allocation is nearly gone. Even 31 days at the same rate can cross
 400,000 GB-s and add $12.50. These are unconstrained scenarios. Budget reductions
-can cut actual traffic sooner. The 20-hour normal pool counts active work, so
-ten seconds each could fit at most 7,200 runs/day before overhead and shard skew.
+can cut actual traffic sooner. The 15.6-hour extended pool (20 hours on the seven-day
+profile) counts active work, so ten seconds each could fit at most 5,600 runs/day
+(7,200) before overhead and shard skew.
 At two HTTP calls per run, HTTP allows only 15,000. A 60-call hosted CI suite fits
 at most 500 times daily. Prefer local CI and use public URLs for integration smoke.
 
@@ -263,10 +271,10 @@ month to maintain one million cold objects with five cold days, two hot days and
 1 MiB transfer each. It is a different workload. The model includes no cross-tenant
 deduplication. Avoid interpreting 1 million saved environments as daily active users.
 
-Enable the extended profile only after validating actual compressed sizes, paid
-storage and duration. Set FLEET_RETENTION_DAYS to 45 alongside FLEET_ARCHIVE_BUCKET
-and FLEET_SIGNING_KEY. The signed duration survives config changes. Normal grants
-use seven days without opt-in. Limited-mode grants use three. Keep the signing key and
+Publish defaults to 45 days and requires FLEET_SIGNING_KEY. Verify `retentionDays: 45`
+and `tcpSeconds: 56000` at full allowance on `/v1/transparency`. Monitor compressed
+sizes, paid storage and duration. Set FLEET_RETENTION_DAYS to 7 to roll back new
+grants. The signed duration survives config changes. Limited-mode grants use three days. Keep the signing key and
 bucket available to existing grants during rollback. This is a developer service.
 
 - Only first activation spends extended creation credits, up to 780 per shard

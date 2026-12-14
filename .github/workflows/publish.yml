@@ -16,6 +16,9 @@ concurrency:
 
 env:
   HUSKY: "0"
+  FLEET_RETENTION_DAYS: ${{ vars.FLEET_RETENTION_DAYS || '45' }}
+  FLEET_ARCHIVE_BUCKET: ${{ vars.FLEET_ARCHIVE_BUCKET || 'mockingbird-fleet-archive' }}
+  ARCHIVE_MIN_BYTES: ${{ vars.ARCHIVE_MIN_BYTES }}
 
 jobs:
   deploy:
@@ -81,9 +84,6 @@ jobs:
           SPONSORS_LOGIN: ${{ vars.SPONSORS_LOGIN }}
           SPONSORS_WEBHOOK_SECRET: ${{ secrets.SPONSORS_WEBHOOK_SECRET }}
           FLEET_SIGNING_KEY: ${{ secrets.FLEET_SIGNING_KEY }}
-          FLEET_ARCHIVE_BUCKET: ${{ vars.FLEET_ARCHIVE_BUCKET }}
-          FLEET_RETENTION_DAYS: ${{ vars.FLEET_RETENTION_DAYS }}
-          ARCHIVE_MIN_BYTES: ${{ vars.ARCHIVE_MIN_BYTES }}
           HAS_GATEWAY: ${{ secrets.DIGITALOCEAN_TOKEN != '' }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -127,9 +127,6 @@ jobs:
           SPONSORS_LOGIN: ${{ vars.SPONSORS_LOGIN }}
           SPONSORS_WEBHOOK_SECRET: ${{ secrets.SPONSORS_WEBHOOK_SECRET }}
           FLEET_SIGNING_KEY: ${{ secrets.FLEET_SIGNING_KEY }}
-          FLEET_ARCHIVE_BUCKET: ${{ vars.FLEET_ARCHIVE_BUCKET }}
-          FLEET_RETENTION_DAYS: ${{ vars.FLEET_RETENTION_DAYS }}
-          ARCHIVE_MIN_BYTES: ${{ vars.ARCHIVE_MIN_BYTES }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           TCP_ENABLED: ${{ steps.gateway.outputs.enabled }}
@@ -156,6 +153,13 @@ jobs:
           EXPECTED_HOSTED_REVISION: ${{ github.sha }}
           EXERCISE_TCP: ${{ steps.gateway.outputs.enabled }}
         run: bun run --cwd sites/fleet smoke:live
+
+      - name: Verify deployed retention and daily TCP allowance
+        run: |
+          curl -fsS --max-time 15 https://fleet.mockingbird.codes/v1/transparency |
+            jq -e --argjson days "$FLEET_RETENTION_DAYS" '
+              .retentionDays == $days and
+              .tcpSeconds == (16 * (((if $days == 45 then 3500 else 4500 end) * .percent / 100) | floor))'
 
       - name: Verify fleet creation and deletion from the public site
         working-directory: sites/docs

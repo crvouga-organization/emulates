@@ -49,7 +49,8 @@ bun run cloudflare:setup --rotate   # explicitly replace the saved token
    [account token](https://dash.cloudflare.com/?to=/:account/api-tokens).
    If you only need to change permissions on the same token, keep the GitHub value.
    If rotating, [create a custom token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/).
-   Scope **Workers Scripts Edit** and **Billing Read** to the hosting account and
+   Scope **Workers Scripts Edit**, **Workers R2 Storage Edit** (archive provisioning)
+   and **Billing Read** to the hosting account and
    **Zone Read** to `mockingbird.codes`. The wizard discovers the account via the active zone.
 2. Check [Billing](https://dash.cloudflare.com/?to=/:account/billing) for two enabled
    [spending limits](https://developers.cloudflare.com/billing/manage/spend-management/),

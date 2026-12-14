@@ -284,8 +284,20 @@ function budgetState(percent: number, kind = "reported"): StoryObj {
               sampled: now,
               httpRemaining: 200 * percent,
               httpLimit: 300 * percent,
-              tcpLimit: Math.floor((16384 * percent) / 100) * 16,
-              ...(kind === "unknown"
+              tcpLimit: Math.floor((4096 * percent) / 100) * 16,
+              tcpSeconds: Math.floor((3500 * percent) / 100) * 16,
+              retentionDays: 45,
+              billing:
+                kind === "no-period" || kind === "partial"
+                  ? {
+                      checked: now,
+                      workers: "no_current_period",
+                      durable_objects: kind === "partial" ? "available" : "no_current_period",
+                      fixed: 900,
+                      ceiling: 2500,
+                    }
+                  : undefined,
+              ...(kind === "unknown" || kind === "no-period"
                 ? {}
                 : {
                     updated: now,
@@ -293,7 +305,6 @@ function budgetState(percent: number, kind = "reported"): StoryObj {
                     dailyCents: percent === 0 ? 0 : 40,
                     durationPerDay: percent === 50 ? 2400 : undefined,
                     projected: percent === 50 ? 2750 : 2100,
-                    retentionDays: 45,
                     lag: 100,
                     goal: 30000,
                     estimate:
@@ -308,7 +319,13 @@ function budgetState(percent: number, kind = "reported"): StoryObj {
           !frame.contentDocument
             ?.querySelector("#funding")
             ?.textContent?.includes(
-              kind === "offline" ? "Reporting unavailable" : "HTTP calls left",
+              kind === "offline"
+                ? "Reporting unavailable"
+                : kind === "no-period"
+                  ? "no current billing period"
+                  : kind === "partial"
+                    ? "last reported figures"
+                    : "HTTP calls left",
             )
         )
           throw Error("Budget pending")
@@ -323,4 +340,6 @@ export const HostingExistingOnly = budgetState(10)
 export const HostingPaused = budgetState(0)
 export const HostingStale = budgetState(100, "stale")
 export const HostingUnknown = budgetState(100, "unknown")
+export const HostingNoBillingPeriod = budgetState(100, "no-period")
+export const HostingPartialBilling = budgetState(25, "partial")
 export const HostingOffline = budgetState(100, "offline")
