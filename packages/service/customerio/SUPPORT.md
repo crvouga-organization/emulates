@@ -2,12 +2,33 @@
 
 Generated from `openapi.yaml`; do not edit by hand.
 
-- operations in spec: **24**
-- supported by the emulator: **24**
-- parity enabled: **24**
+- operations in spec: **45**
+- supported by the emulator: **45**
+- parity enabled: **45**
 
 | operationId | route | emulator | parity | notes |
 | --- | --- | --- | --- | --- |
+| `ListMessages` | `GET /v1/messages` | ✅ supported | ✅ | Based on the Customer.io App API v1 reference, not live verified. |
+| `TransactionalMessages` | `GET /v1/transactional/{transactional_id}/messages` | ✅ supported | ✅ | Based on the Customer.io App API v1 reference, not live verified. |
+| `GetArchivedMessage` | `GET /v1/messages/{message_id}/archived_message` | ✅ supported | ✅ | Based on the Customer.io App API v1 reference, not live verified. |
+| `CampaignMetrics` | `GET /v1/campaigns/{campaign_id}/metrics` | ✅ supported | ✅ | Based on the Customer.io App API v1 reference, not live verified. |
+| `CampaignJourneyMetrics` | `GET /v1/campaigns/{campaign_id}/journey_metrics` | ✅ supported | ✅ | Based on the Customer.io App API v1 reference, not live verified. |
+| `GetNewsletterMetrics` | `GET /v1/newsletters/{newsletter_id}/metrics` | ✅ supported | ✅ | Based on the Customer.io App API v1 reference, not live verified. |
+| `GetPeopleEmail` | `GET /v1/customers` | ✅ supported | ✅ | Based on the Customer.io App API v1 reference, not live verified. |
+| `GetPersonMessages` | `GET /v1/customers/{customer_id}/messages` | ✅ supported | ✅ | Based on the Customer.io App API v1 reference, not live verified. |
+| `GetPersonActivities` | `GET /v1/customers/{customer_id}/activities` | ✅ supported | ✅ | Based on the Customer.io App API v1 reference, not live verified. |
+| `ListActivities` | `GET /v1/activities` | ✅ supported | ✅ | Based on the Customer.io App API v1 reference, not live verified. |
+| `GetPersonSubscriptionPreferences` | `GET /v1/customers/{customer_id}/subscription_preferences` | ✅ supported | ✅ | Based on the Customer.io App API v1 reference, not live verified. |
+| `ListSegments` | `GET /v1/segments` | ✅ supported | ✅ | Based on the Customer.io App API v1 reference, not live verified. |
+| `GetPersonSegments` | `GET /v1/customers/{customer_id}/segments` | ✅ supported | ✅ | Based on the Customer.io App API v1 reference, not live verified. |
+| `GetSegmentCount` | `GET /v1/segments/{segment_id}/customer_count` | ✅ supported | ✅ | Based on the Customer.io App API v1 reference, not live verified. |
+| `GetSegmentMembership` | `GET /v1/segments/{segment_id}/membership` | ✅ supported | ✅ | Based on the Customer.io App API v1 reference, not live verified. |
+| `GetCampaign` | `GET /v1/campaigns/{campaign_id}` | ✅ supported | ✅ | Based on the Customer.io App API v1 reference, not live verified. |
+| `ListCampaignActions` | `GET /v1/campaigns/{campaign_id}/actions` | ✅ supported | ✅ | Based on the Customer.io App API v1 reference, not live verified. |
+| `GetCampaignAction` | `GET /v1/campaigns/{campaign_id}/actions/{action_id}` | ✅ supported | ✅ | Based on the Customer.io App API v1 reference, not live verified. |
+| `GetNewsletter` | `GET /v1/newsletters/{newsletter_id}` | ✅ supported | ✅ | Based on the Customer.io App API v1 reference, not live verified. |
+| `ListNewsletterVariants` | `GET /v1/newsletters/{newsletter_id}/contents` | ✅ supported | ✅ | Based on the Customer.io App API v1 reference, not live verified. |
+| `GetNewsletterVariant` | `GET /v1/newsletters/{newsletter_id}/contents/{content_id}` | ✅ supported | ✅ | Based on the Customer.io App API v1 reference, not live verified. |
 | `CdpIdentify` | `POST /v1/identify` | ✅ supported | ⚠️ unsafe (opt-in) |  |
 | `CdpTrack` | `POST /v1/track` | ✅ supported | ⚠️ unsafe (opt-in) |  |
 | `CdpBatch` | `POST /v1/batch` | ✅ supported | ⚠️ unsafe (opt-in) |  |

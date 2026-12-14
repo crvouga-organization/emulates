@@ -15,6 +15,7 @@ import {
   type WebhookHub,
 } from "@crvouga/mockingbird-service"
 import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+import { archiveAdminRoutes } from "./archive.js"
 import { document } from "./generated/openapi.js"
 import {
   CUSTOMERIO_NAMESPACE,
@@ -40,6 +41,27 @@ export const signReporting = (secret: string, timestampSeconds: number, body: st
 
 /** App API workspace reads and exports (#759; best guess from vendor docs). */
 const WORKSPACE_READS = [
+  "GetPeopleEmail",
+  "GetPersonMessages",
+  "GetPersonActivities",
+  "ListActivities",
+  "GetPersonSubscriptionPreferences",
+  "ListSegments",
+  "GetPersonSegments",
+  "GetSegmentCount",
+  "GetSegmentMembership",
+  "GetCampaign",
+  "ListCampaignActions",
+  "GetCampaignAction",
+  "GetNewsletter",
+  "ListNewsletterVariants",
+  "GetNewsletterVariant",
+  "ListMessages",
+  "TransactionalMessages",
+  "GetArchivedMessage",
+  "CampaignMetrics",
+  "CampaignJourneyMetrics",
+  "GetNewsletterMetrics",
   "ListReportingWebhooks",
   "ListSubscriptionTopics",
   "ExportCustomers",
@@ -218,6 +240,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
 const adminRoutes = (runtime: ServiceRuntime<CustomerIoAPI>): AdminRoutes => ({
+  ...archiveAdminRoutes(runtime),
   ...outboxAdminRoutes(
     runtime,
     (api) => api.state.deliveries,
@@ -384,7 +407,7 @@ const adminRoutes = (runtime: ServiceRuntime<CustomerIoAPI>): AdminRoutes => ({
     if (!isRecord(body)) {
       return adminError(
         400,
-        "expected {reporting_webhooks?, topics?, snippets?, campaigns?, newsletters?, sender_identities?: [...]}",
+        "expected {reporting_webhooks?, topics?, subscription_headers?, segments?, metrics?, snippets?, campaigns?, newsletters?, sender_identities?: [...]}",
       )
     }
     const result = runtime.instance(namespace).setContent(body)

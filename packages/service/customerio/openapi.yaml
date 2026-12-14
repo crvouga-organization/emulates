@@ -20,6 +20,589 @@ servers:
   - url: https://api.customer.io
   - url: https://cdp.customer.io
 paths:
+  /v1/messages:
+    get:
+      operationId: ListMessages
+      security:
+        - appApiKey: []
+      x-mockingbird:
+        supported: true
+        reason: Based on the Customer.io App API v1 reference, not live verified.
+        parity: { enabled: true, safe: true }
+      parameters:
+        - { name: start, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer } }
+        - { name: type, in: query, schema: { type: string } }
+        - { name: metric, in: query, schema: { type: string } }
+        - { name: drafts, in: query, schema: { type: boolean } }
+        - { name: campaign_id, in: query, schema: { type: integer } }
+        - { name: newsletter_id, in: query, schema: { type: integer } }
+        - { name: action_id, in: query, schema: { type: integer } }
+        - { name: start_ts, in: query, schema: { type: integer } }
+        - { name: end_ts, in: query, schema: { type: integer } }
+      responses:
+        "200":
+          description: ListMessages result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [messages]
+                properties:
+                  messages: { type: array, items: { $ref: "#/components/schemas/DeliveryMessage/properties/message" } }
+                  next: { type: string }
+        "400": { $ref: "#/components/responses/AppError" }
+        "401": { $ref: "#/components/responses/AppError" }
+        "404": { $ref: "#/components/responses/AppError" }
+  /v1/transactional/{transactional_id}/messages:
+    get:
+      operationId: TransactionalMessages
+      security:
+        - appApiKey: []
+      x-mockingbird:
+        supported: true
+        reason: Based on the Customer.io App API v1 reference, not live verified.
+        parity: { enabled: true, safe: true }
+      parameters:
+        - { name: transactional_id, in: path, required: true, schema: { type: integer } }
+        - { name: start, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer } }
+        - { name: metric, in: query, schema: { type: string } }
+        - { name: state, in: query, schema: { type: string } }
+        - { name: start_ts, in: query, schema: { type: integer } }
+        - { name: end_ts, in: query, schema: { type: integer } }
+      responses:
+        "200":
+          description: TransactionalMessages result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [messages]
+                properties:
+                  messages: { type: array, items: { $ref: "#/components/schemas/DeliveryMessage/properties/message" } }
+                  next: { type: string }
+        "400": { $ref: "#/components/responses/AppError" }
+        "401": { $ref: "#/components/responses/AppError" }
+        "404": { $ref: "#/components/responses/AppError" }
+  /v1/messages/{message_id}/archived_message:
+    get:
+      operationId: GetArchivedMessage
+      security:
+        - appApiKey: []
+      x-mockingbird:
+        supported: true
+        reason: Based on the Customer.io App API v1 reference, not live verified.
+        parity: { enabled: true, safe: true }
+      parameters:
+        - { name: message_id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: GetArchivedMessage result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [archived_message]
+                properties:
+                  archived_message: { type: object }
+        "400": { $ref: "#/components/responses/AppError" }
+        "401": { $ref: "#/components/responses/AppError" }
+        "404": { $ref: "#/components/responses/AppError" }
+        "429":
+          description: Daily archive quota exhausted
+          headers:
+            X-RateLimit-Limit: { schema: { type: integer } }
+            X-RateLimit-Remaining: { schema: { type: integer } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [errors]
+                properties:
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        status: { type: string }
+                        detail: { type: string }
+  /v1/campaigns/{campaign_id}/metrics:
+    get:
+      operationId: CampaignMetrics
+      security:
+        - appApiKey: []
+      x-mockingbird:
+        supported: true
+        reason: Based on the Customer.io App API v1 reference, not live verified.
+        parity: { enabled: true, safe: true }
+      parameters:
+        - { name: campaign_id, in: path, required: true, schema: { type: integer } }
+        - { name: version, in: query, schema: { type: integer } }
+        - { name: res, in: query, schema: { type: string } }
+        - { name: start, in: query, schema: { type: integer } }
+        - { name: end, in: query, schema: { type: integer } }
+        - { name: tz, in: query, schema: { type: string } }
+        - { name: period, in: query, schema: { type: string } }
+        - { name: steps, in: query, schema: { type: integer } }
+        - { name: type, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: CampaignMetrics result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [metric]
+                properties:
+                  metric: { type: object }
+        "400": { $ref: "#/components/responses/AppError" }
+        "401": { $ref: "#/components/responses/AppError" }
+        "404": { $ref: "#/components/responses/AppError" }
+  /v1/campaigns/{campaign_id}/journey_metrics:
+    get:
+      operationId: CampaignJourneyMetrics
+      security:
+        - appApiKey: []
+      x-mockingbird:
+        supported: true
+        reason: Based on the Customer.io App API v1 reference, not live verified.
+        parity: { enabled: true, safe: true }
+      parameters:
+        - { name: campaign_id, in: path, required: true, schema: { type: integer } }
+        - { name: start, in: query, required: true, schema: { type: integer } }
+        - { name: end, in: query, required: true, schema: { type: integer } }
+        - { name: resolution, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: CampaignJourneyMetrics result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [journey_metric]
+                properties:
+                  journey_metric: { type: object }
+        "400": { $ref: "#/components/responses/AppError" }
+        "401": { $ref: "#/components/responses/AppError" }
+        "404": { $ref: "#/components/responses/AppError" }
+  /v1/newsletters/{newsletter_id}/metrics:
+    get:
+      operationId: GetNewsletterMetrics
+      security:
+        - appApiKey: []
+      x-mockingbird:
+        supported: true
+        reason: Based on the Customer.io App API v1 reference, not live verified.
+        parity: { enabled: true, safe: true }
+      parameters:
+        - { name: newsletter_id, in: path, required: true, schema: { type: integer } }
+        - { name: period, in: query, schema: { type: string } }
+        - { name: steps, in: query, schema: { type: integer } }
+        - { name: type, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: GetNewsletterMetrics result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [metric]
+                properties:
+                  metric: { type: object }
+        "400": { $ref: "#/components/responses/AppError" }
+        "401": { $ref: "#/components/responses/AppError" }
+        "404": { $ref: "#/components/responses/AppError" }
+  /v1/customers:
+    get:
+      operationId: GetPeopleEmail
+      security:
+        - appApiKey: []
+      x-mockingbird:
+        supported: true
+        reason: Based on the Customer.io App API v1 reference, not live verified.
+        parity: { enabled: true, safe: true }
+      parameters:
+        - { name: email, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: GetPeopleEmail result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results]
+                properties:
+                  results: { type: array, items: { type: object } }
+        "400": { $ref: "#/components/responses/AppError" }
+        "401": { $ref: "#/components/responses/AppError" }
+        "404": { $ref: "#/components/responses/AppError" }
+  /v1/customers/{customer_id}/messages:
+    get:
+      operationId: GetPersonMessages
+      security:
+        - appApiKey: []
+      x-mockingbird:
+        supported: true
+        reason: Based on the Customer.io App API v1 reference, not live verified.
+        parity: { enabled: true, safe: true }
+      parameters:
+        - { name: customer_id, in: path, required: true, schema: { type: string } }
+        - { name: id_type, in: query, schema: { type: string } }
+        - { name: start, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer } }
+        - { name: start_ts, in: query, schema: { type: integer } }
+        - { name: end_ts, in: query, schema: { type: integer } }
+      responses:
+        "200":
+          description: GetPersonMessages result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [messages]
+                properties:
+                  messages: { type: array, items: { $ref: "#/components/schemas/DeliveryMessage/properties/message" } }
+                  next: { type: string }
+        "400": { $ref: "#/components/responses/AppError" }
+        "401": { $ref: "#/components/responses/AppError" }
+        "404": { $ref: "#/components/responses/AppError" }
+  /v1/customers/{customer_id}/activities:
+    get:
+      operationId: GetPersonActivities
+      security:
+        - appApiKey: []
+      x-mockingbird:
+        supported: true
+        reason: Based on the Customer.io App API v1 reference, not live verified.
+        parity: { enabled: true, safe: true }
+      parameters:
+        - { name: customer_id, in: path, required: true, schema: { type: string } }
+        - { name: id_type, in: query, schema: { type: string } }
+        - { name: start, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer } }
+        - { name: type, in: query, schema: { type: string } }
+        - { name: name, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: GetPersonActivities result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [activities]
+                properties:
+                  activities: { type: array, items: { type: object } }
+                  next: { type: string }
+        "400": { $ref: "#/components/responses/AppError" }
+        "401": { $ref: "#/components/responses/AppError" }
+        "404": { $ref: "#/components/responses/AppError" }
+  /v1/activities:
+    get:
+      operationId: ListActivities
+      security:
+        - appApiKey: []
+      x-mockingbird:
+        supported: true
+        reason: Based on the Customer.io App API v1 reference, not live verified.
+        parity: { enabled: true, safe: true }
+      parameters:
+        - { name: customer_id, in: query, schema: { type: string } }
+        - { name: id_type, in: query, schema: { type: string } }
+        - { name: start, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer } }
+        - { name: type, in: query, schema: { type: string } }
+        - { name: name, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: ListActivities result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [activities]
+                properties:
+                  activities: { type: array, items: { type: object } }
+                  next: { type: string }
+        "400": { $ref: "#/components/responses/AppError" }
+        "401": { $ref: "#/components/responses/AppError" }
+        "404": { $ref: "#/components/responses/AppError" }
+  /v1/customers/{customer_id}/subscription_preferences:
+    get:
+      operationId: GetPersonSubscriptionPreferences
+      security:
+        - appApiKey: []
+      x-mockingbird:
+        supported: true
+        reason: Based on the Customer.io App API v1 reference, not live verified.
+        parity: { enabled: true, safe: true }
+      parameters:
+        - { name: customer_id, in: path, required: true, schema: { type: string } }
+        - { name: id_type, in: query, schema: { type: string } }
+        - { name: language, in: query, schema: { type: string } }
+        - { name: Accept-Language, in: header, schema: { type: string, pattern: '^[A-Za-z0-9.,=;* -]+$' } }
+      responses:
+        "200":
+          description: GetPersonSubscriptionPreferences result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [customer]
+                properties:
+                  customer: { type: object }
+        "400": { $ref: "#/components/responses/AppError" }
+        "401": { $ref: "#/components/responses/AppError" }
+        "404": { $ref: "#/components/responses/AppError" }
+  /v1/segments:
+    get:
+      operationId: ListSegments
+      security:
+        - appApiKey: []
+      x-mockingbird:
+        supported: true
+        reason: Based on the Customer.io App API v1 reference, not live verified.
+        parity: { enabled: true, safe: true }
+      responses:
+        "200":
+          description: ListSegments result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [segments]
+                properties:
+                  segments: { type: array, items: { type: object } }
+        "400": { $ref: "#/components/responses/AppError" }
+        "401": { $ref: "#/components/responses/AppError" }
+        "404": { $ref: "#/components/responses/AppError" }
+  /v1/customers/{customer_id}/segments:
+    get:
+      operationId: GetPersonSegments
+      security:
+        - appApiKey: []
+      x-mockingbird:
+        supported: true
+        reason: Based on the Customer.io App API v1 reference, not live verified.
+        parity: { enabled: true, safe: true }
+      parameters:
+        - { name: customer_id, in: path, required: true, schema: { type: string } }
+        - { name: id_type, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: GetPersonSegments result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [segments]
+                properties:
+                  segments: { type: array, items: { type: object } }
+        "400": { $ref: "#/components/responses/AppError" }
+        "401": { $ref: "#/components/responses/AppError" }
+        "404": { $ref: "#/components/responses/AppError" }
+  /v1/segments/{segment_id}/customer_count:
+    get:
+      operationId: GetSegmentCount
+      security:
+        - appApiKey: []
+      x-mockingbird:
+        supported: true
+        reason: Based on the Customer.io App API v1 reference, not live verified.
+        parity: { enabled: true, safe: true }
+      parameters:
+        - { name: segment_id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: GetSegmentCount result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [segment_id, count]
+                properties:
+                  segment_id: { type: integer }
+                  count: { type: integer }
+        "400": { $ref: "#/components/responses/AppError" }
+        "401": { $ref: "#/components/responses/AppError" }
+        "404": { $ref: "#/components/responses/AppError" }
+  /v1/segments/{segment_id}/membership:
+    get:
+      operationId: GetSegmentMembership
+      security:
+        - appApiKey: []
+      x-mockingbird:
+        supported: true
+        reason: Based on the Customer.io App API v1 reference, not live verified.
+        parity: { enabled: true, safe: true }
+      parameters:
+        - { name: segment_id, in: path, required: true, schema: { type: integer } }
+        - { name: start, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer } }
+      responses:
+        "200":
+          description: GetSegmentMembership result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [segment_id, identifiers, ids]
+                properties:
+                  segment_id: { type: integer }
+                  identifiers: { type: array, items: { type: object } }
+                  ids: { type: array, items: { type: string } }
+                  next: { type: string }
+        "400": { $ref: "#/components/responses/AppError" }
+        "401": { $ref: "#/components/responses/AppError" }
+        "404": { $ref: "#/components/responses/AppError" }
+  /v1/campaigns/{campaign_id}:
+    get:
+      operationId: GetCampaign
+      security:
+        - appApiKey: []
+      x-mockingbird:
+        supported: true
+        reason: Based on the Customer.io App API v1 reference, not live verified.
+        parity: { enabled: true, safe: true }
+      parameters:
+        - { name: campaign_id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: GetCampaign result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [campaign]
+                properties:
+                  campaign: { type: object }
+        "400": { $ref: "#/components/responses/AppError" }
+        "401": { $ref: "#/components/responses/AppError" }
+        "404": { $ref: "#/components/responses/AppError" }
+  /v1/campaigns/{campaign_id}/actions:
+    get:
+      operationId: ListCampaignActions
+      security:
+        - appApiKey: []
+      x-mockingbird:
+        supported: true
+        reason: Based on the Customer.io App API v1 reference, not live verified.
+        parity: { enabled: true, safe: true }
+      parameters:
+        - { name: campaign_id, in: path, required: true, schema: { type: integer } }
+        - { name: start, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: ListCampaignActions result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [actions]
+                properties:
+                  actions: { type: array, items: { type: object } }
+                  next: { type: string }
+        "400": { $ref: "#/components/responses/AppError" }
+        "401": { $ref: "#/components/responses/AppError" }
+        "404": { $ref: "#/components/responses/AppError" }
+  /v1/campaigns/{campaign_id}/actions/{action_id}:
+    get:
+      operationId: GetCampaignAction
+      security:
+        - appApiKey: []
+      x-mockingbird:
+        supported: true
+        reason: Based on the Customer.io App API v1 reference, not live verified.
+        parity: { enabled: true, safe: true }
+      parameters:
+        - { name: campaign_id, in: path, required: true, schema: { type: integer } }
+        - { name: action_id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: GetCampaignAction result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [action]
+                properties:
+                  action: { type: object }
+        "400": { $ref: "#/components/responses/AppError" }
+        "401": { $ref: "#/components/responses/AppError" }
+        "404": { $ref: "#/components/responses/AppError" }
+  /v1/newsletters/{newsletter_id}:
+    get:
+      operationId: GetNewsletter
+      security:
+        - appApiKey: []
+      x-mockingbird:
+        supported: true
+        reason: Based on the Customer.io App API v1 reference, not live verified.
+        parity: { enabled: true, safe: true }
+      parameters:
+        - { name: newsletter_id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: GetNewsletter result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [newsletter]
+                properties:
+                  newsletter: { type: object }
+        "400": { $ref: "#/components/responses/AppError" }
+        "401": { $ref: "#/components/responses/AppError" }
+        "404": { $ref: "#/components/responses/AppError" }
+  /v1/newsletters/{newsletter_id}/contents:
+    get:
+      operationId: ListNewsletterVariants
+      security:
+        - appApiKey: []
+      x-mockingbird:
+        supported: true
+        reason: Based on the Customer.io App API v1 reference, not live verified.
+        parity: { enabled: true, safe: true }
+      parameters:
+        - { name: newsletter_id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: ListNewsletterVariants result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [contents]
+                properties:
+                  contents: { type: array, items: { type: object } }
+        "400": { $ref: "#/components/responses/AppError" }
+        "401": { $ref: "#/components/responses/AppError" }
+        "404": { $ref: "#/components/responses/AppError" }
+  /v1/newsletters/{newsletter_id}/contents/{content_id}:
+    get:
+      operationId: GetNewsletterVariant
+      security:
+        - appApiKey: []
+      x-mockingbird:
+        supported: true
+        reason: Based on the Customer.io App API v1 reference, not live verified.
+        parity: { enabled: true, safe: true }
+      parameters:
+        - { name: newsletter_id, in: path, required: true, schema: { type: integer } }
+        - { name: content_id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: GetNewsletterVariant result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [content]
+                properties:
+                  content: { type: object }
+        "400": { $ref: "#/components/responses/AppError" }
+        "401": { $ref: "#/components/responses/AppError" }
+        "404": { $ref: "#/components/responses/AppError" }
   /v1/identify:
     post:
       operationId: CdpIdentify

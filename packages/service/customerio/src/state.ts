@@ -54,6 +54,8 @@ export type SubscriptionPreferences = {
  * dropped when the request set `disable_message_retention` (Customer.io keeps no body then).
  */
 export type Delivery = OutboxItem & {
+  /** Resolve at send time so email changes cannot move history between people. */
+  customerId?: string | null
   upstream?: true
   sentForReal?: true
   channel: Channel
@@ -164,6 +166,9 @@ export type TrackedLink = { linkId: string; deliveryId: string; url: string }
  * default). Items are stored in the vendor's response shape.
  */
 export const CONTENT_LISTS = [
+  "segments",
+  "subscription_headers",
+  "metrics",
   "reporting_webhooks",
   "topics",
   "snippets",
@@ -191,6 +196,7 @@ export type CustomerExport = {
 
 /** Per-namespace knobs, set through `PUT /__admin/settings`; cleared on reset. */
 export type Settings = {
+  archiveQuota?: { day: number; used: number }
   /**
    * Refuse sends whose `transactional_message_id` is neither a catalog id nor a trigger name
    * (Customer.io's behaviour). Off by default: the processor derives trigger names from every
@@ -291,6 +297,7 @@ export const DEFAULT_TRANSACTIONAL_MESSAGES: TransactionalMessage[] = [
 }))
 
 export class CustomerIoState {
+  readonly archives: Collection<Record<string, unknown>>
   readonly deliveries: OutboxStore<Delivery>
   readonly cdp: Collection<CdpEvent>
   readonly profiles: Collection<Profile>
@@ -311,6 +318,7 @@ export class CustomerIoState {
       settings: Partial<Settings>
     },
   ) {
+    this.archives = new Collection(sqlite, namespace, "archives")
     this.deliveries = new OutboxStore<Delivery>(sqlite, namespace, "deliveries")
     this.cdp = new Collection(sqlite, namespace, "cdp")
     this.profiles = new Collection(sqlite, namespace, "profiles")

@@ -44,9 +44,9 @@ describe("CustomerIoAPI", () => {
           await reference.reset()
         },
         includeUnsafe: true,
-        numRuns: params.numRuns ?? 50,
+        numRuns: params.numRuns ?? 100,
         maxCommands: 20,
-        // 24 operations and two lookups that need a sent message or a listed template first: at 25
+        // 45 operations and two lookups that need a sent message or a listed template first: at 25
         // walks an unlucky seed missed one (#819), so walk longer and draw the lookups more often.
         weights: { GetMessage: 4, GetTransactionalMessage: 4 },
         latencyToleranceMs: 10_000,
