@@ -8,6 +8,7 @@ const STATIC_PAGES = [
   "/coverage",
   "/why",
   "/tour",
+  "/fleet",
   "/docs",
   "/examples",
   "/examples/medical-testing",

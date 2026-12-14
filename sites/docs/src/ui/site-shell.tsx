@@ -69,6 +69,7 @@ const FOOTER_COLUMNS = (repo: string) => [
     title: "Docs",
     links: [
       { href: "/services", label: "Emulators" },
+      { href: "/fleet", label: "Hosted fleets" },
       { href: "/examples", label: "Examples" },
       { href: "/coverage", label: "Coverage" },
       { href: "/docs", label: "Guides" },

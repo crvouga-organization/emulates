@@ -173,7 +173,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "biome check .",
     "test": "bun test integrations",
-    "e2e": "bun test ./e2e/example-csp.e2e.ts ./e2e/landing-notifications.e2e.ts"
+    "e2e": "bun test ./e2e/example-csp.e2e.ts ./e2e/landing-notifications.e2e.ts ./e2e/fleet.e2e.ts"
   },
   "type": "module"
 }

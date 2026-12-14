@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/html-vite"
+import { waitFor } from "storybook/test"
 import { CATEGORIES } from "../../../docs/src/lib/categories.js"
 
 /**
@@ -14,6 +15,8 @@ export default {
     layout: "fullscreen",
     sources: [
       "sites/docs/src/pages/index.astro",
+      "sites/docs/src/pages/fleet.astro",
+      "sites/docs/src/ui/hosted-fleet.tsx",
       "sites/docs/src/pages/tour.astro",
       "sites/docs/src/pages/why.astro",
       "sites/docs/src/pages/coverage.astro",
@@ -87,6 +90,108 @@ function site(path: string, expand = true): HTMLElement {
 const at = (path: string): StoryObj => ({ render: () => site(path) })
 
 export const Home: StoryObj = at("/")
+export const HostedFleet: StoryObj = at("/fleet")
+
+// Exercise the built island without creating real fleets. In dev Astro runs on a
+// separate origin, so only the initial page can be shown there.
+function fleetState(
+  state:
+    | "pending"
+    | "ready"
+    | "limited"
+    | "failed"
+    | "deleted"
+    | "expired"
+    | "delete-error"
+    | "deleting"
+    | "admin",
+): StoryObj {
+  return {
+    ...at("/fleet"),
+    async play({ canvasElement }) {
+      const frame = canvasElement.querySelector("iframe")
+      if (!frame || new URL(frame.src).origin !== location.origin) return
+      const create = await waitFor(
+        () => {
+          const button = frame.contentDocument?.querySelector<HTMLButtonElement>(
+            "astro-island:not([ssr]) [aria-label='Hosted fleet'] button",
+          )
+          if (!button) throw new Error("Waiting for the fleet launcher")
+          return button
+        },
+        { timeout: 10000 },
+      )
+      const target = frame.contentWindow
+      if (!target) throw new Error("Missing docs frame")
+      target.fetch = async (_, init) => {
+        if (init?.method === "DELETE") {
+          if (state === "deleting") return new Promise<Response>(() => {})
+          return new Response(null, {
+            status: state === "expired" ? 404 : state === "delete-error" ? 503 : 204,
+          })
+        }
+        if (state === "pending") return new Promise<Response>(() => {})
+        if (state === "limited" || state === "failed")
+          return new Response(null, { status: state === "limited" ? 429 : 503 })
+        return Response.json({
+          id: "example",
+          adminToken: "example",
+          urls: {
+            stripe: "https://example.invalid/f/example/stripe",
+            resend: "https://example.invalid/f/example/resend",
+          },
+        })
+      }
+      create.click()
+      const waitText = (text: string) =>
+        waitFor(() => {
+          if (!frame.contentDocument?.body.textContent?.includes(text))
+            throw new Error(`Expected ${text}`)
+        })
+      if (state === "pending") return waitText("Creating…")
+      if (state === "limited") return waitText("Request limit reached")
+      if (state === "failed") return waitText("Could not create")
+      await waitText("Copy base URL")
+      if (state === "admin")
+        frame.contentDocument
+          ?.querySelector<HTMLElement>("[aria-label='Hosted fleet'] summary")
+          ?.click()
+      if (
+        state === "deleted" ||
+        state === "expired" ||
+        state === "delete-error" ||
+        state === "deleting"
+      ) {
+        target.confirm = () => true
+        const remove = Array.from(frame.contentDocument?.querySelectorAll("button") ?? []).find(
+          (item) => item.textContent === "Delete fleet",
+        )
+        remove?.click()
+        await waitText(
+          {
+            deleted: "Fleet deleted.",
+            expired: "This fleet has expired",
+            "delete-error": "Could not delete",
+            deleting: "Deleting…",
+          }[state],
+        )
+      }
+    },
+  }
+}
+export const FleetCreating = fleetState("pending")
+export const FleetReady = fleetState("ready")
+export const FleetLimited = fleetState("limited")
+export const FleetUnavailable = fleetState("failed")
+export const FleetDeleted = fleetState("deleted")
+export const FleetExpired = fleetState("expired")
+export const FleetDeleting = fleetState("deleting")
+export const FleetDeleteFailed = fleetState("delete-error")
+export const FleetAdmin = fleetState("admin")
+export const FleetOnAPhone: StoryObj = {
+  ...fleetState("ready"),
+  globals: { viewport: { value: "phone", isRotated: false } },
+}
 export const Tour: StoryObj = at("/tour")
 export const CatalogSection: StoryObj = at("/tour#catalog")
 export const FleetsSection: StoryObj = at("/tour#fleets")
