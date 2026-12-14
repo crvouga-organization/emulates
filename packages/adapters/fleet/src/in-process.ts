@@ -142,6 +142,26 @@ type FleetRecord = {
   clocks: [string, unknown][]
   checkpoints: [string, Omit<Checkpoint, "values"> & { values: [string, unknown][] }][]
 }
+function savedEntries<T>(pairs: [string, T][]) {
+  if (
+    !Array.isArray(pairs) ||
+    pairs.some(
+      (pair) => !Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== "string",
+    ) ||
+    new Set(pairs.map(([id]) => id)).size !== pairs.length
+  )
+    throw new Error("Invalid fleet entries")
+  return pairs
+}
+
+function checkClock(state: ReturnType<Clock["state"]>) {
+  if (
+    !Number.isFinite(state?.now) ||
+    typeof state.frozen !== "boolean" ||
+    (state.offsetMs !== undefined && !Number.isFinite(state.offsetMs))
+  )
+    throw new Error("Invalid fleet clock")
+}
 const json = (status: number, body: unknown) => Response.json(body, { status })
 const adminPrefix = (definition: InProcessService | undefined) =>
   definition?.adminPrefix ?? "/__admin"
@@ -312,16 +332,44 @@ export function createFleet<S extends Record<string, InProcessService>>(
         }),
         restoreFleet: (document) => {
           const state = document as FleetRecord
-          if (state?.format !== "mockingbird.fleet-state/v1")
+          if (
+            state?.format !== "mockingbird.fleet-state/v1" ||
+            Object.keys(state).some(
+              (key) => !["format", "namespaces", "clocks", "checkpoints"].includes(key),
+            )
+          )
             throw new Error("unsupported saved fleet state")
-          for (const [namespace, entry] of state.namespaces) namespaces.set(namespace, entry)
-          for (const [namespace, saved] of state.clocks) {
+          // Stage everything before publishing even the first namespace.
+          for (const [, entry] of savedEntries(state.namespaces))
+            if (
+              typeof entry?.generation !== "string" ||
+              !Number.isFinite(entry.createdAt) ||
+              !Number.isFinite(entry.activityAt) ||
+              typeof entry.pinned !== "boolean"
+            )
+              throw new Error("Invalid fleet namespace")
+          const restoredClocks = new Map<string, Clock>()
+          for (const [namespace, saved] of savedEntries(state.clocks)) {
             const clock = createClock()
-            restoreClock(clock, (attachClock(saved) as { clock: ReturnType<Clock["state"]> }).clock)
-            clocks.set(namespace, clock)
+            const value = (attachClock(saved) as { clock: ReturnType<Clock["state"]> }).clock
+            checkClock(value)
+            restoreClock(clock, value)
+            restoredClocks.set(namespace, clock)
           }
-          for (const [id, point] of state.checkpoints)
-            checkpoints.set(id, { ...point, values: new Map(point.values) })
+          const restoredPoints = new Map<string, Checkpoint>()
+          for (const [id, point] of savedEntries(state.checkpoints)) {
+            if (
+              typeof point?.namespace !== "string" ||
+              typeof point.createdAt !== "string" ||
+              typeof point.complete !== "boolean"
+            )
+              throw new Error("Invalid fleet checkpoint")
+            checkClock(point.clock)
+            restoredPoints.set(id, { ...point, values: new Map(savedEntries(point.values)) })
+          }
+          for (const [namespace, entry] of state.namespaces) namespaces.set(namespace, entry)
+          for (const [namespace, clock] of restoredClocks) clocks.set(namespace, clock)
+          for (const [id, point] of restoredPoints) checkpoints.set(id, point)
         },
       })
     : undefined

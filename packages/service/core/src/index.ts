@@ -81,6 +81,7 @@ export {
   maskCredential,
   sigV4AccessKeyId,
 } from "./credentials.js"
+export { registeredSchemaVersion } from "./data-schema.js"
 export type {
   FaultCandidate,
   FaultHit,

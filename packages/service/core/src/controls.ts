@@ -112,6 +112,8 @@ export const SNAPSHOT_FORMAT = "mockingbird.snapshot/v1"
  * `records` are required, so a hand-written seed file is a valid snapshot.
  */
 export type SnapshotDocument = {
+  /** Service data schema. Historical snapshots without this field are v1. */
+  schemaVersion?: number
   upstream?: import("./upstream.js").UpstreamState
   format: typeof SNAPSHOT_FORMAT
   /** The service that wrote it. A snapshot is rejected by any other service. */
@@ -260,10 +262,39 @@ export type ControlPlan = {
 }
 
 /** Check a snapshot document's shape. The runtime checks `service` when it restores one. */
+const snapshotKeys = new Set([
+  "format",
+  "service",
+  "schemaVersion",
+  "records",
+  "sequences",
+  "clock",
+  "seed",
+  "rng",
+  "virtualTime",
+  "upstream",
+  "faults",
+  "latency",
+  "webhooks",
+])
+const rowKeys = new Set(["collection", "id", "seq", "value", "raw"])
+const sequenceKeys = new Set(["name", "kind", "value"])
+
 export const assertSnapshotDocument = (value: unknown, label = "snapshot"): SnapshotDocument => {
   if (!isRecord(value)) throw new ControlError(`${label}: expected a snapshot document`)
   if (value.format !== SNAPSHOT_FORMAT)
     throw new ControlError(`${label}.format: expected ${JSON.stringify(SNAPSHOT_FORMAT)}`)
+  unknownKeys(value, snapshotKeys, label)
+  if (
+    value.schemaVersion !== undefined &&
+    (!Number.isSafeInteger(value.schemaVersion) || Number(value.schemaVersion) < 1)
+  )
+    throw new ControlError("Invalid snapshot schema version")
+  if (value.rng !== undefined) {
+    if (!isRecord(value.rng) || value.rng.state === undefined)
+      throw new ControlError("Invalid snapshot RNG")
+    unknownKeys(value.rng, new Set(["state", "faults", "latency"]), label)
+  }
   if (value.upstream !== undefined) {
     try {
       upstreamState(value.upstream)
@@ -279,14 +310,17 @@ export const assertSnapshotDocument = (value: unknown, label = "snapshot"): Snap
       !isRecord(row) ||
       typeof row.collection !== "string" ||
       typeof row.id !== "string" ||
+      (row.raw !== undefined && typeof row.raw !== "string") ||
       (row.value === undefined && typeof row.raw !== "string") ||
       (row.seq !== undefined && !Number.isSafeInteger(row.seq))
     )
       throw new ControlError(`${label}.records[${index}]: expected {collection, id, value, seq?}`)
+    unknownKeys(row, rowKeys, label)
   })
   if (value.sequences !== undefined) {
     if (!Array.isArray(value.sequences))
       throw new ControlError(`${label}.sequences: expected a list`)
+    const seen = new Set<string>()
     value.sequences.forEach((row: unknown, index: number) => {
       if (
         !isRecord(row) ||
@@ -295,6 +329,10 @@ export const assertSnapshotDocument = (value: unknown, label = "snapshot"): Snap
         !Number.isSafeInteger(row.value)
       )
         throw new ControlError(`${label}.sequences[${index}]: expected {name, kind, value}`)
+      unknownKeys(row, sequenceKeys, label)
+      const key = JSON.stringify([row.name, row.kind])
+      if (seen.has(key)) throw new ControlError("Duplicate snapshot sequence")
+      seen.add(key)
     })
   }
   if (value.clock !== undefined) {
@@ -305,6 +343,7 @@ export const assertSnapshotDocument = (value: unknown, label = "snapshot"): Snap
       typeof value.clock.frozen !== "boolean"
     )
       throw new ControlError(`${label}.clock: expected {now, frozen}`)
+    unknownKeys(value.clock, new Set(["now", "frozen", "autoAdvanceMs", "offsetMs"]), label)
   }
   return value as SnapshotDocument
 }

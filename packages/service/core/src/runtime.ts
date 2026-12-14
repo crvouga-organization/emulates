@@ -35,7 +35,6 @@ import {
   type SnapshotStore,
 } from "./control.js"
 import {
-  assertSnapshotDocument,
   CONTROL_HEADERS,
   ControlError,
   type ControlHeaderInput,
@@ -61,6 +60,7 @@ import {
   createCredentialRegistry,
   maskCredential,
 } from "./credentials.js"
+import { dataSchema, upgradeSnapshot } from "./data-schema.js"
 import {
   type FaultHit,
   type FaultPreset,
@@ -1048,6 +1048,7 @@ export const createRuntime = <T extends ServiceInstance>(
     const { settings, streams, faults: rules, latency: waits } = point.controls
     return {
       format: SNAPSHOT_FORMAT,
+      schemaVersion: dataSchema(options.name).current,
       ...(point.upstream ? { upstream: point.upstream } : {}),
       service: options.name,
       records: point.records.records.map((row) => {
@@ -1100,9 +1101,8 @@ export const createRuntime = <T extends ServiceInstance>(
   }
 
   /** A document as restorable state. Checks all of it; touches nothing. */
-  const fromDocument = (namespace: string, document: SnapshotDocument): Kept => {
-    if (document.service !== undefined && document.service !== options.name)
-      throw new ControlError(`snapshot was taken from ${document.service}, not ${options.name}`)
+  const fromDocument = (namespace: string, input: unknown): Kept => {
+    const document = upgradeSnapshot(options.name, input)
     const highest = new Map<string, number>()
     const seen = new Set<string>()
     const records = document.records.map((row) => {
@@ -1389,7 +1389,7 @@ export const createRuntime = <T extends ServiceInstance>(
       const handle = {}
       fleetPoints.set(handle, {
         namespace,
-        ...fromDocument(namespace, assertSnapshotDocument(document)),
+        ...fromDocument(namespace, document),
       })
       return handle
     },
