@@ -176,3 +176,19 @@ describe("stateful rate-limit faults", () => {
     expect((await admin(runtime, "GET", "/faults")).body).toEqual({ faults: [] })
   })
 })
+
+test("portable restores keep fixed and sliding window capacity through a restart", async () => {
+  for (const window of ["fixed", "sliding"]) {
+    const source = setup()
+    await admin(source, "POST", "/faults", { limit: { requests: 1, per: "10s", window } })
+    expect((await create(source, "first")).status).toBe(200)
+    const document = JSON.parse(JSON.stringify(source.fleetExport(source.fleetSnapshot("default"))))
+    const restored = setup()
+    restored.fleetRestore(restored.fleetImport("default", document), "default")
+    expect((await create(restored, "blocked")).status).toBe(429)
+    await admin(restored, "POST", "/clock", { advance: "11s" })
+    expect((await create(restored, "accepted")).status).toBe(200)
+    document.faults.rules[0].limitBuckets = [["key", { future: true }]]
+    expect(() => restored.fleetImport("default", document)).toThrow()
+  }
+})

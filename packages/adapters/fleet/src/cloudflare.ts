@@ -22,7 +22,12 @@ export type DurableContext = {
 const CHUNK_BYTES = 1024 * 1024
 
 /** Fleet storage in a Durable Object's own SQLite database. */
-export function durableObjectStorage(storage: Pick<DurableStorage, "sql" | "transactionSync">) {
+export function durableObjectStorage(
+  storage: Pick<DurableStorage, "sql" | "transactionSync">,
+  { chunkBytes = CHUNK_BYTES } = {},
+) {
+  if (!Number.isSafeInteger(chunkBytes) || chunkBytes < 1 || chunkBytes > CHUNK_BYTES)
+    throw new RangeError("Invalid SQLite chunk size")
   // Created when used, not once: `deleteAll` drops it.
   const exec = (query: string, ...bindings: (string | number | ArrayBuffer)[]) => {
     storage.sql.exec(
@@ -37,11 +42,16 @@ export function durableObjectStorage(storage: Pick<DurableStorage, "sql" | "tran
       ),
     read(name) {
       const parts = (
-        exec("SELECT bytes FROM mockingbird_fleet WHERE name = ? ORDER BY part", name) as {
+        exec("SELECT part, bytes FROM mockingbird_fleet WHERE name = ? ORDER BY part", name) as {
+          part: number
           bytes: ArrayBuffer
         }[]
-      ).map(({ bytes }) => new Uint8Array(bytes))
+      ).map(({ part, bytes }, i) => {
+        if (part !== i) throw new Error("Missing SQLite state chunk")
+        return new Uint8Array(bytes)
+      })
       if (parts.length === 0) return undefined
+      if (parts.length === 1) return parts[0]
       const whole = new Uint8Array(parts.reduce((total, part) => total + part.length, 0))
       let offset = 0
       for (const part of parts) {
@@ -52,16 +62,20 @@ export function durableObjectStorage(storage: Pick<DurableStorage, "sql" | "tran
     },
     write(name, bytes) {
       storage.transactionSync(() => {
-        const parts = Math.max(1, Math.ceil(bytes.length / CHUNK_BYTES))
+        const parts = Math.max(1, Math.ceil(bytes.length / chunkBytes))
         exec("DELETE FROM mockingbird_fleet WHERE name = ? AND part >= ?", name, parts)
         for (let part = 0; part < parts; part++)
-          exec(
+          storage.sql.exec(
             `INSERT INTO mockingbird_fleet VALUES (?, ?, ?)
              ON CONFLICT(name, part) DO UPDATE SET bytes = excluded.bytes
              WHERE bytes != excluded.bytes`,
             name,
             part,
-            bytes.slice(part * CHUNK_BYTES, (part + 1) * CHUNK_BYTES).buffer as ArrayBuffer,
+            parts === 1 &&
+              bytes.buffer instanceof ArrayBuffer &&
+              bytes.byteLength === bytes.buffer.byteLength
+              ? bytes.buffer
+              : new Uint8Array(bytes.subarray(part * chunkBytes, (part + 1) * chunkBytes)).buffer,
           )
       })
     },

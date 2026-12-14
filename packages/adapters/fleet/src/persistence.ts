@@ -18,6 +18,16 @@ export type FleetStorage = {
 
 export type FleetPersistence = {
   storage: FleetStorage
+  /** Validate the shared document before a write or before applying any restored
+   * settings. The digest covers uncompressed UTF-8, independent of storage encoding. */
+  validateState?(
+    name: string,
+    state: Readonly<ServiceState>,
+    context: {
+      phase: "save" | "restore"
+      sha256: string
+    },
+  ): Awaitable<void>
   /**
    * Save this long after a change. Default 1000 ms. Saving rewrites an emulator's whole state, so
    * a large one is saved less often: at most about 5% of the time goes to saving.
@@ -51,7 +61,7 @@ export class FleetStateTooLarge extends Error {
   }
 }
 
-type ServiceState = {
+export type ServiceState = {
   format: "mockingbird.service-state/v1"
   version: string
   namespaces: Record<string, unknown>
@@ -61,6 +71,75 @@ type ServiceState = {
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
+
+const serviceFields = new Set(["format", "version", "namespaces", "snapshots", "settings"])
+
+// Native engines own their payloads. A v1 reader must not drop new envelope
+// fields while decoding and re-encoding a known native format.
+const nativeFields = new Map([
+  ["mockingbird.postgres/v1", ["format", "databases", "clock", "faults"]],
+  ["mockingbird.sqlite/v1", ["format", "bytes", "clock"]],
+  ["mockingbird.redis/v1", ["format", "data"]],
+  ["mockingbird.mounts/v1", ["format", "mounts"]],
+])
+function checkParticipant(document: unknown) {
+  if (!isRecord(document) || typeof document.format !== "string") return
+  const fields = nativeFields.get(document.format)
+  if (!fields) return
+  if (Object.keys(document).some((key) => !fields.includes(key)))
+    throw new Error("Unknown participant fields")
+  if (document.format === "mockingbird.postgres/v1" && Array.isArray(document.databases)) {
+    const seen = new Set<string>()
+    for (const db of document.databases) {
+      if (
+        !isRecord(db) ||
+        typeof db.name !== "string" ||
+        seen.has(db.name) ||
+        Object.keys(db).some((key) => key !== "name" && key !== "bytes")
+      )
+        throw new Error("Invalid database entry")
+      seen.add(db.name)
+    }
+  }
+  if (document.format === "mockingbird.mounts/v1" && isRecord(document.mounts))
+    for (const child of Object.values(document.mounts)) checkParticipant(child)
+}
+
+// Read old blobs without interpreting the package release as a schema. Validate
+// replay commands before allowing any of them to touch the fresh instance.
+function readService(text: string, prefix: string): ServiceState {
+  const adminPath = (path: string) => {
+    const { pathname } = new URL(`http://fleet.internal${path}`)
+    return pathname === prefix || pathname.startsWith(`${prefix}/`)
+  }
+  const state = JSON.parse(text) as ServiceState
+  if (
+    state?.format !== "mockingbird.service-state/v1" ||
+    Object.keys(state).some((key) => !serviceFields.has(key)) ||
+    (state.version !== undefined && typeof state.version !== "string") ||
+    !isRecord(state.namespaces) ||
+    !isRecord(state.snapshots) ||
+    !Object.values(state.snapshots).every(isRecord) ||
+    !Array.isArray(state.settings) ||
+    state.settings.some(
+      (setting) =>
+        !isRecord(setting) ||
+        !["PUT", "PATCH", "DELETE"].includes(setting.method) ||
+        typeof setting.namespace !== "string" ||
+        typeof setting.body !== "string" ||
+        (setting.contentType !== undefined && typeof setting.contentType !== "string") ||
+        typeof setting.path !== "string" ||
+        !setting.path.startsWith("/") ||
+        !adminPath(setting.path),
+    )
+  )
+    throw new Error("unsupported saved state")
+  state.version ??= ""
+  for (const document of Object.values(state.namespaces)) checkParticipant(document)
+  for (const snapshots of Object.values(state.snapshots))
+    for (const document of Object.values(snapshots)) checkParticipant(document)
+  return state
+}
 
 /**
  * A running clock is saved as its distance from the wall clock, so time goes on while the host is
@@ -89,11 +168,13 @@ export const detachClock = (document: unknown): unknown =>
     return { ...rest, wallOffsetMs: Math.round(distance / 50) * 50 }
   })
 export const attachClock = (document: unknown): unknown =>
-  eachClock(document, ({ wallOffsetMs, ...rest }) =>
-    typeof wallOffsetMs === "number"
+  eachClock(document, ({ wallOffsetMs, ...rest }) => {
+    if (wallOffsetMs !== undefined && (!Number.isFinite(wallOffsetMs) || rest.now !== undefined))
+      throw new Error("Invalid detached clock")
+    return typeof wallOffsetMs === "number"
       ? { ...rest, now: Date.now() + wallOffsetMs, offsetMs: wallOffsetMs }
-      : rest,
-  )
+      : rest
+  })
 
 /** Roughly how fast state is captured, encoded and compressed. */
 const CHARACTERS_PER_MS = 20_000
@@ -121,7 +202,7 @@ export function createStateStore(
   const delayMs = options.delayMs ?? 1000
   // Readers also accept the previous encoding when the host changes compression settings.
   const decode = (bytes: Uint8Array) =>
-    bytes[0] === 0x1f ? gunzip(bytes) : new TextDecoder().decode(bytes)
+    bytes[0] === 0x1f ? gunzip(bytes) : new TextDecoder("utf-8", { fatal: true }).decode(bytes)
   const saved = new Set<string>()
   const dirty = new Set<string>()
   const full = new Set<string>()
@@ -159,6 +240,7 @@ export function createStateStore(
       console.error(`mockingbird fleet: ${phase} of ${service} failed`, error))
 
   /** Learn what is saved, and put back the fleet's own state. Every request waits for it once. */
+  let unreadableFleet = false
   const hydrate = () => {
     hydrated ??= (async () => {
       for (const name of await storage.list()) saved.add(name)
@@ -168,6 +250,7 @@ export function createStateStore(
       try {
         options.restoreFleet(JSON.parse(await decode(bytes)))
       } catch (error) {
+        unreadableFleet = true
         report(error, { service: FLEET_RECORD, phase: "restore" })
       }
     })().catch((error: unknown) => {
@@ -178,15 +261,15 @@ export function createStateStore(
   }
 
   const captureService = (name: string, instance: InProcessRuntime): ServiceState => {
-    const namespaces: ServiceState["namespaces"] = {}
-    const snapshots: ServiceState["snapshots"] = {}
+    const namespaces: ServiceState["namespaces"] = Object.create(null)
+    const snapshots: ServiceState["snapshots"] = Object.create(null)
     let kept = named.get(name)
     const list = instance.snapshots.export ? instance.snapshots : undefined
     if (!kept && list) {
-      kept = {}
+      kept = Object.create(null) as ServiceState["snapshots"]
       for (const namespace of instance.namespaces())
         for (const { id } of list.list(namespace)) {
-          const documents = kept[namespace] ?? {}
+          const documents = kept[namespace] ?? Object.create(null)
           documents[id] = list.export?.(id, namespace)
           kept[namespace] = documents
         }
@@ -208,23 +291,29 @@ export function createStateStore(
 
   const save = async (name: string): Promise<void> => {
     await hydrate()
+    // Keep serving healthy services without replacing unsupported fleet metadata.
+    if (name === FLEET_RECORD && unreadableFleet) return
     const release = await options.admit()
     const generation = forgotten.get(name)
     let text: string
+    let state: ServiceState | undefined
     const startedAt = Date.now()
     try {
       if (name === FLEET_RECORD) text = JSON.stringify(options.captureFleet())
       else {
         const instance = options.instance(name)
         if (!instance) return
-        text = JSON.stringify(captureService(name, instance))
+        state = captureService(name, instance)
+        text = JSON.stringify(state)
       }
     } finally {
       release()
     }
-    const digest = await sha256(text)
+    const raw = new TextEncoder().encode(text)
+    const digest = await sha256(raw)
     if (digests.get(name) === digest) return
-    const bytes = options.compression === "none" ? new TextEncoder().encode(text) : await gzip(text)
+    if (state) await options.validateState?.(name, state, { phase: "save", sha256: digest })
+    const bytes = options.compression === "none" ? raw : await gzip(text)
     // In a Worker the clock stands still while code runs, so the size has to tell.
     costMs = Math.max(costMs / 2, Date.now() - startedAt, text.length / CHARACTERS_PER_MS)
     if (options.maxBytes !== undefined && bytes.length > options.maxBytes) {
@@ -293,9 +382,18 @@ export function createStateStore(
     const bytes = await storage.read(name)
     if (!bytes) return false
     const text = await decode(bytes)
-    const state = JSON.parse(text) as ServiceState
-    if (state?.format !== "mockingbird.service-state/v1")
-      throw new Error(`unsupported saved state: ${name}`)
+    const state = readService(text, options.adminPrefix(name))
+    if (
+      !instance.snapshots.import &&
+      Object.values(state.snapshots).some((entries) => Object.keys(entries).length)
+    )
+      throw new Error("Unsupported named snapshots")
+    const digest = await sha256(
+      bytes[0] !== 0x1f && bytes.buffer instanceof ArrayBuffer
+        ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+        : new TextEncoder().encode(text),
+    )
+    await options.validateState?.(name, state, { phase: "restore", sha256: digest })
     const adminKey = options.adminKey(name)
     // Settings first: a snapshot restored after them wins where the two overlap. One that names a
     // record is refused here, before the records are back; the snapshot holds its effect.
@@ -320,7 +418,7 @@ export function createStateStore(
         instance.snapshots.import?.(document as never, { name: id, namespace })
     logs.set(name, new SettingsLog(options.adminPrefix(name), state.settings))
     // Saving what was just read would write the same again.
-    digests.set(name, await sha256(text))
+    digests.set(name, digest)
     return true
   }
 
@@ -363,8 +461,8 @@ export function createStateStore(
   }
 }
 
-const sha256 = async (text: string): Promise<string> =>
-  [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))]
+const sha256 = async (bytes: Uint8Array<ArrayBuffer>): Promise<string> =>
+  [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))]
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("")
 
@@ -375,9 +473,11 @@ const gzip = async (text: string): Promise<Uint8Array> =>
     ).arrayBuffer(),
   )
 
-const gunzip = (bytes: Uint8Array): Promise<string> =>
-  new Response(
-    new Blob([bytes as Uint8Array<ArrayBuffer>])
-      .stream()
-      .pipeThrough(new DecompressionStream("gzip")),
-  ).text()
+const gunzip = async (bytes: Uint8Array): Promise<string> =>
+  new TextDecoder("utf-8", { fatal: true }).decode(
+    await new Response(
+      new Blob([bytes as Uint8Array<ArrayBuffer>])
+        .stream()
+        .pipeThrough(new DecompressionStream("gzip")),
+    ).arrayBuffer(),
+  )

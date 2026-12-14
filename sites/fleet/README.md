@@ -57,13 +57,71 @@ custom response headers are filtered. Generated vendor links may require rebasin
 | Creation | 10 per connecting IP per UTC hour, including deleted fleets |
 | Fleet | 120 vendor requests per minute, 2,000 per UTC day, 20 namespaces |
 | State | 5,000,000 bytes of serialized service snapshots in aggregate, 48 hours idle |
-| Transport | 256 KiB request body, 1 MiB response, 3 seconds to start answering |
+| Transport | 256 KiB upload within 10 seconds, 3 seconds to start answering, 3 seconds to read up to 1 MiB of response |
 
-Limits use fixed windows. An over-limit request can return 429, a large request 413, an
+Limits use fixed windows. Timed 429 responses include `Retry-After` in seconds. A full
+namespace list requires a reset. A slow upload returns 408, a large request 413, an
 oversized response 502 and a state overflow 507. Failures can occur earlier at platform
 CPU, memory or account limits. The free service prioritizes small test suites. Delete
 fleets promptly. Expired objects are erased by an alarm or on next access. SQLite point-in-time
 recovery and provider retention can outlive logical deletion.
+
+## State and upgrades
+
+Each fleet has one SQLite index (`mockingbird.hosted-fleet/v1`). Each namespace and
+service pair owns one [service document](../../packages/adapters/fleet/src/persistence.ts)
+(`mockingbird.service-state/v1`). All six services use the same internal `default`
+snapshot for records, sequences, clock, random state, controls and webhook state.
+The gateway owns namespace selection. Public documents cannot replay admin settings
+or import named snapshots.
+
+The Worker buffers the response before committing. It writes changed 128 KiB chunks,
+the document length and SHA-256, usage counters and last activity in one SQLite
+transaction. A failed commit discards the speculative runtime. An unchanged GET
+only updates usage. A mutation still serializes the affected document in full.
+Treat an interrupted client connection as an unknown outcome. Check the result
+before retrying a write.
+
+The [reader](src/state.ts) accepts the original unversioned index and 1 MiB chunks.
+Legacy entries get a checksum on their next changed write. On restore a missing row,
+bad checksum or incompatible document returns 503 for that partition. Other partitions
+remain available. For disposable data, reset the affected namespace to erase **all**
+its services. With an unreadable index the owner can still delete the fleet. For
+valuable fixtures, fix the reader before resetting or waiting for idle expiry.
+
+Keep the [original synthetic fixtures](test/fixtures/hosted-v1.json) unchanged when
+upgrading emulators. Add a fixture for each new format, deploy readers before writers
+and exercise old data through real API calls and eviction. Package versions are
+informational. A rollback must understand the active format and maintain its digests.
+Rolling back to a writer that predates checksums can leave stale digests on changed
+partitions.
+
+### Permanent compatibility checks
+
+The [shared snapshot contract](../../packages/service/core/STATE.md) defines the
+readers and migration rules. The hosted profile also requires an explicit registry
+entry, a matching service identity, one internal namespace, a sequence list and no
+admin replay data. The original six-service fixture is pinned by SHA-256. Add
+separate fixtures for new services and data versions. Keep the original fixture
+and its assertions even after a service stops being offered.
+
+Before release and deployment, [the rollback check](test/rollback.sh) extracts
+the original runtime and fleet reader from commit `9be95aaa` and feeds them the
+service documents saved by the new Worker. It compares records, sequences, random
+streams and webhook state. The same workerd test reopens every service and calls
+its API again. Run it locally from a full clone after building the hosted package.
+
+```sh
+bash sites/fleet/test/rollback.sh
+```
+
+The rollback check covers data decoding with the previous reader against today's
+workspace dependencies. It does not start a previous production Worker. Before
+rolling back, check which writer will handle each active format. The original
+writer ignores the additive service tag and cannot maintain the checksum index.
+If the index and document disagree, access returns 503 for that partition. Roll
+forward to a compatible reader or reset the disposable namespace. Do not disable
+digest verification to force a restore.
 
 ## Operation
 
@@ -93,10 +151,15 @@ entry point and 15 split modules. These are local observations, not edge latency
 
 The last two commands use live synthetic data. The local suite runs the split production
 modules in workerd and uses test-only SQLite inspection for eviction and time boundaries.
-The Deploy docs workflow publishes both bundles together on main, then runs the live SDK
-and browser tests. Hosted fleet health checks the page and `GET /healthz` every 15 minutes
-through GitHub Actions. The endpoint reads both SQLite objects without creating fleets or
-consuming admission quota. Check the workflow's failed runs for outages.
+The [deployment workflow](../../.github/workflows/publish.yml) builds the workspace
+emulators and docs together on main. Before the live SDK and browser tests, it waits for
+`GET /healthz` to report the deployed Git SHA in `x-mockingbird-revision`. Only the
+readiness GET is retried. [Scheduled checks](../../.github/workflows/hosted-fleet.yml)
+probe the page and both SQLite objects every 15 minutes without creating fleets or
+consuming admission quota. At 03:43 and 15:43 UTC a synthetic SDK run also creates
+two fleets, exercises all six services and deletes the fleets. It checks the revision
+when the main commit is at least 30 minutes old. Inspect failed runs for outages,
+stale deployments and quota exhaustion.
 
 To run the browser test against local SQLite objects, build both bundles above and start
 these listeners in separate terminals from `sites/docs`. Use disposable local state.

@@ -530,3 +530,138 @@ test("restricted fetch only calls public https hosts that are allowed", async ()
   expect(called.map(({ redirect }) => redirect)).toEqual(["manual"])
   await expect(restricted("https://app.example.com/")).rejects.toThrow("too many")
 })
+
+test("validation gates save and restore with the same digest across encodings", async () => {
+  for (const compression of ["none", "gzip"] as const) {
+    const { storage, blobs } = memory()
+    let hash = ""
+    const first = host(storage, {
+      saves: {
+        compression,
+        async validateState(_name, _state, context) {
+          await Promise.resolve()
+          if (hash) throw Error("rejected change")
+          hash = context.sha256
+        },
+      },
+    })
+    await record(first, "SM1")
+    await first.flush()
+    expect(hash).toMatch(/^[a-f0-9]{64}$/)
+    const saved = blobs.get("twilio")
+    await record(first, "SM2")
+    await expect(first.flush()).rejects.toThrow("rejected change")
+    expect(blobs.get("twilio")).toBe(saved)
+    let restored = ""
+    const blocked = host(storage, {
+      saves: {
+        async validateState(_name, _state, context) {
+          await Promise.resolve()
+          restored = context.sha256
+          throw Error("rejected restore")
+        },
+      },
+    })
+    expect((await call(blocked, "twilio", "/__admin/health")).status).toBe(503)
+    expect(restored).toBe(hash)
+    expect(blobs.get("twilio")).toBe(saved)
+  }
+})
+
+const encodeState = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
+test("future and malformed fleet metadata survives successful service writes", async () => {
+  for (const metadata of [
+    { format: "mockingbird.fleet-state/v2" },
+    {
+      format: "mockingbird.fleet-state/v1",
+      namespaces: [],
+      clocks: [],
+      checkpoints: [],
+      future: true,
+    },
+    {
+      format: "mockingbird.fleet-state/v1",
+      namespaces: [["ghost", { generation: "old", createdAt: 1, activityAt: 1, pinned: true }]],
+      clocks: [["ghost", { clock: { frozen: true, now: "broken" } }]],
+      checkpoints: [],
+    },
+  ]) {
+    const { blobs, storage } = memory()
+    const original = encodeState(metadata)
+    blobs.set(".fleet", original)
+    const fleet = host(storage)
+    await record(fleet, "SM1")
+    await control(fleet, "/clock", { advance: 100 })
+    await fleet.flush()
+    expect(blobs.get(".fleet")).toBe(original)
+    expect(await records(host(storage))).toEqual(["SM1"])
+    expect(JSON.stringify(await control(fleet, "/namespaces"))).not.toContain("ghost")
+  }
+})
+
+test("unknown versions and fields across shared service blobs survive failed restores and retries", async () => {
+  const { storage, blobs } = memory()
+  const first = host(storage, { saves: { compression: "none" } })
+  await record(first, "SM1")
+  await sql(first, "sqlite", "CREATE TABLE items (id int)")
+  await sql(first, "postgres", "CREATE TABLE items (id int)")
+  await call(first, "redis", "/", ["SET", "key", "value"])
+  await first.flush()
+  for (const service of ["twilio", "postgres", "sqlite", "redis"]) {
+    const source = blobs.get(service)
+    if (!source) throw Error("Missing service fixture")
+    for (const target of ["envelope", "namespace", "unknown", "settings", "clock"]) {
+      const state = JSON.parse(new TextDecoder().decode(source))
+      if (target === "envelope") state.format = "mockingbird.service-state/v2"
+      if (target === "namespace") state.namespaces.default.schemaVersion = 1234
+      if (target === "unknown") state.future = true
+      if (target === "settings")
+        state.settings = [{ method: "PUT", path: "/outside", namespace: "default", body: "{}" }]
+      if (target === "clock")
+        (state.namespaces.default.data ?? state.namespaces.default).clock = {
+          frozen: false,
+          wallOffsetMs: "bad",
+        }
+      const damaged = encodeState(state)
+      blobs.set(service, damaged)
+      const reader = host(storage)
+      for (let attempt = 0; attempt < 2; attempt++) {
+        expect((await call(reader, service, "/__admin/health")).status).toBe(503)
+        await reader.flush()
+        expect(blobs.get(service)).toBe(damaged)
+      }
+      blobs.set(service, source)
+      expect((await call(reader, service, "/__admin/health")).status).toBe(200)
+    }
+  }
+})
+
+test("a versionless minimal v1 seed is independent of package releases and survives writer rollback", async () => {
+  const { storage, blobs } = memory()
+  const seed = {
+    format: "mockingbird.service-state/v1",
+    settings: [],
+    snapshots: {},
+    namespaces: {
+      default: {
+        format: "mockingbird.snapshot/v1",
+        records: [
+          { collection: "messages", id: "SM1", value: { sid: "SM1", extension: { nested: 123 } } },
+        ],
+      },
+    },
+  }
+  blobs.set("twilio", encodeState(seed))
+  const fleet = host(storage, { saves: { compression: "none" } })
+  expect(await records(fleet)).toEqual(["SM1"])
+  await record(fleet, "SM2")
+  await fleet.flush()
+  const saved = JSON.parse(new TextDecoder().decode(blobs.get("twilio")))
+  expect(saved.namespaces.default.schemaVersion).toBe(1)
+  expect(saved.namespaces.default.records[0].value.extension).toEqual({ nested: 123 })
+  // An unversioned writer drops the additive tag on the next capture.
+  delete saved.namespaces.default.schemaVersion
+  saved.version = "historical-release"
+  blobs.set("twilio", encodeState(saved))
+  expect(await records(host(storage))).toEqual(["SM2", "SM1"])
+})

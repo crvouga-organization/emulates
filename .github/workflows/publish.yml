@@ -25,11 +25,19 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       - uses: ./.github/actions/setup
 
       - name: Build and verify hosted fleets in workerd
-        run: bunx turbo run build test typecheck --filter=@crvouga/mockingbird-hosted
+        run: >-
+          bunx turbo run build test typecheck --filter=@crvouga/mockingbird-hosted
+          --filter=@crvouga/mockingbird-service --filter=@crvouga/mockingbird-fleet
+          --concurrency=2
+
+      - name: Verify the original reader against current SQLite documents
+        run: bash sites/fleet/test/rollback.sh
 
       - name: Build static docs site
         run: bun run docs:build
@@ -58,9 +66,11 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: bun run deploy
+        run: bun run deploy --var "HOSTED_REVISION:$GITHUB_SHA"
 
       - name: Exercise deployed Durable Objects over HTTPS
+        env:
+          EXPECTED_HOSTED_REVISION: ${{ github.sha }}
         run: bun run --cwd sites/fleet smoke
 
       - name: Verify fleet creation and deletion from the public site

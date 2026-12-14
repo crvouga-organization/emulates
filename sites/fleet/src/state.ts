@@ -1,0 +1,161 @@
+import type { DurableObjectStorage } from "@cloudflare/workers-types"
+import { durableObjectStorage } from "@crvouga/mockingbird-fleet/cloudflare"
+import type { FleetPersistence, ServiceState } from "@crvouga/mockingbird-fleet/in-process"
+import { registeredSchemaVersion } from "@crvouga/mockingbird-runtime/service"
+
+export const MAX_STATE = 5_000_000
+export const namespacePattern = /^[A-Za-z0-9_.-]{1,64}$/
+const format = "mockingbird.hosted-fleet/v1"
+
+// A single transaction publishes the index and its changed service document.
+// Keep the original scalar fields readable during rolling deployments.
+export type FleetState = {
+  format: typeof format
+  day: number
+  daily: number
+  minute: number
+  calls: number
+  writes: number
+  namespaces: string[]
+  sizes: Record<string, number>
+  // Only documents inherited from the unversioned index may have a null digest.
+  hashes: Record<string, string | null>
+}
+
+export function initialState(): FleetState {
+  return {
+    format,
+    day: 0,
+    daily: 0,
+    minute: 0,
+    calls: 0,
+    writes: 0,
+    namespaces: [],
+    sizes: {},
+    hashes: {},
+  }
+}
+
+export const bytes = (state: FleetState) => Object.values(state.sizes).reduce((a, b) => a + b, 0)
+const record = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === "object" && !Array.isArray(value)
+
+// The initial release had no format or digests. Upgrade the index without
+// loading cold partitions. Each old document gets its digest on its next write.
+export function readState(text: string): FleetState {
+  const state = JSON.parse(text) as FleetState
+  if (state.format === undefined) {
+    if (Object.hasOwn(state, "hashes")) throw new Error("Missing hosted fleet format")
+    state.format = format
+    state.hashes = Object.fromEntries(Object.keys(state.sizes).map((key) => [key, null]))
+  }
+  if (
+    state.format !== format ||
+    ![state.day, state.daily, state.minute, state.calls, state.writes].every(
+      (n) => Number.isSafeInteger(n) && n >= 0,
+    ) ||
+    !Array.isArray(state.namespaces) ||
+    state.namespaces.some((n) => typeof n !== "string" || !namespacePattern.test(n)) ||
+    new Set(state.namespaces).size !== state.namespaces.length ||
+    !record(state.sizes) ||
+    !record(state.hashes) ||
+    Object.entries(state.sizes).some(
+      ([key, size]) =>
+        !Number.isSafeInteger(size) ||
+        size <= 0 ||
+        !/^[A-Za-z0-9_.-]{1,64}\/[a-z0-9-]+$/.test(key) ||
+        !state.namespaces.includes(key.slice(0, key.indexOf("/"))),
+    )
+  )
+    throw new Error("Invalid hosted fleet index")
+  // An older deployment may have reset a namespace without clearing digests.
+  for (const key of Object.keys(state.hashes))
+    if (!Object.hasOwn(state.sizes, key)) delete state.hashes[key]
+  return state
+}
+
+export function documents(storage: DurableObjectStorage) {
+  // Bound the amount replaced for a small update in a large document. The
+  // original 1 MiB chunks concatenate identically and need no eager rewrite.
+  return durableObjectStorage(storage, { chunkBytes: 128 * 1024 })
+}
+
+function validate(name: string, state: Readonly<ServiceState>, phase: "save" | "restore") {
+  // Public services have one internal namespace and no admin replay log.
+  // The runtime validates individual records, sequences, clocks and webhooks.
+  const snapshot = state.namespaces.default
+  const current = registeredSchemaVersion(name)
+  if (
+    current === undefined ||
+    Object.keys(state.namespaces).length !== 1 ||
+    !record(snapshot) ||
+    snapshot.format !== "mockingbird.snapshot/v1" ||
+    snapshot.service !== name ||
+    (snapshot.schemaVersion !== undefined &&
+      (!Number.isSafeInteger(snapshot.schemaVersion) ||
+        Number(snapshot.schemaVersion) < 1 ||
+        Number(snapshot.schemaVersion) > current)) ||
+    (phase === "save" && snapshot.schemaVersion !== current) ||
+    !Array.isArray(snapshot.records) ||
+    !Array.isArray(snapshot.sequences) ||
+    state.settings.length ||
+    Object.keys(state.snapshots).length
+  )
+    throw new Error("Unexpected hosted service state")
+}
+
+export type Change = { data: Uint8Array; hash: string }
+
+export function partition(
+  storage: DurableObjectStorage,
+  key: string,
+  name: string,
+  size: number | undefined,
+  expected: string | null | undefined,
+) {
+  const blobs = documents(storage)
+  let staged: Change | undefined
+  let hash: string | undefined
+  let restoreFailed = false
+  const persistence: FleetPersistence = {
+    manual: true,
+    compression: "none",
+    onError(_error, { phase }) {
+      if (phase === "restore") restoreFailed = true
+    },
+    validateState(service, state, context) {
+      if (service !== name) throw new Error("Unexpected service")
+      validate(name, state, context.phase)
+      if (context.phase === "restore") {
+        if (expected !== null && expected !== context.sha256)
+          throw new Error("Snapshot digest mismatch")
+      } else hash = context.sha256
+    },
+    storage: {
+      list: () => (size === undefined ? [] : [name]),
+      read(service) {
+        const data = blobs.read(key)
+        if (service !== name || !data || data.length !== size)
+          throw new Error("Incomplete hosted snapshot")
+        return data
+      },
+      write(service, data) {
+        if (service !== name || !hash || staged) throw new Error("Unexpected snapshot write")
+        staged = { data, hash }
+        hash = undefined
+      },
+      delete() {
+        throw new Error("Unexpected snapshot deletion")
+      },
+    },
+  }
+  return {
+    persistence,
+    failed: () => restoreFailed,
+    take() {
+      const change = staged
+      staged = undefined
+      return change
+    },
+  }
+}
