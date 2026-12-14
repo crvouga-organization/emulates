@@ -1,0 +1,13 @@
+{
+  "name": "mockingbird-postgres-ingress",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "pg": "8.23.0",
+    "ws": "8.23.0"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.0",
+    "typescript": "5.9.3"
+  }
+}

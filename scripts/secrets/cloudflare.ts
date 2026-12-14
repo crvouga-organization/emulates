@@ -13,6 +13,7 @@ const guide = `Cloudflare setup for the existing mockingbird Worker
    Account / Workers Scripts / Edit
    Account / Billing / Read
    Zone / Zone / Read for mockingbird.codes
+   Zone / DNS / Edit for mockingbird.codes when deploying the PostgreSQL gateway
    https://developers.cloudflare.com/fundamentals/api/get-started/create-token/
 2. Manage Workers and Durable Objects spending limits in Cloudflare.
    https://dash.cloudflare.com/?to=/:account/billing

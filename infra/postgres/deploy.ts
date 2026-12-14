@@ -1,0 +1,77 @@
+import { type Api, host, reconcile } from "./stack.js"
+
+function client(base: string, secret: string, cf = false): Api {
+  const token = process.env[secret]
+  if (!token) throw Error(`Missing GitHub Actions secret ${secret}`)
+  return async (path, method = "GET", body) => {
+    const response = await fetch(base + path, {
+      method,
+      redirect: "error",
+      signal: AbortSignal.timeout(20000),
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    })
+    if (!response.ok)
+      throw Error(`${method} ${path.split("?")[0]} returned HTTP ${response.status}`)
+    if (response.status === 204) return
+    const payload = await response.json()
+    if (cf && !payload.success) throw Error("Cloudflare rejected DNS operation")
+    return cf ? payload.result : payload
+  }
+}
+
+// Probe PostgreSQL SSLRequest and validate the actual certificate on the new
+// address, even when the runner's resolver still has the previous address.
+async function probe(ip: string) {
+  const process = Bun.spawn(
+    [
+      "timeout",
+      "12",
+      "openssl",
+      "s_client",
+      "-starttls",
+      "postgres",
+      "-connect",
+      `${ip}:5432`,
+      "-servername",
+      host,
+      "-verify_hostname",
+      host,
+      "-verify_return_error",
+      "-brief",
+    ],
+    { stdin: "ignore", stdout: "ignore", stderr: "ignore" },
+  )
+  if ((await process.exited) !== 0) throw Error("TLS validation failed")
+}
+
+const apply = process.argv.includes("--apply")
+const lifecycle = (await Bun.file(new URL("./lifecycle.json", import.meta.url)).json()).state
+if (lifecycle !== "present" && lifecycle !== "absent") throw Error("Invalid gateway lifecycle")
+if (
+  apply &&
+  (process.env.GITHUB_REF !== "refs/heads/main" ||
+    process.env.GITHUB_REPOSITORY !== "crvouga-organization/mockingbird" ||
+    process.env.GITHUB_ACTIONS !== "true")
+)
+  throw Error("Apply is restricted to repository main CI")
+const changes = await reconcile({
+  apply,
+  lifecycle,
+  ocean: client("https://api.digitalocean.com/v2", "DIGITALOCEAN_TOKEN"),
+  cloudflare: client("https://api.cloudflare.com/client/v4", "CLOUDFLARE_API_TOKEN", true),
+  sleep: (ms) => Bun.sleep(ms),
+  async ready(ip) {
+    const until = Date.now() + 12 * 60_000
+    do {
+      try {
+        await probe(ip)
+        return
+      } catch {
+        await Bun.sleep(10000)
+      }
+    } while (Date.now() < until)
+    throw Error("Gateway did not present a valid PostgreSQL TLS certificate")
+  },
+})
+console.log(apply ? "Applied gateway configuration" : "Gateway plan", changes)

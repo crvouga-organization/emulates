@@ -26,7 +26,12 @@ jobs:
       - name: Check both Durable Objects and the fleet page
         shell: bash
         run: |
-          curl -fsS --max-time 15 --retry 2 --retry-connrefused https://fleet.mockingbird.codes/healthz | jq -e '.ok == true'
+          curl -fsS --max-time 15 --retry 2 --retry-connrefused -D headers.txt https://fleet.mockingbird.codes/healthz | jq -e '.ok == true'
+          if grep -iq '^x-mockingbird-postgres: enabled' headers.txt; then
+            timeout 12 openssl s_client -starttls postgres -connect db.mockingbird.codes:5432 \
+              -servername db.mockingbird.codes -verify_hostname db.mockingbird.codes \
+              -verify_return_error -brief </dev/null
+          fi
           curl -fsS --max-time 15 --retry 2 --retry-connrefused https://mockingbird.codes/fleet -o fleet.html
           grep -q 'Create fleet' fleet.html
 
@@ -51,6 +56,13 @@ jobs:
             export EXPECTED_HOSTED_REVISION="$GITHUB_SHA"
           fi
           bun run --cwd sites/fleet smoke
+      - name: Exercise PostgreSQL when enabled
+        run: |
+          curl -fsS --max-time 15 -D headers.txt https://fleet.mockingbird.codes/healthz -o /dev/null
+          if grep -iq '^x-mockingbird-postgres: enabled' headers.txt; then
+            (cd infra/postgres && bun install --frozen-lockfile --ignore-scripts)
+            node infra/postgres/smoke.mjs
+          fi
 
   credentials:
     if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || inputs.check_credentials_only)

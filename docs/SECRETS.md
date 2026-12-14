@@ -21,6 +21,15 @@ seeing a value (GitHub never returns a secret's value, to anyone):
 | [Verify](../.github/workflows/verify.yml) | `JUNCTION_API_KEY` | manual (`gh workflow run verify.yml`) |
 | [Deploy docs](../.github/workflows/publish.yml) | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | push to `main` or manual (`gh workflow run publish.yml`) |
 
+## Hosted PostgreSQL gateway
+
+The [gateway stack](../infra/postgres/README.md) uses the GitHub Actions secret
+`DIGITALOCEAN_TOKEN` for [DigitalOcean API access](https://cloud.digitalocean.com/account/api/tokens).
+Grant Droplet read/create/delete, tag read/create, firewall read/create/update/delete
+and their required dependent scopes. The existing `CLOUDFLARE_API_TOKEN` also needs
+Zone / DNS / Edit for mockingbird.codes. The stack checks DNS write access before
+creating a paid machine. No provider credentials are copied to the machine.
+
 ## Cloudflare setup
 
 The existing [mockingbird Worker](https://dash.cloudflare.com/?to=/:account/workers/services/view/mockingbird/production)
