@@ -147,6 +147,7 @@
     "benchmark:ci": "bun run benchmarks/run.ts --tier ci --engine mem --out benchmarks/results/ci-latest.json && bun run benchmarks/compare-ci.ts && bun run benchmarks/check-budgets.ts",
     "benchmark:memory": "bun run benchmarks/check-budgets.ts",
     "benchmark:bundle": "bun run build && bun run benchmarks/bundle.ts",
+    "benchmark:keep-names": "node benchmarks/keep-names.mjs",
     "benchmark:report": "bun run benchmarks/report-html.ts",
     "test:browser": "bun run build && bun run scripts/browser-perf.ts",
     "test:browser-sql": "bun run build && bun run scripts/browser-sql-smoke.ts",

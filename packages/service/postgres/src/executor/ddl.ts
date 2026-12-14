@@ -1143,7 +1143,9 @@ export function executeCreateFunction(env: ExecEnv, stmt: CreateFunctionStmt): E
 
   // a copy: snapshots share overload lists, so they are replaced rather than changed in place
   const existing = (schema.functions.get(name) ?? []).slice();
-  const sameSig = existing.findIndex((f) => f.argTypes.length === argTypes.length);
+  const sameSig = existing.findIndex(
+    (f) => f.argTypes.length === argTypes.length && f.argTypes.every((type, i) => type === argTypes[i]),
+  );
   if (sameSig !== -1 && !stmt.orReplace) {
     throw pgError("duplicate_function", `function "${name}" already exists with same argument types`, "42723");
   }

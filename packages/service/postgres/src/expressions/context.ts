@@ -151,6 +151,14 @@ export class EngineCtx implements CastEnv, CompareCtx {
     return getRegResolver().typeIn(this.state, text);
   }
 
+  procedureOid(text: string): number {
+    return getRegResolver().procedureOid(this.state, text);
+  }
+
+  procedureName(oid: number): string | null {
+    return getRegResolver().procedureName(this.state, oid);
+  }
+
   regprocIn(text: string): string {
     return getRegResolver().procIn(this.state, text);
   }
