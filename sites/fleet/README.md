@@ -45,10 +45,12 @@ independent trust boundaries.
 ## Scope and limits
 
 The public allowlist is Airtable, Expo Push, Resend, Slack, Stripe v1 and Turnstile. These are
-the repository's HTTP emulators with their existing operation coverage. No scaffolds, native
-Postgres or Redis sockets, streaming, WebSockets, Slack Socket Mode, interactive pages, upstream
-proxying or outbound delivery. A database bridge would require its own connection and idle
-limits. The hosted Worker accepts zero such connections. Cookies, redirects, active HTML and
+the repository's HTTP emulators with their existing operation coverage. When the
+[PostgreSQL gateway](../../infra/postgres/README.md) is enabled, fleet creation also
+returns a private `databaseUrl` for the default namespace. Its dedicated WebSocket
+route carries PostgreSQL traffic to the same Fleet object. HTTP service paths reject
+upgrades. Redis sockets, Slack Socket Mode, interactive pages, upstream proxying
+and outbound delivery remain unavailable. Cookies, redirects, active HTML and
 custom response headers are filtered. Generated vendor links may require rebasing.
 
 | Scope | Fixed limits |
@@ -171,8 +173,9 @@ LOCAL_FLEET=1 bun test ./e2e/fleet.e2e.ts
 ```
 
 Run `bun run cloudflare:setup` for the [guided credential checks](../../docs/SECRETS.md#cloudflare-setup).
-Only the deploy step and the manually dispatched credential check receive the two
-Cloudflare secrets. The account accepts paid CPU limits. Before publishing, the deploy
+Deployment and the manually dispatched credential check use the two Cloudflare
+secrets. Gateway reconciliation also uses the Cloudflare API token for DNS.
+The account accepts paid CPU limits. Before publishing, the deploy
 script reads [existing spend policies](https://developers.cloudflare.com/api/billing/spend-policies/methods/list/)
 with Account Billing Read on CLOUDFLARE_API_TOKEN. Manage spending amounts only in
 [Cloudflare Billing → Spend Management](https://dash.cloudflare.com/?to=/:account/billing).

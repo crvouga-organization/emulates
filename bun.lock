@@ -4564,6 +4564,7 @@
         "@crvouga/mockingbird-service": "workspace:*",
         "@crvouga/mockingbird-service-airtable": "workspace:*",
         "@crvouga/mockingbird-service-expo-push": "workspace:*",
+        "@crvouga/mockingbird-service-postgres": "workspace:*",
         "@crvouga/mockingbird-service-resend": "workspace:*",
         "@crvouga/mockingbird-service-slack": "workspace:*",
         "@crvouga/mockingbird-service-stripe": "workspace:*",

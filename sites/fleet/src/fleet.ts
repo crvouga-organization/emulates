@@ -1,6 +1,7 @@
 import type { DurableObjectState } from "@cloudflare/workers-types"
 import { createDurableFleet } from "@crvouga/mockingbird-fleet/cloudflare"
 import { readBounded } from "./body.js"
+import { openPostgres } from "./postgres.js"
 import { services } from "./services.js"
 import {
   bytes,
@@ -73,6 +74,7 @@ function open(ctx: DurableObjectState, key: string, name: string, state: FleetSt
 }
 
 export class Fleet {
+  private pg?: Awaited<ReturnType<typeof openPostgres>> | undefined
   private readonly warm = new Map<string, ReturnType<typeof open>>()
   constructor(private readonly ctx: DurableObjectState) {}
 
@@ -93,6 +95,8 @@ export class Fleet {
   }
 
   private async clear() {
+    this.pg?.close()
+    this.pg = undefined
     for (const entry of this.warm.values()) this.retire(entry)
     this.warm.clear()
     await this.ctx.storage.deleteAlarm()
@@ -164,7 +168,13 @@ export class Fleet {
     if (name === null) {
       if (pathname === "/__admin/status" && request.method === "GET")
         return Response.json({
-          loaded: [...new Set([...this.warm.values()].map((entry) => entry.name))].sort(),
+          loaded: [
+            ...new Set(
+              [...this.warm.values()]
+                .map((entry) => entry.name)
+                .concat(this.pg ? ["postgres"] : []),
+            ),
+          ].sort(),
           writes: usage.writes,
           bytes: bytes(usage),
           namespaces: usage.namespaces.length,
@@ -173,6 +183,10 @@ export class Fleet {
       if (pathname !== "/__admin/reset" || request.method !== "POST")
         return problem(404, "Unknown control")
       const prefix = `${namespace}/`
+      if (namespace === "default") {
+        this.pg?.close()
+        this.pg = undefined
+      }
       for (const [key, entry] of this.warm)
         if (key.startsWith(prefix)) {
           this.retire(entry)
@@ -190,10 +204,16 @@ export class Fleet {
       })
       return ok()
     }
+    const postgres =
+      name === "postgres" &&
+      pathname === "/v1/postgres" &&
+      request.headers.get("upgrade") === "websocket" &&
+      namespace === "default"
     if (
-      !Object.hasOwn(services, name) ||
-      pathname.startsWith("/_") ||
-      request.headers.has("upgrade")
+      !postgres &&
+      (!Object.hasOwn(services, name) ||
+        pathname.startsWith("/_") ||
+        request.headers.has("upgrade"))
     )
       return problem(404, "Unknown service path")
     if (
@@ -217,6 +237,15 @@ export class Fleet {
     }
     usage.daily++
     usage.calls++
+    if (postgres) {
+      save()
+      try {
+        this.pg ??= await openPostgres(this.ctx)
+        return this.pg.connect()
+      } catch {
+        return problem(503, "Database unavailable")
+      }
+    }
     const headers = new Headers(request.headers)
     for (const header of [...headers.keys()])
       if (header.startsWith("x-mockingbird-")) headers.delete(header)
