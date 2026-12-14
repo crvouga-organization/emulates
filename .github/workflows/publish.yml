@@ -25,11 +25,19 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       - uses: ./.github/actions/setup
 
       - name: Build and verify hosted fleets in workerd
-        run: bunx turbo run build test typecheck --filter=@crvouga/mockingbird-hosted
+        run: >-
+          bunx turbo run build test typecheck --filter=@crvouga/mockingbird-hosted
+          --filter=@crvouga/mockingbird-service --filter=@crvouga/mockingbird-fleet
+          --concurrency=2
+
+      - name: Verify the original reader against current SQLite documents
+        run: bash sites/fleet/test/rollback.sh
 
       - name: Build static docs site
         run: bun run docs:build

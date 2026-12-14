@@ -96,6 +96,33 @@ informational. A rollback must understand the active format and maintain its dig
 Rolling back to a writer that predates checksums can leave stale digests on changed
 partitions.
 
+### Permanent compatibility checks
+
+The [shared snapshot contract](../../packages/service/core/STATE.md) defines the
+readers and migration rules. The hosted profile also requires an explicit registry
+entry, a matching service identity, one internal namespace, a sequence list and no
+admin replay data. The original six-service fixture is pinned by SHA-256. Add
+separate fixtures for new services and data versions. Keep the original fixture
+and its assertions even after a service stops being offered.
+
+Before release and deployment, [the rollback check](test/rollback.sh) extracts
+the original runtime and fleet reader from commit `9be95aaa` and feeds them the
+service documents saved by the new Worker. It compares records, sequences, random
+streams and webhook state. The same workerd test reopens every service and calls
+its API again. Run it locally from a full clone after building the hosted package.
+
+```sh
+bash sites/fleet/test/rollback.sh
+```
+
+The rollback check covers data decoding with the previous reader against today's
+workspace dependencies. It does not start a previous production Worker. Before
+rolling back, check which writer will handle each active format. The original
+writer ignores the additive service tag and cannot maintain the checksum index.
+If the index and document disagree, access returns 503 for that partition. Roll
+forward to a compatible reader or reset the disposable namespace. Do not disable
+digest verification to force a restore.
+
 ## Operation
 
 The existing `mockingbird` Worker serves docs through its ASSETS binding and routes only

@@ -321,6 +321,11 @@ jobs:
 
       - uses: ./.github/actions/setup
 
+      - name: Verify rollback before publishing any package
+        run: |
+          bunx turbo run build --filter=@crvouga/mockingbird-hosted --concurrency=2
+          bash sites/fleet/test/rollback.sh
+
       - name: Plan
         id: plan
         run: bun run release:plan -- --github-output --save release-plan.json

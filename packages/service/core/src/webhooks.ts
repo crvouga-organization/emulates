@@ -517,6 +517,10 @@ export const createWebhookHub = (options: WebhookHubOptions): WebhookHub => {
     importSnapshot(namespace, document) {
       if (
         !isRecord(document) ||
+        Object.keys(document).some(
+          (key) =>
+            !["endpoints", "messages", "deliveries", "payloads", "faults", "held"].includes(key),
+        ) ||
         !Array.isArray(document.endpoints) ||
         !Array.isArray(document.messages) ||
         !Array.isArray(document.deliveries) ||

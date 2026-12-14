@@ -16,6 +16,41 @@ export type LimitState = {
 
 export type LimitBucket = { start: number; used: number } | { arrivals: number[] }
 
+export function snapshotBuckets(
+  input: unknown,
+  limit: FaultLimit | undefined,
+): [string, LimitBucket][] {
+  if (!Array.isArray(input) || !limit) throw new ControlError("Invalid snapshot limit buckets")
+  const seen = new Set<string>()
+  for (const entry of input) {
+    if (
+      !Array.isArray(entry) ||
+      entry.length !== 2 ||
+      typeof entry[0] !== "string" ||
+      seen.has(entry[0]) ||
+      !isRecord(entry[1])
+    )
+      throw new ControlError("Invalid snapshot limit bucket")
+    seen.add(entry[0])
+    const bucket = entry[1]
+    if (limit.window === "sliding") {
+      if (
+        Object.keys(bucket).length !== 1 ||
+        !Array.isArray(bucket.arrivals) ||
+        !bucket.arrivals.every(Number.isFinite)
+      )
+        throw new ControlError("Invalid sliding window")
+    } else if (
+      Object.keys(bucket).length !== 2 ||
+      !Number.isFinite(bucket.start) ||
+      !Number.isSafeInteger(bucket.used) ||
+      Number(bucket.used) < 0
+    )
+      throw new ControlError("Invalid fixed window")
+  }
+  return structuredClone(input)
+}
+
 export type LimitBuckets = {
   keys: Map<string, LimitBucket>
   sweepAt?: number

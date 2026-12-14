@@ -35,7 +35,6 @@ import {
   type SnapshotStore,
 } from "./control.js"
 import {
-  assertSnapshotDocument,
   CONTROL_HEADERS,
   ControlError,
   type ControlHeaderInput,
@@ -61,6 +60,7 @@ import {
   createCredentialRegistry,
   maskCredential,
 } from "./credentials.js"
+import { dataSchema, upgradeSnapshot } from "./data-schema.js"
 import {
   type FaultHit,
   type FaultPreset,
@@ -92,6 +92,7 @@ import {
   createNamespaceControls,
 } from "./namespace-controls.js"
 import { operationPath } from "./path.js"
+import { snapshotBuckets } from "./rate-limit.js"
 import { createRng, type Rng, seedFrom } from "./rng.js"
 import { bootSqlite } from "./service.js"
 import { type NamespaceSnapshot, restoreNamespace, snapshotNamespace } from "./snapshot.js"
@@ -1048,6 +1049,7 @@ export const createRuntime = <T extends ServiceInstance>(
     const { settings, streams, faults: rules, latency: waits } = point.controls
     return {
       format: SNAPSHOT_FORMAT,
+      schemaVersion: dataSchema(options.name).current,
       ...(point.upstream ? { upstream: point.upstream } : {}),
       service: options.name,
       records: point.records.records.map((row) => {
@@ -1100,9 +1102,8 @@ export const createRuntime = <T extends ServiceInstance>(
   }
 
   /** A document as restorable state. Checks all of it; touches nothing. */
-  const fromDocument = (namespace: string, document: SnapshotDocument): Kept => {
-    if (document.service !== undefined && document.service !== options.name)
-      throw new ControlError(`snapshot was taken from ${document.service}, not ${options.name}`)
+  const fromDocument = (namespace: string, input: unknown): Kept => {
+    const document = upgradeSnapshot(options.name, input)
     const highest = new Map<string, number>()
     const seen = new Set<string>()
     const records = document.records.map((row) => {
@@ -1181,18 +1182,31 @@ export const createRuntime = <T extends ServiceInstance>(
       }
     if (document.faults !== undefined) {
       const given = document.faults
-      if (!isRecord(given) || !Array.isArray(given.rules))
+      if (
+        !isRecord(given) ||
+        !Array.isArray(given.rules) ||
+        Object.keys(given).some((key) => key !== "rules" && key !== "nextId") ||
+        (given.nextId !== undefined &&
+          (!Number.isSafeInteger(given.nextId) || Number(given.nextId) < 0))
+      )
         throw new ControlError("snapshot.faults: expected {rules: [...]}")
       held.faults = {
         rules: given.rules.map((each: unknown) => {
-          const rule = normalizeFault(each)
-          const kept = each as Record<string, unknown>
+          if (!isRecord(each)) throw new ControlError("Invalid snapshot fault")
+          const { position: order, limitBuckets, ...kept } = each
+          const rule = normalizeFault(kept, { strict: true })
+          for (const counter of [order, kept.remaining ?? undefined, kept.hits, kept.seen])
+            if (counter !== undefined && (!Number.isSafeInteger(counter) || Number(counter) < 0))
+              throw new ControlError("Invalid snapshot fault counter")
           return {
             ...rule,
             remaining: typeof kept.remaining === "number" ? kept.remaining : (rule.count ?? null),
             hits: typeof kept.hits === "number" ? kept.hits : 0,
             seen: typeof kept.seen === "number" ? kept.seen : 0,
-            ...(typeof kept.position === "number" ? { position: kept.position } : {}),
+            ...(typeof order === "number" ? { position: order } : {}),
+            ...(limitBuckets !== undefined
+              ? { limitBuckets: snapshotBuckets(limitBuckets, rule.limit) }
+              : {}),
           }
         }),
         nextId: typeof given.nextId === "number" ? given.nextId : 0,
@@ -1200,6 +1214,8 @@ export const createRuntime = <T extends ServiceInstance>(
     }
     if (document.latency !== undefined)
       held.latency = normalizeLatency(document.latency, "snapshot.latency")
+    if (document.webhooks !== undefined && !options.webhooks)
+      throw new ControlError("Cannot restore webhook state without a webhook hub")
     return {
       records: stored,
       ...(document.upstream ? { upstream: upstreamState(document.upstream) } : {}),
@@ -1389,7 +1405,7 @@ export const createRuntime = <T extends ServiceInstance>(
       const handle = {}
       fleetPoints.set(handle, {
         namespace,
-        ...fromDocument(namespace, assertSnapshotDocument(document)),
+        ...fromDocument(namespace, document),
       })
       return handle
     },

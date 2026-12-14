@@ -1,6 +1,7 @@
 import type { DurableObjectStorage } from "@cloudflare/workers-types"
 import { durableObjectStorage } from "@crvouga/mockingbird-fleet/cloudflare"
 import type { FleetPersistence, ServiceState } from "@crvouga/mockingbird-fleet/in-process"
+import { registeredSchemaVersion } from "@crvouga/mockingbird-runtime/service"
 
 export const MAX_STATE = 5_000_000
 export const namespacePattern = /^[A-Za-z0-9_.-]{1,64}$/
@@ -44,6 +45,7 @@ const record = (value: unknown): value is Record<string, unknown> =>
 export function readState(text: string): FleetState {
   const state = JSON.parse(text) as FleetState
   if (state.format === undefined) {
+    if (Object.hasOwn(state, "hashes")) throw new Error("Missing hosted fleet format")
     state.format = format
     state.hashes = Object.fromEntries(Object.keys(state.sizes).map((key) => [key, null]))
   }
@@ -78,15 +80,22 @@ export function documents(storage: DurableObjectStorage) {
   return durableObjectStorage(storage, { chunkBytes: 128 * 1024 })
 }
 
-function validate(name: string, state: Readonly<ServiceState>) {
+function validate(name: string, state: Readonly<ServiceState>, phase: "save" | "restore") {
   // Public services have one internal namespace and no admin replay log.
   // The runtime validates individual records, sequences, clocks and webhooks.
   const snapshot = state.namespaces.default
+  const current = registeredSchemaVersion(name)
   if (
+    current === undefined ||
     Object.keys(state.namespaces).length !== 1 ||
     !record(snapshot) ||
     snapshot.format !== "mockingbird.snapshot/v1" ||
     snapshot.service !== name ||
+    (snapshot.schemaVersion !== undefined &&
+      (!Number.isSafeInteger(snapshot.schemaVersion) ||
+        Number(snapshot.schemaVersion) < 1 ||
+        Number(snapshot.schemaVersion) > current)) ||
+    (phase === "save" && snapshot.schemaVersion !== current) ||
     !Array.isArray(snapshot.records) ||
     !Array.isArray(snapshot.sequences) ||
     state.settings.length ||
@@ -116,7 +125,7 @@ export function partition(
     },
     validateState(service, state, context) {
       if (service !== name) throw new Error("Unexpected service")
-      validate(name, state)
+      validate(name, state, context.phase)
       if (context.phase === "restore") {
         if (expected !== null && expected !== context.sha256)
           throw new Error("Snapshot digest mismatch")
