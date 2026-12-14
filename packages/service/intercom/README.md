@@ -101,7 +101,8 @@ oracle-verified); any other value answers 400 `intercom_version_invalid`. Every 
 | `PUT /conversations/{id}` | `{read?, title?, custom_attributes?}` (for example `{custom_attributes: {chatbot_escalation: true}}` or `{read: true}`) → the conversation. |
 | `POST /conversations/{id}/reply` | JSON `{message_type: "comment", type: "user", intercom_user_id \| user_id \| email, body, attachment_files?: [{content_type, name, data (base64)}], attachment_urls?}`, or `{type: "admin", admin_id, message_type: "comment" \| "note" \| "quick_reply", body}`. **Or multipart**, with the same fields plus `attachment_files[]` file parts. Returns the conversation. |
 | `POST /conversations/{id}/parts` | `{message_type: "close" \| "open" \| "snoozed" \| "assignment", type: "admin", admin_id, snoozed_until?, assignee_id?}` → the conversation. |
-| `GET /conversations/{id}?display_as=plaintext` | `id, state, open, read, created_at, source{id, body, author{type, id, name, email}, attachments, delivered_as}, contacts.contacts[0].external_id, conversation_parts.conversation_parts[]` (every part type, including close/open/note; our adapter keeps `comment`), teammates, custom_attributes. |
+| `GET /conversations/{id}?display_as=plaintext` | Returns the source separately from the [latest 500 parts](https://developers.intercom.com/docs/references/2.11/rest-api/api.intercom.io/conversations/retrieveconversation), oldest first within the window. HTML and plaintext use the same window. |
+| `POST /conversations/redact` | Pass `{type: "conversation_part", conversation_id, conversation_part_id}` to [redact a part](https://developers.intercom.com/docs/references/2.11/rest-api/api.intercom.io/conversations/redactconversation) with a body. The part keeps its ID and position, shows a deletion notice and loses its attachments. Source redaction is unsupported. |
 | `POST /conversations/search` | `{query, pagination: {per_page ≤ 150, starting_after}, sort_field, sort_order}` → `{type: "conversation.list", conversations, total_count, pages: {page, per_page, total_pages, next?: {page, starting_after}}}`. Like the real API, results carry **no `conversation_parts`**. |
 | `GET /admins` | `{type: "admin.list", admins: [{id, name, email, …}]}`. The seeded admins are `1000001` (`support@mock.intercom.local`) and `1000002` (`clinician@mock.intercom.local`). |
 | `GET /me` | The token's admin and app. |
@@ -135,8 +136,29 @@ Conversation state follows Intercom:
 - Bodies are stored as HTML. Plain text is wrapped in `<p>`, one paragraph per line, and
   `display_as=plaintext` turns it back into text.
 
-Attachments keep their metadata only: name, content type, size, and a
-`downloads.intercomcdn.com` URL that is not served. The uploaded bytes are never stored.
+For [assignment and snoozing](https://developers.intercom.com/docs/references/2.11/rest-api/api.intercom.io/conversations/manageconversation),
+use an admin ID or a team ID seeded via `PUT /__admin/teams`. Assignment clears the other owner.
+The first read or mutation at or after `snoozed_until` reopens the conversation with the deadline as
+`updated_at`, without adding an admin action or sending a webhook.
+
+**Best guess, not oracle-verified.** The ownership and expiry details above, counting all stored
+parts in `total_count` even beyond 500, and returning the same result on repeated redaction are
+local choices. The original parts outside the window remain in storage.
+
+### Attachment fixtures
+
+By default [reply uploads](https://developers.intercom.com/docs/references/2.11/rest-api/api.intercom.io/conversations/replyconversation)
+keep metadata and an unserved CDN URL. Two independent options on `createRuntime` and `IntercomAPI`
+let tests control local behavior.
+
+- `attachmentDownloads: {}` retains uploaded bytes in namespace state. Fetch the returned URL
+  without authorization using the same runtime. The URL uses the request origin unless you set
+  `origin`. Set `ttlMs` to expire it on the emulator clock (410). By default it lasts until
+  redaction or reset (404). Treat the URL as a bearer credential. External URLs are never fetched.
+- `attachmentPolicy: { requireBody: true, deniedContentTypes: ["application/pdf"] }` rejects
+  blank text with attachments or a denied upload MIME type. Supply `error: { status, code, message }`
+  within the policy to override the default 400 `parameter_invalid`. These are scripted workspace
+  restrictions and apply to both JSON and multipart replies.
 
 ### Search
 
@@ -151,6 +173,12 @@ A query is either a filter `{field, operator, value}` or a compound
   `team_assignee_id`, `state`, `open`, `read`, `priority`, `title`, the timestamps, and
   `source.{id,type,delivered_as,subject,body,author.id,author.type,author.name,author.email}`.
 - **Unknown fields or operators** answer 400 `parameter_invalid`.
+- [Contact timestamps](https://developers.intercom.com/docs/references/2.11/rest-api/api.intercom.io/contacts/searchcontacts)
+  use Unix seconds. The mock assumes a UTC workspace. `=` matches the whole day and `<` and `>`
+  compare earlier and later days. Other timestamp operators return 400.
+- Each AND or OR accepts up to 15 filters. Contact and
+  [conversation searches](https://developers.intercom.com/docs/references/2.11/rest-api/api.intercom.io/conversations/searchconversations)
+  accept nonempty string arrays for IN and NIN. No separate membership limit is documented or enforced.
 - **Sorting:** `updated_at` descending by default, with the id as tiebreaker.
 - **Cursors:** opaque base64, 20 per page by default.
 
