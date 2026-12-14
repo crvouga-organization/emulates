@@ -29,6 +29,7 @@ export const FIRSTPROMOTER_PRESETS: Record<string, FaultPreset> = {
     description:
       "The first selected commission fails; other items complete normally (synthetic test control)",
     rules: [
+      { operationId: "UnfulfillCommissions", effect: "batch_partial_failure" },
       { operationId: "FulfillCommissions", effect: "batch_partial_failure" },
       { operationId: "DestroyCommissions", effect: "batch_partial_failure" },
     ],
@@ -122,6 +123,31 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
 const adminRoutes = (runtime: ServiceRuntime<FirstPromoterAPI>): AdminRoutes => ({
+  "POST /referral-links": ({ body, namespace }) => {
+    if (
+      !isRecord(body) ||
+      !Number.isSafeInteger(body.promoter_campaign_id) ||
+      typeof body.name !== "string" ||
+      !body.name.trim() ||
+      typeof body.url !== "string" ||
+      !URL.canParse(body.url) ||
+      !["http:", "https:"].includes(new URL(body.url).protocol) ||
+      (body.sub_id != null && typeof body.sub_id !== "string")
+    )
+      return adminError(400, "expected {promoter_campaign_id, name, url, sub_id?}")
+    const api = runtime.instance(namespace)
+    const enrollment = Number(body.promoter_campaign_id)
+    if (!api.commissions.enrolment(enrollment)) return adminError(400, "unknown promoter campaign")
+    const link = {
+      promoter_campaign_id: enrollment,
+      name: body.name,
+      url: body.url,
+      sub_id: body.sub_id ?? null,
+    }
+    const id = String(api.state.next("referral_link"))
+    api.state.referralLinks.insert(id, link)
+    return json(201, { id, ...link })
+  },
   "POST /promo-codes": ({ body, namespace }) => {
     if (
       !isRecord(body) ||
@@ -138,6 +164,12 @@ const adminRoutes = (runtime: ServiceRuntime<FirstPromoterAPI>): AdminRoutes => 
       promo_code: body.promo_code,
       promoter_campaign_id: body.promoter_campaign_id,
     })
+  },
+  "POST /payouts": ({ body, namespace }) => {
+    const payout = isRecord(body) && runtime.instance(namespace).payouts.seed(body)
+    return payout
+      ? json(201, payout)
+      : adminError(400, "invalid payout fixture or unknown promoter campaign")
   },
   "POST /commissions": ({ body, namespace }) => {
     if (
@@ -221,7 +253,20 @@ const adminRoutes = (runtime: ServiceRuntime<FirstPromoterAPI>): AdminRoutes => 
     if (!isRecord(body) || typeof body.ref_token !== "string") {
       return adminError(400, 'expected {"ref_token": "<promoter ref token>"}')
     }
-    const click = runtime.instance(namespace).click(body.ref_token)
+    const { source, url } = body
+    if (source !== undefined && (typeof source !== "string" || !source.trim()))
+      return adminError(400, "expected a non-empty source")
+    if (
+      url !== undefined &&
+      (typeof url !== "string" ||
+        !URL.canParse(url) ||
+        !["http:", "https:"].includes(new URL(url).protocol))
+    )
+      return adminError(400, "expected an HTTP(S) landing URL")
+    const click = runtime.instance(namespace).click(body.ref_token, {
+      ...(source ? { source: source.trim() } : {}),
+      ...(url ? { url } : {}),
+    })
     return click
       ? json(201, click)
       : adminError(404, `no promoter with ref_token ${body.ref_token}`)
