@@ -107,7 +107,8 @@ bunx wrangler dev --local --local-protocol https --port 18782 --inspector-port 1
 LOCAL_FLEET=1 bun test ./e2e/fleet.e2e.ts
 ```
 
-Only the deploy step receives the two existing
+Run `bun run cloudflare:setup` for the [guided credential checks](../../docs/SECRETS.md#cloudflare-setup).
+Only the deploy step and the manually dispatched credential check receive the two
 Cloudflare secrets. The account accepts paid CPU limits. Before publishing, the deploy
 script reads [existing spend policies](https://developers.cloudflare.com/api/billing/spend-policies/methods/list/)
 with Account Billing Read on CLOUDFLARE_API_TOKEN. It requires enabled usage blocks for

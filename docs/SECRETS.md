@@ -21,6 +21,43 @@ seeing a value (GitHub never returns a secret's value, to anyone):
 | [Verify](../.github/workflows/verify.yml) | `JUNCTION_API_KEY` | manual (`gh workflow run verify.yml`) |
 | [Deploy docs](../.github/workflows/publish.yml) | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | push to `main` or manual (`gh workflow run publish.yml`) |
 
+## Cloudflare setup
+
+The existing [mockingbird Worker](https://dash.cloudflare.com/?to=/:account/workers/services/view/mockingbird/production)
+serves the docs and the fleet API. Its Fleet and Budget Durable Objects ship with it.
+The wizard needs Bun, a terminal and `gh auth login` with access to
+[repository secrets](https://github.com/crvouga-organization/mockingbird/settings/secrets/actions).
+
+```sh
+bun run cloudflare:setup --links    # dashboard links and required permissions
+bun run cloudflare:setup --status   # GitHub secret presence, public page and fleet health
+bun run cloudflare:setup --check    # hidden prompt or local environment, read-only
+bun run cloudflare:setup            # hidden prompt and confirmed GitHub update
+```
+
+1. Edit the existing [user token](https://dash.cloudflare.com/profile/api-tokens) or
+   [account token](https://dash.cloudflare.com/?to=/:account/api-tokens).
+   If you only need to change permissions on the same token, keep the GitHub value.
+   If rotating, [create a custom token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/).
+   Scope **Workers Scripts Edit** and **Billing Read** to the hosting account and
+   **Zone Read** to `mockingbird.codes`. The wizard discovers the account via the active zone.
+2. Check [Billing](https://dash.cloudflare.com/?to=/:account/billing) for two enabled
+   [spending limits](https://developers.cloudflare.com/billing/manage/spend-management/),
+   one for Workers and one for Durable Objects, totaling at most $20. These limits affect
+   the whole account. The wizard never changes billing, DNS or deployments.
+3. To replace credentials, run the wizard and confirm Workers Scripts Edit before typing
+   `UPDATE`. Read probes verify access to the zone, spend policies and existing Worker
+   domains. Only a deployment proves write access. The wizard passes the token and
+   discovered account ID to GitHub over stdin. GitHub hides existing values, so the first
+   confirmed run writes both. Later runs compare SHA-256 fingerprints tied to each secret's
+   GitHub update time in the shared Git directory (`mockingbird-cloudflare-receipt.json`).
+   A fresh clone or lost receipt requires confirmation again. Updates are separate writes.
+4. Once the shared workflow is on main, manually run
+   [Hosted fleet health](https://github.com/crvouga-organization/mockingbird/actions/workflows/hosted-fleet.yml)
+   on main to check stored credentials without deploying. Scheduled runs only check public
+   health. Review [Deploy docs](https://github.com/crvouga-organization/mockingbird/actions/workflows/publish.yml)
+   for the live SDK and browser tests before revoking a replaced token.
+
 ## Live parity
 
 Each service's `scripts/parity.ts` loads its sandbox credentials from the environment through
