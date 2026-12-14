@@ -1,39 +1,50 @@
-name: Deploy hosted fleets
+name: Hosted fleet health
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - sites/fleet/**
-      - packages/adapters/fleet/**
-      - .github/workflows/hosted-fleet.yml
+  schedule:
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
+    inputs:
+      check_credentials_only:
+        description: Verify the existing Cloudflare secrets without deploying
+        type: boolean
+        default: false
+      identity_public_key:
+        description: Optional one-time public key for the wizard's token label and ID
+        type: string
+        required: false
 
-permissions:
-  contents: read
-
-concurrency:
-  group: hosted-fleet-production
-  cancel-in-progress: false
+permissions: {}
 
 jobs:
-  deploy:
-    if: github.ref == 'refs/heads/main'
+  health:
+    if: ${{ !inputs.check_credentials_only }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    env:
-      HUSKY: "0"
-      WRANGLER_SEND_METRICS: "false"
+    timeout-minutes: 2
+    steps:
+      - name: Check both Durable Objects and the fleet page
+        shell: bash
+        run: |
+          curl -fsS --max-time 15 https://fleet.mockingbird.codes/healthz | jq -e '.ok == true'
+          curl -fsS --max-time 15 https://mockingbird.codes/fleet -o fleet.html
+          grep -q 'Create fleet' fleet.html
+
+  credentials:
+    if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || inputs.check_credentials_only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup
-      - name: Build and verify the production modules in workerd
-        run: bunx turbo run test typecheck --filter=@crvouga/mockingbird-hosted
-      - name: Deploy fleet Worker
-        working-directory: sites/fleet
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.0"
+      - name: Verify stored Cloudflare credentials without deploying
         env:
+          IDENTITY_PUBLIC_KEY: ${{ inputs.identity_public_key }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: bun run deploy
+        run: bun sites/fleet/check-plan.ts

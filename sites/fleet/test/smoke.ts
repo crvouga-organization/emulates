@@ -90,6 +90,9 @@ function fixture(send: Send, fleet: Fleet, ns: string) {
 
 // Keep the same client, fixtures and assertions on workerd and live HTTPS. Only Miniflare can evict.
 export async function smoke(send: Send, evict?: (fleet: Fleet) => Promise<void>) {
+  const health = await send(`${api}/healthz`)
+  assert.equal(health.status, 200, "fleet health")
+  assert.deepEqual(await health.json(), { ok: true }, "unexpected health response")
   const fleets: Fleet[] = []
   try {
     const first = await create(send)

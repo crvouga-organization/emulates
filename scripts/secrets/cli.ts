@@ -37,6 +37,7 @@ const USAGE = `Usage: bun run secrets <command>
   fill [service…]             prompt for every parity key missing on GitHub (Enter skips)
   rm NAME [NAME…] --yes       delete repo secrets
   push [--dry-run|--yes]      upload every value set in .env.local
+  cloudflare [--check|--links|--status|--rotate]  check the shared Worker and configure Cloudflare secrets
   doctor                      full report, including npm and Trusted Publishing
 
 Source of truth: GitHub Actions repo secrets (docs/SECRETS.md). Values are never printed.`
@@ -214,6 +215,7 @@ const commands: Record<string, () => Promise<void>> = {
   fill,
   rm,
   push: () => delegate("push-env.ts"),
+  cloudflare: () => delegate("cloudflare.ts"),
   doctor: () => delegate("doctor.ts"),
 }
 

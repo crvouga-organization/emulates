@@ -148,6 +148,7 @@ export class Fleet {
     const namespace = request.headers.get("x-mockingbird-namespace") ?? "default"
     if (!/^[A-Za-z0-9_.-]{1,64}$/.test(namespace)) return problem(400, "Invalid namespace")
     const row = this.read()
+    if (name === null && pathname === "/healthz") return new Response(null, { status: 204 })
     if (name === null && pathname === "/__admin/create" && request.method === "POST") {
       if (row) return problem(409, "Fleet already exists")
       const { adminToken } = (await request.json()) as { adminToken: string }

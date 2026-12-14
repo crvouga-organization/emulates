@@ -38,6 +38,7 @@ export default {
     const incoming = new Request("${api}" + url.pathname + url.search, request)
     incoming.headers.set("cf-connecting-ip", request.headers.get("x-test-source"))
     incoming.headers.delete("x-test-source")
+    if (request.headers.has("x-test-no-fleets")) return worker.fetch(incoming, {BUDGET:env.BUDGET}, ctx)
     return worker.fetch(incoming, env, ctx)
   }
 }
@@ -82,7 +83,7 @@ afterEach(async () => {
 const object = (fleet: Fleet) => ({ name: createHash("sha256").update(fleet.id).digest("hex") })
 const evict = (fleet: Fleet) => mf.unsafeEvictDurableObject("fleet", "Fleet", object(fleet))
 
-test("deployment requires two existing usage blocks within budget", () => {
+test("deployment uses current Cloudflare spending limits without imposing a local ceiling", () => {
   const workers = {
     product_id: "workers",
     action: "usage_block",
@@ -91,14 +92,31 @@ test("deployment requires two existing usage blocks within budget", () => {
   }
   const objects = { ...workers, product_id: "durable_objects", threshold_cents: 1500 }
   const verify = (...result: unknown[]) => verifyLimits({ success: true, result })
-  verify(workers, objects)
+  for (const threshold of [1, 1501, 5000, 100000]) {
+    const reports: unknown[] = []
+    verifyLimits(
+      { success: true, result: [workers, { ...objects, threshold_cents: threshold }] },
+      (limits) => reports.push(limits),
+    )
+    expect(reports).toEqual([{ workers: workers.threshold_cents, durable_objects: threshold }])
+  }
   expect(() => verify(workers)).toThrow()
   expect(() => verify(objects)).toThrow()
   expect(() => verify(workers, { ...objects, enabled: false })).toThrow()
   expect(() => verify(workers, { ...objects, action: "notification" })).toThrow()
-  expect(() => verify(workers, { ...objects, threshold_cents: 1501 })).toThrow()
+  expect(() => verify(workers, { ...objects, threshold_cents: 0 })).toThrow()
   expect(() => verify(workers, { ...objects, threshold_cents: "500" })).toThrow()
   expect(() => verifyLimits({ success: false, result: [workers, objects] })).toThrow()
+})
+
+test("health checks both bindings without spending admission quota", async () => {
+  const health = new URL("/healthz", api).href
+  expect((await send(health, { headers: { "x-test-no-fleets": "1" } })).status).toBe(503)
+  const response = await send(health)
+  expect(response.status).toBe(200)
+  expect(response.headers.get("cache-control")).toContain("no-store")
+  const budget = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name: "global" })
+  expect(await budget.exec("SELECT * FROM quota")).toHaveLength(0)
 })
 
 test("real Stripe SDK, two fleets, parallel namespaces and cross-service reset across eviction", async () => {

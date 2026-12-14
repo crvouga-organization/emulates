@@ -67,7 +67,8 @@ recovery and provider retention can outlive logical deletion.
 
 ## Operation
 
-The docs Worker still serves static assets. [Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)
+The existing `mockingbird` Worker serves docs through its ASSETS binding and routes only
+`https://fleet.mockingbird.codes` to the gateway. Both SQLite classes belong to that Worker. [Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)
 require exact hostnames. A separate domain avoids taking over unrelated hosts with a zone-wide
 wildcard. The gateway strips routing overrides, reserves controls, hashes the fleet capability
 to name one SQLite Durable Object, and forwards vendor credentials unchanged. The object stores
@@ -79,7 +80,8 @@ From the repository root run
 ```sh
 bun run setup
 bunx turbo run build test typecheck lint --filter=@crvouga/mockingbird-hosted
-(cd sites/fleet && bunx wrangler deploy --dry-run)
+bun run docs:build
+(cd sites/docs && bunx wrangler deploy --dry-run)
 bun run --cwd sites/fleet smoke
 LIVE_FLEET=1 bun test ./sites/docs/e2e/fleet.e2e.ts
 ```
@@ -91,16 +93,31 @@ entry point and 15 split modules. These are local observations, not edge latency
 
 The last two commands use live synthetic data. The local suite runs the split production
 modules in workerd and uses test-only SQLite inspection for eviction and time boundaries.
-The deployment workflow runs on main for hosted Worker and fleet adapter changes. Dispatch
-it on main after unrelated emulator changes. Only the deploy step receives the two existing
+The Deploy docs workflow publishes both bundles together on main, then runs the live SDK
+and browser tests. Hosted fleet health checks the page and `GET /healthz` every 15 minutes
+through GitHub Actions. The endpoint reads both SQLite objects without creating fleets or
+consuming admission quota. Check the workflow's failed runs for outages.
+
+To run the browser test against local SQLite objects, build both bundles above and start
+these listeners in separate terminals from `sites/docs`. Use disposable local state.
+
+```sh
+bunx wrangler dev --local --local-protocol https --port 18781 --local-upstream mockingbird.codes
+bunx wrangler dev --local --local-protocol https --port 18782 --inspector-port 19332 --local-upstream fleet.mockingbird.codes --log-level error
+LOCAL_FLEET=1 bun test ./e2e/fleet.e2e.ts
+```
+
+Run `bun run cloudflare:setup` for the [guided credential checks](../../docs/SECRETS.md#cloudflare-setup).
+Only the deploy step and the manually dispatched credential check receive the two
 Cloudflare secrets. The account accepts paid CPU limits. Before publishing, the deploy
 script reads [existing spend policies](https://developers.cloudflare.com/api/billing/spend-policies/methods/list/)
-with Account Billing Read on CLOUDFLARE_API_TOKEN. It requires enabled usage blocks for
-both Workers and Durable Objects totaling at most $20 in usage charges per billing period.
-This leaves $5 for the base subscription in the target budget. Alerts alone cannot block
-traffic. The deployment never changes billing settings. Enforcement can lag. Disable the
-domain before removing either block or increasing the thresholds.
-To stop public access, remove the fleet custom domain in Workers & Pages.
+with Account Billing Read on CLOUDFLARE_API_TOKEN. Manage spending amounts only in
+[Cloudflare Billing → Spend Management](https://dash.cloudflare.com/?to=/:account/billing).
+Every deployment checks that Workers and Durable Objects each have an enabled spending
+limit. Changes to either amount require no repository update or redeployment. These limits
+apply across the account. Alerts alone cannot block traffic. Enforcement can lag.
+The deployment never changes billing settings.
+To stop public access, remove the fleet custom domain in Workers & Pages and from the shared Wrangler config.
 Keep the Worker for cleanup alarms. For a compatible rollback use the previous version in
 Deployments, or revert the change and deploy from main. Preserve the SQLite class names and
 migration history. A Worker rollback does not roll back persisted state.
@@ -120,8 +137,7 @@ fit within the $5 Workers Paid base inclusions in an otherwise idle account. Fre
 limits, including 100,000 SQLite rows written, so writes can exhaust the allowance before
 the application caps. Watch actual requests, CPU, duration, rows and storage in the dashboard.
 Rejected traffic still invokes the edge and can reach the admission object. Application
-quotas are not a dollar cap. Account-wide spending controls affect other Workers and exclude
-Durable Objects. Reassess before changing the plan or raising limits.
+quotas are not a dollar cap. Workers and Durable Objects have separate account-wide spending controls. Reassess before changing the plan or raising limits.
 
 See [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/),
 [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)

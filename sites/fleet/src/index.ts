@@ -5,7 +5,11 @@ export { Budget } from "./budget.js"
 export { Fleet } from "./fleet.js"
 
 type Objects = { getByName(id: string): { fetch(request: Request): Promise<Response> } }
-type Env = { FLEETS: Objects; BUDGET: Objects }
+type Env = {
+  ASSETS: { fetch(request: Request): Promise<Response> }
+  FLEETS: Objects
+  BUDGET: Objects
+}
 const origin = "https://fleet.mockingbird.codes"
 const names = Object.keys(services)
 const namespace = "x-mockingbird-namespace"
@@ -61,6 +65,13 @@ async function gateway(request: Request, env: Env): Promise<Response> {
   const browser = input.get("origin")
   if (browser && browser !== "https://mockingbird.codes") return fail(403)
   if (method === "OPTIONS") return new Response(null, { status: 204 })
+  if (method === "GET" && url.pathname === "/healthz") {
+    const probes = await Promise.all([
+      env.BUDGET.getByName("global").fetch(new Request(`${origin}/healthz`)),
+      env.FLEETS.getByName("health").fetch(new Request(`${origin}/healthz`)),
+    ])
+    return probes.every((r) => r.status === 204) ? Response.json({ ok: true }) : fail(503)
+  }
   const create = method === "POST" && url.pathname === "/v1/fleets"
   const control = /^\/v1\/fleets\/([0-9a-f]{32})(?:\/(reset|status))?$/.exec(url.pathname)
   const path = /^\/f\/([0-9a-f]{32})\/([a-z0-9-]+)(\/.*)?$/.exec(url.pathname)
@@ -124,6 +135,7 @@ async function gateway(request: Request, env: Env): Promise<Response> {
 
 export default {
   async fetch(request: Request, env: Env) {
+    if (new URL(request.url).origin !== origin) return env.ASSETS.fetch(request)
     const response = await gateway(request, env).catch(() => fail(503))
     // Never let an emulator serve active content or set cookies on the parent domain.
     const headers = new Headers({

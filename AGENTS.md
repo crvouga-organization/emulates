@@ -21,10 +21,10 @@ account, or any self-hosted service.
   configures Context7 for Claude Code, Codex, Cursor, and OpenCode without an API key.
 - **Build cache** — turbo's local cache; CI keeps it in the GitHub Actions cache
   (`.github/actions/setup`). There is no remote cache or token.
-- **Hosting** — the docs site (`sites/docs`) is a pure static Astro build deployed directly from
-  this repository to Cloudflare Workers Static Assets (`sites/docs/wrangler.jsonc`, custom domain
-  `https://mockingbird.codes`) by `.github/workflows/publish.yml` on every push to `main`. No
-  compute Worker script, Durable Object, database, or external hosting repo is used.
+- **Hosting** — the existing Cloudflare Worker `mockingbird` serves static Astro docs on
+  `mockingbird.codes` and routes `fleet.mockingbird.codes` to Fleet and Budget Durable Objects.
+  Deploy both together via `.github/workflows/publish.yml` and `sites/docs/wrangler.jsonc`.
+  See [hosted fleets](sites/fleet/README.md) for spending limits and health checks.
 
 UI work happens in the Storybook catalog (`bun run storybook`, [README](sites/storybook/README.md)):
 every page, screen, section and state of every emulator, admin UI, example app and the docs site is

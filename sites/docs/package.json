@@ -168,7 +168,7 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
-    "deploy": "wrangler deploy",
+    "deploy": "bun ../fleet/check-plan.ts && wrangler deploy",
     "preview": "astro preview",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "biome check .",

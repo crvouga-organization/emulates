@@ -21,6 +21,46 @@ seeing a value (GitHub never returns a secret's value, to anyone):
 | [Verify](../.github/workflows/verify.yml) | `JUNCTION_API_KEY` | manual (`gh workflow run verify.yml`) |
 | [Deploy docs](../.github/workflows/publish.yml) | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | push to `main` or manual (`gh workflow run publish.yml`) |
 
+## Cloudflare setup
+
+The existing [mockingbird Worker](https://dash.cloudflare.com/?to=/:account/workers/services/view/mockingbird/production)
+serves the docs and the fleet API. Its Fleet and Budget Durable Objects ship with it.
+The wizard needs Bun, a terminal and `gh auth login` with access to
+[repository secrets](https://github.com/crvouga-organization/mockingbird/settings/secrets/actions).
+
+```sh
+bun run cloudflare:setup --links    # dashboard links and required permissions
+bun run cloudflare:setup --status   # GitHub secret presence, public page and fleet health
+bun run cloudflare:setup --check    # hidden prompt or local environment, read-only
+bun run cloudflare:setup            # check existing GitHub secrets and repair one step at a time
+bun run cloudflare:setup --rotate   # explicitly replace the saved token
+```
+
+1. Edit the existing [user token](https://dash.cloudflare.com/profile/api-tokens) or
+   [account token](https://dash.cloudflare.com/?to=/:account/api-tokens).
+   If you only need to change permissions on the same token, keep the GitHub value.
+   If rotating, [create a custom token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/).
+   Scope **Workers Scripts Edit** and **Billing Read** to the hosting account and
+   **Zone Read** to `mockingbird.codes`. The wizard discovers the account via the active zone.
+2. Check [Billing](https://dash.cloudflare.com/?to=/:account/billing) for two enabled
+   [spending limits](https://developers.cloudflare.com/billing/manage/spend-management/),
+   one for Workers and one for Durable Objects. Cloudflare alone sets the amounts for the
+   whole account. Changes require no repository update. The wizard never changes billing, DNS or deployments.
+3. Run the wizard. It checks saved credentials inside GitHub Actions, using main or
+   the pushed setup branch while the new workflow is pending merge. GitHub never returns
+   the values. Fix the permission shown and press Enter to retry the same token. A valid
+   setup requires no input or writes, including on a fresh clone. Only deployment proves
+   Workers Scripts Edit. Use `r` at a failed check or `--rotate` to replace a token.
+   The wizard validates a candidate from the local environment or hidden prompt. Type
+   `UPDATE` to write only the listed secrets over stdin and recheck them in Actions.
+   An account ID repair leaves the token untouched. A fingerprint in the shared Git
+   directory avoids repeating an identical update from this checkout.
+4. Once the shared workflow is on main, manually run
+   [Hosted fleet health](https://github.com/crvouga-organization/mockingbird/actions/workflows/hosted-fleet.yml)
+   on main to check stored credentials without deploying. Scheduled runs only check public
+   health. Review [Deploy docs](https://github.com/crvouga-organization/mockingbird/actions/workflows/publish.yml)
+   for the live SDK and browser tests before revoking a replaced token.
+
 ## Live parity
 
 Each service's `scripts/parity.ts` loads its sandbox credentials from the environment through
@@ -220,7 +260,7 @@ what `main` already built and tested. No token, no server.
 | --- | --- | --- |
 | npm Trusted Publisher (OIDC) | each package on npm | CI publish (attached by the local seed) |
 | `GITHUB_TOKEN` | built into GitHub Actions | automatic |
-| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | repo secrets | static docs deployment to Cloudflare Workers Static Assets (`mockingbird.codes`) |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | repo secrets | shared docs and fleet Worker deployment, including Billing Read for the spending policy check |
 | `<SERVICE>_*` sandbox keys | repo secrets (+ optionally your `.env.local`) | live parity only |
 | `CLAUDE_CODE_OAUTH_TOKEN` | your `.env.local` (never a repo secret) | `bun github:resolve-issues`: your Claude subscription |
 | Resolve issues GitHub App | its public client id in `.github/resolve-issues-app.json`; no private key or client secret is kept | `bun github:resolve-issues`: mints a token per run for this repo only (`setup` creates it) |
