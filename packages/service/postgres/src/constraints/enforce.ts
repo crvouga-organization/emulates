@@ -466,7 +466,8 @@ export interface ReferencingConstraint {
 export function referencingConstraints(env: ExecEnv, table: TableData): ReferencingConstraint[] {
   const out: ReferencingConstraint[] = [];
   for (const schema of env.ctx.state.schemas.values()) {
-    for (const t of schema.tables.values()) {
+    for (const name of schema.tablesReferencing(table.schema, table.name)) {
+      const t = schema.tables.get(name)!;
       for (const con of t.constraints) {
         if (con.kind === "foreign_key" && con.refSchema === table.schema && con.refTable === table.name) {
           out.push({ table: t, constraint: con });
