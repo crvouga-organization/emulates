@@ -32,7 +32,8 @@ The wizard needs Bun, a terminal and `gh auth login` with access to
 bun run cloudflare:setup --links    # dashboard links and required permissions
 bun run cloudflare:setup --status   # GitHub secret presence, public page and fleet health
 bun run cloudflare:setup --check    # hidden prompt or local environment, read-only
-bun run cloudflare:setup            # hidden prompt and confirmed GitHub update
+bun run cloudflare:setup            # check existing GitHub secrets and repair one step at a time
+bun run cloudflare:setup --rotate   # explicitly replace the saved token
 ```
 
 1. Edit the existing [user token](https://dash.cloudflare.com/profile/api-tokens) or
@@ -45,13 +46,15 @@ bun run cloudflare:setup            # hidden prompt and confirmed GitHub update
    [spending limits](https://developers.cloudflare.com/billing/manage/spend-management/),
    one for Workers and one for Durable Objects, totaling at most $20. These limits affect
    the whole account. The wizard never changes billing, DNS or deployments.
-3. To replace credentials, run the wizard and confirm Workers Scripts Edit before typing
-   `UPDATE`. Read probes verify access to the zone, spend policies and existing Worker
-   domains. Only a deployment proves write access. The wizard passes the token and
-   discovered account ID to GitHub over stdin. GitHub hides existing values, so the first
-   confirmed run writes both. Later runs compare SHA-256 fingerprints tied to each secret's
-   GitHub update time in the shared Git directory (`mockingbird-cloudflare-receipt.json`).
-   A fresh clone or lost receipt requires confirmation again. Updates are separate writes.
+3. Run the wizard. It checks saved credentials inside GitHub Actions, using main or
+   the pushed setup branch while the new workflow is pending merge. GitHub never returns
+   the values. Fix the permission shown and press Enter to retry the same token. A valid
+   setup requires no input or writes, including on a fresh clone. Only deployment proves
+   Workers Scripts Edit. Use `r` at a failed check or `--rotate` to replace a token.
+   The wizard validates a candidate from the local environment or hidden prompt. Type
+   `UPDATE` to write only the listed secrets over stdin and recheck them in Actions.
+   An account ID repair leaves the token untouched. A fingerprint in the shared Git
+   directory avoids repeating an identical update from this checkout.
 4. Once the shared workflow is on main, manually run
    [Hosted fleet health](https://github.com/crvouga-organization/mockingbird/actions/workflows/hosted-fleet.yml)
    on main to check stored credentials without deploying. Scheduled runs only check public

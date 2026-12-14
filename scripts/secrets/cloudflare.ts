@@ -26,21 +26,22 @@ const guide = `Cloudflare setup for the existing mockingbird Worker
    https://mockingbird.codes/fleet
    https://fleet.mockingbird.codes/healthz
 
-bun run cloudflare:setup           Check and offer to upsert both repository secrets
+bun run cloudflare:setup           Validate the saved GitHub credentials and repair missing settings
+bun run cloudflare:setup --rotate  Explicitly replace the GitHub token
 bun run cloudflare:setup --status  Inspect GitHub secret names and public health without a token
 bun run cloudflare:setup --check   Check a supplied token without writing
 bun run cloudflare:setup --links   Show this guide without network access`
 
 type Stamps = Record<string, string>
 const names = ["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"] as const
-type Values = Record<(typeof names)[number], string>
+type Values = Partial<Record<(typeof names)[number], string>>
 
 // Bind the local receipt to GitHub's last update. Never save a value or trust
 // the receipt if a maintainer changed the corresponding secret elsewhere.
 export function receipt(values: Values, stamps: Stamps) {
   return Object.fromEntries(
     names
-      .filter((name) => stamps[name])
+      .filter((name) => stamps[name] && values[name])
       .map((name) => [
         name,
         createHash("sha256")
@@ -69,17 +70,20 @@ export async function upsert(
     set: (name: string, value: string) => Promise<boolean>
     save: (stamps: Stamps) => Promise<void>
   },
+  initial?: Stamps,
 ) {
-  const before = await io.list()
+  const before = initial ?? (await io.list())
   const current = receipt(values, before)
-  const changes = names.filter((name) => !current[name] || current[name] !== previous[name])
+  const changes = names.filter(
+    (name) => values[name] && (!current[name] || current[name] !== previous[name]),
+  )
   if (!changes.length) return "Already configured. No changes."
   if (!(await io.confirm(changes))) return "Cancelled. No changes."
   const fresh = await io.list()
   if (names.some((name) => before[name] !== fresh[name]))
     throw new SetupError("Secrets changed during confirmation. Check GitHub before running again.")
   for (const name of changes) {
-    if (!(await io.set(name, values[name])))
+    if (!(await io.set(name, values[name] as string)))
       throw new SetupError(
         `Could not confirm ${name}. Check GitHub for partial changes before rerunning.`,
       )
@@ -89,19 +93,178 @@ export async function upsert(
     names.some((name) => !after[name] || (!changes.includes(name) && before[name] !== after[name]))
   )
     throw new SetupError("Unexpected secret metadata after upload. Verify both secrets in GitHub.")
-  await io.save(receipt(values, after))
+  await io.save({ ...previous, ...receipt(values, after) })
   return "Both repository secrets are present. No deployment or billing changes made."
 }
 
+const fixes = {
+  zone: "Check token validity and Zone / Zone / Read for mockingbird.codes.",
+  account:
+    "The saved account ID does not match mockingbird.codes. Copy the correct ID from https://dash.cloudflare.com/",
+  billing: "Enable Account / Billing / Read for the hosting account on the existing token.",
+  limits:
+    "Check both enabled spending limits for Workers and Durable Objects ($20 combined maximum).\nhttps://dash.cloudflare.com/?to=/:account/billing",
+  worker:
+    "Check Account / Workers Scripts / Edit and confirm the domains belong to mockingbird.\nhttps://dash.cloudflare.com/?to=/:account/workers/services/view/mockingbird/production",
+}
+type Result = keyof typeof fixes | "passed"
+
+function explain(step: keyof typeof fixes) {
+  console.log(fixes[step])
+  if (step === "zone" || step === "billing" || step === "worker") {
+    console.log("User tokens    https://dash.cloudflare.com/profile/api-tokens")
+    console.log("Account tokens https://dash.cloudflare.com/?to=/:account/api-tokens")
+  }
+}
+
+// Never dispatch the old main workflow, which deploys a separate Worker.
+// While introducing the check, use only a pushed checkout with the new input.
+async function verifyStored(): Promise<Result> {
+  const path = ".github/workflows/hosted-fleet.yml"
+  const main = await run([
+    "gh",
+    "api",
+    `repos/${REPO}/contents/${path}?ref=main`,
+    "-H",
+    "Accept: application/vnd.github.raw+json",
+  ])
+  if (!main.ok)
+    throw new SetupError(
+      "Cannot check the workflow on main. Check gh auth login and repository access.",
+    )
+  let ref = "main"
+  if (!main.stdout.includes("check_credentials_only:")) {
+    ref = (await run(["git", "branch", "--show-current"])).stdout
+    const pushed = await run(["git", "show", `origin/${ref}:${path}`])
+    if (!ref || ref === "main" || !pushed.ok || !pushed.stdout.includes("check_credentials_only:"))
+      throw new SetupError("The read-only workflow is not available on main or this branch.")
+  }
+  console.log(`Checking saved credentials in GitHub Actions on ${ref}…`)
+  const dispatch = await run(
+    [
+      "gh",
+      "api",
+      `repos/${REPO}/actions/workflows/hosted-fleet.yml/dispatches`,
+      "--method",
+      "POST",
+      "-H",
+      "X-GitHub-Api-Version: 2026-03-10",
+      "--input",
+      "-",
+      "--jq",
+      ".workflow_run_id",
+    ],
+    { stdin: JSON.stringify({ ref, inputs: { check_credentials_only: true } }) },
+  )
+  const id = dispatch.stdout
+  if (!dispatch.ok || !/^\d+$/.test(id))
+    throw new SetupError(
+      `Could not confirm the read-only check. Inspect ${repo}/actions/workflows/hosted-fleet.yml`,
+    )
+  const url = `${repo}/actions/runs/${id}`
+  console.log(url)
+  const watch = await run([
+    "gh",
+    "run",
+    "watch",
+    id,
+    "--repo",
+    REPO,
+    "--interval",
+    "10",
+    "--exit-status",
+  ])
+  const logs = await run(["gh", "run", "view", id, "--repo", REPO, "--log"])
+  // Never forward arbitrary workflow output to the terminal.
+  const code = logs.stdout.match(
+    /CLOUDFLARE_CHECK=(passed|zone|account|billing|limits|worker)\b/,
+  )?.[1] as Result | undefined
+  if (!logs.ok || !code || (code === "passed") !== watch.ok)
+    throw new SetupError(`No verified result. Inspect ${url}`)
+  return code
+}
+
+export async function wizard(
+  io: {
+    list: typeof metadata
+    ask: typeof readSecret
+    verify: typeof verifyStored
+    write: typeof writeSecrets
+    localToken?: string | undefined
+    validate?: typeof preflight
+  },
+  rotate = false,
+) {
+  console.log("Step 1 · Check GitHub Actions secrets")
+  let stamps = await io.list()
+  for (const name of names) console.log(`${name}  ${stamps[name] ? "present" : "missing"}`)
+  console.log("Step 2 · Validate Cloudflare access")
+  for (;;) {
+    const updates: Values = {}
+    if (!stamps.CLOUDFLARE_API_TOKEN || rotate) {
+      console.log(rotate ? "Replace the saved token" : "Add the missing Cloudflare token")
+      console.log("https://dash.cloudflare.com/profile/api-tokens")
+      const token = io.localToken || (await io.ask("Token (hidden, Enter cancels): ")).trim()
+      if (!token) return
+      if (io.localToken) console.log("Using the local CLOUDFLARE_API_TOKEN.")
+      let account: string
+      for (;;) {
+        try {
+          account = await (io.validate ?? preflight)(token)
+          break
+        } catch (error) {
+          if (!(error instanceof SetupError) || error.step === "unknown") throw error
+          console.log(error.message)
+          explain(error.step)
+          if (await io.ask("Enter to retry this token, q to quit: ")) return
+        }
+      }
+      updates.CLOUDFLARE_API_TOKEN = token
+      if (!stamps.CLOUDFLARE_ACCOUNT_ID) updates.CLOUDFLARE_ACCOUNT_ID = account
+    } else if (stamps.CLOUDFLARE_ACCOUNT_ID) {
+      const result = await io.verify()
+      if (result !== "zone" && result !== "account")
+        console.log("[PASS] Zone Read and account ID match.")
+      if (result === "passed" || result === "worker")
+        console.log("[PASS] Billing Read and both spending limits.")
+      if (result === "passed") {
+        console.log("[PASS] Existing mockingbird Worker and custom domain access.")
+        console.log("Only deployment proves Workers Scripts Edit. No deployment started.")
+        return
+      }
+      explain(result)
+      if (result !== "account") {
+        const choice = await io.ask(
+          "Enter to recheck the saved token, r to replace it, q to quit: ",
+        )
+        if (choice && choice !== "r") return
+        rotate = choice === "r"
+        stamps = await io.list()
+        continue
+      }
+    }
+    if (!updates.CLOUDFLARE_API_TOKEN) {
+      console.log("Keep the saved token. Get the account ID from https://dash.cloudflare.com/")
+      const id = (await io.ask("Account ID (hidden, Enter cancels): ")).trim()
+      if (!id) return
+      if (!/^[a-f0-9]{32}$/.test(id))
+        throw new SetupError("Expected a 32-character hexadecimal account ID.")
+      updates.CLOUDFLARE_ACCOUNT_ID = id
+    }
+    if (!(await io.write(updates, stamps))) return
+    rotate = false
+    stamps = await io.list()
+  }
+}
+
 async function main() {
-  console.log(guide)
   const args = process.argv.slice(2)
   if (
     args.length > 1 ||
-    args.some((a) => !["--links", "--help", "--check", "--status"].includes(a))
+    args.some((a) => !["--links", "--help", "--check", "--status", "--rotate"].includes(a))
   )
     throw new SetupError("Invalid arguments. Never pass credentials on the command line.")
-  if (args.includes("--links") || args.includes("--help")) return
+  if (args.includes("--links") || args.includes("--help")) return console.log(guide)
   if (args.includes("--status")) {
     const stamps = await metadata()
     for (const name of names) {
@@ -130,18 +293,35 @@ async function main() {
   if (!check && (!process.stdin.isTTY || !process.stdout.isTTY))
     throw new SetupError("Run interactively in a terminal or use --check.")
   const { CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID } = process.env
-  const token =
-    (check && CLOUDFLARE_API_TOKEN) ||
-    (process.stdin.isTTY ? (await readSecret("Paste CLOUDFLARE_API_TOKEN (hidden): ")).trim() : "")
-  if (!token) throw new SetupError("Missing CLOUDFLARE_API_TOKEN.")
-  const account = await preflight(token, check ? CLOUDFLARE_ACCOUNT_ID : undefined)
-  if (check) return
+  if (check) {
+    const token =
+      CLOUDFLARE_API_TOKEN ||
+      (process.stdin.isTTY ? (await readSecret("API token (hidden): ")).trim() : "")
+    if (!token) throw new SetupError("Missing CLOUDFLARE_API_TOKEN.")
+    await preflight(token, CLOUDFLARE_ACCOUNT_ID)
+    return
+  }
+  await wizard(
+    {
+      list: metadata,
+      verify: verifyStored,
+      ask: readSecret,
+      write: writeSecrets,
+      localToken: CLOUDFLARE_API_TOKEN,
+    },
+    args.includes("--rotate"),
+  )
+}
+
+async function writeSecrets(values: Values, initial: Stamps) {
   const dir = await run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"])
   if (!dir.ok) throw new SetupError("Run inside the Mockingbird checkout.")
   const file = Bun.file(join(dir.stdout, "mockingbird-cloudflare-receipt.json"))
   const previous = (await file.exists()) ? await file.json() : {}
-  console.log(
-    await upsert({ CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: account }, previous, {
+  const result = await upsert(
+    values,
+    previous,
+    {
       list: metadata,
       async confirm(changes) {
         console.log(
@@ -149,7 +329,7 @@ async function main() {
         )
         return (
           (await readSecret(
-            "Confirm Workers Scripts Edit and type UPDATE to proceed (hidden, Enter cancels): ",
+            "Type UPDATE to save only the listed secrets (hidden, Enter cancels): ",
           )) === "UPDATE"
         )
       },
@@ -161,8 +341,11 @@ async function main() {
       async save(data) {
         await Bun.write(file, JSON.stringify(data))
       },
-    }),
+    },
+    initial,
   )
+  console.log(result)
+  return result.startsWith("Both")
 }
 
 function validHealth(body: string) {

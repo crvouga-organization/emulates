@@ -4,11 +4,17 @@ on:
   schedule:
     - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
+    inputs:
+      check_credentials_only:
+        description: Verify the existing Cloudflare secrets without deploying
+        type: boolean
+        default: false
 
 permissions: {}
 
 jobs:
   health:
+    if: ${{ !inputs.check_credentials_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -20,7 +26,7 @@ jobs:
           grep -q 'Create fleet' fleet.html
 
   credentials:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || inputs.check_credentials_only)
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:

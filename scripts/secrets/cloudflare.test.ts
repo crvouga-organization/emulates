@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { preflight } from "../../sites/fleet/preflight.ts"
-import { receipt, upsert } from "./cloudflare.ts"
+import { receipt, upsert, wizard } from "./cloudflare.ts"
 
 const account = "a".repeat(32)
 const values = { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: "fixture" }
@@ -101,4 +101,73 @@ test("confirmation, concurrent edits and failed writes fail safely", async () =>
   expect(gh.writes).toHaveLength(0)
   gh.io.set = async () => false
   await expect(gh.run()).rejects.toThrow("partial changes")
+})
+
+test("keeps the saved token through permission repair, even with a different local token", async () => {
+  let checks = 0
+  const prompts: string[] = []
+  await wizard({
+    localToken: "unused",
+    list: async () => values,
+    verify: async () => (++checks === 1 ? "billing" : "passed"),
+    ask: async (label) => {
+      prompts.push(label)
+      return ""
+    },
+    write: async () => {
+      throw Error("unexpected write")
+    },
+  })
+  expect(checks).toBe(2)
+  expect(prompts).toHaveLength(1)
+  expect(prompts[0]).toContain("recheck the saved token")
+})
+
+test("missing or incorrect account ID keeps the existing token", async () => {
+  for (const missing of [true, false]) {
+    const saved: Record<string, string> = { ...values }
+    if (missing) delete saved.CLOUDFLARE_ACCOUNT_ID
+    let repaired = false
+    await wizard({
+      list: async () => saved,
+      verify: async () => (repaired ? "passed" : "account"),
+      ask: async (label) => {
+        expect(label).toContain("Account ID")
+        return account
+      },
+      write: async (update) => {
+        expect(update).toEqual({ CLOUDFLARE_ACCOUNT_ID: account })
+        Object.assign(saved, update)
+        repaired = true
+        return true
+      },
+    })
+    expect(repaired).toBe(true)
+  }
+})
+
+test("explicit rotation validates before upserting only the token and rechecks GitHub", async () => {
+  const steps: string[] = []
+  await wizard(
+    {
+      list: async () => values,
+      verify: async () => {
+        steps.push("verify")
+        return "passed"
+      },
+      ask: async () => "replacement",
+      validate: async (token) => {
+        expect(token).toBe("replacement")
+        steps.push("preflight")
+        return account
+      },
+      write: async (update) => {
+        expect(update).toEqual({ CLOUDFLARE_API_TOKEN: "replacement" })
+        steps.push("update")
+        return true
+      },
+    },
+    true,
+  )
+  expect(steps).toEqual(["preflight", "update", "verify"])
 })
