@@ -7,7 +7,7 @@ strings in `tcpUrls` keyed by service. `databaseUrl` remains an alias for
 ## Transport and routing
 
 The relay terminates TLS on db.mockingbird.codes and dials only the fixed
-fleet.mockingbird.codes endpoint over certificate-verified WSS. Every minute it
+fleet.mockingbird.codes endpoint over certificate-verified WSS. Every five minutes it
 fetches the listener list from `/v1/tcp/listeners`. It validates the entire list
 and binds new ports before swapping listeners. Fetch, validation and bind failures
 keep the previous list. Removing a listener leaves existing connections running.
@@ -110,8 +110,10 @@ Removing the secret does **not** stop billing. Keep credentials until teardown f
   runs on the VM. Changes to the binary or [cloud-init.sh](cloud-init.sh) replace
   the VM. Boot metadata contains no provider credentials. The firewall opens listener ports and
   TCP 80 for Let's Encrypt HTTP-01. Bootstrap accepts the Let's Encrypt subscriber
-  agreement and obtains a certificate without email. Systemd supervises the process
-  and Certbot renews the certificate. Renewal restarts the gateway.
+  agreement and obtains a certificate without email. Systemd supervises the process,
+  caps `journald` disk growth to 64 MB / 14 days, prunes unused kernels/packages, enables
+  `kernel.panic=10` and scheduled `04:30` kernel-update reboots, and Certbot renews the
+  certificate automatically (restarting the gateway).
 - DNS must point to the new machine for certificate issuance. Expect a possible
   interruption during replacement. The stack probes PostgreSQL TLS directly,
   restores the prior DNS target on a failed cutover, and waits 90 seconds before

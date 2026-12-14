@@ -6,11 +6,18 @@ import { join } from "node:path"
 import { gzipSync } from "node:zlib"
 import type { DurableObjectState } from "@cloudflare/workers-types"
 import { Miniflare } from "miniflare"
-import { Archive, type ArchiveEnv } from "../src/archive.js"
+import { Archive, type ArchiveEnv, archiveRetryAt } from "../src/archive.js"
 import { issue, verify } from "../src/capability.js"
 import { openPostgres } from "../src/postgres.js"
 import { documents, initialState } from "../src/state.js"
-import { ARCHIVE_STORAGE, EXTENDED, ROWS } from "../src/tcp-budget.js"
+import {
+  ARCHIVE_DAILY_GROWTH,
+  ARCHIVE_SOFT_RESERVE,
+  ARCHIVE_STORAGE,
+  EXTENDED,
+  ROWS,
+  TCP_CALLS,
+} from "../src/tcp-budget.js"
 import { admin, api, create, type Fleet, namespace, type Send } from "./smoke.js"
 
 const HOUR = 3_600_000
@@ -652,12 +659,6 @@ test("shard /charge, /r2-archive, and /tcp with x-include-second fail atomically
   const fScope = scopeFor(fleet)
   const fShard = shardForFleet(fleet)
   const fShardStorage = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name: fShard })
-  expect((await send(`${api}/healthz`, { headers: { "x-test-budget": fShard } })).status).toBe(204)
-  await fShardStorage.exec(
-    "INSERT INTO r2_usage VALUES(1,?) ON CONFLICT(id) DO UPDATE SET bytes=excluded.bytes",
-    ARCHIVE_STORAGE,
-  )
-  await mf.unsafeEvictDurableObject("fleet", "Budget", { name: fShard })
   expect(
     (
       await send(`${fleet.urls.stripe}/v1/customers`, {
@@ -667,6 +668,11 @@ test("shard /charge, /r2-archive, and /tcp with x-include-second fail atomically
       })
     ).status,
   ).toBe(200)
+  await fShardStorage.exec(
+    "INSERT INTO r2_usage VALUES(1,?) ON CONFLICT(id) DO UPDATE SET bytes=excluded.bytes",
+    ARCHIVE_STORAGE,
+  )
+  await mf.unsafeEvictDurableObject("fleet", "Budget", { name: fShard })
   currentNow += 2 * HOUR
   expect((await triggerAlarm(fScope.name)).ok).toBe(true)
   // SQLite kept intact and data readable!
@@ -800,10 +806,15 @@ test("deep-sleep partial and full reset, crash-safe DELETE, warm 32-read/120-min
   ).toBe(404)
   expect((await admin(send, crashFleet, "status")).status).toBe(404)
   expect((await bucket.list()).objects).toHaveLength(1)
-  // Scheduled retry alarm finishes erasing R2 object, and expiry clears retired table.
+  // Scheduled retry alarm finishes erasing R2 object, releases r2_usage, and clears retired table.
   currentNow += 2 * HOUR
+  await mf.unsafeEvictDurableObject("fleet", "Fleet", crashScope)
   expect((await triggerAlarm(crashScope.name)).ok).toBe(true)
   expect((await bucket.list()).objects).toHaveLength(0)
+  const crashShard = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", {
+    name: shardForFleet(crashFleet),
+  })
+  expect(((await crashShard.exec("SELECT bytes FROM r2_usage WHERE id=1"))[0] as { bytes: number }).bytes).toBe(0)
   currentNow += 8 * DAY
   expect((await triggerAlarm(crashScope.name)).ok).toBe(true)
   expect(await userTables(crashStorage)).toEqual([])
@@ -1121,4 +1132,219 @@ test("Postgres journal coalescing, multi-connection peer.idle, and deep-sleep re
   verifierClient.close()
   check.close()
   db.close()
+})
+
+test("legacy 2-column retired table cleans up cleanly without leaking", async () => {
+  const fleet = await create(send)
+  const scope = scopeFor(fleet)
+  const storage = await mf.unsafeGetDurableObjectStorage("fleet", "Fleet", scope)
+  expect(
+    (await send(`${fleet.urls.resend}/emails`, { headers: { authorization: "Bearer re_test" } })).status,
+  ).toBe(200)
+  await storage.exec("DROP TABLE fleet")
+  await storage.exec("DROP TABLE IF EXISTS retired")
+  await storage.exec("CREATE TABLE retired(until INTEGER, pending INTEGER)")
+  await storage.exec("INSERT INTO retired VALUES(?, 0)", currentNow - 1000)
+  await mf.unsafeEvictDurableObject("fleet", "Fleet", scope)
+  expect((await triggerAlarm(scope.name)).ok).toBe(true)
+  expect(await userTables(storage)).toEqual([])
+})
+
+test("85% R2 soft reserve protects existing forever fleets while guiding new work to ?ephemeral=1", async () => {
+  const existing = await create(send)
+  const scope = scopeFor(existing)
+  const shard = shardForFleet(existing)
+  const bucket = await mf.getR2Bucket("FLEET_ARCHIVE", "fleet")
+  const shardStorage = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name: shard })
+  expect(
+    (
+      await send(`${existing.urls.stripe}/v1/customers`, {
+        method: "POST",
+        headers: { authorization: "Bearer sk_test_mockingbird" },
+        body: new URLSearchParams({ email: "existing-side-project@example.com" }),
+      })
+    ).status,
+  ).toBe(200)
+  currentNow += 2 * HOUR
+  expect((await triggerAlarm(scope.name)).ok).toBe(true)
+  expect((await bucket.list()).objects).toHaveLength(1)
+
+  // Fill all 16 shards past 85% ARCHIVE_SOFT_RESERVE (leaving headroom below ARCHIVE_STORAGE).
+  for (const digit of "0123456789abcdef") {
+    const name = `tcp-${digit}`
+    expect((await send(`${api}/healthz`, { headers: { "x-test-budget": name } })).status).toBe(204)
+    const s = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name })
+    await s.exec(
+      "INSERT INTO r2_usage VALUES(1,?) ON CONFLICT(id) DO UPDATE SET bytes=excluded.bytes",
+      ARCHIVE_SOFT_RESERVE,
+    )
+    await mf.unsafeEvictDurableObject("fleet", "Budget", { name })
+  }
+
+  // Brand-new permanent R2 upload is refused with 507, while existing archive growth inside reserved 15% succeeds.
+  const newUploadDenied = await send(`${api}/r2-archive`, {
+    method: "POST",
+    headers: { "x-test-budget": shard, "content-type": "application/json" },
+    body: JSON.stringify({ bytes: 2048, prev: 0, permit: true }),
+  })
+  expect(newUploadDenied.status).toBe(507)
+  expect(newUploadDenied.headers.get("x-charge-reason")).toBe("r2-storage")
+
+  const growthAllowed = await send(`${api}/r2-archive`, {
+    method: "POST",
+    headers: { "x-test-budget": shard, "content-type": "application/json" },
+    body: JSON.stringify({ bytes: 4096, prev: 2048, permit: true }),
+  })
+  expect(growthAllowed.status).toBe(204)
+
+  // Brand-new forever fleet activation fails closed with helpful ?ephemeral=1 guidance.
+  const blocked = await create(send)
+  const attempt = await send(`${blocked.urls.stripe}/v1/customers`, {
+    method: "POST",
+    headers: { authorization: "Bearer sk_test_mockingbird" },
+  })
+  expect(attempt.status).toBe(507)
+  expect(await attempt.text()).toContain("?ephemeral=1")
+
+  // Ephemeral ?ephemeral=1 creation + writes continue unimpeded, and existing forever fleet still wakes, mutates, and re-freezes!
+  const eph = (await (
+    await send(`${api}/v1/fleets?ephemeral=1`, { method: "POST" })
+  ).json()) as Fleet
+  expect(
+    (
+      await send(`${eph.urls.stripe}/v1/customers`, {
+        method: "POST",
+        headers: { authorization: "Bearer sk_test_mockingbird" },
+        body: new URLSearchParams({ email: "eph@example.com" }),
+      })
+    ).status,
+  ).toBe(200)
+
+  expect(
+    (
+      await send(`${existing.urls.stripe}/v1/customers`, {
+        method: "POST",
+        headers: { authorization: "Bearer sk_test_mockingbird" },
+        body: new URLSearchParams({ email: "kept-growing@example.com" }),
+      })
+    ).status,
+  ).toBe(200)
+  currentNow += 25 * HOUR
+  expect((await triggerAlarm(scope.name)).ok).toBe(true)
+  await mf.unsafeEvictDurableObject("fleet", "Fleet", scope)
+  const woke = await send(`${existing.urls.stripe}/v1/customers`, {
+    headers: { authorization: "Bearer sk_test_mockingbird" },
+  })
+  expect(woke.status).toBe(200)
+  expect(((await woke.json()) as { data: unknown[] }).data).toHaveLength(2)
+  expect(
+    ((await shardStorage.exec("SELECT bytes FROM r2_usage WHERE id=1"))[0] as { bytes: number })
+      .bytes,
+  ).toBeGreaterThan(ARCHIVE_SOFT_RESERVE)
+}, 30_000)
+
+test("daily R2 growth cap bounds net growth without blocking shrinks, and archive backoff scales 1d->3d->7d", async () => {
+  const shard = "tcp-b"
+  expect((await send(`${api}/healthz`, { headers: { "x-test-budget": shard } })).status).toBe(204)
+  const s = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name: shard })
+  await s.exec("INSERT INTO r2_usage VALUES(1, 0) ON CONFLICT(id) DO UPDATE SET bytes=0")
+
+  const first = await send(`${api}/r2-archive`, {
+    method: "POST",
+    headers: { "x-test-budget": shard, "content-type": "application/json" },
+    body: JSON.stringify({ bytes: ARCHIVE_DAILY_GROWTH - 100, prev: 0, permit: true }),
+  })
+  expect(first.status).toBe(204)
+
+  const capped = await send(`${api}/r2-archive`, {
+    method: "POST",
+    headers: { "x-test-budget": shard, "content-type": "application/json" },
+    body: JSON.stringify({ bytes: 200, prev: 0, permit: true }),
+  })
+  expect(capped.status).toBe(429)
+  expect(capped.headers.get("x-charge-reason")).toBe("r2-growth")
+
+  // Re-freeze without growth (<= prev) is not blocked by daily net growth limit.
+  const shrink = await send(`${api}/r2-archive`, {
+    method: "POST",
+    headers: { "x-test-budget": shard, "content-type": "application/json" },
+    body: JSON.stringify({ bytes: 500, prev: 600, permit: true }),
+  })
+  expect(shrink.status).toBe(204)
+
+  // Exponential backoff bounds retries for persistently un-archivable hot objects.
+  const now = Date.UTC(2026, 11, 15, 12, 0, 0)
+  const dayStart = Math.floor(now / DAY)
+  const r1 = archiveRetryAt(now - 6 * HOUR, now, "fleet0000")
+  const r3 = archiveRetryAt(now - 5 * DAY, now, "fleet0000")
+  const r7 = archiveRetryAt(now - 14 * DAY, now, "fleet0000")
+  expect(Math.floor(r1 / DAY) - dayStart).toBe(1)
+  expect(Math.floor(r3 / DAY) - dayStart).toBe(3)
+  expect(Math.floor(r7 / DAY) - dayStart).toBe(7)
+  // TCP constant tightened and proportional share check aligns cleanly.
+  expect(TCP_CALLS).toBe(2_048)
+})
+
+test("cross-UTC-month Budget auto-recovery resets budget>0 pauses cleanly while keeping budget=0 closed", async () => {
+  const push = (percent: number, budget: number, spent: number, offset: number) =>
+    send(`${api}/v1/allowance`, {
+      method: "POST",
+      headers: { "x-allowance": String(percent), authorization: `Bearer ${credential}` },
+      body: JSON.stringify({
+        updated: currentNow + offset,
+        goal: 30000,
+        base: budget,
+        ceiling: budget,
+        fixed: budget > 0 ? 900 : 0,
+        lag: 0,
+        product: percent === 0 ? 10000 : 0,
+        metered: 0,
+        verified: { spent, asOf: currentNow, gbSeconds: percent === 0 ? 400000 : 0 },
+      }),
+    })
+
+  // Same-month spending pause (percent = 0, budget = 2500) blocks new fleets.
+  expect((await push(0, 2500, 2500, 0)).status).toBe(204)
+  expect((await (await send(`${api}/v1/transparency`)).json()) as { percent: number }).toMatchObject({
+    percent: 0,
+  })
+  expect((await send(`${api}/v1/fleets`, { method: "POST" })).status).toBe(429)
+
+  // Backdate public_report row 1 on global + tcp shards to previous UTC month (2026-11), evict DOs -> self-heals to 100%!
+  const prevMonthTs = Date.UTC(2026, 10, 15, 12, 0, 0)
+  for (const name of ["global", "tcp-0"]) {
+    const s = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name })
+    await s.exec("UPDATE public_report SET updated=? WHERE id=1", prevMonthTs)
+    await mf.unsafeEvictDurableObject("fleet", "Budget", { name })
+  }
+  expect(
+    (await (await send(`${api}/v1/transparency`)).json()) as { percent: number },
+  ).toMatchObject({ percent: 100 })
+  expect((await send(`${api}/v1/fleets`, { method: "POST" })).status).toBe(201)
+
+  // Intentional zero-budget pause (budget = 0) MUST stay 0 even across UTC month boundary.
+  expect((await push(0, 0, 0, 10)).status).toBe(204)
+  const g = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name: "global" })
+  await g.exec("UPDATE public_report SET updated=? WHERE id=1", prevMonthTs)
+  await mf.unsafeEvictDurableObject("fleet", "Budget", { name: "global" })
+  expect(
+    (await (await send(`${api}/v1/transparency`)).json()) as { percent: number },
+  ).toMatchObject({ percent: 0 })
+  expect((await send(`${api}/v1/fleets`, { method: "POST" })).status).toBe(429)
+}, 30_000)
+
+test("cloud-init VM hardening bounds disk/kernel growth and stays well under 64 KB metadata limit", async () => {
+  const script = await readFile(join(import.meta.dir, "../../../infra/tcp/cloud-init.sh"), "utf8")
+  expect(Buffer.byteLength(script)).toBeLessThan(64_000)
+  for (const directive of [
+    "SystemMaxUse=64M",
+    "RuntimeMaxUse=32M",
+    "MaxRetentionSec=14day",
+    'Unattended-Upgrade::Remove-Unused-Kernel-Packages "true"',
+    'Unattended-Upgrade::Automatic-Reboot "true"',
+    "apt-get clean",
+    "kernel.panic = 10",
+    "MemoryMax=320M",
+  ])
+    expect(script).toContain(directive)
 })
