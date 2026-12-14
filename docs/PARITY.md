@@ -174,5 +174,7 @@ Stripe CLI source were consulted directly:
 Public GitHub scenarios and OAuth discovery/JWKS were observed live successfully.
 The [Stripe and Paddle sandbox run](https://github.com/crvouga-organization/mockingbird/actions/runs/49257868220)
 confirmed the named Stripe scenarios, including delivered billing webhook projections,
-and Paddle trial pricing, subscription filters, authentication and pagination. The broader
+and Paddle trial pricing, subscription filters, authentication and pagination. The
+[Paddle follow-up](https://github.com/crvouga-organization/mockingbird/actions/runs/49258689208)
+confirmed all ten named scenarios, including indexed transaction filter errors. The broader
 OpenAPI walks failed separately. These results cover only the declared scenario observations.
