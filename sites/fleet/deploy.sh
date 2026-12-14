@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
-# Run from sites/docs. The optional bucket must already exist.
+# Run from sites/docs. Wrangler provisions the dedicated R2 bucket on first publish.
 set -euo pipefail
+if [[ ${FLEET_RETENTION_DAYS:-7} == 45 ]]; then
+  : "${FLEET_ARCHIVE_BUCKET:?45-day retention requires an archive bucket}"
+  if [[ ${1:-} != --dry-run ]]; then
+    : "${FLEET_SIGNING_KEY:?45-day retention requires a stable signing key}"
+  fi
+elif [[ ${FLEET_RETENTION_DAYS:-7} != 7 ]]; then
+  echo "FLEET_RETENTION_DAYS must be 7 or 45" >&2
+  exit 1
+fi
 umask 077
 keys=$(mktemp)
 config=$(mktemp ./wrangler.fleet.XXXXXX.json)

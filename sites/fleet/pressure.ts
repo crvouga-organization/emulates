@@ -3,6 +3,86 @@ import { verifyLimits } from "./limits.js"
 import { payouts, reconcile } from "./sponsors.js"
 import { report, totals } from "./src/report.js"
 
+type Policy = {
+  id: string
+  enabled: boolean
+  action: string
+  product_id: string
+  threshold_cents: number
+  current_state?: {
+    balance_cents?: number | null
+    status: string
+    billing_period_end?: string | null
+    billing_period_start?: string | null
+  }
+}
+
+function isBlock(policy: Policy) {
+  return (
+    policy.enabled === true &&
+    policy.action === "usage_block" &&
+    ["workers", "durable_objects"].includes(policy.product_id)
+  )
+}
+
+function measurement(policy: Policy, now: number) {
+  const state = policy.current_state
+  const balance = state?.balance_cents
+  if (
+    !state ||
+    (state.billing_period_start != null && !(Date.parse(state.billing_period_start) <= now)) ||
+    (state.billing_period_end != null && !(Date.parse(state.billing_period_end) > now)) ||
+    !["below_limit", "limit_reached"].includes(state.status) ||
+    balance == null ||
+    !Number.isSafeInteger(balance) ||
+    balance < 0
+  )
+    return
+  return { balance, status: state.status }
+}
+
+// List can omit current_state. Retry only the affected blocks on the detail
+// endpoint and never mix a changed policy with the previous configuration.
+export async function readPolicies(
+  get: (path: string) => Promise<unknown>,
+  now = Date.now(),
+  warn = console.warn,
+) {
+  const document = await get("")
+  verifyLimits(document)
+  const { result } = document as { result: Policy[] }
+  const policies = await Promise.all(
+    result.filter(isBlock).map(async (policy) => {
+      if (measurement(policy, now)) return policy
+      if (!/^[a-f0-9-]{36}$/i.test(policy.id)) throw Error("Invalid spend policy ID")
+      const detail = (await get(`/${policy.id}`)) as { success: boolean; result: Policy }
+      const next = detail.result
+      if (
+        detail.success !== true ||
+        !next ||
+        next.id !== policy.id ||
+        next.product_id !== policy.product_id ||
+        next.threshold_cents !== policy.threshold_cents ||
+        !isBlock(next)
+      )
+        throw Error("Cloudflare spend policy changed during refresh")
+      if (!measurement(next, now)) {
+        const status = next.current_state?.status
+        const reason = !next.current_state
+          ? "missing state"
+          : status === "no_current_period" || status === "unavailable"
+            ? status
+            : "invalid balance or period"
+        warn(
+          `::warning::Cloudflare ${policy.product_id} billing: ${reason}. Keeping previous allowances.`,
+        )
+      }
+      return next
+    }),
+  )
+  return { success: true, result: policies }
+}
+
 // Use only the more constrained product. Never send balances, policy IDs or
 // account credentials to the Worker. Missing telemetry is not a zero balance.
 export function calculate(
@@ -22,34 +102,13 @@ export function calculate(
   let total = fixedCents
   let fraction = 0
   verifyLimits(document)
-  const { result } = document as {
-    result: Array<{
-      enabled: boolean
-      action: string
-      product_id: string
-      threshold_cents: number
-      current_state?: { balance_cents?: number | null; status: string; billing_period_end?: string }
-    }>
-  }
+  const { result } = document as { result: Policy[] }
 
   for (const policy of result) {
-    if (
-      !policy.enabled ||
-      policy.action !== "usage_block" ||
-      !["workers", "durable_objects"].includes(policy.product_id)
-    )
-      continue
-    const state = policy.current_state
-    const balance = state?.balance_cents
-    if (
-      !state ||
-      (state.billing_period_end !== undefined && !(Date.parse(state.billing_period_end) > now)) ||
-      !["below_limit", "limit_reached"].includes(state.status) ||
-      balance == null ||
-      !Number.isSafeInteger(balance) ||
-      balance < 0
-    )
-      return undefined
+    if (!isBlock(policy)) continue
+    const state = measurement(policy, now)
+    if (!state) return undefined
+    const balance = state.balance
     total += balance
     fraction = Math.max(
       fraction,
@@ -88,32 +147,52 @@ if (import.meta.main) {
   const capability = createHmac("sha256", token).update(`mockingbird/budget/v1/${id}`).digest("hex")
   if (process.argv[2] === "verifier") {
     console.log(createHash("sha256").update(capability).digest("hex"))
-  } else if (process.argv[2] === "refresh") {
-    const options = { redirect: "error", signal: AbortSignal.timeout(15000) } as const
-    const support = await reconcile(process.env).catch(() => {
-      console.warn("::warning::Sponsor sync incomplete. No pledges applied.")
+  } else if (process.argv[2] === "refresh" || process.argv[2] === "check") {
+    const options = () => ({ redirect: "error", signal: AbortSignal.timeout(15000) }) as const
+    const check = process.argv[2] === "check"
+    const support = check
+      ? undefined
+      : await reconcile(process.env).catch(() => {
+          console.warn("::warning::Sponsor sync incomplete. No pledges applied.")
+        })
+    const policies = await readPolicies(async (path) => {
+      const response = await fetch(
+        `https://api.cloudflare.com/client/v4/accounts/${id}/billing/spend-policies${path}`,
+        { ...options(), headers: { authorization: `Bearer ${token}` } },
+      )
+      if (!response.ok) throw Error(`Cloudflare spend policy read failed (HTTP ${response.status})`)
+      return response.json()
     })
-    const response = await fetch(
-      `https://api.cloudflare.com/client/v4/accounts/${id}/billing/spend-policies`,
-      { ...options, headers: { authorization: `Bearer ${token}` } },
-    )
-    if (!response.ok) throw Error("Could not read Cloudflare spend policies")
     const snapshot = calculate(
-      await response.json(),
+      policies,
       Number(process.env.FLEET_BUDGET_CENTS || 2500),
       Number(process.env.FLEET_FIXED_CENTS || 900),
       process.env,
     )
-    if (!snapshot)
-      console.warn("::warning::Billing telemetry unavailable. Keeping previous allowances.")
-    else {
+    if (check) {
+      if (snapshot) console.log("[PASS] Both Cloudflare balances are available.")
+      const buckets = await fetch(
+        `https://api.cloudflare.com/client/v4/accounts/${id}/r2/buckets`,
+        {
+          ...options(),
+          headers: { authorization: `Bearer ${token}` },
+        },
+      )
+      await buckets.body?.cancel()
+      if (buckets.ok)
+        console.log("[PASS] R2 bucket list accessible. Confirm R2 Edit before first deploy.")
+      else
+        console.warn(
+          `::warning::R2 bucket list HTTP ${buckets.status}. Check R2 enablement and Workers R2 Storage Edit.`,
+        )
+    } else if (snapshot) {
       const update = await fetch("https://fleet.mockingbird.codes/v1/allowance", {
-        ...options,
+        ...options(),
         method: "POST",
         body: JSON.stringify({ ...snapshot, support }),
         headers: { authorization: `Bearer ${capability}`, "x-allowance": String(snapshot.percent) },
       })
       if (update.status !== 204) throw Error("Fleet allowance update failed")
     }
-  } else throw Error("Expected verifier or refresh")
+  } else throw Error("Expected verifier, check or refresh")
 }
