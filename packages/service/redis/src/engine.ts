@@ -537,6 +537,7 @@ export class Redis {
   private closed = false
   private controlPaused = false
   private pendingCommands = 0
+  private onIdle: (() => void) | undefined
   private readonly pendingLatency = new Set<() => void>()
   private readonly snapshots = new WeakMap<
     object,
@@ -711,6 +712,37 @@ export class Redis {
     this.snapshots.set(handle, point)
     return handle
   }
+  /**
+   * Restore with idle list and sorted-set consumers still connected. Complete their reads
+   * as timeouts without moving the clock. Refuse moves, streams and active work up front.
+   */
+  async restoreWhenIdle(handle: unknown): Promise<void> {
+    const release = this.fence()
+    try {
+      if (
+        this.closed ||
+        !handle ||
+        typeof handle !== "object" ||
+        !this.snapshots.has(handle) ||
+        this.activeCommands() ||
+        this.activeJobs() ||
+        this.waiters.some((waiter) => waiter.kind === "stream" || waiter.destKey !== undefined)
+      )
+        throw new Error("invalid Redis restore")
+
+      if (this.waiters.length) {
+        await new Promise<void>((resolve) => {
+          this.onIdle = resolve
+          for (const waiter of [...this.waiters]) this.finishWaiter(waiter, nilArray())
+        })
+      }
+      if (this.closed) throw new Error("invalid Redis restore")
+      this.restore(handle)
+    } finally {
+      this.onIdle = undefined
+      release()
+    }
+  }
   restore(handle: unknown): void {
     const point =
       typeof handle === "object" && handle !== null ? this.snapshots.get(handle) : undefined
@@ -806,7 +838,7 @@ export class Redis {
   }
 
   perform(session: Session, name: string, args: Uint8Array[]): Promise<Reply> {
-    if (this.controlPaused && !session.controlPrivileged)
+    if (this.onIdle || (this.controlPaused && !session.controlPrivileged))
       return Promise.resolve(err("BUSY fleet control in progress"))
     if (session.dead || this.closed) {
       return Promise.reject(new RedisConnectionError("Connection is closed"))
@@ -842,6 +874,7 @@ export class Redis {
       })
     }).finally(() => {
       this.pendingCommands--
+      if (this.pendingCommands === 0) this.onIdle?.()
     })
   }
 

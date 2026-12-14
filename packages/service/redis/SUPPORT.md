@@ -161,6 +161,10 @@ feature.
 
 ## Fleet controls
 
+For direct engine use, `restoreWhenIdle` accepts blocked list and sorted-set pops. It rejects
+stream reads and moves before settling any consumer. The synchronous `restore` and fleet
+admission rules are unchanged.
+
 The fleet adapter supports dynamic namespace listeners, finite numeric seeds, boot/reset clocks,
 connection admission quotas, private pre-ready seeding listeners, bounded key/type/TTL inspection,
 and portable `mockingbird.redis/v1` archives. Binary values, Maps, bigint stream ids, Lua scripts,

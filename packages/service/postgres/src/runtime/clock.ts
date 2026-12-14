@@ -26,25 +26,27 @@ export function fixedClock(instant: Date = DEFAULT_NOW): Clock {
   return () => new Date(ms);
 }
 
-let lastSystemMicros = 0n;
-
 /** Wall-clock unix microseconds: `Date.now()` refined by the monotonic `performance.now()`. */
 function systemMicros(): bigint {
   const perf = globalThis.performance;
   const ms = perf && Number.isFinite(perf.timeOrigin) ? perf.timeOrigin + perf.now() : Date.now();
   let micros = BigInt(Math.floor(ms * 1000));
-  // never earlier than Date.now() (what `new Date()` reports) and never backwards
+  // Never earlier than Date.now() (what `new Date()` reports).
   const floor = BigInt(Date.now()) * 1000n;
   if (micros < floor) micros = floor;
-  if (micros < lastSystemMicros) micros = lastSystemMicros;
-  lastSystemMicros = micros;
   return micros;
 }
 
 /** Wall-clock `now()` matching PostgreSQL (`new Date()` each call, microseconds via {@link clockMicros}). */
 export function systemClock(): Clock {
-  return Object.assign(() => new Date(Number(systemMicros() / 1000n)), {
-    micros: systemMicros,
+  let last = 0n;
+  const micros = () => {
+    const current = systemMicros();
+    if (current > last) last = current;
+    return last;
+  };
+  return Object.assign(() => new Date(Number(micros() / 1000n)), {
+    micros,
     wall: () => true,
   });
 }
