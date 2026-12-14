@@ -131,6 +131,19 @@ export type PendingSimulateTransition = {
   flags: Record<string, unknown> | null
 }
 
+export type Shipment = {
+  id: string
+  outbound_courier: string | null
+  outbound_tracking_number: string | null
+  outbound_tracking_url: string | null
+  inbound_courier: string | null
+  inbound_tracking_number: string | null
+  inbound_tracking_url: string | null
+  notes: string | null
+}
+
+export type PendingShipment = { order_id: string; due_at: number; shipment: Shipment }
+
 /**
  * Every event the emulator publishes on its own (`labtest.*`), plus those `POST
  * /__admin/webhooks/emit` sends: `labtest.appointment.created`, `provider.connection.*`,
@@ -325,7 +338,10 @@ export class JunctionState {
   readonly users: Collection<UserRecord>
   readonly ids: IdSequence
   readonly byClientId: Collection<{ user_id: string }>
-  readonly deletedUsers: Collection<{ user_id: string }>
+  // Imported tombstones may have only an ID. API deletions also have a recoverable
+  // snapshot keyed by client ID, invalidated permanently if that ID is reused.
+  readonly deletedUsers: Collection<{ user_id: string; client_user_id?: string }>
+  readonly pendingDeletions: Collection<{ user: UserRecord; expiresAt: number }>
   readonly userInfo: Collection<UserInfoRecord>
   readonly orders: Collection<OrderRecord>
   readonly orderIdempotency: Collection<{
@@ -339,6 +355,7 @@ export class JunctionState {
   readonly appointmentsByOrder: Collection<{ appointment_id: string }>
   readonly bookingKeys: Collection<BookingKeyRecord>
   readonly pendingSimulateTransitions: Collection<PendingSimulateTransition>
+  readonly pendingShipments: Collection<PendingShipment>
 
   readonly orderByTransaction: Collection<{ order_id: string }>
   /**
@@ -416,6 +433,7 @@ export class JunctionState {
     this.users = new Collection(sqlite, namespace, "users")
     this.byClientId = new Collection(sqlite, namespace, "users_by_client")
     this.deletedUsers = new Collection(sqlite, namespace, "users_deleted")
+    this.pendingDeletions = new Collection(sqlite, namespace, "users_pending_deletion")
     this.userInfo = new Collection(sqlite, namespace, "user_info")
     this.orders = new Collection(sqlite, namespace, "orders")
     this.orderIdempotency = new Collection(sqlite, namespace, "orders_idempotency")
@@ -423,6 +441,7 @@ export class JunctionState {
     this.appointments = new Collection(sqlite, namespace, "appointments")
     this.appointmentsByOrder = new Collection(sqlite, namespace, "appointments_by_order")
     this.bookingKeys = new Collection(sqlite, namespace, "booking_keys")
+    this.pendingShipments = new Collection(sqlite, namespace, "pending_shipments")
     this.pendingSimulateTransitions = new Collection(
       sqlite,
       namespace,
@@ -688,7 +707,12 @@ export class JunctionState {
 
   insertUser(user: UserRecord): void {
     this.users.insert(user.user_id, clone(user))
-    this.byClientId.insert(user.client_user_id, { user_id: user.user_id })
+    this.bindClientId(user.client_user_id, user.user_id)
+  }
+
+  bindClientId(clientId: string, userId: string): void {
+    this.byClientId.insert(clientId, { user_id: userId })
+    this.pendingDeletions.delete(clientId)
   }
 
   insertOrder(order: OrderRecord): void {
@@ -837,6 +861,30 @@ export class JunctionState {
       },
       now,
     )
+  }
+
+  /** Each step holds the full shipment as it should appear at its scheduled instant. */
+  applyDueShipments(now: number): void {
+    const due = this.pendingShipments
+      .list({ order: "oldest" })
+      .filter(({ value }) => value.due_at <= now)
+      .sort((a, b) => a.value.due_at - b.value.due_at)
+    for (const { id, value } of due) {
+      const order = this.orders.get(value.order_id)
+      this.pendingShipments.delete(id)
+      if (!order) continue
+      const updatedAt = new Date(value.due_at).toISOString()
+      order.details.data = {
+        ...(order.details.data as Record<string, unknown>),
+        shipment: value.shipment,
+        updated_at: updatedAt,
+      }
+      order.updated_at = updatedAt
+      const embedded = order.order_transaction.orders.find((entry) => entry.id === order.id)
+      if (embedded) embedded.updated_at = updatedAt
+      this.orders.update(order.id, order)
+      this.publishOrderWebhook(order, "labtest.order.updated", value.due_at)
+    }
   }
 
   queueSimulateTransition(transition: PendingSimulateTransition): void {

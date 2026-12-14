@@ -2,6 +2,9 @@ import { HttpError, jsonRes, type OperationContext } from "@crvouga/mockingbird-
 import { checkUserQuota } from "./limits.js"
 import { missing } from "./not-found.js"
 import type { JunctionState, UserRecord } from "./state.js"
+import { connectionKey, connectionsOf } from "./wearables.js"
+
+const DELETION_GRACE_MS = 7 * 86_400_000
 
 const jsonBody = (context: OperationContext): Record<string, unknown> => {
   const body = context.body
@@ -495,8 +498,7 @@ export const userHandlers = (state: JunctionState) => ({
       ingestion_start: null,
       ingestion_end: null,
     }
-    state.users.insert(userId, user)
-    state.byClientId.insert(clientUserId, { user_id: userId })
+    state.insertUser(user)
     return jsonRes(200, render(user))
   },
 
@@ -528,7 +530,44 @@ export const userHandlers = (state: JunctionState) => ({
     }
     state.users.delete(id)
     state.byClientId.delete(user.client_user_id)
-    state.deletedUsers.insert(id, { user_id: id })
+    for (const connection of connectionsOf(state, id)) {
+      state.connections.delete(connectionKey(id, connection.provider))
+    }
+    state.deletedUsers.insert(id, { user_id: id, client_user_id: user.client_user_id })
+    state.pendingDeletions.insert(user.client_user_id, {
+      user: { ...user, connected_sources: [] },
+      expiresAt: context.now() + DELETION_GRACE_MS,
+    })
+    return jsonRes(200, { success: true })
+  },
+
+  undo_user_delete_v2_user_undo_delete_post: async (context: OperationContext) => {
+    const { user_id: id, client_user_id: clientId } = context.query
+    if (
+      (id === undefined) === (clientId === undefined) ||
+      (id !== undefined && (typeof id !== "string" || !isValidUuid(id))) ||
+      (clientId !== undefined && (typeof clientId !== "string" || !clientId))
+    ) {
+      throw new HttpError(422, { detail: "Specify exactly one valid user_id or client_user_id" })
+    }
+    const key =
+      id === undefined ? clientId : state.deletedUsers.get(id.toLowerCase())?.client_user_id
+    const lookup = id ?? `client:${clientId}`
+    if (key === undefined) notFound(state, lookup, "No pending user deletion")
+    if (state.byClientId.has(key)) {
+      throw new HttpError(409, { detail: "Client user id already exists" })
+    }
+    const pending = state.pendingDeletions.get(key)
+    if (!pending || (id !== undefined && pending.user.user_id !== id.toLowerCase())) {
+      notFound(state, lookup, "No pending user deletion")
+    }
+    if (context.now() >= pending.expiresAt) {
+      state.pendingDeletions.delete(key)
+      notFound(state, lookup, "No pending user deletion")
+    }
+    checkUserQuota(state.limits, state.users.count())
+    state.insertUser(pending.user)
+    state.deletedUsers.delete(pending.user.user_id)
     return jsonRes(200, { success: true })
   },
 
@@ -619,7 +658,7 @@ export const userHandlers = (state: JunctionState) => ({
       if (taken && taken.user_id !== id)
         throw new HttpError(409, { detail: "Client user id already exists" })
       state.byClientId.delete(user.client_user_id)
-      state.byClientId.insert(raw, { user_id: id })
+      state.bindClientId(raw, id)
       user.client_user_id = raw
     }
     if (body.fallback_time_zone !== undefined) {

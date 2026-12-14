@@ -7,7 +7,7 @@ Stateful emulator of the [Junction (formerly Vital) API](https://docs.junction.c
 requisitions), at-home phlebotomy and patient-service-center (PSC) scheduling, the
 `labtest.order.*` / `labtest.appointment.updated` webhooks, and a [wearables](#wearables) surface
 (Link tokens, providers, connections, daily summaries, grouped timeseries and their webhooks). All
-55 operations in the vendored OpenAPI subset are served; the lab-testing side is checked by
+56 operations in the vendored OpenAPI subset are served; the lab-testing side is checked by
 differential property tests against the Junction sandbox.
 
 Use it to take Junction off your suite's critical path: no sandbox key, no shared 50-user sandbox
@@ -590,8 +590,8 @@ curl -X POST localhost:8787/__admin/import -d @test/junction-fixtures.json
 - Inserted records go through the same builders as `create_user` / `create_order`, so every read
   path (`GET /v2/user/{id}`, resolve by `client_user_id`, `GET /v3/order/{id}`,
   `GET /v3/orders?user_id=`) sees them as API-created. Default timestamps read the emulator clock.
-- **No webhook fires** unless the body has `"emitWebhooks": true`: fixtures should not trigger
-  backend side effects.
+- **Fixture insertion is silent** unless the body has `"emitWebhooks": true`. Scheduled shipment
+  changes publish updates when they take effect.
 - `fixtures` / `--fixtures <file>` loads `{ "users": [...], "orders": [...] }` into every namespace
   at creation and again on each reset.
 
@@ -601,6 +601,19 @@ an unknown, well-formed `user_id` on first use — in `create_order` and `GET /v
 and the request proceeds. The journal marks the request `adopted: true`. **Orders are never
 adopted**: an unknown order id always 404s, because inventing an order hides real bugs. The default,
 `strict`, is Junction's own behaviour.
+
+### Undo user deletion
+
+After `DELETE /v2/user/{id}`, send `POST /v2/user/undo_delete` with exactly one query
+parameter, `user_id` or `client_user_id`. A successful undo restores the original identity
+and order history. Provider connections stay disconnected. Reusing the client ID prevents
+recovery, even if you later delete the replacement user.
+
+The [Junction reference](https://docs.junction.com/api-reference/user/undo-delete-user)
+specifies seven days. The emulator stops accepting undo exactly seven days after deletion
+on its clock. It returns 422 for invalid selectors, 409 for a client ID in use and 404
+when no recoverable deletion exists. These error responses and the exact cutoff have
+not been checked against the sandbox. Admin hard deletes cannot be undone.
 
 ## Is this the emulator?
 
@@ -633,6 +646,27 @@ goes unnoticed. Three things make it visible:
   `x-mockingbird-known: users=<n> orders=<n>`.
 
 `--log-requests` prints the same fields as one JSON line per request.
+
+## Order history
+
+[`GET /v3/orders`](https://docs.junction.com/api-reference/lab-testing/get-orders) combines
+optional `user_id`, `order_ids`, `status` (the current event's low-level status) and
+`order_type` (collection method). Repeat the last three keys for alternatives within a
+filter. For example, `?order_type=testkit&status=lost&status=cancelled&size=1` returns
+one matching kit at most. `total` counts all matching orders before pagination.
+
+Use `start_date` and `end_date` for creation time and `updated_start_date` and
+`updated_end_date` for changes. Bounds are inclusive. Date-only values use midnight
+UTC except for `end_date`, which uses 23:59:59 UTC. ISO timestamps honor offsets.
+`patient_name` and `shipping_recipient_name` search the patient's full name and
+`patient_address.receiver_name` respectively. `search_input` searches both names,
+order and user IDs, and the date of birth.
+
+The emulator models text matching as case-insensitive substring search. It sorts by
+most recent update unless you select `order_key=created_at`, `patient_name` or
+`last_status`. Names and low-level statuses sort alphabetically. `order_direction`
+accepts `asc` or `desc` (default). Insertion sequence breaks ties in the same direction.
+These matching and tie rules have only been tested locally.
 
 ## Order control
 
@@ -672,6 +706,43 @@ There is no `isTestCancelled` in Junction's contract; cancelling produces the ve
 
 **Time.** Every timestamp reads the runtime clock. `POST /__admin/clock {"advance": "2h"}` makes
 delayed simulations (`?delay=<seconds>`) due and moves appointment windows, with no sleeping.
+
+### Testkit shipment fixtures
+
+On `POST /__admin/orders` or an imported testkit order, set `shipment` for immediate tracking.
+By default `details.data.shipment` is null. To add outbound and return tracking later, include
+this field in the order fixture.
+
+```json
+{
+  "shipment_updates": [
+    {
+      "after_ms": 1000,
+      "shipment": {
+        "id": "30000000-0000-4000-8000-000000000001",
+        "outbound_courier": "usps",
+        "outbound_tracking_number": "OUT",
+        "outbound_tracking_url": "https://example.com/OUT"
+      }
+    },
+    {
+      "after_ms": 2000,
+      "shipment": {
+        "inbound_courier": "ups",
+        "inbound_tracking_number": "IN",
+        "inbound_tracking_url": "https://example.com/IN"
+      }
+    }
+  ]
+}
+```
+
+Use increasing positive integer offsets from fixture insertion on the namespace clock.
+The next order or webhook event read applies due changes in order and publishes one
+`labtest.order.updated` per change. Snapshots include pending changes. The first shipment
+gets a deterministic UUID if you omit `id`. It stays fixed. Tracking fields and `notes`
+default to null, and each update preserves omitted fields. Use null to clear a field.
+Tracking URLs are data only. The emulator never contacts a carrier.
 
 ## Faults and error shapes
 

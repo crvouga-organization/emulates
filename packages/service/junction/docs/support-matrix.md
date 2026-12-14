@@ -11,6 +11,7 @@ Status meanings:
 | --- | --- | --- | --- |
 | API-key authentication | Modeled | `src/index.ts` | Requires `x-vital-api-key`. |
 | User create/read/list/resolve/update/delete | Modeled | `src/users.ts` | SQLite-backed deterministic user lifecycle. |
+| Undo scheduled user deletion | Modeled | `src/users.ts` | Seven days on the emulator clock. Reusing a client ID prevents recovery. |
 | User demographics/info | Modeled | `src/users.ts` | Merge semantics. |
 | Latest user info | Modeled | `src/users.ts` | `GET /v2/user/{id}/info/latest`; 404 until info is patched. |
 | Lab test catalog | Synthetic | `src/catalog.ts`, `src/orders.ts` | Fixed catalog and marker fixtures. |
@@ -20,6 +21,8 @@ Status meanings:
 | Idempotent order creation | Modeled | `src/orders.ts` | Same key replays the original response. |
 | Idempotency conflict detection | Modeled | `src/orders.ts` | Rejects key reuse with a changed request body. |
 | Order read/list/cancel/sandbox simulation | Modeled | `src/orders.ts` | Consistent event/transaction/low-level projections. |
+| Order history | Modeled | `src/orders.ts` | ID, method, current status, name, search and time filters with sorting before pagination. |
+| Testkit shipments | Synthetic | `src/fixtures.ts`, `src/state.ts` | Optional outbound and return tracking updates on the namespace clock. |
 | Simulate delay + simulation flags | Modeled | `src/orders.ts` | `delay` queues a lazy transition; flags project onto orders/results. |
 | Order event history | Modeled | `src/state.ts` | Local event history; status vocabulary is open-ended. |
 | Order transactions | Synthetic | `src/orders.ts` | One initial order; related-order grouping is planned. |

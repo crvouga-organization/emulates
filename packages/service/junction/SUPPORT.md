@@ -2,14 +2,15 @@
 
 Generated from `openapi.yaml`; do not edit by hand.
 
-- operations in spec: **55**
-- supported by the emulator: **55**
+- operations in spec: **56**
+- supported by the emulator: **56**
 - parity enabled: **22**
 
 | operationId | route | emulator | parity | notes |
 | --- | --- | --- | --- | --- |
 | `get_teams_users_v2_user_get` | `GET /v2/user` | ✅ supported | ✅ |  |
 | `create_user_v2_user_post` | `POST /v2/user` | ✅ supported | ✅ |  |
+| `undo_user_delete_v2_user_undo_delete_post` | `POST /v2/user/undo_delete` | ✅ supported | ❌ disabled | The seven-day grace period and client ID reuse rules follow the v2 reference. Error details and the expiry boundary have not been checked live. |
 | `get_user_v2_user__user_id__get` | `GET /v2/user/{user_id}` | ✅ supported | ✅ |  |
 | `delete_user_v2_user__user_id__delete` | `DELETE /v2/user/{user_id}` | ✅ supported | ✅ |  |
 | `patch_user_v2_user__user_id__patch` | `PATCH /v2/user/{user_id}` | ✅ supported | ✅ |  |
