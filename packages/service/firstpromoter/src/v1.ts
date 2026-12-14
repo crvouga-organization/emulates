@@ -126,7 +126,7 @@ export class V1 {
   }
 
   /** The v1 promoter without profile / promotions (as the signup event embeds it). */
-  private summary(promoter: PromoterRecord) {
+  summary(promoter: PromoterRecord) {
     const main = promoter.campaigns[0]
     return {
       id: promoter.id,
@@ -171,16 +171,7 @@ export class V1 {
       promotions: promoter.campaigns.map((enrolment) => {
         const campaign = this.state.campaign(enrolment.campaign_id)
         const reward = campaign?.referralRewards[0]
-        const referrals = this.state.referrals
-          .list({
-            where: (r) => r.promoter_id === promoter.id && r.campaign_id === enrolment.campaign_id,
-          })
-          .map((row) => row.value)
-        const ids = new Set(referrals.map((r) => r.id))
-        const sales = this.state.sales
-          .list({ where: (row) => ids.has(row.referral_id) })
-          .map((row) => row.value)
-        const customers = referrals.filter((r) => r.customer_since !== null).length
+        const totals = this.state.salesTotals(promoter.id, enrolment.campaign_id)
         const offer = reward
           ? {
               id: reward.reward_id,
@@ -210,14 +201,14 @@ export class V1 {
           visitors_count: this.state.clicks.list({
             where: (click) => click.ref_token === enrolment.ref_token,
           }).length,
-          leads_count: referrals.length,
-          customers_count: customers,
-          refunds_count: 0,
-          cancellations_count: 0,
-          sales_count: sales.length,
-          sales_total: sales.reduce((sum, sale) => sum + sale.sale_amount, 0),
-          refunds_total: 0,
-          active_customers_count: customers,
+          leads_count: totals.referrals_count,
+          customers_count: totals.customers_count,
+          refunds_count: totals.refunds_count,
+          cancellations_count: totals.cancelled_customers_count,
+          sales_count: totals.sales_count,
+          sales_total: totals.revenue_amount,
+          refunds_total: totals.revenue_amount - totals.net_revenue_amount,
+          active_customers_count: totals.active_customers_count,
         }
       }),
       custom_fields: null,
