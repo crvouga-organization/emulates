@@ -9,7 +9,7 @@ Implementation owner is the infrastructure maintainer. Checks are local or synth
 | Anonymous lazy grants, management, isolation | capability.ts, index.ts, fleet.ts | bench/issue.ts and test/local.test.ts. Legacy compatibility retained |
 | SQLite, private incremental changes and public templates | postgres.ts, state.ts, template.ts | bench/storage.ts and local.sh. Only explicit public templates qualify |
 | Hibernation and cold storage | tcp.ts, archive.ts | test/sleep.test.ts, test/local.test.ts, bench/storage.ts. Real R2 latency and storage accounting unverified |
-| Retention and cleanup | fleet.ts, deploy.sh | Preserve signed lifetimes. Extended 45 days opt-in. No per-URL sweeps |
+| Retention and cleanup | fleet.ts, deploy.sh | Preserve signed lifetimes. Publish defaults to 45 days. No per-URL sweeps |
 | Admission, pacing, rollover and provider safeguards | budget.ts, tcp-budget.ts, pressure.ts, report.ts | test/report.test.ts and test/tcp-budget.test.ts. Delayed metering cannot guarantee an invoice ceiling |
 | Sponsors, receipts and public dashboard | webhook.ts, pressure.ts, docs/src/ui/funding.tsx | test/sponsors.test.ts, docs-site stories. No live account activation or payout verification |
 | Local development and CI | development.test.ts, CLI | Existing local workflows. Hosted disposable mode and portable private snapshot interchange unverified |

@@ -879,15 +879,38 @@ test("public budget matches enforcement through pressure, pause and recovery", a
       estimated: number
       httpLimit: number
     }
+  const outage = (checked: number, workers = "no_current_period") =>
+    send(`${api}/v1/allowance`, {
+      method: "POST",
+      headers: { "x-allowance": "unavailable", authorization: `Bearer ${credential}` },
+      body: JSON.stringify({
+        checked,
+        workers,
+        durable_objects: "no_current_period",
+        fixed: 900,
+        ceiling: 2500,
+        secretField: "private",
+      }),
+    })
+  expect((await outage(now, "unexpected")).status).toBe(400)
+  expect((await outage(now)).status).toBe(204)
+  expect(await view()).toMatchObject({ percent: 100, billing: { checked: now } })
+  expect(await view()).not.toHaveProperty("updated")
   expect((await push(100, 2500, 0)).status).toBe(400)
   expect((await push(25, 1875, 1)).status).toBe(204)
   const current = await view()
   expect(current.percent).toBe(25)
   expect(current.httpLimit).toBe(7500)
+  expect(current).not.toHaveProperty("billing")
+  expect((await outage(now + 2)).status).toBe(204)
+  const retained = await view()
+  expect(retained).toMatchObject({ percent: 25, updated: now + 1, billing: { checked: now + 2 } })
+  expect(JSON.stringify(retained)).not.toContain("private")
   expect(JSON.stringify(current)).not.toContain("private")
   const short = await signed(endpoint, { method: "POST" })
   expect(await short.json()).toMatchObject({ retentionDays: 3 })
   expect((await push(10, 2250, 2)).status).toBe(204)
+  expect(await view()).not.toHaveProperty("billing")
   expect((await signed(endpoint, { method: "POST" })).status).toBe(429)
   expect((await use()).status).toBe(200)
   await Promise.all([push(25, 1875, 3), push(0, 2500, 4)])
