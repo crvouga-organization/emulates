@@ -1319,11 +1319,18 @@ test("bounded HTTP/control traces replay from baseline only into a separate admi
   )
   const destination = await start({}, { services: { fixture: { port: 0, seed: "synthetic" } } })
   try {
+    for (const fleet of [source, destination])
+      expect((await call(fleet, "/namespaces/peer", {})).status).toBe(201)
+    await (await http(destination, "peer", "independent")).json()
     expect((await call(source, "/trace/start", { includeBodies: true })).status).toBe(200)
-    await (await http(source, "default", "replayed")).json()
+    await Promise.all([
+      http(source, "default", "replayed").then((response) => response.json()),
+      http(source, "peer", "private-peer-input").then((response) => response.json()),
+    ])
     await call(source, "/clock", { freeze: true, advance: 10 })
     await (await http(source, "default", "second")).json()
     const artifact = await (await call(source, "/trace/stop", {})).json()
+    expect(JSON.stringify(artifact)).not.toContain("private-peer-input")
     expect(artifact.events.map((event: { kind: string }) => event.kind)).toEqual([
       "http",
       "control",
@@ -1341,9 +1348,15 @@ test("bounded HTTP/control traces replay from baseline only into a separate admi
     const result = await replayFleetTrace(artifact, subject)
     expect(result.matched).toBe(true)
     expect(result.complete).toBe(true)
-    expect(await (await http(destination, "default")).json()).toEqual(
-      await (await http(source, "default")).json(),
-    )
+    const expected = await (await http(source, "default")).json()
+    expect(await (await http(destination, "default")).json()).toEqual(expected)
+    // A second restore must discard intervening writes only in the traced namespace.
+    await (await http(destination, "default", "intervening")).json()
+    expect(await replayFleetTrace(artifact, subject)).toEqual(result)
+    expect(await (await http(destination, "default")).json()).toEqual(expected)
+    expect(await (await http(destination, "peer")).json()).toEqual([
+      expect.objectContaining({ value: "independent" }),
+    ])
     await expect(
       replayFleetTrace(artifact, { ...subject, manifest: source.manifest }),
     ).rejects.toThrow("separate")
