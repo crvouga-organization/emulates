@@ -20,6 +20,8 @@ type Env = {
   SPONSORS_LOGIN?: string
   SPONSORS_WEBHOOK_SECRET?: string
   FLEET_SIGNING_KEY?: string
+  FLEET_ARCHIVE?: unknown
+  FLEET_RETENTION_DAYS?: string
   FLEETS: Objects
   BUDGET: Objects
 }
@@ -127,6 +129,10 @@ async function gateway(request: Request, env: Env): Promise<Response> {
         body: JSON.stringify({
           ...((await result.json()) as object),
           login: env.SPONSORS_LOGIN || undefined,
+          retentionDays:
+            env.FLEET_SIGNING_KEY && env.FLEET_ARCHIVE && env.FLEET_RETENTION_DAYS === "45"
+              ? 45
+              : 7,
         }),
       }
     }
@@ -236,7 +242,12 @@ async function gateway(request: Request, env: Env): Promise<Response> {
     if (tier <= 10) return fail(429)
     const template = templates.indexOf(url.searchParams.get("template") ?? "empty")
     if (template < 0) return fail(400)
-    const grant = await issue(env.FLEET_SIGNING_KEY, tier <= 25, template)
+    const grant = await issue(
+      env.FLEET_SIGNING_KEY,
+      tier <= 25,
+      template,
+      !!env.FLEET_ARCHIVE && env.FLEET_RETENTION_DAYS === "45",
+    )
     return created(env, grant.id, grant.admin, grant.database, grant.days)
   }
   if (create && url.searchParams.has("template")) return fail(400)

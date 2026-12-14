@@ -13,8 +13,9 @@ if [[ -n ${FLEET_SIGNING_KEY:-} || -n ${SPONSORS_WEBHOOK_SECRET:-} ]]; then
   args+=(--secrets-file "$keys")
 fi
 jq '.vars.SPONSORS_LOGIN=(env.SPONSORS_LOGIN // "") | if (env.FLEET_ARCHIVE_BUCKET // "") != "" then
+  .vars.FLEET_RETENTION_DAYS=(if env.FLEET_RETENTION_DAYS=="45" then "45" else "7" end) |
   .r2_buckets=[{binding:"FLEET_ARCHIVE",bucket_name:env.FLEET_ARCHIVE_BUCKET}] |
-  .vars.ARCHIVE_MIN_BYTES=(if (env.ARCHIVE_MIN_BYTES // "")=="" then "524288" else env.ARCHIVE_MIN_BYTES end)
+  .vars.ARCHIVE_MIN_BYTES=(if (env.ARCHIVE_MIN_BYTES // "")=="" then (if .vars.FLEET_RETENTION_DAYS=="45" then "16384" else "524288" end) else env.ARCHIVE_MIN_BYTES end)
   else . end' wrangler.jsonc > "$config"
 if [[ ${1:-} == --dry-run ]]; then
   node node_modules/.bin/wrangler deploy "${args[@]}" --dry-run

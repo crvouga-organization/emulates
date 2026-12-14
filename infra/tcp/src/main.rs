@@ -9,7 +9,7 @@ use std::{
     net::IpAddr,
     path::PathBuf,
     sync::{Arc, Mutex},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWriteExt, ReadBuf},
@@ -17,6 +17,7 @@ use tokio::{
     sync::Semaphore,
     time::{sleep, timeout},
 };
+mod limits;
 mod tls;
 use rustls::{
     client::UnbufferedClientConnection,
@@ -56,6 +57,7 @@ struct Relay {
     handshakes: Semaphore,
     negotiating: Semaphore,
     clients: Mutex<HashMap<IpAddr, usize>>,
+    limits: Mutex<limits::Limits>,
 }
 
 type Upstream = tokio_tungstenite::WebSocketStream<tls::Stream>;
@@ -114,7 +116,10 @@ impl Relay {
             {
                 let mut clients = self.clients.lock().unwrap();
                 let count = clients.entry(ip).or_default();
-                if *count >= MAX_PER_IP {
+                if *count >= MAX_PER_IP || !self.limits.lock().unwrap().accept(Instant::now(), ip) {
+                    if *count == 0 {
+                        clients.remove(&ip);
+                    }
                     continue;
                 }
                 *count += 1;
@@ -212,10 +217,14 @@ impl Relay {
                 }) => {
                     let bytes = chunk?;
                     if bytes.is_empty() { break }
+                    if !self.limits.lock().unwrap().charge(Instant::now(), bytes.len()) { break }
                     timeout(IDLE, upstream.send(Message::binary(bytes))).await??;
                 }
                 message = upstream.next() => match message.transpose()? {
                     Some(Message::Binary(data)) => timeout(IDLE, async {
+                        if !self.limits.lock().unwrap().charge(Instant::now(), data.len()) {
+                            return Err(io::Error::other("transfer budget exhausted"));
+                        }
                         client.write_all(&data).await?;
                         client.flush().await
                     }).await??,
@@ -314,6 +323,7 @@ async fn run() -> Result<()> {
         handshakes: Semaphore::new(64),
         negotiating: Semaphore::new(576),
         clients: Mutex::new(HashMap::new()),
+        limits: Mutex::new(limits::Limits::new(Instant::now())),
     });
     // Replace the listener set only after every new bind succeeds. Established
     // sessions run in their own tasks and survive removal of their listener.

@@ -4,7 +4,7 @@ import { readdir, readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { Miniflare } from "miniflare"
 import { verifyLimits } from "../limits.js"
-import { allowance } from "../pressure.js"
+import { calculate } from "../pressure.js"
 import { verifyRollback } from "./rollback.js"
 import { admin, api, create, endpoint, type Fleet, namespace, type Send, smoke } from "./smoke.js"
 
@@ -47,6 +47,7 @@ export default {
     if(request.headers.has("x-test-signed")) {
       env.FLEET_SIGNING_KEY="${crypto.randomUUID()}"
       env.TCP_ENABLED="1"
+      env.FLEET_RETENTION_DAYS=request.headers.has("x-test-extended")?"45":"7"
     }
     const budget = request.headers.get("x-test-budget")
     if (budget) return env.BUDGET.getByName(budget).fetch(incoming)
@@ -725,16 +726,22 @@ test("HTTP credits bound writes and cannot be reissued after eviction", async ()
 
 test("account spending reduces admissions, preserves cleanup and never increases ceilings", async () => {
   const measure = (balance: number | null) =>
-    allowance({
-      success: true,
-      result: ["workers", "durable_objects"].map((product_id, i) => ({
-        product_id,
-        enabled: true,
-        action: "usage_block",
-        threshold_cents: 100,
-        current_state: { balance_cents: i ? balance : 0, status: "below_limit" },
-      })),
-    })
+    calculate(
+      {
+        success: true,
+        result: ["workers", "durable_objects"].map((product_id, i) => ({
+          product_id,
+          enabled: true,
+          action: "usage_block",
+          threshold_cents: 100,
+          current_state: { balance_cents: i ? balance : 0, status: "below_limit" },
+        })),
+      },
+      2500,
+      900,
+      {},
+      Date.UTC(2026, 11, 15),
+    )?.percent
   expect([null, 0, 49, 50, 75, 90, 101].map(measure)).toEqual([undefined, 100, 100, 100, 25, 10, 0])
   const change = (percent: number, auth = credential) =>
     send(`${api}/v1/allowance`, {
@@ -822,15 +829,20 @@ test("cold R2 archives restore once, reject corruption, retry and expire", async
   const key = archived.objects[0]?.key ?? ""
   const data = await (await bucket.get(key))?.arrayBuffer()
   if (!data) throw Error("Missing archive")
-  expect(await storage.exec("SELECT part FROM mockingbird_fleet")).toEqual([])
+  expect(
+    await storage.exec("SELECT name FROM sqlite_master WHERE name='mockingbird_fleet'"),
+  ).toEqual([])
   await bucket.put(key, "corrupt")
   const get = () => send(`${url}/${id}`, { headers })
   expect((await get()).status).toBe(503)
   await bucket.put(key, data)
   const both = await Promise.all([get(), get()])
   for (const response of both) expect(((await response.json()) as { id: string }).id).toBe(id)
-  expect((await bucket.list()).objects).toHaveLength(0)
+  // Re-eviction after a read must not produce another billable PUT.
+  const version = (await bucket.head(key))?.version
+  expect(version).toBeDefined()
   await cold(3)
+  expect((await bucket.head(key))?.version).toBe(version)
   expect((await bucket.list()).objects).toHaveLength(1)
   await cold(8)
   expect((await bucket.list()).objects).toHaveLength(0)
@@ -904,3 +916,85 @@ test("webhook invalidation cannot disclose donor fields or change admission", as
   expect(view).toMatchObject({ dirty: frozen, percent: 100, login: "fixture" })
   expect(JSON.stringify(view)).not.toContain("hidden")
 })
+
+test("archive reservations survive eviction, contention and UTC rollover", async () => {
+  const name = "tcp-e"
+  const reserve = () => send(`${api}/archive`, { headers: { "x-test-budget": name } })
+  const reset = () => mf.unsafeEvictDurableObject("fleet", "Budget", { name })
+  expect((await reserve()).status).toBe(204)
+  const storage = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name })
+  await storage.exec("UPDATE uploads SET n=1785")
+  await reset()
+  const race = await Promise.all(Array.from({ length: 20 }, reserve))
+  expect(race.filter((r) => r.status === 204)).toHaveLength(15)
+  expect(race.filter((r) => r.status === 429)).toHaveLength(5)
+  await reset()
+  expect((await reserve()).status).toBe(429)
+  await storage.exec("UPDATE uploads SET day=day-1")
+  await reset()
+  expect((await reserve()).status).toBe(204)
+})
+
+test("a cold mutation preserves siblings, respects cooldown and reset removes the old object", async () => {
+  const fleet = await create(send)
+  const scope = object(fleet)
+  const storage = await mf.unsafeGetDurableObjectStorage("fleet", "Fleet", scope)
+  const bucket = await mf.getR2Bucket("FLEET_ARCHIVE", "fleet")
+  const url = `${fleet.urls.stripe}/v1/customers`
+  const headers = (ns: string) => ({ authorization: "Bearer sk_test_mockingbird", [namespace]: ns })
+  const createCustomer = async (ns: string) => {
+    const response = await send(url, { method: "POST", headers: headers(ns) })
+    expect(response.status).toBe(200)
+    return ((await response.json()) as { id: string }).id
+  }
+  const get = (ns: string, id: string) => send(`${url}/${id}`, { headers: headers(ns) })
+  const alarm = async () => {
+    await storage.exec("UPDATE fleet SET usedAt=?", frozen - 7200000)
+    expect((await send(`${api}/alarm`, { headers: { "x-test-alarm": scope.name } })).ok).toBe(true)
+    await evict(fleet)
+  }
+  const a = await createCustomer("one")
+  const b = await createCustomer("two")
+  await alarm()
+  const copy = (await bucket.list()).objects[0]
+  if (!copy) throw Error("Missing archive")
+  expect((await get("one", a)).status).toBe(200)
+  expect(
+    await storage.exec("SELECT name FROM sqlite_master WHERE name='mockingbird_fleet'"),
+  ).toHaveLength(0)
+  const c = await createCustomer("one")
+  await alarm()
+  expect((await bucket.head(copy.key))?.version).toBe(copy.version)
+  expect((await get("one", c)).status).toBe(200)
+  expect((await get("two", b)).status).toBe(200)
+  expect((await admin(send, fleet, "reset", "one")).status).toBe(200)
+  await evict(fleet)
+  expect((await bucket.list()).objects).toHaveLength(0)
+  expect((await get("one", a)).status).toBe(404)
+  expect((await get("two", b)).status).toBe(200)
+}, 30000)
+
+test("extended first-use quota never blocks an existing signed fleet", async () => {
+  const signed: Send = (url, init) =>
+    send(url, {
+      ...init,
+      headers: { ...init?.headers, "x-test-signed": "1", "x-test-extended": "1" },
+    })
+  const first = await create(signed)
+  const list = (fleet: Fleet) =>
+    signed(`${fleet.urls.resend}/emails`, { headers: { authorization: "Bearer re_test" } })
+  expect(first).toMatchObject({ retentionDays: 45 })
+  expect((await list(first)).status).toBe(200)
+  for (const suffix of "0123456789abcdef") {
+    const name = `tcp-${suffix}`
+    const setup = await send(`${api}/activate`, { headers: { "x-test-budget": name } })
+    expect(setup.status).toBe(204)
+    const db = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name })
+    await db.exec("UPDATE activations SET n=1560")
+    await mf.unsafeEvictDurableObject("fleet", "Budget", { name })
+  }
+  const second = await create(signed)
+  expect((await list(second)).status).toBe(429)
+  expect((await list(first)).status).toBe(200)
+  expect((await admin(signed, first, "delete")).status).toBe(200)
+}, 30000)

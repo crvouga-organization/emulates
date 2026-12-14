@@ -43,8 +43,14 @@ async function buffered(response: Response) {
 // A single SQLite-backed object owns all services and namespaces. Each (namespace, service)
 // has its own blob, so a write never serializes another partition and RESET is a cold delete.
 // The inner runtime always sees 'default'. Only vendor credentials reach it.
-function open(ctx: DurableObjectState, key: string, name: string, state: FleetState) {
-  const snapshot = partition(ctx.storage, key, name, state.sizes[key], state.hashes[key])
+function open(
+  ctx: DurableObjectState,
+  key: string,
+  name: string,
+  state: FleetState,
+  archived?: Uint8Array,
+) {
+  const snapshot = partition(ctx.storage, key, name, state.sizes[key], state.hashes[key], archived)
   const host = createDurableFleet(ctx, {
     idleMs: 0,
     answerMs: 3000,
@@ -83,7 +89,7 @@ export class Fleet {
     env: { BUDGET: Objects } & ArchiveEnv,
   ) {
     this.archive = new Archive(ctx.storage, env, `fleet/v1/${ctx.id.toString()}`)
-    this.tcp = new TcpSessions(ctx, env.BUDGET)
+    this.tcp = new TcpSessions(ctx, env.BUDGET, this.archive)
   }
 
   webSocketMessage(socket: Socket, data: ArrayBuffer | string) {
@@ -126,7 +132,7 @@ export class Fleet {
     const row = this.read()
     // Unknown metadata must not block owner deletion. Retire locally before
     // removing a cold copy, so a failed remote delete can only be retried.
-    const pending = !!row && /"cold"\s*:/.test(row.usage)
+    const pending = !!row && /"(cold|backing)"\s*:/.test(row.usage)
     if (until > Date.now() || pending) {
       await storage.setAlarm(pending ? Date.now() + 3600000 : until)
       storage.transactionSync(() => {
@@ -180,14 +186,18 @@ export class Fleet {
         await this.ctx.storage.setAlarm(Date.now() + 3600000)
         return this.clear()
       }
-      if (Number.isFinite(this.archive.min) && cold > Date.now())
+      if (Number.isFinite(this.archive.min) && !usage.cold && cold > Date.now())
         return this.ctx.storage.setAlarm(cold)
       await this.ctx.storage.setAlarm(expiry)
+      if (expiry - Date.now() < 86400000 && usage.cold !== "pending") return
       if (!this.ctx.getWebSockets().some((socket) => socket.readyState === 1)) {
         try {
-          await this.archive.freeze(usage)
+          if (!usage.cold && bytes(usage) >= this.archive.min) this.tcp.close()
+          const next = await this.archive.freeze(usage)
+          if (next && next < expiry - DAY) await this.ctx.storage.setAlarm(next)
         } catch {
-          await this.ctx.storage.setAlarm(Math.min(expiry, Date.now() + 3600000))
+          // Keep the hot copy on provider failure. Bound retries during outages.
+          await this.ctx.storage.setAlarm(Math.min(expiry, Date.now() + DAY))
         }
       }
     })
@@ -236,7 +246,10 @@ export class Fleet {
         return problem(429, "New fleets paused")
       const usage = initialState()
       usage.template = request.headers.get("x-mockingbird-template") ?? "empty"
-      usage.retentionDays = request.headers.get("x-mockingbird-retention") === "3" ? 3 : 7
+      const retention = request.headers.get("x-mockingbird-retention")
+      usage.retentionDays = retention === "45" ? 45 : retention === "3" ? 3 : 7
+      if (usage.retentionDays === 45 && !(await this.archive.permit("activate")).ok)
+        return problem(429, "Daily extended fleet activation limit reached")
       const admin = await digest(owner)
       await this.schedule(now, usage.retentionDays)
       storage.transactionSync(() => {
@@ -269,14 +282,6 @@ export class Fleet {
       await this.clear()
       return missing()
     }
-    if (usage.cold && pathname !== "/__admin/status") {
-      try {
-        await this.archive.thaw(usage)
-        await this.schedule(now, usage.retentionDays ?? 7)
-      } catch {
-        return problem(503, "Archive temporarily unavailable")
-      }
-    }
     const save = () =>
       sql.exec(
         "UPDATE fleet SET usedAt=max(usedAt,?), usage=?",
@@ -301,6 +306,11 @@ export class Fleet {
         })
       if (pathname !== "/__admin/reset" || request.method !== "POST")
         return problem(404, "Unknown control")
+      try {
+        await this.archive.forReset(usage)
+      } catch {
+        return problem(503, "Archive temporarily unavailable")
+      }
       const prefix = `${namespace}/`
       if (namespace === "default") this.tcp.close()
       for (const [key, entry] of this.warm)
@@ -368,6 +378,15 @@ export class Fleet {
         return problem(503, "TCP service unavailable")
       }
     }
+    // Refuse unsupported or over-quota calls before fetching private data.
+    let archived: Map<string, Uint8Array> | undefined
+    if (usage.cold) {
+      try {
+        archived = await this.archive.thaw(usage)
+      } catch {
+        return problem(503, "Archive temporarily unavailable")
+      }
+    }
     const headers = new Headers(request.headers)
     for (const header of [...headers.keys()])
       if (header.startsWith("x-mockingbird-")) headers.delete(header)
@@ -382,7 +401,7 @@ export class Fleet {
         if (retired) this.retire(retired)
         this.warm.delete(oldest)
       }
-      entry = open(this.ctx, key, name, usage)
+      entry = open(this.ctx, key, name, usage, archived?.get(key))
     }
     // Only a committed runtime can re-enter the cache. On failure the next
     // request reopens this partition from SQLite, never its speculative state.
@@ -409,13 +428,17 @@ export class Fleet {
           save()
           return problem(507, "Fleet exceeds 5 MB. Reset a namespace to free space.")
         }
+        if (usage.cold) await this.schedule(now, usage.retentionDays ?? 7)
         usage.sizes[key] = change.data.length
         usage.hashes[key] = change.hash
         usage.writes++
       }
       try {
         storage.transactionSync(() => {
-          if (change) blobs.write(key, change.data)
+          if (change) {
+            this.archive.promote(usage, key)
+            blobs.write(key, change.data)
+          }
           save()
         })
       } catch {

@@ -1,5 +1,6 @@
 import type { DurableObjectState } from "@cloudflare/workers-types"
 import { readDurableJournal } from "@crvouga/mockingbird-core"
+import { type Archive, COLD_AFTER } from "./archive.js"
 import { bytes, documents, MAX_STATE, readState } from "./state.js"
 
 function fields(value: unknown, names: string[]) {
@@ -51,11 +52,12 @@ const encode = (data: Uint8Array) => {
 }
 // The native wire server waits for durable.write before acknowledging a commit.
 // Use the fleet's native Postgres envelope, chunk table, integrity index and budget.
-export async function openPostgres(ctx: DurableObjectState) {
+export async function openPostgres(ctx: DurableObjectState, archive?: Archive) {
   const { createWireServer } = await import("@crvouga/mockingbird-service-postgres/transport")
   const { storage } = ctx
   const blobs = documents(storage)
   let closed = false
+  let archivedAtOpen = false
   let part = 0,
     tail = 0,
     previous = ""
@@ -66,7 +68,10 @@ export async function openPostgres(ctx: DurableObjectState) {
     durable: {
       async read() {
         const state = index()
-        const raw = blobs.read(key)
+        const archived = state.cold ? await archive?.thaw(state) : undefined
+        archivedAtOpen = !!archived
+        if (state.cold && !archived) throw Error("Archive unavailable")
+        const raw = archived ? archived.get(key) : blobs.read(key)
         if (!raw && state.sizes[key] === undefined) {
           const { template } = await import("./template.js")
           return new Map([["postgres", await template(state.template ?? "empty")]])
@@ -136,11 +141,17 @@ export async function openPostgres(ctx: DurableObjectState) {
           throw Object.assign(Error("Fleet storage full"), { code: "ENOSPC" })
         const hash = await digest(data as Uint8Array<ArrayBuffer>)
         if (closed) throw Error("Fleet reset")
+        if (archivedAtOpen) await storage.setAlarm(Date.now() + COLD_AFTER)
+        if (closed) throw Error("Fleet reset")
         storage.transactionSync(() => {
           const state = index()
           if (bytes(state) - (state.sizes[key] ?? 0) + data.length > MAX_STATE)
             throw Object.assign(Error("Fleet storage full"), { code: "ENOSPC" })
           if (state.hashes[key] === hash) return
+          if (state.cold) {
+            if (!archive) throw Error("Archive unavailable")
+            archive.promote(state, key)
+          }
           blobs.write(key, data)
           state.sizes[key] = data.length
           state.hashes[key] = hash
@@ -152,6 +163,7 @@ export async function openPostgres(ctx: DurableObjectState) {
           )
         })
         previous = hash
+        archivedAtOpen = false
         tail = 0
         part = Math.ceil(data.length / (128 * 1024))
       },

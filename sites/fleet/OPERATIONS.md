@@ -52,11 +52,13 @@ failed tests. Local work incurs no hosted calls or quotas.
    The 5,000,000-byte limit covers the fleet's combined serialized state.
 5. Archives are off by default. To opt in, bind an existing dedicated private R2
    Standard bucket via FLEET_ARCHIVE_BUCKET. Set ARCHIVE_MIN_BYTES to a positive
-   byte threshold (default 524288). Do not configure automatic bucket expiration.
-   After two idle days the lifecycle alarm can gzip the private documents. A durable
+   byte threshold (default 524288, or 16384 for the extended profile). Do not configure automatic bucket expiration.
+   After one idle hour the lifecycle alarm can gzip the private documents. A durable
    pending marker precedes upload. Read-back, size and SHA-256 verification precede
-   atomic eviction. On access the object input gate serializes restores. SQLite must
-   sync before deleting the remote copy. Failures preserve the authoritative data
+   atomic eviction. Cold reads use the verified bytes in memory without rebuilding
+   SQLite documents. A mutation restores unchanged siblings and the changed document in
+   one transaction. The object input gate serializes restores. SQLite must sync before
+   deleting a remote copy during reset. Failures preserve the authoritative data
    and fail closed. Expiry and owner deletion retry remote cleanup. No bucket scans
    or periodic task per URL. Keep the binding until all archived fleets and pending
    deletes have drained. To stop new freezes first raise the threshold above 5 MB.
@@ -94,7 +96,8 @@ provider policy's utilization. A zero budget pauses service.
 
 | Pressure | HTTP and TCP daily caps | New connections per fleet | Effect |
 | --- | ---: | ---: | --- |
-| Below 75% | 100% | 3 | Seven idle days |
+| Below 75%, on pace | 100% | 3 | Seven idle days or 45 with the extended profile |
+| Below 75%, projected overspend | 50% | 3 | Daily limits halved until spending recovers |
 | 75% | 25% | 2 | Only newly signed URLs get three idle days |
 | 90% | 10% | 1 | Pause creation and first activation, favor existing fleets |
 | 100% | 0% | 0 | Pause new work, resets and lease renewals |
@@ -160,6 +163,7 @@ From the repository root after setup and workspace build, run these local checks
 bun run --cwd sites/fleet bench:issue
 bun sites/fleet/bench/storage.ts 5000 50
 bun run --cwd sites/fleet bench:cost
+bun run --cwd sites/fleet bench:idle
 bun run --cwd sites/fleet build
 bun run --cwd sites/fleet test
 bash sites/fleet/test/rollback.sh
@@ -220,15 +224,64 @@ ten seconds each could fit at most 34,560 runs/day before overhead and shard ske
 At two HTTP calls per run, HTTP allows only 15,000. A 60-call hosted CI suite fits
 at most 500 times daily. Prefer local CI and use public URLs for integration smoke.
 
-A million cold 100 KB archives alone occupy 100 GB, about $1.67/month at the
-conservative R2 rate after 10 GB included. That excludes metadata and churn.
-Holding a million cold at steady state with five cold days and two hot days requires
-six million new environments/month plus 400,000 hot at any time. Assuming 600 KB
-uncompressed, 16 KB metadata each, one verified PUT/GET pair per archive, three Worker
-and six object calls per cycle, 250 ms duration, 30 row writes and 1 MiB transfer,
-the calculator gives **$277.60/month**, including about $24 for R2 and $183 for
-SQLite. This exceeds normal admission. Do not enable archival for tiny fleets just
-to reduce storage. Free-tier allowances are account-wide and may already be consumed.
+### One million mostly idle environments
+
+The [idle model](bench/idle.ts) uses one million existing databases, a 45-day
+average replacement interval, 150,000 extra visits/month, one hour hot at 600 KB,
+16 KB of retained SQLite metadata per fleet, and 256 KiB of relay output per session.
+Budget two billed seconds across all objects per visit, three Worker calls at 2 ms
+CPU each, ten Durable Object requests, 100 row reads and 30 writes. Include 500,000
+extra calls to each platform per month. This represents direct TCP usage. An HTTP-heavy
+mix will hit the daily HTTP ceiling earlier. Assumptions are deliberately visible.
+A longer retention policy only reduces turnover for a fixed population. At a fixed
+arrival rate it increases stored data. It does not automatically reduce the bill.
+
+| Assumed average compressed data | Monthly total | Conditions |
+| --- | ---: | --- |
+| 100 KB | $14.27 | 816,667 visits, 209,067 GB-s, 199 GiB outbound |
+| 25 KB | $12.88 | Same workload with smaller data |
+| 25 KB | $16.08 | 31 days, 32 KB metadata, 3 seconds per visit |
+| 25 KB | $25.38 | 4 seconds per visit, before automatic throttling |
+
+The earlier $277.60 scenario in bench:cost assumes **six million** replacements a
+month to maintain one million cold objects with five cold days, two hot days and
+1 MiB transfer each. It is a different workload. The model includes no cross-tenant
+deduplication. Avoid interpreting 1 million saved environments as daily active users.
+
+Enable the extended profile only after validating actual compressed sizes, paid
+storage and duration. Set FLEET_RETENTION_DAYS to 45 alongside FLEET_ARCHIVE_BUCKET
+and FLEET_SIGNING_KEY. The signed duration survives config changes. Normal grants
+use seven days without opt-in. Limited-mode grants use three. Keep the signing key and
+bucket available to existing grants during rollback. This is a developer service.
+
+- Only first activation spends extended creation credits, up to 1,560 per shard
+  per UTC day, 24,960 overall. At least 41 days of steady activation are needed
+  to reach a million. No startup import of a million databases is assumed.
+- The 16 shards each reserve up to 1,800 PUTs daily in 15-operation blocks.
+  A 31-day month allows at most 892,800 permits before other applications and
+  retries. Expired unused credits are lost. Admission failures keep the hot copy
+  and spread retries across the next day. The 30-day turnover scenario in the
+  model exceeds those caps. It illustrates demand before admission.
+- With extended retention, each shard admits 5,040 active TCP seconds per day.
+  This reserves roughly 20% of the 400,000 GB-s allowance for other activity in
+  a 31-day month. Reservations are a proxy. Watch the real account bill.
+- The lifecycle alarm skips imminent expiry and waits a day between changed
+  uploads. One private archive per fleet batches its namespaces and services.
+  Each fleet deletes its own object with its metadata. A global deletion queue
+  would add writes and RPCs for operations that are already free on R2. No
+  global registry, recurring bucket scans or alarm for an unused URL.
+- Normal mode now reduces admissions when month-to-date metered charges projected
+  over the UTC month exceed the budget after buffer. Only variable charges are
+  extrapolated. The dashboard shows the projection and sustainable daily amount.
+  The forecast cannot see unreported storage, transfer or a sudden billing cliff.
+
+Run the storage benchmark with 10, 1000 and 5000 rows. On local Bun SQLite, after
+50 individual updates the fixtures compressed to 1,195, 17,585 and 69,525 bytes.
+For the largest, allocated SQLite page bytes excluding free pages dropped from
+901,120 to 8,192. That excludes provider metadata. Ten fresh read-only engine opens
+per fixture produced no blob rewrites and no additional PUTs. These tests used real
+gzip and a memory substitute for R2. The 25 KB case is a target, not an observed
+customer average. Test representative less-compressible data before enabling it.
 
 Pricing inputs from [Workers](https://developers.cloudflare.com/workers/platform/pricing/),
 [Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/),

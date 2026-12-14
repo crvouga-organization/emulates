@@ -27,7 +27,7 @@ async function sign(secret: string, prefix: string): Promise<Grant> {
   const tag = hex(
     new Uint8Array(await crypto.subtle.sign("HMAC", cached.key, utf8.encode(`fleet-v1/${prefix}`))),
   )
-  const days = prefix.startsWith("a3") ? 3 : 7
+  const days = prefix.startsWith("ad") ? 45 : prefix.startsWith("a3") ? 3 : 7
   return {
     id: prefix + tag.slice(0, 32),
     database: prefix + tag.slice(32, 64),
@@ -36,10 +36,10 @@ async function sign(secret: string, prefix: string): Promise<Grant> {
     until: parseInt(prefix.slice(2, 10), 16) * 1000 + days * day,
   }
 }
-export function issue(secret: string, short: boolean, template = 0) {
+export function issue(secret: string, short: boolean, template = 0, extended = false) {
   return sign(
     secret,
-    (short ? "a3" : "a7") +
+    (short ? "a3" : extended ? "ad" : "a7") +
       Math.floor(Date.now() / 1000)
         .toString(16)
         .padStart(8, "0") +
@@ -48,7 +48,7 @@ export function issue(secret: string, short: boolean, template = 0) {
   )
 }
 export async function verify(secret: string | undefined, token: string, db = false) {
-  if (!secret || !/^a[37][a-f0-9]{62}$/.test(token)) return
+  if (!secret || !/^a[37d][a-f0-9]{62}$/.test(token)) return
   const grant = await sign(secret, token.slice(0, 32))
   const expected = db ? grant.database : grant.id
   let diff = 0

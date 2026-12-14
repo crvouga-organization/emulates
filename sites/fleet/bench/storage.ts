@@ -1,7 +1,9 @@
 // Run with Bun against a disposable SQLite database, never a hosted fleet.
 import { Database } from "bun:sqlite"
 import assert from "node:assert/strict"
+import { createHash } from "node:crypto"
 import type { DurableObjectState } from "@cloudflare/workers-types"
+import { Archive, type ArchiveEnv } from "../src/archive.js"
 import { openPostgres } from "../src/postgres.js"
 import { initialState } from "../src/state.js"
 
@@ -15,6 +17,8 @@ let bound = 0,
 const ctx = {
   waitUntil() {},
   storage: {
+    async sync() {},
+    async setAlarm() {},
     transactionSync(fn: () => void) {
       return db.transaction(fn)()
     },
@@ -41,8 +45,8 @@ function packet(sql?: string) {
   body.copy(frame, frame.length - body.length)
   return frame
 }
-async function connect() {
-  const server = await openPostgres(ctx)
+async function connect(archive?: Archive) {
+  const server = await openPostgres(ctx, archive)
   let done: (b: Buffer) => void
   let pieces: Buffer[] = []
   const peer = server.connect({
@@ -77,9 +81,19 @@ const rows = Number(process.argv[2] ?? 1000)
 const count = Number(process.argv[3] ?? 50)
 const client = await connect()
 await client.query("create table t(id int primary key, value text)")
-await client.query(
-  `insert into t select i, repeat('x',128) || i from generate_series(1,${rows}) as g(i)`,
-)
+const varied = process.argv.includes("--varied")
+const fixture = (i: number) =>
+  [0, 1, 2, 3]
+    .map((n) =>
+      createHash("md5")
+        .update(String(i * 4 + n))
+        .digest("hex"),
+    )
+    .join("")
+const value = varied
+  ? [0, 1, 2, 3].map((n) => `md5((i*4+${n})::text)`).join(" || ")
+  : "repeat('x',128) || i"
+await client.query(`insert into t select i, ${value} from generate_series(1,${rows}) as g(i)`)
 bound = writes = 0
 const cpu = process.cpuUsage()
 const start = performance.now()
@@ -98,9 +112,86 @@ const writeStats = {
 const recovery = performance.now()
 const next = await connect()
 assert((await next.query("select value from t where id=1")).includes(`changed-${count - 1}`))
-assert((await next.query(`select value from t where id=${rows}`)).includes("x".repeat(128)))
+assert(
+  (await next.query(`select value from t where id=${rows}`)).includes(
+    varied ? fixture(rows) : "x".repeat(128),
+  ),
+)
 console.log({ ...writeStats, recoveryMs: Math.round(performance.now() - recovery) })
 next.close()
+
+// Count real gzip bytes and SQLite changes. Replace only the network
+// and admission RPC so no cloud resources are required.
+let puts = 0,
+  gets = 0
+let object: ArrayBuffer | undefined
+const env = {
+  ARCHIVE_MIN_BYTES: "1",
+  BUDGET: { getByName: () => ({ fetch: async () => new Response(null, { status: 204 }) }) },
+  FLEET_ARCHIVE: {
+    async put(_: string, data: ArrayBuffer) {
+      puts++
+      object = data
+    },
+    async get() {
+      gets++
+      const data = object
+      return data ? { size: data.byteLength, arrayBuffer: async () => data } : null
+    },
+    async delete() {
+      object = undefined
+    },
+  },
+} as unknown as ArchiveEnv
+const archive = () => new Archive(ctx.storage, env, "fleet/v1/0123456789abcdef")
+const index = () =>
+  JSON.parse((db.query("SELECT usage FROM fleet").get() as { usage: string }).usage)
+function allocatedBytes() {
+  const row = db
+    .query(
+      "SELECT (page_count-freelist_count)*page_size AS n FROM pragma_page_count,pragma_freelist_count,pragma_page_size",
+    )
+    .get() as { n: number }
+  return row.n
+}
+const beforeBytes = allocatedBytes()
+const frozen = archive()
+const beforeFreeze = index()
+const rawSize = beforeFreeze.sizes["default/postgres"]
+await frozen.freeze(beforeFreeze)
+assert(object)
+const compressed = object.byteLength
+const afterBytes = allocatedBytes()
+bound = writes = 0
+const wakes = performance.now()
+for (let i = 0; i < 10; i++) {
+  const fresh = archive()
+  const read = await connect(fresh)
+  assert((await read.query("select value from t where id=1")).includes(`changed-${count - 1}`))
+  read.close()
+  await fresh.freeze(index())
+}
+assert.equal(puts, 1)
+assert.equal(writes, 0)
+assert.equal(bound, 0)
+console.log({
+  rawSize,
+  compressed,
+  puts,
+  gets,
+  beforeBytes,
+  afterBytes,
+  readOnlyWakes: 10,
+  sqliteChanges: writes,
+  readOnlyMs: Math.round(performance.now() - wakes),
+})
+const writable = await connect(archive())
+await writable.query("update t set value='promoted' where id=1")
+writable.close()
+const durable = await connect()
+assert((await durable.query("select value from t where id=1")).includes("promoted"))
+durable.close()
+assert(!index().cold)
 
 // Crash boundary checks are outside the timed workload. Abort the index
 // update after writing a delta, then reopen with no warm engine state.

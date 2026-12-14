@@ -64,6 +64,7 @@ export function calculate(
       updated: now,
       fixed: fixedCents,
       metered: total - fixedCents,
+      pace: true,
       product: Math.ceil(fraction * 10000),
       ceiling: budgetCents,
       base: Number(settings.FLEET_BASE_CENTS || budgetCents),

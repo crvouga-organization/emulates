@@ -180,3 +180,20 @@ Short bursts do not establish sustained production capacity.
 
 Group fixture inserts in a transaction and commit promptly. Close idle pools.
 See [capacity and costs](../../sites/fleet/OPERATIONS.md) for assumptions and limits.
+
+### Cost protection before upstream connection
+
+Every listener shares a monotonic token bucket with a 12,000-connection burst
+and two new attempts per second sustained. Each source can burst to 48 and
+refills at one per second, subject to the 16 simultaneous socket limit.
+The bounded source table prunes lazily. Shared NAT users can encounter a limit
+together. A connection must pass before TLS or a Worker upgrade.
+
+The payload budget covers both outbound directions, with 16 KiB reserved per
+negotiation, 96 bytes per data frame, a 2 GiB burst and 160 KiB/s refill
+(about 409 GiB over 31 days). Exhaustion closes a stream. Check transaction
+outcomes before retrying and use exponential backoff with jitter. The estimate
+cannot meter provider bytes exactly. TCP retransmissions, unaccepted traffic,
+protocol overhead and process restarts affect the actual bill. These limits
+are shared in process and disappear on restart. No per-query identity lookup
+or persistent application state is required on the gateway.

@@ -1,4 +1,5 @@
 import type { DurableObjectState, WebSocket as Socket } from "@cloudflare/workers-types"
+import type { Archive } from "./archive.js"
 import { openPostgres } from "./postgres.js"
 import { type Objects, reserve } from "./tcp-budget.js"
 import routes from "./tcp-routes.json" with { type: "json" }
@@ -16,7 +17,7 @@ type Server = {
 }
 
 type TcpService = {
-  open(ctx: DurableObjectState): Promise<Server>
+  open(ctx: DurableObjectState, archive?: Archive): Promise<Server>
   url(id: string, authority: string): string
 }
 
@@ -117,6 +118,7 @@ export class TcpSessions {
   constructor(
     private ctx: DurableObjectState,
     private budget: Objects,
+    private archive?: Archive,
   ) {}
 
   close() {
@@ -212,7 +214,7 @@ export class TcpSessions {
       // Restore peers before allocating a new backend ID or inspecting live sessions.
       let server = this.servers.get(name)
       if (!server) {
-        server = await service.open(this.ctx)
+        server = await service.open(this.ctx, this.archive)
         this.servers.set(name, server)
         for (const other of this.ctx.getWebSockets()) {
           if (other === socket || other.readyState !== 1) continue

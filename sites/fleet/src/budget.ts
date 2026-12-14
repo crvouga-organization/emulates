@@ -15,6 +15,8 @@ export class Budget {
   private httpDay = -1
   private httpCredits = 0
   private day = -1
+  private archiveDay = -1
+  private archiveCredits = { uploads: 0, activations: 0 }
   private credits = { calls: 0, seconds: 0 }
   private spend(day: number, kind: "calls" | "seconds", count: number) {
     if (day !== this.day) {
@@ -22,7 +24,7 @@ export class Budget {
       this.credits = { calls: 0, seconds: 0 }
     }
     if (this.credits[kind] < count) {
-      const limit = Math.floor(((kind === "calls" ? TCP_CALLS : TCP_SECONDS) * this.percent) / 100)
+      const limit = Math.floor(((kind === "calls" ? TCP_CALLS : this.seconds) * this.percent) / 100)
       const size = kind === "calls" ? 16 : 60
       const row = this.sql
         .exec<{ day: number; calls: number; seconds: number }>(
@@ -45,7 +47,12 @@ export class Budget {
     return true
   }
 
-  constructor(ctx: DurableObjectState) {
+  private readonly seconds: number
+
+  constructor(ctx: DurableObjectState, env?: { FLEET_RETENTION_DAYS?: string }) {
+    // With extended retention, leave 20% of included duration for HTTP,
+    // admission, archiving, expiry and other non-session activity.
+    this.seconds = env?.FLEET_RETENTION_DAYS === "45" ? 5040 : TCP_SECONDS
     this.sql = ctx.storage.sql
     this.sql.exec("CREATE TABLE IF NOT EXISTS allowance(id INTEGER PRIMARY KEY, percent INTEGER)")
     this.sql.exec(
@@ -83,6 +90,7 @@ export class Budget {
         this.sql.exec("INSERT OR REPLACE INTO allowance VALUES(1,?)", next)
         this.percent = next
         this.httpCredits = 0
+        this.archiveCredits = { uploads: 0, activations: 0 }
         this.credits = { calls: 0, seconds: 0 }
       }
       return new Response(null, { status: 204 })
@@ -121,10 +129,38 @@ export class Budget {
         sampled: now,
         httpRemaining: Math.max(0, 300 * this.percent - used),
         httpLimit: 300 * this.percent,
+        tcpSeconds: 16 * Math.floor((this.seconds * this.percent) / 100),
         tcpLimit: 16 * Math.floor((TCP_CALLS * this.percent) / 100),
       })
     }
     const hour = Math.floor(now / HOUR)
+    if (path === "/archive" || path === "/activate") {
+      const kind = path === "/archive" ? "uploads" : "activations"
+      const limit = kind === "uploads" ? 1800 : 1560
+      // 16 shards x 1800 grants x 31 days leaves 107,200 PUTs for
+      // other account traffic. Persist blocks before issuing permits.
+      if (this.percent <= 10) return new Response(null, { status: 429 })
+      if (this.archiveDay !== day) {
+        this.archiveDay = day
+        this.archiveCredits = { uploads: 0, activations: 0 }
+      }
+      if (!this.archiveCredits[kind]) {
+        this.sql.exec(
+          `CREATE TABLE IF NOT EXISTS ${kind}(id INTEGER PRIMARY KEY,day INTEGER,n INTEGER)`,
+        )
+        const result = this.sql
+          .exec(
+            `INSERT INTO ${kind} VALUES(1,?,15) ON CONFLICT(id) DO UPDATE SET day=excluded.day,n=CASE WHEN day=excluded.day THEN n+15 ELSE 15 END WHERE day<>excluded.day OR n+15<=? RETURNING n`,
+            day,
+            Math.floor((limit * this.percent) / 100),
+          )
+          .toArray()
+        if (!result.length) return new Response(null, { status: 429 })
+        this.archiveCredits[kind] = 15
+      }
+      this.archiveCredits[kind]--
+      return new Response(null, { status: 204 })
+    }
     const source = request.headers.get("source")
     const accepted = () =>
       new Response(null, { status: 204, headers: { "x-tier": String(this.percent) } })

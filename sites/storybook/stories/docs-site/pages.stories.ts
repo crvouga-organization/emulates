@@ -290,10 +290,13 @@ function budgetState(percent: number, kind = "reported"): StoryObj {
                 : {
                     updated: now,
                     budget: 2500,
+                    dailyCents: percent === 0 ? 0 : 40,
+                    projected: percent === 50 ? 2750 : 2100,
+                    retentionDays: 45,
                     lag: 100,
                     goal: 30000,
                     estimate:
-                      percent === 100 ? 1000 : percent === 25 ? 1900 : percent === 10 ? 2300 : 2500,
+                      percent >= 50 ? 1000 : percent === 25 ? 1900 : percent === 10 ? 2300 : 2500,
                     verified: { asOf: now, donations: 1200, reserve: 6000, active: 310 },
                     support: { at: now, monthly: 1500, count: 3, gifts: 500 },
                   }),
@@ -313,6 +316,7 @@ function budgetState(percent: number, kind = "reported"): StoryObj {
   }
 }
 export const HostingBudget = budgetState(100)
+export const HostingPaced = budgetState(50)
 export const HostingLimited = budgetState(25)
 export const HostingExistingOnly = budgetState(10)
 export const HostingPaused = budgetState(0)

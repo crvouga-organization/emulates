@@ -60,8 +60,24 @@ export function report(input: Record<string, unknown>, now = Date.now()) {
       ? undefined
       : verified.donations - Math.min(allocation, Math.max(0, budget - base))
   const fraction = Math.max(product / 10000, budget ? (estimate + lag) / budget : 1)
-  const percent = fraction >= 1 ? 0 : fraction >= 0.9 ? 10 : fraction >= 0.75 ? 25 : 100
+  const date = new Date(updated)
+  const start = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1)
+  const end = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1)
+  const daysLeft = Math.max(1, Math.ceil((end - updated) / 86400000))
+  const dailyCents = Math.floor(Math.max(0, budget - estimate - lag) / daysLeft)
+  // Project only month-to-date variable charges. Never extrapolate the
+  // subscription, a one-time invoice or a partial first day to a whole month.
+  const pace = input.pace === true
+  const elapsed = Math.max(86400000, updated - start)
+  const projected = fixed + Math.ceil((metered * (end - start)) / elapsed)
+  const overPace = pace && projected + lag > budget
+  const percent =
+    fraction >= 1 ? 0 : fraction >= 0.9 ? 10 : fraction >= 0.75 ? 25 : overPace ? 50 : 100
   return {
+    pace,
+    projected,
+    dailyCents,
+    daysLeft,
     updated,
     support,
     toReserve,
