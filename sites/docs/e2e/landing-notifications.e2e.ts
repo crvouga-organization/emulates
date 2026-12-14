@@ -1,5 +1,5 @@
 /**
- * End-to-end: the landing page's live notifications demo, on the built site with its real
+ * End-to-end: the technical tour's live notifications demo, on the built site with its real
  * Content-Security-Policy. The demo loads only when its section is near the viewport, boots four
  * emulators in the tab and mounts the notifications harness's own UI, so this checks the things a
  * unit test cannot: the lazy load, the devices, autoplay, and that none of it trips the policy.
@@ -20,8 +20,8 @@ let headerCsp = ""
 let metaCsp = ""
 const problems: string[] = []
 
-/** A landing page with the policy's violations and the console's errors collected. */
-const openLanding = async (viewport: { width: number; height: number }) => {
+/** A technical tour with the policy's violations and the console's errors collected. */
+const openTour = async (viewport: { width: number; height: number }) => {
   const context = await browser.newContext({ viewport })
   const opened = await context.newPage()
   await opened.route(`${ORIGIN}/**`, async (route) => {
@@ -42,7 +42,7 @@ const openLanding = async (viewport: { width: number; height: number }) => {
       violations.push(`${event.violatedDirective} ${event.blockedURI}`),
     )
   })
-  const response = await opened.goto(`${ORIGIN}/`)
+  const response = await opened.goto(`${ORIGIN}/tour`)
   const meta =
     (await opened
       .locator('meta[http-equiv="content-security-policy" i]')
@@ -67,7 +67,7 @@ const demoState = (on: Page) =>
 const scrollToDemo = (on: Page) =>
   on.evaluate(() => {
     const root = document.querySelector("[data-notifications-demo]")
-    if (!root) throw new Error("no notifications demo on the landing page")
+    if (!root) throw new Error("no notifications demo on the technical tour")
     window.scrollTo({
       top: root.getBoundingClientRect().top + window.scrollY - 80,
       behavior: "instant",
@@ -116,10 +116,10 @@ beforeAll(async () => {
   server = startStaticDocsServer()
   local = server.origin
   browser = await chromium.launch()
-  const landing = await openLanding({ width: 1440, height: 900 })
-  page = landing.opened
-  headerCsp = landing.headerCsp
-  metaCsp = landing.metaCsp
+  const tour = await openTour({ width: 1440, height: 900 })
+  page = tour.opened
+  headerCsp = tour.headerCsp
+  metaCsp = tour.metaCsp
 }, 120_000)
 
 afterAll(async () => {
@@ -128,7 +128,7 @@ afterAll(async () => {
 })
 
 test("the lab ordering example opens from its own page and delivers an emulated sign-in email", async () => {
-  const { opened } = await openLanding({ width: 390, height: 844 })
+  const { opened } = await openTour({ width: 390, height: 844 })
   try {
     expect(await opened.locator("app-example").count()).toBe(0)
     await opened.getByRole("link", { name: "Lab ordering example", exact: true }).click()
@@ -167,7 +167,7 @@ test("the lab ordering example opens from its own page and delivers an emulated 
   }
 }, 90_000)
 
-test("the landing page keeps its strict policy", () => {
+test("the technical tour keeps its strict policy", () => {
   expect(headerCsp).toContain("frame-ancestors 'self'")
   expect(metaCsp).toContain("script-src 'self'")
   expect(metaCsp).not.toContain("unsafe-eval")
@@ -272,7 +272,7 @@ test("reset empties every emulator and the devices", async () => {
 }, 30_000)
 
 test("a narrow viewport shows one device at a time, and a send brings its tab forward", async () => {
-  const { opened } = await openLanding({ width: 390, height: 844 })
+  const { opened } = await openTour({ width: 390, height: 844 })
   try {
     await scrollToDemo(opened)
     await ready(opened)

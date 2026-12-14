@@ -473,3 +473,14 @@ limits before relying on vendor behavior.
 
 [Testing and parity](TESTING.md) explains reproducibility checks and differential verification
 against an oracle. Report missing behavior using the [issue guide](REPORTING_ISSUES.md).
+
+## Try one workflow in your app
+
+Pick one slow or flaky test. Record the existing time, change only its dependencies, then run the
+same assertions locally and in CI. Check [parallel PostgreSQL workers](PARALLEL_POSTGRES.md),
+[Playwright email verification](PLAYWRIGHT_WITHOUT_DOCKER.md) or [S3 uploads](S3_WITHOUT_AWS.md)
+for examples. Coding agents can follow the
+[Mockingbird integration skill](https://github.com/crvouga-organization/mockingbird/blob/main/.agents/commands/mockingbird.md).
+
+[Share a working setup or ask for migration help](https://github.com/crvouga-organization/mockingbird/issues/new?template=adoption.md).
+Include only public or synthetic examples.

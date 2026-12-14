@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-14T02:25:45.998Z",
+  "environment": {
+    "bun": "1.4.0",
+    "pglite": "0.5.8",
+    "checkout": "e2a22cb023b30b3175ebca4baeb7f9da42087195",
+    "platform": "linux",
+    "architecture": "x64",
+    "processor": "AMD Ryzen 9 9955HX 16-Core Processor"
+  },
+  "workload": {
+    "samples": 5,
+    "warmups": 1,
+    "operations": 50,
+    "startup": "Create an empty in-memory database and one table after module load.",
+    "operation": "Insert a row, decrement its stock, select and verify the new value.",
+    "aggregation": "Median milliseconds per trial, excluding teardown."
+  },
+  "results": [
+    {
+      "name": "Mockingbird PostgreSQL",
+      "startupMs": 0.2606790000008914,
+      "workloadMs": 4.128466999999546,
+      "trials": [
+        {
+          "startupMs": 0.6038639999997031,
+          "workloadMs": 9.821734000000106
+        },
+        {
+          "startupMs": 0.25832500000024083,
+          "workloadMs": 5.840012999999999
+        },
+        {
+          "startupMs": 0.6540290000002642,
+          "workloadMs": 4.128466999999546
+        },
+        {
+          "startupMs": 0.19105900000067777,
+          "workloadMs": 3.5630249999994703
+        },
+        {
+          "startupMs": 0.2606790000008914,
+          "workloadMs": 3.891331999999238
+        }
+      ]
+    },
+    {
+      "name": "PGlite",
+      "startupMs": 580.7077260000001,
+      "workloadMs": 14.861872999999832,
+      "trials": [
+        {
+          "startupMs": 580.7077260000001,
+          "workloadMs": 18.39951999999994
+        },
+        {
+          "startupMs": 650.230208,
+          "workloadMs": 13.387142000000495
+        },
+        {
+          "startupMs": 566.3264549999994,
+          "workloadMs": 14.861872999999832
+        },
+        {
+          "startupMs": 596.0129210000005,
+          "workloadMs": 15.114658000000418
+        },
+        {
+          "startupMs": 564.2056000000011,
+          "workloadMs": 13.727120999999897
+        }
+      ]
+    },
+    {
+      "name": "PostgreSQL 18.7 (Docker Compose)",
+      "startupMs": 1183.875591,
+      "workloadMs": 4.104892000000291,
+      "trials": [
+        {
+          "startupMs": 1165.102769,
+          "workloadMs": 4.104892000000291
+        },
+        {
+          "startupMs": 1184.5624509999998,
+          "workloadMs": 5.161747999999534
+        },
+        {
+          "startupMs": 1184.7121909999996,
+          "workloadMs": 3.869611000000077
+        },
+        {
+          "startupMs": 1183.875591,
+          "workloadMs": 4.651498999999603
+        },
+        {
+          "startupMs": 1160.5702230000006,
+          "workloadMs": 3.445843999999852
+        }
+      ]
+    }
+  ],
+  "limitations": [
+    "Docker setup includes Compose, initdb, readiness and connection. Docker queries use pg over a Unix socket with tmpfs storage. Other engines are in-process.",
+    "Measures database setup and a small SQL workload, not application E2E speed or SQL compatibility.",
+    "Results depend on the machine, runtime, versions and competing workloads."
+  ]
+}

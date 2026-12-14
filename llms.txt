@@ -75,6 +75,7 @@ The controller applies one operation to every emulator:
 curl -X POST http://127.0.0.1:9000/__admin/fleet/namespaces/default/reset
 ```
 
+- [Mockingbird integration skill](https://raw.githubusercontent.com/crvouga-organization/mockingbird/main/.agents/commands/mockingbird.md): configure SDKs, parallel workers and ephemeral demos.
 - [Getting started](https://raw.githubusercontent.com/crvouga-organization/mockingbird/main/docs/GETTING_STARTED.md): the same steps, then the other ways to run an emulator.
 - [Fleets](https://raw.githubusercontent.com/crvouga-organization/mockingbird/main/docs/FLEETS.md): configuration, discovery, the controller's routes, archives and the dashboard.
 - [Notifications](https://raw.githubusercontent.com/crvouga-organization/mockingbird/main/docs/NOTIFICATIONS.md): the devices, the JSON API and the test client.

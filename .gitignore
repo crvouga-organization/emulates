@@ -25,6 +25,7 @@ packages/service/*/CHANGELOG.md
 
 # Automated local performance reports and CPU profiles.
 .performance/
+.awareness/
 packages/examples/medical-testing/preview-dist/
 .wrangler/
 .dev.vars*

@@ -206,6 +206,8 @@
     "//#check:scripts": {
       "inputs": [
         "scripts/**",
+        "docs/*.md",
+        "sites/storybook/scripts/stories.ts",
         "packages/adapters/node/src/fleet-manifest.ts",
         "tsconfig.base.json",
         "package.json",
@@ -215,6 +217,9 @@
         "@crvouga/mockingbird-service#build",
         "@crvouga/mockingbird-runtime#build",
         "@crvouga/mockingbird-service-sqlite#build",
+        "@crvouga/mockingbird-service-redis#build",
+        "@crvouga/mockingbird-service-stripe#build",
+        "@crvouga/mockingbird-service-resend#build",
         "@crvouga/mockingbird-service-postgres#build"
       ]
     },
