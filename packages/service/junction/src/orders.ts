@@ -6,6 +6,7 @@ import {
   opaqueToken,
 } from "@crvouga/mockingbird-service"
 import { requireUser } from "./fixtures.js"
+import { document } from "./generated/openapi.js"
 import { isObservedProfile } from "./lab-account-behavior.js"
 import {
   ALL_BILLING_STATES,
@@ -355,6 +356,121 @@ const LAB_TEST_FILTER_ENUMS: Readonly<Record<string, readonly string[]>> = {
   status: ["active", "pending_approval", "inactive"],
   order_key: ["price", "created_at", "updated_at"],
   order_direction: ["asc", "desc"],
+}
+
+const orderStatuses = document.components?.schemas?.OrderLowLevelStatus?.enum?.map(String) ?? []
+
+// Junction expands a date-only end_date to the last second of the day,
+// while updated_end_date (like both lower bounds) starts at midnight.
+const orderBound = (params: URLSearchParams, name: string, fallback: number): number => {
+  const raw = params.get(name)
+  if (raw === null) return fallback
+  const match =
+    /^(\d{4}-\d{2}-\d{2})(?:T((?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?)(Z|[+-]\d{2}:?\d{2})?)?$/i.exec(
+      raw,
+    )
+  const day = match?.[1]
+  const time = match?.[2] ?? (name === "end_date" ? "23:59:59" : "00:00:00")
+  const instant = Date.parse(`${day}T${time}${match?.[3] ?? "Z"}`)
+  if (!day || !Number.isFinite(instant) || new Date(day).toISOString().slice(0, 10) !== day)
+    throw new HttpError(422, {
+      detail: [
+        {
+          type: "datetime_parsing",
+          loc: ["query", name],
+          input: raw,
+          msg: "Input should be a valid date or datetime",
+        },
+      ],
+    })
+  return instant
+}
+
+const patientName = (order: OrderRecord) =>
+  [order.patient_details.first_name, order.patient_details.last_name]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase()
+
+const currentStatus = (order: OrderRecord) => order.last_event.status.split(".").at(-1) ?? ""
+
+const listOrders = (
+  state: JunctionState,
+  context: OperationContext,
+  userId: string | undefined,
+) => {
+  const params = context.url.searchParams
+  const ids = listParam(params, "order_ids")
+  const statuses = listParam(params, "status")
+  const methods = listParam(params, "order_type")
+  const key = params.get("order_key")
+  const direction = params.get("order_direction") ?? "desc"
+  const errors: unknown[] = []
+  for (const [name, values, allowed] of [
+    ["status", statuses, orderStatuses],
+    ["order_type", methods, LAB_TEST_FILTER_ENUMS.collection_method],
+    ["order_key", key === null ? null : [key], ["created_at", "last_status", "patient_name"]],
+    ["order_direction", [direction], ["asc", "desc"]],
+  ] as const) {
+    for (const value of values ?? []) {
+      if (allowed && !allowed.some((entry) => entry === value))
+        errors.push(enumError(name, value, allowed))
+    }
+  }
+  for (const [index, id] of (ids ?? []).entries()) {
+    if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id))
+      errors.push({ ...uuidError(id), loc: ["query", "order_ids", index] })
+  }
+  if (errors.length) throw new HttpError(422, { detail: errors })
+  const orderIds = ids && new Set(ids.map((id) => id.toLowerCase()))
+  const start = orderBound(params, "start_date", -Infinity)
+  const end = orderBound(params, "end_date", Infinity)
+  const updatedStart = orderBound(params, "updated_start_date", -Infinity)
+  const updatedEnd = orderBound(params, "updated_end_date", Infinity)
+  const term = (name: string) => params.get(name)?.trim().toLowerCase()
+  const search = term("search_input")
+  const patient = term("patient_name")
+  const recipient = term("shipping_recipient_name")
+  if (userId !== undefined) requireUser(state, userId, context)
+  const matches = state.orders.list({ order: "oldest" }).filter(({ value: order }) => {
+    if (userId !== undefined && order.user_id !== userId) return false
+    if (orderIds && !orderIds.has(order.id.toLowerCase())) return false
+    if (statuses && !statuses.includes(currentStatus(order))) return false
+    if (methods && !methods.includes(order.lab_test.method)) return false
+    const created = Date.parse(order.created_at)
+    const updated = Date.parse(order.updated_at ?? order.created_at)
+    if (created < start || created > end || updated < updatedStart || updated > updatedEnd)
+      return false
+    if (!patient && !recipient && !search) return true
+    const fullName = patientName(order)
+    const receiver = String(order.patient_address.receiver_name ?? "").toLowerCase()
+    if (patient && !fullName.includes(patient)) return false
+    if (recipient && !receiver.includes(recipient)) return false
+    return (
+      !search ||
+      [
+        order.id,
+        order.user_id,
+        fullName,
+        receiver,
+        String(order.patient_details.dob ?? "").slice(0, 10),
+      ].some((value) => value.toLowerCase().includes(search))
+    )
+  })
+  // The sandbox default is updated_at descending, then newest insertion first on a frozen clock.
+  const sortValue = (order: OrderRecord) => {
+    if (key === "patient_name") return patientName(order)
+    if (key === "last_status") return currentStatus(order)
+    return Date.parse(
+      key === "created_at" ? order.created_at : (order.updated_at ?? order.created_at),
+    )
+  }
+  return matches.sort((left, right) => {
+    const a = sortValue(left.value)
+    const b = sortValue(right.value)
+    const compared = a < b ? -1 : a > b ? 1 : left.seq - right.seq
+    return direction === "asc" ? compared : -compared
+  })
 }
 
 /** `GET /v3/lab_tests` filters. Records carry no timestamps, so date keys keep catalog order. */
@@ -1294,6 +1410,7 @@ export const orderHandlers = (state: JunctionState) => ({
 
   cancel_order_v3_order__order_id__cancel_post: async (context: OperationContext) => {
     const id = context.params.order_id ?? ""
+    state.applyDueShipments(context.now())
     const order = state.orders.get(id) ?? orderMissing(state, context.operation.operationId, id)
     const alreadyCancelled = order.events.some(
       (entry) => typeof entry.status === "string" && entry.status.startsWith("cancelled."),
@@ -1408,6 +1525,7 @@ export const orderHandlers = (state: JunctionState) => ({
         })
       }
     }
+    state.applyDueShipments(context.now())
     const order = state.orders.get(id) ?? orderMissing(state, context.operation.operationId, id)
     checkSimulateAllowed(state.limits, context.request.headers.get("x-vital-api-key"))
     if (
@@ -1461,19 +1579,7 @@ export const orderHandlers = (state: JunctionState) => ({
     const userId = context.query.user_id
     if (userId !== undefined && typeof userId !== "string")
       throw new HttpError(422, { detail: "user_id must be a string" })
-    if (userId !== undefined) requireUser(state, userId, context)
-    let all = state.orders.list({ order: "oldest" })
-    if (userId !== undefined) all = all.filter((entry) => entry.value.user_id === userId)
-    // Sandbox lists by updated_at desc (not created_at) — wrong order breaks
-    // seedParity identity pairing on list pages, which then poisons get_order.
-    all = [...all].sort((left, right) => {
-      const leftAt = Date.parse(String(left.value.updated_at ?? left.value.created_at ?? "")) || 0
-      const rightAt =
-        Date.parse(String(right.value.updated_at ?? right.value.created_at ?? "")) || 0
-      if (rightAt !== leftAt) return rightAt - leftAt
-      // Frozen clocks make updated_at ties common; seq matches sandbox insertion order.
-      return right.seq - left.seq
-    })
+    const all = listOrders(state, context, userId)
     const pageItems = all.slice((page - 1) * size, page * size)
     return jsonRes(200, {
       orders: pageItems.map((entry) => {

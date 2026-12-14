@@ -1085,6 +1085,7 @@ const requireOrder = (state: JunctionState, orderId: string, context: OperationC
 
 /** Drain pending work for its owning order, independent of which resource is being read. */
 export const applyDueSimulations = (state: JunctionState, context: OperationContext): void => {
+  state.applyDueShipments(context.now())
   state.applyDueSimulateTransitions(context.now(), (due, finalStatus, flags, phase) => {
     applySimulateTransition(state, due, finalStatus, flags, context, phase)
   })

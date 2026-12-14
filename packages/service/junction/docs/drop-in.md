@@ -79,6 +79,7 @@ honest status; "parity" is whether the automated differential walks exercise it.
 | `create_user_v2_user_post` | modeled | ✅ |
 | `get_user_v2_user__user_id__get` | modeled | ✅ |
 | `delete_user_v2_user__user_id__delete` | modeled | ✅ |
+| `undo_user_delete_v2_user_undo_delete_post` | modeled | ❌ disabled |
 | `patch_user_v2_user__user_id__patch` | modeled | ✅ |
 | `get_user_by_client_user_id_v2_user_resolve__client_user_id__get` | modeled | ✅ |
 | `patch_user_info_v2_user__user_id__info_patch` | modeled | ✅ |
