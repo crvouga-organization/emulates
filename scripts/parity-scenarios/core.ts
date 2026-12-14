@@ -228,13 +228,6 @@ export async function compareScenario(
       detail: left.unavailable ?? right.unavailable ?? "unavailable",
     }
   const at = difference(left.observations, right.observations)
-  if (at && scenario.id === "checkout-minimum-49") {
-    const message=object(object(object(array(left.observations)[0]).body).error).message
-    const pattern=/^the checkout session['’]s total amount due must add up to at least \$0\.50 usd\.?$/i
-    if(typeof message==="string" && pattern.test(message)) {
-      console.log("CASE",Array.from(message).flatMap((w,i)=>w!==w.toLowerCase()?[i]:[]).join(","),message.includes("’"),message.endsWith("."))
-    } else console.log("OTHER CASE")
-  }
   if (at)
     return { ...result, outcome: "diverged", detail: `canonical observation mismatch at ${at}` }
   if (left.stopped || right.stopped || left.violations.length || right.violations.length)
