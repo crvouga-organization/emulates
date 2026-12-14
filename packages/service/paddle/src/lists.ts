@@ -1,5 +1,5 @@
 import type { OperationContext } from "@crvouga/mockingbird-service"
-import { invalidField } from "./errors.js"
+import { invalidField, PaddleError } from "./errors.js"
 
 export type Page<T> = {
   data: T[]
@@ -25,7 +25,7 @@ type CreationOrder = { list(): { id: string; seq: number }[] }
 /**
  * Paddle's cursor pagination over an already-filtered list: `order_by` (`id[ASC]` or the
  * default `id[DESC]`, newest first), `per_page` (a request above the maximum gets the maximum,
- * as Paddle documents; below 1 is invalid), and `after=<id>` for the entities past that one.
+ * as Paddle documents; zero uses the default), and `after=<id>` for the entities past that one.
  * `next` is an absolute URL carrying the same filters, as the SDK follows it verbatim.
  *
  * Paddle ids sort by creation date, and a page holds the entities past the cursor in that
@@ -46,13 +46,13 @@ export const paginate = <T extends { id: string }>(
   let perPage = limits.defaultPerPage
   const rawPerPage = context.query.per_page
   if (rawPerPage !== undefined) {
-    const parsed = typeof rawPerPage === "string" ? Number(rawPerPage) : Number.NaN
-    if (!Number.isInteger(parsed) || parsed < 1) {
-      errors.push({
-        field: "per_page",
-        message: `per_page: must be an integer between 1 and ${limits.maxPerPage}`,
-      })
-    } else perPage = Math.min(parsed, limits.maxPerPage)
+    if (typeof rawPerPage !== "string" || !/^\d+$/.test(rawPerPage)) {
+      throw new PaddleError(400, "bad_request", "Invalid request.", [
+        { field: "per_page", message: "must be an unsigned integer" },
+      ])
+    }
+    const parsed = Number(rawPerPage)
+    if (parsed > 0) perPage = Math.min(parsed, limits.maxPerPage)
   }
   if (errors.length > 0) throw invalidField(errors)
   const ordered = orderBy === "id[ASC]" ? [...rowsNewestFirst].reverse() : rowsNewestFirst

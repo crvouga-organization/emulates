@@ -59,6 +59,50 @@ const setup = async (stripe: Stripe, trial = false) => {
 }
 
 describe("reported Stripe audit regressions", () => {
+  test("#1240–1242 pre-Basil prices expose aggregate_usage at every depth", async () => {
+    const { stripe, raw } = harness()
+    const { price, subscription } = await setup(stripe)
+    const recurring = {
+      aggregate_usage: null,
+      interval: "month",
+      interval_count: 1,
+      meter: null,
+      trial_period_days: null,
+      usage_type: "licensed",
+    } as const
+    expect(price.recurring).toEqual(recurring)
+    expect(subscription.items.data[0]?.price.recurring).toEqual(recurring)
+    const bill = await stripe.invoices.retrieve(subscription.latest_invoice as string)
+    expect(bill.lines.data[0]?.price?.recurring).toEqual(recurring)
+    const latest = await raw(`/v1/prices/${price.id}`, {
+      headers: { "stripe-version": "2025-03-31.basil" },
+    })
+    expect((await latest.json()).recurring).not.toHaveProperty("aggregate_usage")
+  })
+  test("#1243–1246 customer list clamps integer limits to the supported range", async () => {
+    const { stripe } = harness()
+    for (let i = 0; i < 101; i++) await stripe.customers.create()
+    for (const limit of [0, -1, 101, 1000]) {
+      const result = await stripe.customers.list({ limit })
+      expect(result.data).toHaveLength(limit < 1 ? 1 : 100)
+      expect(result.has_more).toBe(true)
+    }
+  })
+  test("#1247 invalid credentials expose only a masked identifier", async () => {
+    const { raw } = harness()
+    const response = await raw("/v1/customers", {
+      headers: { authorization: "Bearer mockingbird-intentionally-invalid" },
+    })
+    expect(response.status).toBe(401)
+    expect(await response.json()).toEqual({
+      error: {
+        message: "Invalid API Key provided: mockingb*********************alid",
+        type: "invalid_request_error",
+      },
+    })
+    const short = await raw("/v1/customers", { headers: { authorization: "Bearer invalid" } })
+    expect((await short.json()).error.message).toBe("Invalid API Key provided: *******")
+  })
   test("#1025 cancellation during the draft grace period disables collection permanently", async () => {
     const { stripe } = harness()
     const { subscription, advance } = await setup(stripe)
@@ -132,7 +176,7 @@ describe("reported Stripe audit regressions", () => {
       expect((await raw("/v1/customers", { headers: { authorization: value } })).status).toBe(401)
     }
   })
-  test("#1028 list limits reject invalid ranges across resources", async () => {
+  test("#1028 list limits reject malformed values and enforce resource-specific ranges", async () => {
     const { raw } = harness()
     for (const path of [
       "customers",
@@ -142,7 +186,8 @@ describe("reported Stripe audit regressions", () => {
       "checkout/sessions",
       "invoices",
     ]) {
-      for (const limit of ["0", "-1", "101", "1000", "1.5", "nope"]) {
+      const ranges = path === "customers" ? [] : ["0", "-1", "101", "1000"]
+      for (const limit of [...ranges, "1.5", "nope"]) {
         const response = await raw(`/v1/${path}?limit=${limit}`)
         expect(response.status).toBe(400)
         expect(await response.json()).toMatchObject({
@@ -171,7 +216,12 @@ describe("reported Stripe audit regressions", () => {
         ],
         ...(discounts === undefined ? {} : { discounts }),
       })
-    await expect(make(49)).rejects.toMatchObject({ statusCode: 400, code: "amount_too_small" })
+    await expect(make(49)).rejects.toMatchObject({
+      statusCode: 400,
+      code: "amount_too_small",
+      param: undefined,
+      message: "The Checkout Session's total amount due must add up to at least $0.50 usd.",
+    })
     expect((await make(50)).amount_total).toBe(50)
     expect((await make(0)).amount_total).toBe(0)
     const coupon = await stripe.coupons.create({ duration: "once", percent_off: 90 })

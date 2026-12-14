@@ -382,7 +382,8 @@ export const stripeScenarios: Scenario[] = [
       service: "stripe",
       id: `invalid-list-limit-${String(limit).replace("-", "minus-")}`,
       async run(client) {
-        await client.call("list", `/v1/customers?limit=${limit}`, {}, undefined, [400])
+        // Keep the whole list envelope comparable without reading unrelated sandbox customers.
+        await client.call("list", `/v1/customers?limit=${limit}&created[lt]=1`)
       },
     }),
   ),

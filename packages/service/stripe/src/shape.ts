@@ -87,6 +87,12 @@ export const shapeForEra = (value: unknown, era: ApiEra, version?: string): unkn
   const out: RecordValue = {}
   for (const [key, inner] of Object.entries(value)) {
     if (absent?.includes(key)) continue
+    // Legacy usage records were retired in Basil. Older SDKs still expect this field,
+    // including on prices nested in subscription items and invoice lines.
+    if (object === "price" && key === "recurring" && era !== "basil" && isRecord(inner)) {
+      out[key] = { aggregate_usage: null, ...inner }
+      continue
+    }
     const rename = renamed?.[key]
     if (
       rename !== undefined &&

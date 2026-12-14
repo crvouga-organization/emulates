@@ -42,6 +42,6 @@ export class PaddleError extends Error {
 export const notFound = (id: string) => new PaddleError(404, "not_found", `Entity ${id} not found`)
 
 export const invalidField = (errors: FieldError[]) =>
-  new PaddleError(400, "invalid_field", "Request does not pass validation", errors)
+  new PaddleError(400, "invalid_field", "Request doesn't pass validation.", errors)
 
 export const badRequest = (detail: string) => new PaddleError(400, "bad_request", detail)

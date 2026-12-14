@@ -2660,7 +2660,12 @@ const main = async () => {
     for (const operation of Object.values(item)) {
       if (!isObject(operation) || !Array.isArray(operation.parameters)) continue
       for (const parameter of operation.parameters as Json[]) {
-        if (parameter.in === "query" && parameter.name === "limit")
+        // List customers clamps integer limits in the handler after parsing them.
+        if (
+          operation.operationId !== "GetCustomers" &&
+          parameter.in === "query" &&
+          parameter.name === "limit"
+        )
           parameter.schema = { ...(parameter.schema as Json), minimum: 1, maximum: 100 }
       }
     }

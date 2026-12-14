@@ -221,6 +221,7 @@ export const customerHandlers = (services: Services): Record<string, OperationHa
     GetCustomers: async (context) => {
       const scope = requestScope(services, context)
       const params = queryParams(context)
+      if (typeof params.limit === "number") params.limit = Math.max(1, Math.min(100, params.limit))
       const clock =
         typeof params.test_clock === "string" && params.test_clock !== "" ? params.test_clock : null
       if (clock !== null && !scope.account.testClocks.get(clock))

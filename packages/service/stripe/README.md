@@ -484,13 +484,22 @@ and currency-specific amount precision beyond existing integer/decimal validatio
 See [Stripe currencies](https://docs.stripe.com/currencies) and the
 [2024-06-20 price API](https://docs.stripe.com/api/prices/create?api-version=2024-06-20).
 
-Every paginated list requires integer `limit` values from 1 through 100. Values outside that
-range return 400 `invalid_request_error` with `param: "limit"`; they are never clamped.
-The exact error code/text is a **best guess, not oracle-verified** from
-[Stripe's pagination reference](https://docs.stripe.com/api/pagination?api-version=2024-06-20).
+Paginated lists require integer `limit` values. [List customers](https://docs.stripe.com/api/customers/list?api-version=2024-06-20)
+clamps integers below 1 or above 100 to the nearest bound. Other lists refuse out-of-range
+values with 400 `invalid_request_error` and `param: "limit"`. Customer clamping is a
+**best guess, not oracle-verified** based on the historical implementation and live reports
+#1243–1246, which showed a different response envelope for each out-of-range limit.
+The reports omitted the actual page contents.
 HTTP Basic authentication takes the API key as its username (empty password), and resolves
 accounts and credential namespaces identically to Bearer authentication. Invalid encodings are
-refused. See [Stripe authentication](https://docs.stripe.com/api/authentication?api-version=2024-06-20).
+refused. Invalid keys return a 401 with a masked identifier and no error code. The long
+invalid sentinel was verified against [Stripe authentication](https://docs.stripe.com/api/authentication?api-version=2024-06-20).
+Keys of 12 characters or fewer are fully masked.
+
+Pre-Basil [recurring prices](https://docs.stripe.com/api/prices/object?api-version=2024-06-20)
+include `aggregate_usage: null` for licensed plans, including nested subscription and invoice
+prices. The exact key set is a **best guess, not oracle-verified** from the Stripe SDK and the
+first differing price in #1240–1242. These reports do not confirm the rest of the billing walk.
 
 ### Proration and deferred renewal invoices
 
@@ -556,7 +565,9 @@ oracle-verified**; Stripe only documents an asynchronous failure "after a few mi
 PaymentIntent creation, amount edits, charge attempts, and payment-mode Checkout Session creation
 (after discounts) enforce Stripe's published card minimum
 in the charge currency. The boundary is inclusive, and subminimum amounts return 400
-`invalid_request_error` with `amount_too_small` and the minimum. Zero-due invoices and trials still
+`invalid_request_error` with `amount_too_small` and the minimum. Checkout reports the session
+total without a payment `amount` parameter. Its exact error text and fields are a **best guess,
+not oracle-verified** based on the differing error keys in #1248. Zero-due invoices and trials still
 settle without a charge. Applying the table in the charge currency and the exact error message
 are a best guess, not oracle-verified. Settlement conversion and payment-method exceptions are
 outside this model. [Stripe's currency minimums](https://docs.stripe.com/currencies#minimum-and-maximum-charge-amounts)

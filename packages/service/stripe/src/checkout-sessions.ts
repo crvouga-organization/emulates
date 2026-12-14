@@ -571,7 +571,7 @@ export const checkoutSessionHandlers = (services: Services): Record<string, Oper
     const subtotal = lines.reduce((total, line) => total + line.amount_subtotal, 0)
     const total = lines.reduce((total, line) => total + line.amount_total, 0)
     const currency = lines[0]?.currency ?? stringOf(params, "currency") ?? "usd"
-    if (mode === "payment") assertMinimumCharge(total, currency)
+    if (mode === "payment") assertMinimumCharge(total, currency, "checkout")
     // Every parameter is valid: the inline catalog objects the lines reference can be stored.
     for (const product of inline.products) {
       const { id: productId, ...fields } = product

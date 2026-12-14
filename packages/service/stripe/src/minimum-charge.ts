@@ -38,10 +38,22 @@ const MINIMUM_CHARGE: ReadonlyMap<string, number> = new Map([
 
 export const currenciesWithMinimumCharge = [...MINIMUM_CHARGE.keys()]
 
-export const assertMinimumCharge = (amount: number, currency: string): void => {
+export const assertMinimumCharge = (
+  amount: number,
+  currency: string,
+  surface: "payment" | "checkout" = "payment",
+): void => {
   const minimum = MINIMUM_CHARGE.get(currency.toLowerCase())
   if (amount > 0 && minimum !== undefined && amount < minimum) {
     const formatted = /^(jpy|krw)$/i.test(currency) ? String(minimum) : (minimum / 100).toFixed(2)
+    if (surface === "checkout") {
+      const label = currency.toLowerCase() === "usd" ? `$${formatted}` : formatted
+      throw invalidRequest(
+        `The Checkout Session's total amount due must add up to at least ${label} ${currency.toLowerCase()}.`,
+        undefined,
+        "amount_too_small",
+      )
+    }
     throw invalidRequest(
       `Amount must be at least ${formatted} ${currency.toUpperCase()}.`,
       "amount",
