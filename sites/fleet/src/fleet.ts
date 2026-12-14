@@ -2,6 +2,7 @@ import type { DurableObjectState, WebSocket as Socket } from "@cloudflare/worker
 import { createDurableFleet } from "@crvouga/mockingbird-fleet/cloudflare"
 import { Archive, type ArchiveEnv, COLD_AFTER } from "./archive.js"
 import { readBounded } from "./body.js"
+import { ALLOCATION_ROWS, LEASE_RETRY, lease, rowsFor, Writes } from "./meter.js"
 import { services } from "./services.js"
 import {
   bytes,
@@ -14,7 +15,7 @@ import {
   readState,
 } from "./state.js"
 import { TcpSessions, tcpServices } from "./tcp.js"
-import type { Objects } from "./tcp-budget.js"
+import { admitTcp, type Objects } from "./tcp-budget.js"
 
 export { services }
 
@@ -24,6 +25,12 @@ const MAX_WARM = 4
 const problem = (status: number, error: string) => Response.json({ error }, { status })
 const ok = () => Response.json({ ok: true })
 const missing = () => problem(404, "Fleet expired or not found")
+const shardPattern = /^tcp-[a-f0-9]$/
+const sourcePattern = /^[a-f0-9]{16}$/
+const retryAt = (ms: number, response: Response) => {
+  response.headers.set("retry-after", String(Math.max(1, Math.ceil((ms - Date.now()) / 1000))))
+  return response
+}
 function offline(): never {
   throw new Error("Outbound requests disabled")
 }
@@ -84,12 +91,89 @@ export class Fleet {
   private readonly archive: Archive
   private readonly tcp: TcpSessions
   private readonly warm = new Map<string, ReturnType<typeof open>>()
+  private readonly budget: Objects
+  private readonly writes: Writes
+  private leaseRefused = 0
   constructor(
     private readonly ctx: DurableObjectState,
     env: { BUDGET: Objects } & ArchiveEnv,
   ) {
+    this.budget = env.BUDGET
+    this.writes = new Writes(env.BUDGET)
     this.archive = new Archive(ctx.storage, env, `fleet/v1/${ctx.id.toString()}`)
-    this.tcp = new TcpSessions(ctx, env.BUDGET, this.archive)
+    this.tcp = new TcpSessions(ctx, env.BUDGET, this.archive, (total, rows) =>
+      this.chargeCommit(total, rows),
+    )
+  }
+
+  // Every write is paid for before it happens: rows from the shard's daily pool and
+  // stored bytes from its leased ceiling. Returns a refusal, or undefined when paid.
+  private async cost(
+    usage: FleetState,
+    shard: string | undefined,
+    source: string | undefined,
+    total: number,
+    rows: number,
+  ) {
+    if (!shard || !shardPattern.test(shard)) return problem(503, "Hosting budget unavailable")
+    const leased = await lease(
+      this.budget,
+      shard,
+      source,
+      usage.lease,
+      total,
+      Date.now() + (usage.retentionDays ?? 7) * DAY + 900_000,
+      Date.now() < this.leaseRefused,
+    )
+    if (leased === "limit") this.leaseRefused = Date.now() + LEASE_RETRY
+    if (leased === "limit")
+      return retryAt(
+        Date.now() + 3_600_000,
+        problem(507, "Hosted storage is full. Reset a namespace or retry later."),
+      )
+    if (leased === "unavailable") return problem(503, "Hosting budget unavailable")
+    if (leased) usage.lease = leased
+    const taken = await this.writes.take(rows, shard, source)
+    if (taken === "limit")
+      return retryAt(
+        (Math.floor(Date.now() / DAY) + 1) * DAY,
+        problem(429, "Daily hosted write capacity reached"),
+      )
+    if (taken === "unavailable") return problem(503, "Hosting budget unavailable")
+    return undefined
+  }
+
+  // Leases are bookkeeping: keep them current on use, never refuse a read over them.
+  private async renew(usage: FleetState, shard: string | null, source: string | undefined) {
+    if (!shard || !shardPattern.test(shard)) return false
+    const leased = await lease(
+      this.budget,
+      shard,
+      source,
+      usage.lease,
+      bytes(usage),
+      Date.now() + (usage.retentionDays ?? 7) * DAY + 900_000,
+    )
+    if (typeof leased !== "object") return false
+    usage.lease = leased
+    return true
+  }
+
+  private async chargeCommit(total: number, rows: number) {
+    const row = this.read()
+    if (!row) throw Error("Fleet reset")
+    const usage = readState(row.usage)
+    const before = JSON.stringify(usage.lease)
+    const refused = await this.cost(usage, this.tcp.shard, this.tcp.source, total, rows)
+    if (refused)
+      throw Object.assign(
+        Error(refused.status === 503 ? "hosting budget unavailable" : "hosting limit reached"),
+        {
+          code: refused.status === 503 ? "EIO" : "ENOSPC",
+        },
+      )
+    if (JSON.stringify(usage.lease) !== before)
+      this.ctx.storage.sql.exec("UPDATE fleet SET usage=?", JSON.stringify(usage))
   }
 
   webSocketMessage(socket: Socket, data: ArrayBuffer | string) {
@@ -250,6 +334,16 @@ export class Fleet {
       usage.retentionDays = retention === "45" ? 45 : retention === "3" ? 3 : 7
       if (usage.retentionDays === 45 && !(await this.archive.permit("activate")).ok)
         return problem(429, "Daily extended fleet activation limit reached")
+      // A new fleet must hold its lease and pay for its rows before it exists.
+      const offered = request.headers.get("x-mockingbird-source") ?? undefined
+      const refused = await this.cost(
+        usage,
+        request.headers.get("x-mockingbird-shard") ?? undefined,
+        offered && sourcePattern.test(offered) ? offered : undefined,
+        0,
+        ALLOCATION_ROWS,
+      )
+      if (refused) return refused
       const admin = await digest(owner)
       await this.schedule(now, usage.retentionDays)
       storage.transactionSync(() => {
@@ -267,6 +361,15 @@ export class Fleet {
       if (actual.reduce((diff, n, i) => diff | (n ^ (expected[i] ?? 0)), 0) !== 0)
         return problem(401, "Invalid admin token")
       if (pathname === "/__admin/delete" && request.method === "DELETE") {
+        // Give the stored bytes back now. A failure only waits for the lease to end.
+        try {
+          const held = readState(row.usage).lease
+          const shard = request.headers.get("x-mockingbird-shard")
+          if (held && shard && shardPattern.test(shard))
+            await lease(this.budget, shard, undefined, held, "release", Date.now())
+        } catch {
+          /* bookkeeping only */
+        }
         await this.clear(until)
         return ok()
       }
@@ -289,6 +392,9 @@ export class Fleet {
         JSON.stringify(usage),
       )
     const blobs = documents(storage)
+    const shard = request.headers.get("x-mockingbird-shard")
+    const offered = request.headers.get("x-mockingbird-source") ?? undefined
+    const source = offered && sourcePattern.test(offered) ? offered : undefined
     if (name === null) {
       if (pathname === "/__admin/status" && request.method === "GET")
         return Response.json({
@@ -328,6 +434,7 @@ export class Fleet {
         usage.namespaces = usage.namespaces.filter((n) => n !== namespace)
         save()
       })
+      if (await this.renew(usage, shard, source)) save()
       return ok()
     }
     const tcp =
@@ -356,6 +463,8 @@ export class Fleet {
       const until = usage.daily >= 2000 ? (day + 1) * DAY : (minute + 1) * 60_000
       const response = problem(429, "Fleet request limit reached")
       response.headers.set("retry-after", String(Math.ceil((until - now) / 1000)))
+      // Internal: lets the gateway cache this denial. Emulated vendor 429s lack it.
+      response.headers.set("x-mockingbird-limit", "fleet")
       return response
     }
     if (!usage.namespaces.includes(namespace)) {
@@ -364,16 +473,22 @@ export class Fleet {
     }
     usage.daily++
     usage.calls++
+    await this.renew(usage, shard, source)
     if (tcp) {
       save()
       try {
         const shard = request.headers.get("x-mockingbird-shard")
         if (!shard || !/^tcp-[a-f0-9]$/.test(shard)) return problem(403, "Missing TCP admission")
-        return this.tcp.connect(
-          name,
-          shard,
-          Number(request.headers.get("x-mockingbird-tier") ?? 100),
-        )
+        if (offered !== undefined && !source) return problem(403, "Invalid TCP source")
+        let tier = Number(request.headers.get("x-mockingbird-tier") ?? 100)
+        // Unsigned keys cannot be checked at the edge. Admit them only now that the
+        // fleet is known to exist, so guessed keys never spend the shared pool.
+        if (request.headers.get("x-mockingbird-admitted") !== "1") {
+          const decision = await admitTcp(this.budget, shard, source)
+          if (!decision.ok) return decision
+          tier = Number(decision.headers.get("x-tier") ?? 0)
+        }
+        return this.tcp.connect(name, shard, tier, source)
       } catch {
         return problem(503, "TCP service unavailable")
       }
@@ -424,9 +539,21 @@ export class Fleet {
         )
       }
       if (change) {
-        if (bytes(usage) - (usage.sizes[key] ?? 0) + change.data.length > MAX_STATE) {
+        const total = bytes(usage) - (usage.sizes[key] ?? 0) + change.data.length
+        if (total > MAX_STATE) {
           save()
           return problem(507, "Fleet exceeds 5 MB. Reset a namespace to free space.")
+        }
+        const refused = await this.cost(
+          usage,
+          shard ?? undefined,
+          source,
+          total,
+          rowsFor(change.data.length),
+        )
+        if (refused) {
+          save()
+          return refused
         }
         if (usage.cold) await this.schedule(now, usage.retentionDays ?? 7)
         usage.sizes[key] = change.data.length

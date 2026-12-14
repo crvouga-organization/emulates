@@ -21,6 +21,9 @@ discards the control socket and connects directly to `/v1/<service>` with the
 capability in a header. This costs two Worker upgrades and additional handshake
 round trips. Steady-state traffic goes directly to the Fleet Durable Object.
 
+The data connection also carries the client's address in `x-mockingbird-client`.
+The Worker accepts it only from the relay's own address and charges that client's
+[fair share](../../sites/fleet/README.md#abuse-resistance) of each TCP shard.
 The Worker interprets the PostgreSQL SSLRequest and password. The Fleet object
 checks that the capability names a live fleet, then runs the emulator and stores
 its state. Credentials and data pass through the relay in memory. Never log
@@ -184,7 +187,7 @@ See [capacity and costs](../../sites/fleet/OPERATIONS.md) for assumptions and li
 ### Cost protection before upstream connection
 
 Every listener shares a monotonic token bucket with a 12,000-connection burst
-and two new attempts per second sustained. Each source can burst to 48 and
+and one new attempt per second sustained. Each source can burst to 48 and
 refills at one per second, subject to the 16 simultaneous socket limit.
 The bounded source table prunes lazily. Shared NAT users can encounter a limit
 together. A connection must pass before TLS or a Worker upgrade.

@@ -238,8 +238,9 @@ At 10,000 the model uses 20,000 of 30,000 HTTP calls/day, 20,000 TCP admissions,
 100,000 active seconds before overhead and reservation losses, and 293 GiB/month.
 The duration allocation is nearly gone. Even 31 days at the same rate can cross
 400,000 GB-s and add $12.50. These are unconstrained scenarios. Budget reductions
-can cut actual traffic sooner. The 22.4-hour extended profile counts active work, so
-ten seconds each could fit at most 8,064 runs/day before overhead and shard skew.
+can cut actual traffic sooner. The 15.6-hour extended pool (20 hours on the seven-day
+profile) counts active work, so ten seconds each could fit at most 5,600 runs/day
+(7,200) before overhead and shard skew.
 At two HTTP calls per run, HTTP allows only 15,000. A 60-call hosted CI suite fits
 at most 500 times daily. Prefer local CI and use public URLs for integration smoke.
 
@@ -271,22 +272,22 @@ month to maintain one million cold objects with five cold days, two hot days and
 deduplication. Avoid interpreting 1 million saved environments as daily active users.
 
 Publish defaults to 45 days and requires FLEET_SIGNING_KEY. Verify `retentionDays: 45`
-and `tcpSeconds: 80640` at full allowance on `/v1/transparency`. Monitor compressed
+and `tcpSeconds: 56000` at full allowance on `/v1/transparency`. Monitor compressed
 sizes, paid storage and duration. Set FLEET_RETENTION_DAYS to 7 to roll back new
 grants. The signed duration survives config changes. Limited-mode grants use three days. Keep the signing key and
 bucket available to existing grants during rollback. This is a developer service.
 
-- Only first activation spends extended creation credits, up to 1,560 per shard
-  per UTC day, 24,960 overall. At least 41 days of steady activation are needed
+- Only first activation spends extended creation credits, up to 780 per shard
+  per UTC day, 12,480 overall. At least 81 days of steady activation are needed
   to reach a million. No startup import of a million databases is assumed.
-- The 16 shards each reserve up to 1,800 PUTs daily in 15-operation blocks.
-  A 31-day month allows at most 892,800 permits before other applications and
+- The 16 shards each reserve up to 900 PUTs daily in 15-operation blocks.
+  A 31-day month allows at most 446,400 permits before other applications and
   retries. Expired unused credits are lost. Admission failures keep the hot copy
   and spread retries across the next day. The 30-day turnover scenario in the
   model exceeds those caps. It illustrates demand before admission.
-- With extended retention, each shard admits 5,040 active TCP seconds per day.
-  This reserves roughly 20% of the 400,000 GB-s allowance for other activity in
-  a 31-day month. Reservations are a proxy. Watch the real account bill.
+- With extended retention, each shard admits 3,500 active TCP seconds per day.
+  That leaves room for uploads, restores and hourly cooling alarms inside the
+  400,000 GB-s allowance (bench/ceiling.ts). Watch the real account bill.
 - The lifecycle alarm skips imminent expiry and waits a day between changed
   uploads. One private archive per fleet batches its namespaces and services.
   Each fleet deletes its own object with its metadata. A global deletion queue

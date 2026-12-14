@@ -16,6 +16,8 @@ export type FleetState = {
   backing?: string
   archivedAt?: number
   retentionDays?: number
+  // Stored bytes leased from the shard until a UTC day (see meter.ts).
+  lease?: { bytes: number; until: number }
   format: typeof format
   day: number
   daily: number
@@ -78,6 +80,18 @@ export function readState(text: string): FleetState {
     )
   )
     throw new Error("Invalid hosted fleet index")
+  // A malformed lease is only bookkeeping: drop it and lease again.
+  if (
+    state.lease !== undefined &&
+    !(
+      record(state.lease) &&
+      Number.isSafeInteger(state.lease.bytes) &&
+      state.lease.bytes >= 0 &&
+      Number.isSafeInteger(state.lease.until) &&
+      state.lease.until >= 0
+    )
+  )
+    delete state.lease
   // An older deployment may have reset a namespace without clearing digests.
   for (const key of Object.keys(state.hashes))
     if (!Object.hasOwn(state.sizes, key)) delete state.hashes[key]

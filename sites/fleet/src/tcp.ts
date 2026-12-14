@@ -1,7 +1,8 @@
 import type { DurableObjectState, WebSocket as Socket } from "@cloudflare/workers-types"
 import type { Archive } from "./archive.js"
+import type { Charge } from "./postgres.js"
 import { openPostgres } from "./postgres.js"
-import { type Objects, reserve } from "./tcp-budget.js"
+import { MESSAGE_CPU_MS, type Objects, reserve } from "./tcp-budget.js"
 import routes from "./tcp-routes.json" with { type: "json" }
 
 declare const WebSocketPair: new () => { 0: unknown; 1: Socket }
@@ -17,7 +18,7 @@ type Server = {
 }
 
 type TcpService = {
-  open(ctx: DurableObjectState, archive?: Archive): Promise<Server>
+  open(ctx: DurableObjectState, archive?: Archive, charge?: Charge): Promise<Server>
   url(id: string, authority: string): string
 }
 
@@ -64,7 +65,15 @@ type Saved = {
   frames: number
   idle: number
 }
-type Startup = { name: string; shard: string; created: number; active: boolean; saved?: Saved }
+// source: the 16-hex fair-share key of whoever opened the session, if known.
+type Startup = {
+  name: string
+  shard: string
+  created: number
+  active: boolean
+  source?: string
+  saved?: Saved
+}
 
 // Only pin a Fleet while some adapter has state it cannot restore. A single
 // reservation covers simultaneous queries, including across different services.
@@ -72,6 +81,9 @@ export class TcpSessions {
   readonly servers = new Map<string, Server>()
   private readonly sessions = new Map<Socket, Session>()
   private paidUntil = 0
+  // The shared clock and commits are charged to the source whose input last needed it.
+  source: string | undefined
+  shard: string | undefined
   private credit = 0
   private creditDay = -1
   private active() {
@@ -95,30 +107,31 @@ export class TcpSessions {
   private renewal: Promise<number> | undefined
   // A frame can arrive while the shared wakeup is awaiting a reservation.
   // Join that request instead of charging twice or processing unbudgeted input.
-  private async cover(shard: string) {
+  private async cover(shard: string, need = 0) {
     const now = Date.now()
-    if (now < this.paidUntil) return true
+    if (now + need < this.paidUntil) return true
     const day = Math.floor(now / 86400000)
     if (this.creditDay === day && this.credit > 0) {
-      this.paidUntil = now + this.credit
+      this.paidUntil = Math.max(this.paidUntil, now + this.credit)
       this.credit = 0
-      return true
+      if (now + need < this.paidUntil) return true
     }
     this.credit = 0
     this.creditDay = day
-    this.renewal ??= reserve(this.budget, shard, this.active() ? 15 : 1)
+    this.renewal ??= reserve(this.budget, shard, this.active() ? 15 : 1, this.source)
     const request = this.renewal
     const until = await request
     if (this.renewal === request) {
       this.renewal = undefined
       this.paidUntil = until
     }
-    return this.paidUntil > Date.now()
+    return this.paidUntil > Date.now() + need
   }
   constructor(
     private ctx: DurableObjectState,
     private budget: Objects,
     private archive?: Archive,
+    private charge?: Charge,
   ) {}
 
   close() {
@@ -133,7 +146,7 @@ export class TcpSessions {
     this.servers.clear()
   }
 
-  connect(name: string, shard: string, tier = 100) {
+  connect(name: string, shard: string, tier = 100, source?: string) {
     const now = Date.now()
     let count = 0
     for (const socket of this.ctx.getWebSockets()) {
@@ -149,7 +162,7 @@ export class TcpSessions {
     if (count >= (tier <= 10 ? 1 : tier <= 25 ? 2 : 3)) return new Response(null, { status: 429 })
     const { 0: client, 1: socket } = new WebSocketPair()
     this.ctx.acceptWebSocket(socket)
-    socket.serializeAttachment({ name, shard, created: now, active: false })
+    socket.serializeAttachment({ name, shard, created: now, active: false, source })
     return new Response(null, { status: 101, webSocket: client } as ResponseInit)
   }
 
@@ -185,7 +198,7 @@ export class TcpSessions {
   async message(socket: Socket, data: ArrayBuffer | string) {
     if (typeof data === "string" || data.byteLength > 256 * 1024) return this.disconnect(socket)
     const metadata = socket.deserializeAttachment() as Startup
-    const { name, created, shard, active, saved } = metadata
+    const { name, created, shard, active, saved, source } = metadata
     const service = tcpServices.get(name)
     const now = Date.now()
     if (
@@ -197,7 +210,9 @@ export class TcpSessions {
       return this.disconnect(socket)
     // Invalidate even a partial input before reusing its credit. The current
     // peer is restored from the local copy after the other peers.
-    if (saved || !active) socket.serializeAttachment({ name, shard, created, active: true })
+    if (saved || !active) socket.serializeAttachment({ name, shard, created, active: true, source })
+    this.source = source
+    this.shard = shard
     // A single socket can carry the unused slice across hibernation. Consume
     // once, before any await. Never keep a second spendable copy in memory.
     if (
@@ -209,12 +224,15 @@ export class TcpSessions {
       this.creditDay = saved.day
       this.credit = saved.credit
     }
-    if (this.paidUntil <= now && !(await this.cover(shard))) return this.close()
+    // The clock stands still while code runs, so pay up front for the most CPU one
+    // message may use. Unused time stays on the clock for the next message.
+    if (!(await this.cover(shard, MESSAGE_CPU_MS))) return this.close()
+    this.paidUntil -= MESSAGE_CPU_MS
     try {
       // Restore peers before allocating a new backend ID or inspecting live sessions.
       let server = this.servers.get(name)
       if (!server) {
-        server = await service.open(this.ctx, this.archive)
+        server = await service.open(this.ctx, this.archive, this.charge)
         this.servers.set(name, server)
         for (const other of this.ctx.getWebSockets()) {
           if (other === socket || other.readyState !== 1) continue
@@ -235,8 +253,8 @@ export class TcpSessions {
   }
 
   private attach(socket: Socket, metadata: Startup, server: Server) {
-    const { name, shard, created, saved } = metadata
-    const live = { name, shard, created, active: true }
+    const { name, shard, created, saved, source } = metadata
+    const live = { name, shard, created, active: true, source }
     let remaining = saved?.remaining ?? 1024 * 1024
     let output = saved?.output ?? 4 * 1024 * 1024
     let frames = saved?.frames ?? 600

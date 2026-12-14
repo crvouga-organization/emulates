@@ -59,12 +59,17 @@ custom response headers are filtered. Generated vendor links may require rebasin
 | Scope | Fixed limits |
 | --- | --- |
 | HTTP | 30,000 admitted calls including controls per UTC day, excluding signed URL issuance |
-| TCP | Up to 262,144 data upgrades and 345,600 active fleet-seconds per UTC day, split across 16 shards |
-| Creation | Signed URLs under fair use, 60 per minute per IP per isolate. Legacy fallback 10 per IP per UTC hour and 500 per day |
+| TCP | Up to 65,536 data upgrades and 72,000 active fleet-seconds (20 fleet-hours) per UTC day, split across 16 shards. Each message pays for 100 ms |
+| Writes | 800,000 metered SQLite rows per UTC day across 16 shards, paid before each mutation, commit, new fleet and lease change, deletion included |
+| Storage | 3.6 GB leased across 16 shards. A fleet leases its bytes until three days past its expiry. A new fleet needs a lease before it exists |
+| Per source | One tenth of each daily pool: 3,000 HTTP calls (plus 100 owner controls), and per shard 409 TCP upgrades, 450 active seconds, 5,000 rows and 22.5 MB of new leases. 600 requests per minute at each Cloudflare location |
+| Creation | Signed URLs, 60 per minute per source at each Cloudflare location. Legacy fallback 10 per IP per UTC hour and 500 per day |
 | Fleet | 120 vendor requests per minute, 2,000 per UTC day, 20 namespaces |
 | State | 5,000,000 bytes of serialized service snapshots in aggregate, seven idle days, three on newly signed limited-mode URLs |
 | Transport | 256 KiB upload within 10 seconds, 3 seconds to start answering, 3 seconds to read up to 1 MiB of response |
 
+A source is one IPv4 address or one IPv6 /48, since tunnel brokers hand out a /48
+for free. Per-source shares scale with the funding tier like the pools they divide.
 Limits use fixed windows. Timed 429 responses include `Retry-After` in seconds. A full
 namespace list requires a reset. A slow upload returns 408, a large request 413, an
 oversized response 502 and a state overflow 507. Failures can occur earlier at platform
@@ -193,14 +198,70 @@ Keep the Worker for cleanup alarms. For a compatible rollback use the previous v
 Deployments, or revert the change and deploy from main. Preserve the SQLite class names and
 migration history. A Worker rollback does not roll back persisted state.
 
+## Abuse resistance
+
+Every request is free and anonymous, so no single actor may be able to spend
+the shared pools. Each layer rejects before the next, more expensive, one.
+
+1. Two [Rate Limiting bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
+   (`SOURCE_LIMIT`, `CREATE_LIMIT`) count per source and location on the same
+   machine as the Worker, with no network hop and no Durable Object. They fail open,
+   because the quotas behind them still bound cost.
+2. Isolate-local negative caches remember a spent source share, a fleet over its own
+   minute or daily limit and a closed pool until their reset time.
+3. Signed keys are verified with HMAC before admission. An unsigned TCP key cannot be
+   checked at the edge, so its Fleet object admits it only after the fleet proves to
+   exist. Guessed keys cost one object request and never spend a shared pool.
+4. The Budget objects keep a keyed, daily-rotating 64-bit digest per source and
+   reserve its share in blocks of 16 calls or 60 seconds, like the pools themselves.
+   Eviction can only waste credits. Owner status and deletion get 100 calls of headroom.
+5. Global HTTP and per-shard TCP, row and storage pools cap every billed quantity,
+   and the account spending blocks stay as the last guard.
+
+Every pool is sized so that an attacker spending all of them, every day of a 31-day
+month, still leaves the bill under $12.50 ($9 fixed). [bench/ceiling.ts](bench/ceiling.ts)
+derives that bound from the constants, and [test/ceiling.test.ts](test/ceiling.test.ts)
+fails the build when a change would cross a billing cliff or the bound.
+
+- **Duration.** TCP seconds are reserved before use. Every TCP message is charged
+  100 ms, the `limits.cpu_ms` one invocation may burn, because the Workers clock does
+  not advance during CPU work.
+- **Rows written.** HTTP mutations, PostgreSQL commits, new fleets and lease growth
+  pay rows from their shard's daily pool first, twice for rows that a later deletion
+  will write again. A spent pool answers 429 (PostgreSQL `53100 disk_full`) until the
+  next UTC day. A Fleet remembers a refusal, so it does not ask again per write.
+- **Storage.** Stored bytes are leased, not owned. A lease runs to three days past the
+  fleet's expiry, so a lost release, a crash or an expired fleet frees its share
+  when the lease ends. Bytes already held always renew. A full ceiling answers 507.
+- **Requests.** Admission, meter blocks, cached refusals and the relay's one new
+  connection per second bound object requests.
+
+The relay forwards each client's address in `x-mockingbird-client`. The Worker trusts
+that header only from the relay's own address, the A record of `db.mockingbird.codes`
+resolved over DNS-over-HTTPS and cached for its 60-second TTL. A resolver failure keeps
+the last answer. Connections from a relay build without the header carry no source
+and stay bounded by the relay's own per-address limits. Set `RELAY_ADDRESSES` to a
+comma-separated list to bypass resolution, as the local harness does.
+
+A distributed attacker with many addresses can still consume the pools, but only
+at the rate of one tenth per address and never beyond the funded ceilings.
+Spent pools cost availability for the rest of the UTC day, never money or data:
+every counter resets daily and every lease ends.
+
+One quantity has no application bound: requests that are rejected before any
+object, from many addresses at once. They bill Worker requests ($0.30 per million
+past 10 million) and gateway CPU. Cloudflare's DDoS protection absorbs volumetric
+floods, and the Workers usage block caps the rest. Direct WebSocket clients that
+bypass the relay fall under the same edge limits and caches.
+
 ## Cost model
 
 ### TCP
 
 The [TCP budget](src/tcp-budget.ts) separates connection attempts from time spent
 running emulators. The first hex digit of the fleet key selects one of 16 shards.
-Each permits at most 16,384 data upgrades and 21,600 active fleet-seconds per UTC
-day. The shard reserves blocks of 16 admissions and 60 seconds in SQLite before
+Each permits at most 4,096 data upgrades and 4,500 active fleet-seconds per UTC
+day (3,500 with extended retention). The shard reserves blocks of 16 admissions and 60 seconds in SQLite before
 spending them from memory. Eviction can waste unused credits. Skewed demand can
 exhaust one shard early. HTTP and admin traffic have a separate allowance. Each
 TCP upgrade still counts against the individual fleet's minute and daily limits.
@@ -211,8 +272,8 @@ eviction. The first frame reserves one second. Up to three sockets share the run
 A drained, resumable session stores a bounded checkpoint in the WebSocket attachment
 without a SQLite write. The last one to park cancels the renewal timer and can carry
 unused credit through eviction. A wake consumes this credit once, within the same
-UTC day. We debit elapsed time plus 10 ms per burst because the Workers clock may
-not advance during CPU work. This is an admission estimate, not a billing meter.
+UTC day. We debit elapsed time plus 100 ms per message, the most CPU one invocation
+may use, because the Workers clock may not advance during CPU work.
 
 A wake restores the backend ID, settings, wire prepared statements, sequence state
 and remaining byte/frame limits before processing input. It never replays SQL.
@@ -223,15 +284,14 @@ The relay still enforces 60 seconds idle and 15 minutes total. Direct WebSocket
 clients are also checked on input and admission. Close unused pools, commit or
 roll back promptly and check commit outcomes before retrying writes.
 
-The 45-day profile allows 22.4 active TCP fleet-hours per UTC day at full
-allowance (16 shards × 5,040 seconds). Idle retention is independent of this
-daily budget. The seven-day profile allows 96 fleet-hours per day, equivalent to four
-continuously active Fleet objects. It supports bursts, not thousands of continuously
-busy databases. At 0.128 GB per active object, spending the entire allowance for
-30 days models 1,327,104 GB-s. With 400,000 included GB-s and rounding to whole
-million-GB-s billing units, this would add $12.50 in duration charges on an otherwise
-idle Workers Paid account. This is a planning estimate. It excludes other object
-activity, wakeups, metering delays, request charges, CPU, storage and transfer.
+The 45-day profile allows 15.6 active TCP fleet-hours per UTC day at full
+allowance (16 shards × 3,500 seconds), leaving duration for archive uploads,
+restores and cooling alarms. Idle retention is independent of this daily budget.
+The seven-day profile allows 20 fleet-hours per day (16 shards × 4,500 seconds),
+under one continuously active Fleet object. Both support bursts, not continuously
+busy databases. At 0.128 GB per active object, spending either for 31 days with
+every other pool also spent models under 360,000 GB-s, inside the 400,000
+included. Run `bun bench/ceiling.ts` for the whole bound.
 Each new TCP session normally opens two Worker WebSockets. Only the data upgrade
 goes through admission. Incoming Durable Object messages are metered at 20 per
 request. The existing account-wide usage blocks remain the final safeguards.
@@ -257,7 +317,7 @@ per session. It is an illustration, not a throughput or cost guarantee.
 Review actual billed GB-s, requests, CPU, row writes, stored bytes and transfer
 each month. At 30 days the 400,000 included GB-s cover about 29 active hours
 per day across the entire account. Target 20 or fewer for TCP to leave headroom.
-The 22.4-hour guardrail permits bursts beyond that target. Revisit it only after
+The 20-hour (seven-day) and 15.6-hour (45-day) pools keep TCP at that target. Revisit them only after
 measuring the share spent on pinned sessions and the donations available.
 
 ### Light project capacity

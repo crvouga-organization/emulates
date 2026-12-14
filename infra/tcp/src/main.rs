@@ -79,13 +79,15 @@ enum Command {
 }
 
 impl Relay {
-    async fn dial(&self, path: &str, ticket: Option<&str>) -> Result<Upstream> {
+    // The Worker trusts x-mockingbird-client only from this relay's own address,
+    // so per-client fair shares follow the real client, not the shared relay.
+    async fn dial(&self, path: &str, ticket: Option<(&str, IpAddr)>) -> Result<Upstream> {
         let mut request =
             format!("wss://{}:{}/v1/{path}", self.host, self.port).into_client_request()?;
-        if let Some(value) = ticket {
-            request
-                .headers_mut()
-                .insert("x-mockingbird-fleet", value.parse()?);
+        if let Some((value, client)) = ticket {
+            let headers = request.headers_mut();
+            headers.insert("x-mockingbird-fleet", value.parse()?);
+            headers.insert("x-mockingbird-client", client.to_string().parse()?);
         }
         let socket = TcpStream::connect((self.host, self.port)).await?;
         tune(&socket)?;
@@ -147,6 +149,7 @@ impl Relay {
         let _queued = self.negotiating.try_acquire()?;
         let _handshake = self.handshakes.acquire().await?;
         tune(&tcp)?;
+        let client = tcp.peer_addr()?.ip();
         let mut control = self.dial(&format!("tcp/{service}"), None).await?;
         let mut secure: Option<Client> = None;
         let mut raw = Some(tcp);
@@ -187,7 +190,7 @@ impl Relay {
                             return Err("missing startup".into());
                         };
                         drop(control);
-                        let mut upstream = self.dial(service, Some(&ticket)).await?;
+                        let mut upstream = self.dial(service, Some((&ticket, client))).await?;
                         if !startup.is_empty() {
                             upstream.send(Message::binary(startup)).await?;
                         }

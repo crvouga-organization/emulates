@@ -5,6 +5,7 @@ import { join } from "node:path"
 import { Miniflare } from "miniflare"
 import { verifyLimits } from "../limits.js"
 import { calculate } from "../pressure.js"
+import { EXTENDED, ROWS, TCP_CALLS, TCP_SECONDS } from "../src/tcp-budget.js"
 import { verifyRollback } from "./rollback.js"
 import { admin, api, create, endpoint, type Fleet, namespace, type Send, smoke } from "./smoke.js"
 
@@ -21,6 +22,8 @@ const send: Send = async (url, init) => {
 // dispatchFetch. Only connect to the loopback listener and restore edge metadata here.
 const credential = crypto.randomUUID().replaceAll("-", "").repeat(2)
 const webhookKey = crypto.randomUUID()
+const signingKey = crypto.randomUUID()
+const relay = "198.51.100.7"
 const frozen = Date.now()
 const edge = `
 import worker, { Fleet as FleetImpl, Budget as BudgetImpl } from "./index.js"
@@ -38,16 +41,26 @@ export class Budget extends DurableObject {
   fetch(request) { return this.impl.fetch(request) }
 }
 export default {
-  fetch(request, env, ctx) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url)
     const incoming = new Request("${api}" + url.pathname + url.search, request)
     incoming.headers.set("cf-connecting-ip", request.headers.get("x-test-source"))
     incoming.headers.delete("x-test-source")
     if(request.headers.has("x-test-alarm"))return env.FLEETS.getByName(request.headers.get("x-test-alarm")).fetch(incoming)
     if(request.headers.has("x-test-signed")) {
-      env.FLEET_SIGNING_KEY="${crypto.randomUUID()}"
+      env.FLEET_SIGNING_KEY="${signingKey}"
       env.TCP_ENABLED="1"
       env.FLEET_RETENTION_DAYS=request.headers.has("x-test-extended")?"45":"7"
+    }
+    if (request.headers.has("x-test-tight")) env.SOURCE_LIMIT = env.TIGHT_LIMIT
+    // A 101 cannot cross the loopback hop. Upgrade inside workerd and report the outcome.
+    if (request.headers.has("x-test-tcp")) {
+      const headers = new Headers(incoming.headers)
+      headers.set("upgrade", "websocket")
+      const response = await worker.fetch(new Request("${api}/v1/postgres", { headers }), {...env,RELAY_ADDRESSES:"${relay}"}, ctx)
+      response.webSocket?.accept()
+      response.webSocket?.close(1000)
+      return Response.json({ status: response.status, retry: response.headers.get("retry-after"), body: response.status === 101 ? "" : await response.text() })
     }
     const budget = request.headers.get("x-test-budget")
     if (budget) return env.BUDGET.getByName(budget).fetch(incoming)
@@ -82,6 +95,21 @@ beforeEach(async () => {
             FLEET_ARCHIVE: { type: "r2", name: "test-archive" },
             FLEETS: { type: "durable-object", worker: "fleet", exportName: "Fleet" },
             BUDGET: { type: "durable-object", worker: "fleet", exportName: "Budget" },
+            SOURCE_LIMIT: {
+              type: "rate-limit",
+              namespace: "41001",
+              simple: { limit: 600, period: 60 },
+            },
+            CREATE_LIMIT: {
+              type: "rate-limit",
+              namespace: "41002",
+              simple: { limit: 60, period: 60 },
+            },
+            TIGHT_LIMIT: {
+              type: "rate-limit",
+              namespace: "41003",
+              simple: { limit: 3, period: 60 },
+            },
           },
         },
       },
@@ -270,7 +298,15 @@ test("minute and daily call limits persist across eviction", async () => {
     const limited = await read()
     expect(limited.status).toBe(429)
     expect(Number(limited.headers.get("retry-after"))).toBeGreaterThan(0)
+    expect(limited.headers.has("x-mockingbird-limit")).toBe(false)
   }
+  // The gateway remembers the fleet's own denial, so lifting it behind the
+  // isolate's back still answers 429 without spending shared admission.
+  const budget = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name: "global" })
+  const before = await budget.exec("SELECT n FROM shares")
+  await storage.exec("UPDATE fleet SET usage=json_set(usage, '$.calls', 0, '$.daily', 0)")
+  expect((await read()).status).toBe(429)
+  expect(await budget.exec("SELECT n FROM shares")).toEqual(before)
   expect((await admin(send, fleet, "delete")).ok).toBe(true)
 })
 
@@ -686,13 +722,13 @@ test("TCP reservations isolate HTTP and other shards, persist before use and res
   for (let i = 0; i < 4; i++) expect((await admit("/seconds/15")).status).toBe(204)
   const read = async () => (await storage.exec("SELECT calls,seconds FROM tcp"))[0]
   expect(await read()).toMatchObject({ calls: 16, seconds: 60 })
-  await storage.exec("UPDATE tcp SET calls=16383,seconds=21595")
+  await storage.exec("UPDATE tcp SET calls=?,seconds=?", TCP_CALLS - 1, TCP_SECONDS - 5)
   await restart()
   const race = await Promise.all([admit("/tcp"), admit("/tcp")])
   expect(race.map((r) => r.status).sort()).toEqual([204, 429])
   expect((await admit("/seconds/15")).status).toBe(429)
   expect((await admit("/seconds/5")).status).toBe(204)
-  expect(await read()).toMatchObject({ calls: 16384, seconds: 21600 })
+  expect(await read()).toMatchObject({ calls: TCP_CALLS, seconds: TCP_SECONDS })
   await restart()
   const denied = await admit("/seconds/5")
   expect(denied.status).toBe(429)
@@ -950,7 +986,7 @@ test("archive reservations survive eviction, contention and UTC rollover", async
   const reset = () => mf.unsafeEvictDurableObject("fleet", "Budget", { name })
   expect((await reserve()).status).toBe(204)
   const storage = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name })
-  await storage.exec("UPDATE uploads SET n=1785")
+  await storage.exec("UPDATE uploads SET n=?", EXTENDED.uploads - 15)
   await reset()
   const race = await Promise.all(Array.from({ length: 20 }, reserve))
   expect(race.filter((r) => r.status === 204)).toHaveLength(15)
@@ -1017,7 +1053,7 @@ test("extended first-use quota never blocks an existing signed fleet", async () 
     const setup = await send(`${api}/activate`, { headers: { "x-test-budget": name } })
     expect(setup.status).toBe(204)
     const db = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name })
-    await db.exec("UPDATE activations SET n=1560")
+    await db.exec("UPDATE activations SET n=?", EXTENDED.activations)
     await mf.unsafeEvictDurableObject("fleet", "Budget", { name })
   }
   const second = await create(signed)
@@ -1025,3 +1061,262 @@ test("extended first-use quota never blocks an existing signed fleet", async () 
   expect((await list(first)).status).toBe(200)
   expect((await admin(signed, first, "delete")).status).toBe(200)
 }, 30000)
+
+const day = Math.floor(frozen / 86_400_000)
+// The same derivation as src/source.ts, recomputed independently.
+const shareKey = (source: string, key?: string) => {
+  const data = `source-v1/${day}/${source}`
+  const digest = key
+    ? createHmac("sha256", key).update(data).digest()
+    : createHash("sha256").update(data).digest()
+  return digest.subarray(0, 8).toString("hex")
+}
+
+test("one source cannot drain the shared HTTP pool, and other sources keep working", async () => {
+  const fleet = await create(send)
+  const budget = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name: "global" })
+  const key = `http/${shareKey("192.0.2.1")}`
+  const read = (source = "192.0.2.1") =>
+    send(`${fleet.urls.resend}/emails`, {
+      headers: { authorization: "Bearer re_test", "x-test-source": source },
+    })
+  expect((await read()).status).toBe(200)
+  expect((await budget.exec("SELECT key FROM shares")).map((r) => r.key)).toContain(key)
+  await budget.exec("UPDATE shares SET n=2999 WHERE key=?", key)
+  await mf.unsafeEvictDurableObject("fleet", "Budget", { name: "global" })
+  expect((await read()).status).toBe(200)
+  const spent = await read()
+  expect(spent.status).toBe(429)
+  expect(Number(spent.headers.get("retry-after"))).toBeGreaterThan(0)
+  // The isolate remembers the spent share without asking the Budget again.
+  await budget.exec("UPDATE shares SET n=0 WHERE key=?", key)
+  expect((await read()).status).toBe(429)
+  // The fleet, the pool and owner cleanup stay available.
+  expect((await read("192.0.2.2")).status).toBe(200)
+  expect((await read("2001:db8:1:2::9")).status).toBe(200)
+  expect((await admin(send, fleet, "status")).status).toBe(200)
+  const quota = (await budget.exec("SELECT calls FROM quota"))[0] as { calls: number }
+  expect(quota.calls).toBeLessThan(100)
+  expect((await admin(send, fleet, "delete")).ok).toBe(true)
+})
+
+test("an IPv6 /48 is one source, and edge limits reject floods before any object", async () => {
+  const fleet = await create(send)
+  const budget = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name: "global" })
+  const read = (source: string) =>
+    send(`${fleet.urls.resend}/emails`, {
+      headers: { authorization: "Bearer re_test", "x-test-source": source },
+    })
+  for (const source of ["2001:db8:5::1", "2001:0db8:0005:ffff::2", "2001:db8:5:1:2:3:4:5"])
+    expect((await read(source)).status).toBe(200)
+  const keys = (await budget.exec("SELECT key FROM shares")).map((r) => r.key)
+  expect(keys).toContain(`http/${shareKey("2001:0db8:0005::/48")}`)
+  expect(keys).not.toContain(`http/${shareKey("2001:db8:5::1")}`)
+  const before = await budget.exec("SELECT n FROM shares")
+  const tight = (source: string) =>
+    send(`${api}/healthz`, { headers: { "x-test-tight": "1", "x-test-source": source } })
+  const statuses = []
+  for (let i = 0; i < 5; i++) statuses.push((await tight("192.0.2.9")).status)
+  expect(statuses.slice(0, 3)).toEqual([200, 200, 200])
+  const limited = await tight("192.0.2.9")
+  expect(limited.status).toBe(429)
+  expect(limited.headers.get("retry-after")).toBe("60")
+  expect((await tight("192.0.2.10")).status).toBe(200)
+  expect(await budget.exec("SELECT n FROM shares")).toEqual(before)
+})
+
+const tcp = (key: string, source: string, client?: string) =>
+  send(`${api}/v1/postgres`, {
+    headers: {
+      "x-test-signed": "1",
+      "x-test-tcp": "1",
+      "x-test-source": source,
+      "x-mockingbird-fleet": key,
+      ...(client ? { "x-mockingbird-client": client } : {}),
+    },
+  }).then((r) => r.json() as Promise<{ status: number; retry: string | null }>)
+const shards = async () => {
+  const rows: Record<string, unknown>[] = []
+  for (const digit of "0123456789abcdef") {
+    const shard = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", {
+      name: `tcp-${digit}`,
+    })
+    const tables = await shard.exec("SELECT name FROM sqlite_master WHERE name='tcp'")
+    if (tables.length) rows.push(...(await shard.exec("SELECT calls FROM tcp")))
+  }
+  return rows
+}
+
+test("guessed TCP keys never spend shared admission, real unsigned fleets still connect", async () => {
+  // Create the unsigned fleet first: the shim's signed mode persists in the isolate.
+  const legacy = await create(send)
+  const password = object(legacy).name
+  for (let i = 0; i < 4; i++) {
+    const guess = createHash("sha256").update(`guess-${i}`).digest("hex")
+    expect((await tcp(guess, "192.0.2.1")).status).toBe(404)
+  }
+  expect(await shards()).toEqual([])
+  expect((await tcp(password, "192.0.2.1")).status).toBe(101)
+  expect(await shards()).toEqual([{ calls: 16 }])
+  expect((await admin(send, legacy, "delete")).ok).toBe(true)
+})
+
+test("only the relay may name a TCP client, and one client cannot drain a shard", async () => {
+  const signed: Send = (url, init) => {
+    const headers = new Headers(init?.headers)
+    headers.set("x-test-signed", "1")
+    return send(url, { ...init, headers })
+  }
+  const fleet = await create(signed)
+  const password = new URL(fleet.databaseUrl ?? "").password
+  const name = createHash("sha256").update(fleet.id).digest("hex")
+  const shard = `tcp-${name[0]}`
+  const storage = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name: shard })
+  const keys = async () => (await storage.exec("SELECT key FROM shares")).map((r) => r.key)
+  const of = (ip: string) => `calls/${shareKey(ip, signingKey)}`
+  expect((await tcp(password, relay, "203.0.113.9")).status).toBe(101)
+  expect((await tcp(password, "192.0.2.1", "203.0.113.50")).status).toBe(101)
+  expect(await keys()).toEqual(expect.arrayContaining([of("203.0.113.9"), of("192.0.2.1")]))
+  expect(await keys()).not.toContain(of("203.0.113.50"))
+  expect(await keys()).not.toContain(of(relay))
+  await storage.exec("UPDATE shares SET n=409 WHERE key=?", of("203.0.113.9"))
+  await mf.unsafeEvictDurableObject("fleet", "Budget", { name: shard })
+  const spent = await tcp(password, relay, "203.0.113.9")
+  expect(spent.status).toBe(429)
+  expect(Number(spent.retry)).toBeGreaterThan(0)
+  // An older relay that names nobody, and every other client, are unaffected.
+  expect((await tcp(password, relay)).status).toBe(101)
+  expect((await tcp(password, relay, "203.0.113.10")).status).toBe(101)
+  expect((await admin(signed, fleet, "delete")).status).toBe(200)
+})
+
+const meteredShard = async () => {
+  for (const digit of "0123456789abcdef") {
+    const name = `tcp-${digit}`
+    const shard = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name })
+    if ((await shard.exec("SELECT name FROM sqlite_master WHERE name='meters'")).length)
+      if ((await shard.exec("SELECT 1 FROM meters")).length) return { name, shard }
+  }
+  throw new Error("No shard metered the write")
+}
+
+test("every write is paid for in rows and leased bytes before it lands", async () => {
+  const fleet = await create(send)
+  const emails = `${fleet.urls.resend}/emails`
+  const headers = { authorization: "Bearer re_test", "content-type": "application/json" }
+  const write = (text = "hello") =>
+    send(emails, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        from: "sender@example.com",
+        to: ["user@example.com"],
+        subject: "Synthetic",
+        text,
+      }),
+    })
+  const read = () => send(emails, { headers })
+  expect((await write()).status).toBe(200)
+  const { name, shard } = await meteredShard()
+  const storage = await inspect(fleet)
+  const usage = async () =>
+    JSON.parse(((await storage.exec("SELECT usage FROM fleet"))[0] as { usage: string }).usage)
+  const held = (await usage()).lease as { bytes: number; until: number }
+  expect(held.bytes).toBeGreaterThan(0)
+  expect(held.until).toBeGreaterThan(day + 7)
+  const live = async () =>
+    ((await shard.exec("SELECT coalesce(sum(bytes),0) AS n FROM leases"))[0] as { n: number }).n
+  expect(await live()).toBe(held.bytes)
+  const reload = async () => {
+    await mf.unsafeEvictDurableObject("fleet", "Budget", { name })
+    await evict(fleet)
+  }
+
+  // A spent row pool refuses writes for the rest of the UTC day; reads keep working.
+  await shard.exec("UPDATE meters SET n=? WHERE kind='rows'", ROWS)
+  await reload()
+  const refused = await write()
+  expect(refused.status).toBe(429)
+  expect(await refused.text()).toContain("write capacity")
+  expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0)
+  expect((await read()).status).toBe(200)
+  await shard.exec("UPDATE meters SET n=0")
+
+  // A full storage ceiling refuses growth with 507, yet bytes already held still renew.
+  await shard.exec("INSERT INTO leases VALUES(?, 225000000)", day + 40)
+  await reload()
+  expect((await write()).status).toBe(200)
+  const full = await write("a".repeat(220_000))
+  expect(full.status).toBe(507)
+  expect(Number(full.headers.get("retry-after"))).toBeGreaterThan(0)
+  expect((await usage()).lease).toEqual(held)
+  await shard.exec("DELETE FROM leases WHERE day=?", day + 40)
+
+  // A lost release only holds capacity until the lease ends, then it is forgotten.
+  await shard.exec("UPDATE leases SET day=? WHERE day=?", day - 1, held.until)
+  await reload()
+  expect((await write("b".repeat(220_000))).status).toBe(200)
+  const grown = (await usage()).lease as { bytes: number }
+  expect(grown.bytes).toBeGreaterThan(held.bytes)
+  expect(await live()).toBe(grown.bytes)
+
+  // Deleting a fleet gives its bytes back at once.
+  expect((await admin(send, fleet, "delete")).ok).toBe(true)
+  expect(await live()).toBe(0)
+}, 30_000)
+
+test("a fleet that keeps one source writing stops at its share of the row pool", async () => {
+  const fleet = await create(send)
+  const write = (source: string) =>
+    send(`${fleet.urls.resend}/emails`, {
+      method: "POST",
+      headers: {
+        authorization: "Bearer re_test",
+        "content-type": "application/json",
+        "x-test-source": source,
+      },
+      body: JSON.stringify({
+        from: "a@example.com",
+        to: ["b@example.com"],
+        subject: "s",
+        text: "t",
+      }),
+    })
+  expect((await write("192.0.2.1")).status).toBe(200)
+  const { name, shard } = await meteredShard()
+  const key = `rows/${shareKey("192.0.2.1")}`
+  expect((await shard.exec("SELECT key FROM shares")).map((r) => r.key)).toContain(key)
+  await shard.exec("UPDATE shares SET n=? WHERE key=?", ROWS / 10, key)
+  await mf.unsafeEvictDurableObject("fleet", "Budget", { name })
+  await evict(fleet)
+  expect((await write("192.0.2.1")).status).toBe(429)
+  expect((await write("192.0.2.2")).status).toBe(200)
+  expect((await admin(send, fleet, "delete")).ok).toBe(true)
+}, 30_000)
+
+test("a new fleet cannot exist without a storage lease, and existing fleets keep working", async () => {
+  const signed: Send = (url, init) => {
+    const headers = new Headers(init?.headers)
+    headers.set("x-test-signed", "1")
+    return send(url, { ...init, headers })
+  }
+  const existing = await create(signed)
+  const read = (fleet: Fleet) =>
+    signed(`${fleet.urls.resend}/emails`, { headers: { authorization: "Bearer re_test" } })
+  expect((await read(existing)).status).toBe(200)
+  for (const digit of "0123456789abcdef") {
+    const name = `tcp-${digit}`
+    const shard = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name })
+    expect((await send(`${api}/healthz`, { headers: { "x-test-budget": name } })).status).toBe(204)
+    await shard.exec("INSERT INTO leases VALUES(?, 225000000)", day + 40)
+  }
+  const fresh = await create(signed)
+  const scope = { name: `signed-${object(fresh).name}` }
+  const store = await mf.unsafeGetDurableObjectStorage("fleet", "Fleet", scope)
+  const full = await read(fresh)
+  expect(full.status).toBe(507)
+  expect(Number(full.headers.get("retry-after"))).toBeGreaterThan(0)
+  expect(await store.exec("SELECT name FROM sqlite_master WHERE name='fleet'")).toHaveLength(0)
+  expect((await read(existing)).status).toBe(200)
+  expect((await admin(signed, existing, "delete")).status).toBe(200)
+})

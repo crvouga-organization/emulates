@@ -10,7 +10,7 @@ trap 'kill "${dev:-}" 2>/dev/null || true; rm -rf "$work"' EXIT
 # Generate a throwaway test-only signing key, stable across local restarts.
 openssl rand -hex 32 | sed 's/^/FLEET_SIGNING_KEY=/' > "$work/dev.vars"
 start_worker(){
-node node_modules/.bin/wrangler dev "$@" --env-file "$work/dev.vars" --local --local-protocol https --https-key-path "$work/privkey.pem" --https-cert-path "$work/fullchain.pem" --port 18782 --inspector-port 19332 --local-upstream fleet.mockingbird.codes --log-level error --persist-to "$work/api" --show-interactive-dev-session=false --var "TCP_ENABLED:1" >"$work/api.log" 2>&1 &
+node node_modules/.bin/wrangler dev "$@" --env-file "$work/dev.vars" --local --local-protocol https --https-key-path "$work/privkey.pem" --https-cert-path "$work/fullchain.pem" --port 18782 --inspector-port 19332 --local-upstream fleet.mockingbird.codes --log-level error --persist-to "$work/api" --show-interactive-dev-session=false --var "TCP_ENABLED:1" --var "RELAY_ADDRESSES:127.0.0.1,::1" >"$work/api.log" 2>&1 &
 dev=$!
 curl --cacert "$work/fullchain.pem" -fs --retry 8 --retry-connrefused --retry-delay 1 https://127.0.0.1:18782/healthz
 kill -0 "$dev"

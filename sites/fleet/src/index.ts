@@ -4,6 +4,7 @@ import { authorize, issue, templates, verify } from "./capability.js"
 import { services } from "./fleet.js"
 import { control as negotiate } from "./negotiation.js"
 import { billingStatus, report } from "./report.js"
+import { relayAddresses, sourceKey, sourceOf } from "./source.js"
 import { namespacePattern } from "./state.js"
 import { tcpServices } from "./tcp.js"
 import { admitTcp, type Objects, shardFor } from "./tcp-budget.js"
@@ -12,8 +13,14 @@ import { authentic } from "./webhook.js"
 export { Budget } from "./budget.js"
 export { Fleet } from "./fleet.js"
 
+type Limiter = { limit(options: { key: string }): Promise<{ success: boolean }> }
 type Env = {
   ASSETS: { fetch(request: Request): Promise<Response> }
+  // Free per-location counters checked before any Durable Object is touched.
+  SOURCE_LIMIT?: Limiter
+  CREATE_LIMIT?: Limiter
+  // Comma-separated relay egress addresses. Unset in production: resolved from DNS.
+  RELAY_ADDRESSES?: string
   HOSTED_REVISION?: string
   TCP_ENABLED?: string
   BUDGET_VERIFIER?: string
@@ -62,6 +69,42 @@ function fair(source: string) {
   }
   return ++slot.count <= 60
 }
+// A platform limiter failure must never take the service down. Durable Object
+// quotas behind it still bound cost.
+async function limited(limiter: Limiter | undefined, key: string) {
+  if (!limiter) return false
+  try {
+    return !(await limiter.limit({ key })).success
+  } catch {
+    return false
+  }
+}
+const slow = () => {
+  const response = fail(429)
+  response.headers.set("retry-after", "60")
+  return response
+}
+// Isolate-local negative caches keep known-denied traffic away from every object.
+const shareDenied = new Map<string, number>()
+const fleetDenied = new Map<string, number>()
+function remember(cache: Map<string, number>, key: string, until: number) {
+  if (!(until > Date.now())) return
+  if (cache.size >= 4096) cache.delete(cache.keys().next().value ?? "")
+  cache.set(key, until)
+}
+function cachedDenial(cache: Map<string, number>, key: string) {
+  const until = cache.get(key)
+  if (until === undefined) return
+  const now = Date.now()
+  if (now >= until) {
+    cache.delete(key)
+    return
+  }
+  const response = fail(429)
+  response.headers.set("retry-after", String(Math.ceil((until - now) / 1000)))
+  return response
+}
+const today = () => Math.floor(Date.now() / 86400000)
 const hex = (bytes: Uint8Array) =>
   Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")
 const token = () => hex(crypto.getRandomValues(new Uint8Array(16)))
@@ -82,14 +125,18 @@ async function publicReport(env: Env) {
   })
 }
 
-async function admit(env: Env, source?: string, control = false) {
+async function admit(env: Env, share: string, source?: string, control = false) {
   const now = Date.now()
   if (now < closedUntil) {
     const response = fail(429)
     response.headers.set("retry-after", String(Math.ceil((closedUntil - now) / 1000)))
     return response
   }
-  const headers = new Headers()
+  // Owner controls have their own headroom, so a spent vendor share never blocks them.
+  const cacheKey = control ? `control/${share}` : share
+  const known = cachedDenial(shareDenied, cacheKey)
+  if (known) return known
+  const headers = new Headers({ share })
   if (source) {
     const hour = Math.floor(Date.now() / 3600000)
     const digest = await crypto.subtle.digest(
@@ -103,6 +150,7 @@ async function admit(env: Env, source?: string, control = false) {
   )
   if (decision.ok) return decision
   closedUntil = Number(decision.headers.get("closed-until"))
+  remember(shareDenied, cacheKey, Number(decision.headers.get("share-until")))
   return decision
 }
 
@@ -194,6 +242,12 @@ async function gateway(request: Request, env: Env): Promise<Response> {
   if (url.pathname.startsWith("/v1/tcp/") && input.get("upgrade")?.toLowerCase() === "websocket") {
     if (method !== "GET" || url.protocol !== "https:" || input.has("origin")) return fail(403)
     if (env.TCP_ENABLED !== "1" && env.TCP_ENABLED !== "stage") return fail(404)
+    const peer = input.get("cf-connecting-ip") ?? ""
+    if (
+      !(await relayAddresses(env.RELAY_ADDRESSES)).has(peer) &&
+      (await limited(env.SOURCE_LIMIT, sourceOf(peer)))
+    )
+      return slow()
     return negotiate(url.pathname.slice(8))
   }
   if (
@@ -211,6 +265,16 @@ async function gateway(request: Request, env: Env): Promise<Response> {
       !/^[a-f0-9]{64}$/.test(key)
     )
       return fail(403)
+    // The relay names the client it carries; anyone else is their own source.
+    // An older relay that names nobody is bounded by its own per-address limits.
+    const peer = input.get("cf-connecting-ip") ?? ""
+    const relayed = (await relayAddresses(env.RELAY_ADDRESSES)).has(peer)
+    const client = relayed ? input.get("x-mockingbird-client") : peer
+    const source = client ? sourceOf(client) : undefined
+    if (source && (await limited(env.SOURCE_LIMIT, source))) return slow()
+    const share = source
+      ? await sourceKey(env.FLEET_SIGNING_KEY, String(today()), source)
+      : undefined
     const grant = await verify(env.FLEET_SIGNING_KEY, key, true)
     const target = grant
       ? "signed-" +
@@ -219,15 +283,21 @@ async function gateway(request: Request, env: Env): Promise<Response> {
         )
       : key
     const shard = shardFor(grant ? target.slice(7) : key)
-    const decision = await admitTcp(env.BUDGET, shard)
-    if (!decision.ok) return decision
     const headers = new Headers({
       upgrade: "websocket",
       "x-mockingbird-service": url.pathname.slice(4),
       "x-mockingbird-shard": shard,
     })
-    if (grant) authorize(headers, grant)
-    headers.set("x-mockingbird-tier", decision.headers.get("x-tier") ?? "0")
+    if (share) headers.set("x-mockingbird-source", share)
+    // A signed key is authentic, so admit it here. An unsigned key is admitted by
+    // its Fleet only after that fleet proves to exist.
+    if (grant) {
+      const decision = await admitTcp(env.BUDGET, shard, share)
+      if (!decision.ok) return decision
+      authorize(headers, grant)
+      headers.set("x-mockingbird-admitted", "1")
+      headers.set("x-mockingbird-tier", decision.headers.get("x-tier") ?? "0")
+    }
     return env.FLEETS.getByName(target).fetch(new Request(origin + url.pathname, { headers }))
   }
   if (url.protocol !== "https:" || input.has("upgrade") || input.has("content-encoding"))
@@ -235,6 +305,8 @@ async function gateway(request: Request, env: Env): Promise<Response> {
   const browser = input.get("origin")
   if (browser && browser !== "https://mockingbird.codes") return fail(403)
   if (method === "OPTIONS") return new Response(null, { status: 204 })
+  const source = sourceOf(input.get("cf-connecting-ip"))
+  if (await limited(env.SOURCE_LIMIT, source)) return slow()
   if (method === "GET" && url.pathname === "/healthz") {
     const probes = await Promise.all([
       env.BUDGET.getByName("global").fetch(new Request(`${origin}/healthz`)),
@@ -249,7 +321,7 @@ async function gateway(request: Request, env: Env): Promise<Response> {
   const path = /^\/f\/([0-9a-f]{32}(?:[0-9a-f]{32})?)\/([a-z0-9-]+)(\/.*)?$/.exec(url.pathname)
   if (create && env.FLEET_SIGNING_KEY) {
     if (request.body && Number(input.get("content-length") ?? 1) > 0) return fail(400)
-    if (!fair(input.get("cf-connecting-ip") ?? "unknown")) return fail(429)
+    if (env.CREATE_LIMIT ? await limited(env.CREATE_LIMIT, source) : !fair(source)) return slow()
     const tier = await pressure(env)
     if (tier <= 10) return fail(429)
     const template = templates.indexOf(url.searchParams.get("template") ?? "empty")
@@ -310,8 +382,15 @@ async function gateway(request: Request, env: Env): Promise<Response> {
     if (content === false) return fail(413)
     body = content
   }
+  if (!create && !control) {
+    const known = cachedDenial(fleetDenied, id)
+    if (known) return known
+  }
+  // One key per source and UTC day, shared by every pool that source spends.
+  const share = await sourceKey(env.FLEET_SIGNING_KEY, String(today()), source)
   const decision = await admit(
     env,
+    share,
     create ? (input.get("cf-connecting-ip") ?? "unknown") : undefined,
     !!control && vendorPath !== "/__admin/reset",
   )
@@ -321,6 +400,9 @@ async function gateway(request: Request, env: Env): Promise<Response> {
     { services: names, objectPer: "key" },
   )
   if (route instanceof Response) return route
+  // The Fleet pays for its writes and storage from the same shard as its TCP sessions.
+  route.request.headers.set("x-mockingbird-shard", shardFor(route.id))
+  route.request.headers.set("x-mockingbird-source", share)
   if (grant) {
     authorize(route.request.headers, grant)
     route.request.headers.set("x-mockingbird-tier", decision.headers.get("x-tier") ?? "0")
@@ -328,6 +410,14 @@ async function gateway(request: Request, env: Env): Promise<Response> {
   const response = await env.FLEETS.getByName(grant ? `signed-${route.id}` : route.id).fetch(
     route.request,
   )
+  // A fleet over its own minute or daily limit says until when. Stop spending
+  // shared admission on it until then.
+  if (response.headers.get("x-mockingbird-limit") === "fleet" && !create && !control)
+    remember(
+      fleetDenied,
+      id,
+      Date.now() + 1000 * Number(response.headers.get("retry-after") || Number.NaN),
+    )
   if (!adminToken || !response.ok) return response
   await response.body?.cancel()
   return created(env, id, adminToken, route.id, 7)

@@ -284,8 +284,8 @@ function budgetState(percent: number, kind = "reported"): StoryObj {
               sampled: now,
               httpRemaining: 200 * percent,
               httpLimit: 300 * percent,
-              tcpLimit: Math.floor((16384 * percent) / 100) * 16,
-              tcpSeconds: Math.floor((5040 * percent) / 100) * 16,
+              tcpLimit: Math.floor((4096 * percent) / 100) * 16,
+              tcpSeconds: Math.floor((3500 * percent) / 100) * 16,
               retentionDays: 45,
               billing:
                 kind === "no-period" || kind === "partial"

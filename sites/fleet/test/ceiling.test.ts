@@ -1,0 +1,36 @@
+import { expect, test } from "bun:test"
+import { readFileSync } from "node:fs"
+import { ceiling, DURATION_TARGET, RELAY_PER_SECOND } from "../bench/ceiling.js"
+import { MESSAGE_CPU_MS } from "../src/tcp-budget.js"
+
+// The fixed bill is $5 Workers Paid plus the $4 relay. However the pools are spent,
+// abuse may add at most this much on top, and never cross a billing cliff.
+const FIXED = 9
+const ABUSE = 3.5
+
+for (const mode of ["standard", "extended"] as const)
+  test(`every pool spent every day by an attacker stays a small, fixed bill (${mode})`, () => {
+    const { month, bills, total } = ceiling(mode)
+    // Duration bills a whole million GB-s at once: stay inside the inclusion.
+    expect(month.gbSeconds).toBeLessThanOrEqual(DURATION_TARGET)
+    expect(bills.duration).toBe(0)
+    expect(month.rowsWritten).toBeLessThan(50e6)
+    expect(month.storedGB).toBeLessThan(5)
+    expect(month.relayGiB).toBeLessThan(500)
+    expect(bills.archive).toBe(0)
+    expect(total).toBeLessThanOrEqual(FIXED + ABUSE)
+  })
+
+test("the deployed limits are the ones the ceiling assumes", () => {
+  const wrangler = JSON.parse(
+    readFileSync(new URL("../../docs/wrangler.jsonc", import.meta.url), "utf8"),
+  ) as {
+    limits: { cpu_ms: number }
+    ratelimits: { name: string; simple: { period: number } }[]
+  }
+  // A TCP message is charged the most CPU one invocation may burn.
+  expect(wrangler.limits.cpu_ms).toBe(MESSAGE_CPU_MS)
+  expect(wrangler.ratelimits.map((r) => r.name).sort()).toEqual(["CREATE_LIMIT", "SOURCE_LIMIT"])
+  for (const limit of wrangler.ratelimits) expect([10, 60]).toContain(limit.simple.period)
+  expect(RELAY_PER_SECOND).toBe(1)
+})

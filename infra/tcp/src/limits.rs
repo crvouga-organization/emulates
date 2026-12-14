@@ -57,7 +57,7 @@ impl Limits {
             available: 48.0,
         });
         source.spend(now, 48, 1, 1)
-            && self.attempts.spend(now, 12000, 2, 1)
+            && self.attempts.spend(now, 12000, 1, 1)
             && self.charge(now, 16384)
     }
 
