@@ -103,7 +103,7 @@ const fixes = {
     "The saved account ID does not match mockingbird.codes. Copy the correct ID from https://dash.cloudflare.com/",
   billing: "Enable Account / Billing / Read for the hosting account on the existing token.",
   limits:
-    "Check both enabled spending limits for Workers and Durable Objects ($20 combined maximum).\nhttps://dash.cloudflare.com/?to=/:account/billing",
+    "Open Billing → Spend Management. Workers and Durable Objects each need a positive monthly limit switched On ($20 combined maximum). Review account-wide usage first.\nhttps://dash.cloudflare.com/?to=/:account/billing",
   worker:
     "Check Account / Workers Scripts / Edit and confirm the domains belong to mockingbird.\nhttps://dash.cloudflare.com/?to=/:account/workers/services/view/mockingbird/production",
 }
@@ -178,7 +178,7 @@ async function verifyStored(): Promise<Result> {
     "10",
     "--exit-status",
   ])
-  const logs = await run(["gh", "run", "view", id, "--repo", REPO, "--log"])
+  const logs = await readCheckLog(() => run(["gh", "run", "view", id, "--repo", REPO, "--log"]))
   // Never forward arbitrary workflow output to the terminal.
   const sealed = logs.stdout.match(/CLOUDFLARE_IDENTITY=([a-zA-Z0-9+/=]+)/)?.[1]
   if (sealed) {
@@ -199,11 +199,45 @@ async function verifyStored(): Promise<Result> {
       )
     }
   }
-  const code = logs.stdout.match(
+  return checkResult(logs.stdout, logs.ok && watch.ok, url)
+}
+
+// Actions can finish before its log archive is readable. Retry only that read,
+// never the dispatch, and leave rate limits and authentication failures alone.
+export async function readCheckLog(
+  read: () => Promise<{ ok: boolean; stdout: string; stderr: string }>,
+  wait = () => Bun.sleep(4000),
+) {
+  const logs = await read()
+  if (
+    logs.ok
+      ? !logs.stdout.includes("CLOUDFLARE_CHECK=")
+      : /log.*(not found|not available|not ready)|HTTP 404|still in progress/i.test(logs.stderr) &&
+        !/rate limit|HTTP (403|429)/i.test(logs.stderr)
+  ) {
+    await wait()
+    return read()
+  }
+  return logs
+}
+
+export function checkResult(output: string, success: boolean, url: string): Result {
+  const code = output.match(
     /CLOUDFLARE_CHECK=(passed|zone|account|billing|limits|worker)\b/,
   )?.[1] as Result | undefined
-  if (!logs.ok || !code || (code === "passed") !== watch.ok)
-    throw new SetupError(`No verified result. Inspect ${url}`)
+  if (!code || (code === "passed" && !success))
+    throw new SetupError(
+      `Could not confirm the credential check. Inspect ${url}. No secrets changed by the check.`,
+    )
+  if (code === "limits") {
+    console.log("[PASS] Billing Read.")
+    const product = output.match(
+      /Missing enabled spending limit for (Workers and Durable Objects|Workers|Durable Objects)\./,
+    )?.[1]
+    if (product) console.log(`[FAIL] Missing enabled spending limit for ${product}.`)
+    else if (output.includes("Existing usage limits exceed $20 combined"))
+      console.log("[FAIL] The combined limits exceed $20.")
+  }
   return code
 }
 
@@ -256,6 +290,10 @@ export async function wizard(
         return
       }
       explain(result)
+      if (result === "limits") {
+        if (await io.ask("Enter to recheck limits with the same token, q to quit: ")) return
+        continue
+      }
       if (result !== "account") {
         const choice = await io.ask(
           "Enter to recheck the saved token, r to replace it, q to quit: ",

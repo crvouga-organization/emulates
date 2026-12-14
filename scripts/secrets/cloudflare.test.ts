@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { generateKeyPairSync, privateDecrypt } from "node:crypto"
 import { preflight } from "../../sites/fleet/preflight.ts"
 import { sealedIdentity } from "../../sites/fleet/token-identity.ts"
-import { receipt, upsert, wizard } from "./cloudflare.ts"
+import { checkResult, readCheckLog, receipt, upsert, wizard } from "./cloudflare.ts"
 
 const account = "a".repeat(32)
 const values = { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: "fixture" }
@@ -198,4 +198,47 @@ test("private wizard identifies user and account tokens even without permission 
     )
     expect(data).toEqual(scope === "user" ? { scope, id, name: "Test deployment" } : { scope, id })
   }
+})
+
+test("a delayed log and inconsistent watch status still show the failed spending check", async () => {
+  let attempts = 0
+  const logs = await readCheckLog(
+    async () =>
+      ++attempts === 1
+        ? { ok: false, stdout: "", stderr: "log not found" }
+        : {
+            ok: true,
+            stdout:
+              "CLOUDFLARE_CHECK=limits\nMissing enabled spending limit for Workers and Durable Objects.",
+            stderr: "",
+          },
+    async () => {},
+  )
+  expect(attempts).toBe(2)
+  expect(checkResult(logs.stdout, true, "url")).toBe("limits")
+  expect(() => checkResult("CLOUDFLARE_CHECK=passed", false, "url")).toThrow("Could not confirm")
+  expect(() => checkResult("", true, "url")).toThrow("Could not confirm")
+  await readCheckLog(
+    async () => ({ ok: false, stdout: "", stderr: "HTTP 429 rate limit" }),
+    async () => {
+      throw Error("unexpected retry")
+    },
+  )
+})
+
+test("limits only prompt for a recheck, never a replacement", async () => {
+  let checks = 0
+  await wizard({
+    list: async () => values,
+    verify: async () => (++checks === 1 ? "limits" : "passed"),
+    ask: async (label) => {
+      expect(label).toContain("same token")
+      expect(label).not.toContain("replace")
+      return ""
+    },
+    write: async () => {
+      throw Error("unexpected write")
+    },
+  })
+  expect(checks).toBe(2)
 })
