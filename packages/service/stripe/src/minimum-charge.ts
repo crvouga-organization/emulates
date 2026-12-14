@@ -49,7 +49,7 @@ export const assertMinimumCharge = (
     if (surface === "checkout") {
       const label = currency.toLowerCase() === "usd" ? `$${formatted}` : formatted
       throw invalidRequest(
-        `The Checkout Session's total amount due must add up to at least ${label} ${currency.toLowerCase()}`,
+        `The Checkout Session's total amount due must add up to at least ${label} ${currency.toUpperCase()}`,
         undefined,
         "amount_too_small",
       )

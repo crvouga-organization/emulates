@@ -443,7 +443,12 @@ export const updateSubscription = (
           : subscriptionProrationLines(scope, next, previousBilling.items, prorateAt ?? now),
     })
   if (immediate)
-    saveSubscription(scope, current, scope.account.subscriptions.get(current.id) ?? next, previousItems)
+    saveSubscription(
+      scope,
+      current,
+      scope.account.subscriptions.get(current.id) ?? next,
+      previousItems,
+    )
   if (endTrialNow) {
     const trialing = scope.account.subscriptions.get(current.id) ?? next
     const ended = { ...trialing, trial_end: now, current_period_end: now }

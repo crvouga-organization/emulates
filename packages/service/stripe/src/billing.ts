@@ -414,13 +414,12 @@ const invoiceDiscounts = (scope: RequestScope, input: InvoiceInput, at: number):
 // When a subscription invoice is created and paid in one operation, the invoice
 // events describe its settled state. A renewal's earlier draft remains a separate event.
 const invoiceEvents = (outer: RequestScope) => {
-  const events: string[] = []
+  const events: Parameters<RequestScope["emit"]>[] = []
   const scope: RequestScope = {
     ...outer,
     emit(type, object, previous) {
-      if (type === "invoice.created" || type === "invoice.finalized" ||
-          type === "invoice.paid" || type === "invoice.payment_succeeded") {
-        events.push(type)
+      if (type.startsWith("invoice.")) {
+        events.push([type, object, previous])
         return ""
       }
       return outer.emit(type, object, previous)
@@ -430,7 +429,10 @@ const invoiceEvents = (outer: RequestScope) => {
     scope,
     publish(invoice: InvoiceRecord) {
       const rendered = renderInvoice(invoice, outer.account)
-      for (const type of events) outer.emit(type, rendered)
+      for (const [type, original, previous] of events) {
+        const settled = invoice.status === "paid" && original.id === invoice.id
+        outer.emit(type, settled ? rendered : original, previous)
+      }
     },
   }
 }
@@ -1718,8 +1720,11 @@ export const billProration = (
       try {
         settled = payInvoice(batch.scope, invoice, { offSession: true })
       } catch (error) {
-        if (!(error instanceof StripeError) || options.failOnDecline) throw error
         settled = scope.account.invoices.get(invoice.id) ?? invoice
+        if (!(error instanceof StripeError) || options.failOnDecline) {
+          batch.publish(settled)
+          throw error
+        }
       }
     }
     batch.publish(settled)
@@ -2301,7 +2306,9 @@ const finalizeRenewals = (scope: RequestScope, subscription: SubscriptionRecord,
     const finalized = finalizeInvoice(batch.scope, draft)
     const collected = collectCycleInvoice(batch.scope, current, finalized)
     batch.publish(collected.invoice)
-    at.emit("invoice.updated", renderInvoice(collected.invoice, at.account), {status: draft.status})
+    at.emit("invoice.updated", renderInvoice(collected.invoice, at.account), {
+      status: draft.status,
+    })
     if (
       finalized.status === "open" &&
       current.pause_collection === null &&
@@ -2423,7 +2430,8 @@ export const runLifecycle = (
       ["active", "trialing"].includes(subscription.status) &&
       !subscription.cancel_at_period_end &&
       // A reminder whose scheduled time precedes this period is never due.
-      subscription.current_period_end - settings.upcomingInvoiceDays * DAY >= subscription.current_period_start &&
+      subscription.current_period_end - settings.upcomingInvoiceDays * DAY >=
+        subscription.current_period_start &&
       subscription.upcoming_sent_for !== subscription.current_period_end &&
       now >= subscription.current_period_end - settings.upcomingInvoiceDays * DAY
     ) {

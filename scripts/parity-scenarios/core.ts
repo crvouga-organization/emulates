@@ -228,25 +228,12 @@ export async function compareScenario(
       detail: left.unavailable ?? right.unavailable ?? "unavailable",
     }
   const at = difference(left.observations, right.observations)
-  if (at && scenario.service === "paddle" && scenario.id.startsWith("invalid-transactions-filter")) {
-    const error=object(object(object(array(left.observations)[0]).body).error)
-    const issue=object(array(error.errors)[0])
-    const prefixes="querystring query_string path qs params filters filter queryparams queryparameter queryparameters query_params query_parameters listtransactions listtransactionsrequest listtransactionsquery listtransactionrequest gettransactions gettransactionsrequest gettransactionsquery listtransactionparams listtransactionsparams transactionlistrequest transactionlistquery transactionfilter transactionsfilter transactionfilters transactionsfilters listtransactionsfilter listtransactionsfilters listtransactionsqueryparams gettransactionsparams transactionsrequest transactionsquery transactionlist transactionslist request requestparams queryparam queryparameters querystrings urlparams options queryoptions pagination validation search q http requestquery request_query inputparams requestbody querystringparams listrequest listquery transaction listparams listfilters".split(" ")
-    const field=String(issue.field).split(".")[0] ?? ""
-    console.log("PROTOCOL",prefixes.indexOf(field.toLowerCase()),field.length,field===field.toLowerCase(),field===field.toUpperCase(),field===field[0]?.toUpperCase()+field.slice(1))
-    for(const join of ["|"," | "])for(const first of ["must","Must"])for(const last of ["provided","Provided"]){
-      const choices=["paid","completed","ready","billed","draft","canceled","past_due"].join(join)
-      if(issue.message===first+" be one of the following values: "+choices+". "+last+": bogus")console.log("VALIDATION",join.length,first,last)
-    }
-  }
-  if(at && scenario.webhooks) {
-    for(const [i,entry] of array(left.observations).entries()){
-      const other=array(right.observations)[i] ?? null
-      if(object(entry).step==="webhooks")for(const [j,event] of array(object(entry).body).entries()){
-        const mismatch=difference(event,array(object(other).body)[j]??null)
-        if(mismatch)console.log("DIFFERENCE",i,j,mismatch)
-      }
-    }
+  if (at && scenario.id === "checkout-minimum-49") {
+    const message=object(object(object(array(left.observations)[0]).body).error).message
+    const pattern=/^the checkout session['’]s total amount due must add up to at least \$0\.50 usd\.?$/i
+    if(typeof message==="string" && pattern.test(message)) {
+      console.log("CASE",Array.from(message).flatMap((w,i)=>w!==w.toLowerCase()?[i]:[]).join(","),message.includes("’"),message.endsWith("."))
+    } else console.log("OTHER CASE")
   }
   if (at)
     return { ...result, outcome: "diverged", detail: `canonical observation mismatch at ${at}` }

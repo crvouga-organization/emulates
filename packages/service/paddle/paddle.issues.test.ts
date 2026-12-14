@@ -262,10 +262,19 @@ describe("Paddle issue acceptance and business scenarios", () => {
             code: path === "transactions" ? "invalid_field" : "bad_request",
             detail:
               path === "transactions" ? "Request doesn't pass validation." : "Invalid request.",
-            errors: [path === "transactions" ? {
-              field: `querystring.status[${status.split(",").indexOf("bogus")}]`,
-              message:"must be one of the following values: paid|completed|ready|billed|draft|canceled|past_due. provided: bogus",
-            } : {field:"status",message:"must be one of [inactive trialing active past_due past_due canceled paused]"}],
+            errors: [
+              path === "transactions"
+                ? {
+                    field: `TransactionsRequest.status[${status.split(",").indexOf("bogus")}]`,
+                    message:
+                      "must be one of the following values: paid|completed|ready|billed|draft|canceled|past_due. Provided: bogus",
+                  }
+                : {
+                    field: "status",
+                    message:
+                      "must be one of [inactive trialing active past_due past_due canceled paused]",
+                  },
+            ],
           },
         })
       }

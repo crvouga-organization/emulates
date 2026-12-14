@@ -439,13 +439,18 @@ export class PaddleAPI implements FetchAPI {
     if (unknown !== undefined) {
       if (resource === "subscriptions")
         throw new PaddleError(400, "bad_request", "Invalid request.", [
-          {field:"status",message:"must be one of [inactive trialing active past_due past_due canceled paused]"},
+          {
+            field: "status",
+            message: "must be one of [inactive trialing active past_due past_due canceled paused]",
+          },
         ])
       if (resource === "transactions")
-        throw invalidField([{
-          field: `querystring.status[${values.indexOf(unknown)}]`,
-          message: `must be one of the following values: ${allowed.join("|")}. provided: ${unknown}`,
-        }])
+        throw invalidField([
+          {
+            field: `TransactionsRequest.status[${values.indexOf(unknown)}]`,
+            message: `must be one of the following values: ${allowed.join("|")}. Provided: ${unknown}`,
+          },
+        ])
       throw invalidField([{ field: "status", message: `status: ${unknown} is not a valid status` }])
     }
     return new Set(values)
@@ -1637,9 +1642,11 @@ export class PaddleAPI implements FetchAPI {
     const ids = listParam(context.query.id)
     const customerIds = listParam(context.query.customer_id)
     const subscriptionIds = listParam(context.query.subscription_id)
-    const statuses = this.statusFilter(context, [
-      "paid","completed","ready","billed","draft","canceled","past_due",
-    ], "transactions")
+    const statuses = this.statusFilter(
+      context,
+      ["paid", "completed", "ready", "billed", "draft", "canceled", "past_due"],
+      "transactions",
+    )
     const origins = listParam(context.query.origin)
     const collectionMode = str(context.query.collection_mode)
     const invoiceNumbers = listParam(context.query.invoice_number)

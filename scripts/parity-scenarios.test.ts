@@ -282,6 +282,17 @@ test("Stripe event canonicalisation follows the Basil field moves, retaining amo
   expect(stripeEvents([legacy], customers)).toEqual(stripeEvents([basil], customers))
   expect(stripeEvents([legacy, legacy], customers)).toHaveLength(2)
   expect(stripeEvents([legacy], new Set(["other_customer"]))).toEqual([])
+  const oldLine = legacy.data.object.lines.data[0]
+  const newLine = basil.data.object.lines.data[0]
+  if (!oldLine || !newLine) throw new Error("missing fixture lines")
+  oldLine.type = "invoiceitem"
+  oldLine.proration = true
+  newLine.parent.subscription_item_details.proration = true
+  expect(stripeEvents([legacy], customers)).not.toEqual(stripeEvents([basil], customers))
+  Object.assign(oldLine, { subscription_item: "si_1" })
+  expect(stripeEvents([legacy], customers)).toEqual(stripeEvents([basil], customers))
+  oldLine.amount = 999
+  expect(stripeEvents([legacy], customers)).not.toEqual(stripeEvents([basil], customers))
 })
 
 test("sandbox host/credential gates reject production and redirected destinations", () => {

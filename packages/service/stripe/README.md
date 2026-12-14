@@ -288,16 +288,17 @@ clock-driven lifecycle, so their webhooks fire at once; the served emulator also
   discount by id) are checked when the schedule is written, stored on the phase, and become the
   subscription's discounts while the phase is current (a schedule made `from_subscription` carries
   the subscription's discounts over by id).
-- **Event order on create**: `customer.subscription.created` (the subscription as first saved) comes
-  before the `customer.subscription.updated` that collecting its first invoice causes, in the API and
-  in hosted Checkout.
-- **Renewals**: past `current_period_end` a subscription cycles — a `subscription_cycle` invoice is
-  created as a draft at the exact period boundary. One simulated hour later it is finalized and
-  charged off-session to the default payment method, then `invoice.paid` +
-  `customer.subscription.updated` (`previous_attributes.current_period_end`), or
-  `invoice.payment_failed` and `past_due`. Trials end into a cycle; `cancel_at_period_end` cancels
-  (`customer.subscription.deleted`). `invoice.upcoming` fires 3 days before renewal and
-  `customer.subscription.trial_will_end` 3 days before a trial ends (once per trial).
+- **Subscription creation** emits `customer.subscription.created` with the result of synchronous
+  payment. An immediate activation does not emit a separate update. An `always_invoice` upgrade
+  emits one subscription change including the new invoice. The [sandbox event comparison](https://github.com/crvouga-organization/mockingbird/actions/runs/49256029251)
+  observed paid invoice snapshots when creation, finalization and collection happened together.
+- **Renewals** create a draft at the period boundary and emit `customer.subscription.updated`
+  with the previous period bounds. One simulated hour later, automatic collection finalizes
+  the invoice and charges the default payment method. A successful renewal includes
+  `invoice.updated` and `invoice.paid`. A failed payment emits `invoice.payment_failed` and
+  the subscription becomes `past_due`. Trials end into a cycle. Scheduled cancellations emit
+  `customer.subscription.deleted`. The three-day `invoice.upcoming` reminder applies when its
+  due time falls within the period. The trial reminder fires once per trial.
 - **Trials without a card**: `trial_settings[end_behavior][missing_payment_method]` decides what a
   trial ending with no default payment method does — `create_invoice` (the default) invoices and
   goes `past_due`, `cancel` cancels at the trial's end, `pause` sets status `paused`
