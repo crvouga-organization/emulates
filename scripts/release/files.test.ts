@@ -11,7 +11,7 @@ afterEach(() => {
 
 describe("restoreOriginals", () => {
   test("restores files whose checkout still exists", () => {
-    const dir = mkdtempSync(join(tmpdir(), "mockingbird-restore-"))
+    const dir = mkdtempSync(join(tmpdir(), "emulates-restore-"))
     dirs.push(dir)
     const path = join(dir, "package.json")
     writeFileSync(path, "changed")
@@ -21,7 +21,7 @@ describe("restoreOriginals", () => {
   })
 
   test("does not recreate a checkout that disappeared", () => {
-    const dir = mkdtempSync(join(tmpdir(), "mockingbird-restore-"))
+    const dir = mkdtempSync(join(tmpdir(), "emulates-restore-"))
     rmSync(dir, { recursive: true })
 
     expect(restoreOriginals(new Map([[join(dir, "package.json"), "original"]]))).toBe(1)

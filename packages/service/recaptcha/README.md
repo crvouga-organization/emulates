@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-recaptcha
+# @crvouga/emulates-service-recaptcha
 
-> **reCAPTCHA emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/recaptcha).
+> **reCAPTCHA emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/recaptcha).
 
 A WIP reCAPTCHA v3 emulator: browser `grecaptcha.ready`/`execute`, deterministic single-use tokens,
 and form-encoded Siteverify. The contract follows Google's [verification](https://developers.google.com/recaptcha/docs/verify)
@@ -9,13 +9,13 @@ and [v3](https://developers.google.com/recaptcha/docs/v3) references. It does no
 ## Install
 
 ```sh
-bun add @crvouga/mockingbird-service-recaptcha
+bun add @crvouga/emulates-service-recaptcha
 ```
 
 ## Usage
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-recaptcha/server"
+import { createServer } from "@crvouga/emulates-service-recaptcha/server"
 
 // Test setup: a local reCAPTCHA, and a token like the one grecaptcha.execute hands the browser.
 const server = await createServer()
@@ -37,7 +37,7 @@ const { success, score, action } = await verified.json()
 await server.close()
 ```
 
-`mockingbird-recaptcha serve` runs the same server standalone; `createRuntime` from the main
+`emulates-recaptcha serve` runs the same server standalone; `createRuntime` from the main
 entry is the in-process form.
 Override the browser script URL to `/recaptcha/api.js?render=mock_site` and the server
 verification URL to `/recaptcha/api/siteverify` on the local origin. The browser shim
@@ -52,7 +52,7 @@ verification: the application checks its score threshold, expected action, and h
 `hostname` overrides, `executeError`, `expired`, `replayed`, and `errorCodes`.
 `GET /__admin/attempts` returns only time/result/error metadata, without tokens or secrets.
 Shared admin routes provide clock control, reset, Timeline history, namespaces, and faults.
-Namespace selection uses `x-mockingbird-namespace` or `/__admin/ns/<name>/…`.
+Namespace selection uses `x-emulates-namespace` or `/__admin/ns/<name>/…`.
 Custom `adminPrefix` relocates issuance and the shim's local target together.
 
 Presets: `human`, `bot`, `threshold_boundary`, `expired`, `replayed`, `script_failure`,

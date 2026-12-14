@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "@crvouga/mockingbird-tcp-ingress",
+      "name": "@crvouga/emulates-tcp-ingress",
       "dependencies": {
         "pg": "8.23.0",
         "ws": "8.23.0",

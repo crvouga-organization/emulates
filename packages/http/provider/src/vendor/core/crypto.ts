@@ -39,7 +39,7 @@ export function createHmac(algorithm: string, key: string | Uint8Array): Hash {
   return hash as Hash
 }
 /**
- * Mockingbird: where ids and tokens come from. With a seeded stream in place, everything the
+ * Emulates: where ids and tokens come from. With a seeded stream in place, everything the
  * vendor code mints replays from the seed; without one it is the platform's own randomness.
  */
 let source: (() => number) | undefined

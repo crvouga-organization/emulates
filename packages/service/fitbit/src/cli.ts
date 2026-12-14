@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /// <reference types="node" />
-import { runCli, serveCommand } from "@crvouga/mockingbird-adapter-node"
+import { runCli, serveCommand } from "@crvouga/emulates-adapter-node"
 import { serveTarget } from "./server.js"
 
 const code = await runCli(
   {
-    bin: "mockingbird-fitbit",
+    bin: "emulates-fitbit",
     description: "Local Fitbit legacy Web API mock",
     commands: { serve: serveCommand(serveTarget) },
   },

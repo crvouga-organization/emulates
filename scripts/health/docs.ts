@@ -31,7 +31,7 @@ export function deploymentManifestHealth(value: unknown, expected: DeploymentMan
   const live = (value ?? {}) as Partial<DeploymentManifest>
   const valid =
     live.schemaVersion === 1 &&
-    live.service === "mockingbird" &&
+    live.service === "emulates" &&
     live.algorithm === expected.algorithm &&
     typeof live.fingerprint === "string" &&
     /^[0-9a-f]{64}$/.test(live.fingerprint) &&
@@ -80,7 +80,7 @@ export async function runDocsHealth() {
             ? content.trim().startsWith("[") || content.trim().startsWith("{")
             : path.endsWith(".md") || path.endsWith(".txt")
               ? content.length > 100 && !/<!doctype html/i.test(content)
-              : /mockingbird/i.test(content)
+              : /emulates/i.test(content)
           return {
             id: path,
             status: response.ok && expected ? "ok" : "fail",
@@ -93,7 +93,7 @@ export async function runDocsHealth() {
   )
   items.push(
     await inspect("hosted-fleets", async () => {
-      const url = "https://fleet.mockingbird.codes/healthz"
+      const url = "https://fleet.emulates.dev/healthz"
       const response = await request(url)
       const ok =
         response.status === 200 && ((await response.json()) as { ok?: boolean }).ok === true
@@ -109,7 +109,7 @@ export async function runDocsHealth() {
       if (!response.ok) throw new Error(`Catalog HTTP ${response.status}`)
       const value = catalogHealth(
         discoverPackages()
-          .filter((pkg) => pkg.isPublic && pkg.name.startsWith("@crvouga/mockingbird-service-"))
+          .filter((pkg) => pkg.isPublic && pkg.name.startsWith("@crvouga/emulates-service-"))
           .map((pkg) => pkg.name),
         await response.json(),
       )
@@ -167,5 +167,5 @@ export async function runDocsHealth() {
       return deploymentManifestHealth(live, expected)
     }),
   )
-  return report("docs", "Static docs deployment (mockingbird.codes)", items)
+  return report("docs", "Static docs deployment (emulates.dev)", items)
 }

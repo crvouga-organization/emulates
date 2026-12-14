@@ -437,7 +437,7 @@ describe("push test controls (#671)", () => {
     })
     expect((await outbox())[0]?.push?.devices).toEqual(["A2"])
     expect(await admin("/devices/person-1", { devices: "nope" }, "PUT")).toMatchObject({
-      error: { type: "mockingbird_admin" },
+      error: { type: "emulates_admin" },
     })
   })
 

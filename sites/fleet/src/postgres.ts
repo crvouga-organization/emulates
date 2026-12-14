@@ -1,5 +1,5 @@
 import type { DurableObjectState } from "@cloudflare/workers-types"
-import { readDurableJournal } from "@crvouga/mockingbird-core"
+import { readDurableJournal } from "@crvouga/emulates-core"
 import { type Archive, COLD_AFTER } from "./archive.js"
 import { JOURNAL_ROWS, rowsFor } from "./meter.js"
 import { bytes, documents, MAX_STATE, readState } from "./state.js"
@@ -57,7 +57,7 @@ const encode = (data: Uint8Array) => {
 // (53100 disk_full to the client) when the daily or storage ceiling is reached.
 export type Charge = (totalBytes: number, rows: number) => Promise<void>
 export async function openPostgres(ctx: DurableObjectState, archive?: Archive, charge?: Charge) {
-  const { createWireServer } = await import("@crvouga/mockingbird-service-postgres/transport")
+  const { createWireServer } = await import("@crvouga/emulates-service-postgres/transport")
   const { storage } = ctx
   const blobs = documents(storage)
   let closed = false
@@ -95,8 +95,8 @@ export async function openPostgres(ctx: DurableObjectState, archive?: Archive, c
           snapshot.clock.frozen !== false ||
           snapshot.clock.wallOffsetMs !== 0 ||
           !fields(snapshot.faults, []) ||
-          doc.format !== "mockingbird.service-state/v1" ||
-          snapshot.format !== "mockingbird.postgres/v1" ||
+          doc.format !== "emulates.service-state/v1" ||
+          snapshot.format !== "emulates.postgres/v1" ||
           !Array.isArray(snapshot.databases) ||
           !Array.isArray(doc.settings) ||
           doc.settings.length ||
@@ -127,13 +127,13 @@ export async function openPostgres(ctx: DurableObjectState, archive?: Archive, c
           single ??
           new TextEncoder().encode(
             JSON.stringify({
-              format: "mockingbird.service-state/v1",
+              format: "emulates.service-state/v1",
               version: "0.0.0-development",
               settings: [],
               snapshots: {},
               namespaces: {
                 default: {
-                  format: "mockingbird.postgres/v1",
+                  format: "emulates.postgres/v1",
                   databases: [...image].map(([name, value]) => ({ name, bytes: encode(value) })),
                   clock: { frozen: false, wallOffsetMs: 0 },
                   faults: {},
@@ -193,14 +193,14 @@ export async function openPostgres(ctx: DurableObjectState, archive?: Archive, c
               : new Uint8Array(frame).buffer
           if (combine) {
             const result = storage.sql.exec(
-              "UPDATE mockingbird_fleet SET bytes=CAST(bytes||? AS BLOB) WHERE name=? AND part=? AND length(bytes)=? RETURNING part",
+              "UPDATE emulates_fleet SET bytes=CAST(bytes||? AS BLOB) WHERE name=? AND part=? AND length(bytes)=? RETURNING part",
               data,
               key,
               part - 1,
               tail,
             )
             if (!result.toArray().length) throw Error("Missing journal tail")
-          } else storage.sql.exec("INSERT INTO mockingbird_fleet VALUES(?,?,?)", key, part, data)
+          } else storage.sql.exec("INSERT INTO emulates_fleet VALUES(?,?,?)", key, part, data)
           state.sizes[key] = (state.sizes[key] ?? 0) + frame.length
           state.hashes[key] = hash
           state.writes++

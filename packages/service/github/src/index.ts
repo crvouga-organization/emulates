@@ -1,4 +1,4 @@
-import type { FetchAPI } from "@crvouga/mockingbird-core"
+import type { FetchAPI } from "@crvouga/emulates-core"
 import {
   createGitHubPlugin,
   type GitHubSeedConfig,
@@ -7,7 +7,7 @@ import {
   type ProviderOptions,
   seedGithub,
   selectOperations,
-} from "@crvouga/mockingbird-http-provider"
+} from "@crvouga/emulates-http-provider"
 import {
   type APIOptions,
   bootSqlite,
@@ -19,8 +19,8 @@ import {
   jsonRes,
   markMutationAccepted,
   type Service,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { Hono } from "hono"
 import { syncFromExpanded, syncToExpanded } from "./expanded-state.js"
 import { document } from "./generated/openapi.js"
@@ -101,8 +101,8 @@ export class GitHubAPI implements FetchAPI {
       notFound: missing,
       unsupported: (_request, operation) =>
         jsonRes(501, {
-          message: `Mockingbird: ${operation.operationId} is not implemented`,
-          code: "mockingbird_unsupported",
+          message: `Emulates: ${operation.operationId} is not implemented`,
+          code: "emulates_unsupported",
         }),
     })
     this.protocol = createGitHubPlugin({
@@ -155,8 +155,8 @@ export class GitHubAPI implements FetchAPI {
     const version = request.headers.get("X-GitHub-Api-Version")
     if (version && version !== GITHUB_API_VERSION)
       return jsonRes(501, {
-        message: "Mockingbird only models GitHub API 2026-03-10",
-        code: "mockingbird_unsupported",
+        message: "Emulates only models GitHub API 2026-03-10",
+        code: "emulates_unsupported",
       })
     const expanded = this.expansion.handles(request)
     syncToExpanded(this.state, this.expansion, expanded)

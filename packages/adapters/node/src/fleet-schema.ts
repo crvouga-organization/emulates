@@ -1,4 +1,4 @@
-import type { CliOption, MockingbirdConfig } from "./cli.js"
+import type { CliOption, EmulatesConfig } from "./cli.js"
 import schema from "./fleet-config.schema.json" with { type: "json" }
 
 export const fleetConfigSchema = schema
@@ -134,7 +134,7 @@ export function composeFleetSchema(
   return composed
 }
 export function assertFleetConfig(
-  config: MockingbirdConfig,
+  config: EmulatesConfig,
   targetOptions: Record<string, Record<string, CliOption>> = {},
 ) {
   const issues = validateFleetConfig(config, targetOptions)

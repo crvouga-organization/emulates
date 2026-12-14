@@ -15,7 +15,7 @@
       "delete": {
         "operationId": "DELETE /api/atlas/v2/groups/:groupId",
         "summary": "DELETE /api/atlas/v2/groups/:groupId",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -42,7 +42,7 @@
       "get": {
         "operationId": "GET /api/atlas/v2/groups/:groupId",
         "summary": "GET /api/atlas/v2/groups/:groupId",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -71,7 +71,7 @@
       "delete": {
         "operationId": "DELETE /api/atlas/v2/groups/:groupId/clusters/:clusterName",
         "summary": "DELETE /api/atlas/v2/groups/:groupId/clusters/:clusterName",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -106,7 +106,7 @@
       "get": {
         "operationId": "GET /api/atlas/v2/groups/:groupId/clusters/:clusterName",
         "summary": "GET /api/atlas/v2/groups/:groupId/clusters/:clusterName",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -141,7 +141,7 @@
       "patch": {
         "operationId": "PATCH /api/atlas/v2/groups/:groupId/clusters/:clusterName",
         "summary": "PATCH /api/atlas/v2/groups/:groupId/clusters/:clusterName",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -178,7 +178,7 @@
       "delete": {
         "operationId": "DELETE /api/atlas/v2/groups/:groupId/databaseUsers/admin/:username",
         "summary": "DELETE /api/atlas/v2/groups/:groupId/databaseUsers/admin/:username",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -213,7 +213,7 @@
       "get": {
         "operationId": "GET /api/atlas/v2/groups/:groupId/databaseUsers/admin/:username",
         "summary": "GET /api/atlas/v2/groups/:groupId/databaseUsers/admin/:username",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -250,7 +250,7 @@
       "get": {
         "operationId": "GET /api/atlas/v2/groups",
         "summary": "GET /api/atlas/v2/groups",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -268,7 +268,7 @@
       "post": {
         "operationId": "POST /api/atlas/v2/groups",
         "summary": "POST /api/atlas/v2/groups",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -288,7 +288,7 @@
       "get": {
         "operationId": "GET /api/atlas/v2/groups/:groupId/clusters",
         "summary": "GET /api/atlas/v2/groups/:groupId/clusters",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -315,7 +315,7 @@
       "post": {
         "operationId": "POST /api/atlas/v2/groups/:groupId/clusters",
         "summary": "POST /api/atlas/v2/groups/:groupId/clusters",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -344,7 +344,7 @@
       "get": {
         "operationId": "GET /api/atlas/v2/groups/:groupId/clusters/:clusterName/databases",
         "summary": "GET /api/atlas/v2/groups/:groupId/clusters/:clusterName/databases",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -381,7 +381,7 @@
       "get": {
         "operationId": "GET /api/atlas/v2/groups/:groupId/clusters/:clusterName/databases/:databaseName/collections",
         "summary": "GET /api/atlas/v2/groups/:groupId/clusters/:clusterName/databases/:databaseName/collections",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -426,7 +426,7 @@
       "get": {
         "operationId": "GET /api/atlas/v2/groups/:groupId/databaseUsers",
         "summary": "GET /api/atlas/v2/groups/:groupId/databaseUsers",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -453,7 +453,7 @@
       "post": {
         "operationId": "POST /api/atlas/v2/groups/:groupId/databaseUsers",
         "summary": "POST /api/atlas/v2/groups/:groupId/databaseUsers",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -482,7 +482,7 @@
       "post": {
         "operationId": "POST /app/data-api/v1/action/aggregate",
         "summary": "POST /app/data-api/v1/action/aggregate",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -502,7 +502,7 @@
       "post": {
         "operationId": "POST /app/data-api/v1/action/deleteMany",
         "summary": "POST /app/data-api/v1/action/deleteMany",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -522,7 +522,7 @@
       "post": {
         "operationId": "POST /app/data-api/v1/action/deleteOne",
         "summary": "POST /app/data-api/v1/action/deleteOne",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -542,7 +542,7 @@
       "post": {
         "operationId": "POST /app/data-api/v1/action/find",
         "summary": "POST /app/data-api/v1/action/find",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -562,7 +562,7 @@
       "post": {
         "operationId": "POST /app/data-api/v1/action/findOne",
         "summary": "POST /app/data-api/v1/action/findOne",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -582,7 +582,7 @@
       "post": {
         "operationId": "POST /app/data-api/v1/action/insertMany",
         "summary": "POST /app/data-api/v1/action/insertMany",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -602,7 +602,7 @@
       "post": {
         "operationId": "POST /app/data-api/v1/action/insertOne",
         "summary": "POST /app/data-api/v1/action/insertOne",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -622,7 +622,7 @@
       "post": {
         "operationId": "POST /app/data-api/v1/action/updateMany",
         "summary": "POST /app/data-api/v1/action/updateMany",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -642,7 +642,7 @@
       "post": {
         "operationId": "POST /app/data-api/v1/action/updateOne",
         "summary": "POST /app/data-api/v1/action/updateOne",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,

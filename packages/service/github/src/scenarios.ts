@@ -2,7 +2,7 @@ import {
   generateNodeId,
   getGitHubStore,
   type ProviderExpansion,
-} from "@crvouga/mockingbird-http-provider"
+} from "@crvouga/emulates-http-provider"
 import { syncToExpanded } from "./expanded-state.js"
 import { type GitHubState, record, SeedError } from "./state.js"
 

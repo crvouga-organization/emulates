@@ -1,5 +1,5 @@
-import type { OpenAPIDocument, SchemaObject } from "@crvouga/mockingbird-openapi"
-import { resolveSchema, schemaTypes, validateValue } from "@crvouga/mockingbird-openapi"
+import type { OpenAPIDocument, SchemaObject } from "@crvouga/emulates-openapi"
+import { resolveSchema, schemaTypes, validateValue } from "@crvouga/emulates-openapi"
 import fc from "fast-check"
 import {
   type SchemaArbitraryOptions,
@@ -251,7 +251,7 @@ export const invalidSchemaArbitrary = (
       } else if (site.violation === "unexpected-property") {
         mutated = setAt(value, site.valuePath, (current) =>
           typeof current === "object" && current !== null && !Array.isArray(current)
-            ? { ...current, mockingbird_unexpected: "x" }
+            ? { ...current, emulates_unexpected: "x" }
             : undefined,
         )
       } else {

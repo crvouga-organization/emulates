@@ -1,5 +1,5 @@
-import { Collection, IdSequence } from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+import { Collection, IdSequence } from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 
 import type { Prompt } from "./controls.js"
 export const runStatuses = [
@@ -101,9 +101,9 @@ export class HermesError extends Error {
 export const unsupported = (message: string): never => {
   throw new HermesError(
     501,
-    `Mockingbird: ${message}`,
+    `Emulates: ${message}`,
     "operation_not_implemented",
-    "mockingbird_unsupported",
+    "emulates_unsupported",
   )
 }
 const invalid = (message: string): never => {

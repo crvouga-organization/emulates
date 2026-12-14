@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-aws-speech
+# @crvouga/emulates-service-aws-speech
 
-> **AWS Polly & Transcribe emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/aws-speech).
+> **AWS Polly & Transcribe emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/aws-speech).
 
 Stateful emulator of **Amazon Polly** and **Amazon Transcribe** for test suites: Polly
 `SynthesizeSpeech` and `StartSpeechSynthesisStream` (HTTP/2 duplex event stream), Transcribe
@@ -9,7 +9,7 @@ Streaming `StartStreamTranscription` (HTTP/2 duplex) and Transcribe batch
 leaving the machine: Transcribe "hears" what a test scripts, Polly answers with deterministic
 synthetic audio whose length follows the text.
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/aws-speech/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga/emulates/blob/main/packages/service/aws-speech/SUPPORT.md)
 - Proven with the official clients our consumer pins: `@aws-sdk/client-polly`,
   `@aws-sdk/client-transcribe-streaming`, `@aws-sdk/client-transcribe` (3.1132.0), and the MP3
   decoder our backend uses (`mpg123-decoder@1.0.3`).
@@ -17,17 +17,17 @@ synthetic audio whose length follows the text.
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-aws-speech
+npm install -D @crvouga/emulates-service-aws-speech
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-aws-speech serve` (h2c + HTTP/1.1 on one port), `createServer` from
+`npx emulates-aws-speech serve` (h2c + HTTP/1.1 on one port), `createServer` from
 `./server`, or `createRuntime` with any Fetch server (HTTP/1.1 only).
 
 ## Usage
 
 ```bash
-npx mockingbird-aws-speech serve --port 8797
+npx emulates-aws-speech serve --port 8797
 export AWS_ENDPOINT_URL_POLLY=http://127.0.0.1:8797
 export AWS_ENDPOINT_URL_TRANSCRIBE_STREAMING=http://127.0.0.1:8797
 export AWS_ENDPOINT_URL_TRANSCRIBE=http://127.0.0.1:8797
@@ -39,7 +39,7 @@ import {
   StartStreamTranscriptionCommand,
   TranscribeStreamingClient,
 } from "@aws-sdk/client-transcribe-streaming"
-import { createServer } from "@crvouga/mockingbird-service-aws-speech/server"
+import { createServer } from "@crvouga/emulates-service-aws-speech/server"
 
 // Test setup: start the emulator and script what the next voice session "hears":
 // partials while audio streams in, then the final.
@@ -88,7 +88,7 @@ await emulator.close() // after the test
 
 Polly and Transcribe Streaming clients default to `NodeHttp2Handler`: against an `http://`
 endpoint they speak **h2c** (cleartext HTTP/2, prior knowledge), and their bidirectional
-operations need HTTP/2 duplex. Transcribe batch uses HTTP/1.1. `mockingbird-aws-speech serve`
+operations need HTTP/2 duplex. Transcribe batch uses HTTP/1.1. `emulates-aws-speech serve`
 and `createServer` sniff each connection and serve both on one port (`serve --config` from
 another service's CLI, and `createRuntime` behind a plain Fetch server, speak HTTP/1.1 only).
 
@@ -136,7 +136,7 @@ event before any audio: our adapter falls back to `SynthesizeSpeech`), `polly_st
 
 ### Namespaces
 
-`x-mockingbird-namespace`, a `/__admin/ns/<name>` prefix on the endpoint URL, or the SigV4 access key id:
+`x-emulates-namespace`, a `/__admin/ns/<name>` prefix on the endpoint URL, or the SigV4 access key id:
 `PUT /__admin/credentials {"credentials": {"<AWS_ACCESS_KEY_ID>": "<namespace>"}}`. The journal
 records voice, engine, format, character counts and script ids — never text.
 
@@ -168,7 +168,7 @@ records voice, engine, format, character counts and script ids — never text.
 | `document`, `operationIds`, `supportedOperationIds` | values | The vendored OpenAPI contract and its operation ids. |
 | `createServer`, `serveTarget`, `DEFAULT_PORT`, `listenH2c` (`./server`) | Node | Serve h2c + HTTP/1.1 on one port; the `serve` CLI target; port 8797; the dual-protocol listener. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga/emulates).
 
 ### In-process duplex streams
 

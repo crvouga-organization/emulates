@@ -35,7 +35,7 @@ jobs:
           SQL_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: bun scripts/sql-verification-plan.ts
       - name: Build PostgreSQL test dependencies
-        run: bunx turbo run build --filter='@crvouga/mockingbird-service-postgres...' --concurrency=2 --output-logs=errors-only
+        run: bunx turbo run build --filter='@crvouga/emulates-service-postgres...' --concurrency=2 --output-logs=errors-only
       - name: Check transaction histories
         env:
           POSTGRES_MEM_HISTORY_TRANSACTIONS: ${{ github.event_name == 'pull_request' && '80' || '2000' }}
@@ -74,7 +74,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup
       - name: Build SQLite test dependencies
-        run: bunx turbo run build --filter='@crvouga/mockingbird-service-sqlite...' --concurrency=2 --output-logs=errors-only
+        run: bunx turbo run build --filter='@crvouga/emulates-service-sqlite...' --concurrency=2 --output-logs=errors-only
       - name: Import pinned upstream corpus
         env:
           SQLITE_MEM_SLT_ROOT: ${{ runner.temp }}/sqlite-sqllogictest

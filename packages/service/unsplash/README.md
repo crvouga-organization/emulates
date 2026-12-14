@@ -1,20 +1,20 @@
-# @crvouga/mockingbird-service-unsplash
+# @crvouga/emulates-service-unsplash
 
-> **Unsplash emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/unsplash).
+> **Unsplash emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/unsplash).
 
 WIP Unsplash v1 photo search with deterministic results and synthetic local image bytes.
 
 ## Install
 
 ```sh
-bun add @crvouga/mockingbird-service-unsplash
+bun add @crvouga/emulates-service-unsplash
 ```
 
 ## Usage
 
 ```ts
 import { createApi } from "unsplash-js"
-import { createServer } from "@crvouga/mockingbird-service-unsplash/server"
+import { createServer } from "@crvouga/emulates-service-unsplash/server"
 
 const server = await createServer()
 
@@ -28,7 +28,7 @@ const image = await fetch(data?.results[0]?.urls.regular ?? "") // synthetic loc
 await server.close()
 ```
 
-For a separate application process, run `mockingbird-unsplash serve --port 12125`.
+For a separate application process, run `emulates-unsplash serve --port 12125`.
 Set the SDK's `baseUrl` (or a raw-fetch client's search origin) to `http://localhost:12125`;
 no standard vendor base-URL environment variable exists. Accepts `client_id=mock_unsplash_key`
 or `Authorization: Client-ID mock_unsplash_key`. Configure other synthetic keys with
@@ -56,7 +56,7 @@ custom `adminPrefix`, so a browser can load them without copying the request's c
 The shared `/__admin/state/photos` and `/__admin/state/downloads` routes inspect/seed state.
 Reset restores constructor fixtures and clears download counts. Timeline, clock,
 request journal, latency and one-shot fault rules use the shared admin contract.
-Namespaces are selected by `x-mockingbird-namespace`, `/__admin/ns/{name}`, or mapped
+Namespaces are selected by `x-emulates-namespace`, `/__admin/ns/{name}`, or mapped
 access keys via `PUT /__admin/credentials`. Query credentials are not put into the journal
 or pagination links; when following links, reapply authentication.
 

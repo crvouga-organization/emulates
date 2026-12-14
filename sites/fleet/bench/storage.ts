@@ -252,7 +252,7 @@ if (rows >= 1000) {
   assert(!(await restored.query("select value from t where id=1")).includes("uncommitted"))
   restored.close()
   db.run(
-    "UPDATE mockingbird_fleet SET bytes=zeroblob(length(bytes)) WHERE part=(SELECT max(part) FROM mockingbird_fleet)",
+    "UPDATE emulates_fleet SET bytes=zeroblob(length(bytes)) WHERE part=(SELECT max(part) FROM emulates_fleet)",
   )
   await assert.rejects(connect())
 }

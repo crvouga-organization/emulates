@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test"
 import { rejectedPackages, rejectedReleasePackages } from "./rejected.ts"
 
-const alpha = "@crvouga/mockingbird-service-alpha"
-const beta = "@crvouga/mockingbird-service-beta"
+const alpha = "@crvouga/emulates-service-alpha"
+const beta = "@crvouga/emulates-service-beta"
 const names = new Set([alpha, beta])
 const report = (name: string) =>
-  `Check its Trusted Publisher (repo crvouga/mockingbird, workflow ci.yml): https://www.npmjs.com/package/${name}/access`
+  `Check its Trusted Publisher (repo crvouga/emulates, workflow ci.yml): https://www.npmjs.com/package/${name}/access`
 
 test("only explicit npm publisher rejections select packages for refresh", () => {
   const log = [
@@ -69,7 +69,7 @@ test("the latest failed main release supplies the bounded refresh set", async ()
     "view",
     "42",
     "--repo",
-    "crvouga-organization/mockingbird",
+    "crvouga-organization/emulates",
     "--log-failed",
   ])
 })

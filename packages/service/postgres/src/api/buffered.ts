@@ -10,7 +10,7 @@ import {
   packDurableRecord,
   readDurableJournal,
   unpackDurableRecord,
-} from "@crvouga/mockingbird-core";
+} from "@crvouga/emulates-core";
 import { pgError } from "../errors/error.ts";
 import { encodeDatabaseState } from "../serialization/codec.ts";
 import type { DatabaseState, PreparedStatement, TableData } from "../storage/database-state.ts";

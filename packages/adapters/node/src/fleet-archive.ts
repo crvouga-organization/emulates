@@ -12,4 +12,4 @@ export {
   sealArchive,
   validateArchive,
   validateCompatibilityTags,
-} from "@crvouga/mockingbird-core"
+} from "@crvouga/emulates-core"

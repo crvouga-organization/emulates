@@ -1,6 +1,6 @@
-import { mount } from "@crvouga/mockingbird-ui/react/client"
-import { renderPage } from "@crvouga/mockingbird-ui/react/server"
-import { MOCKINGBIRD_CSS } from "@crvouga/mockingbird-ui/styles"
+import { mount } from "@crvouga/emulates-ui/react/client"
+import { renderPage } from "@crvouga/emulates-ui/react/server"
+import { EMULATES_CSS } from "@crvouga/emulates-ui/styles"
 import type { Meta, StoryObj } from "@storybook/html-vite"
 import { createElement } from "react"
 import { expect } from "storybook/test"
@@ -9,7 +9,7 @@ import { markup } from "../../../src/story.js"
 import { Showcase, SignIn } from "./showcase.js"
 
 /**
- * The Mockingbird design system (packages/ui): the HeroUI v3 theme and the shared React
+ * The Emulates design system (packages/ui): the HeroUI v3 theme and the shared React
  * components every surface is built from, drawn the two ways surfaces ship them. A page served as
  * a string is rendered on the server with `renderPage` (works without JavaScript); a client-side
  * surface mounts with `mount`, which hydrates server-rendered markup.
@@ -37,13 +37,13 @@ export default {
 } satisfies Meta
 
 const page = (theme: "system" | "light" | "dark") => () =>
-  renderPage(createElement(Showcase), { title: "Design system", css: MOCKINGBIRD_CSS, theme })
+  renderPage(createElement(Showcase), { title: "Design system", css: EMULATES_CSS, theme })
 
 /** Server-rendered, following the system's light or dark preference. No JavaScript. */
 export const Served: StoryObj = markup(page("system"), {
   play: async ({ canvasElement }) => {
     const doc = await frameDocument(canvasElement)
-    await expect(doc.querySelector("[data-mockingbird-shell]")).not.toBeNull()
+    await expect(doc.querySelector("[data-emulates-shell]")).not.toBeNull()
     await expect(doc.querySelector('[aria-current="page"]')?.textContent).toBe("Customers")
   },
 })
@@ -61,7 +61,7 @@ export const Phone: StoryObj = markup(page("system"), {
 
 /** A single-purpose page (sign-in, consent, pairing): the brand over one card. */
 export const CenteredForm: StoryObj = markup(
-  () => renderPage(createElement(SignIn), { title: "Sign in", css: MOCKINGBIRD_CSS }),
+  () => renderPage(createElement(SignIn), { title: "Sign in", css: EMULATES_CSS }),
   {
     play: async ({ canvasElement }) => {
       const doc = await frameDocument(canvasElement)

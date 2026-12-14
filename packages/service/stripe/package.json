@@ -1,5 +1,5 @@
 {
-  "name": "@crvouga/mockingbird-service-stripe",
+  "name": "@crvouga/emulates-service-stripe",
   "version": "0.0.0-development",
   "description": "Stateful emulator of the Stripe API (accounts by key, customers, payments, subscriptions that renew, pause, resume and cancel, invoices, checkout with a hosted page, a hosted customer portal, a Stripe.js stand-in, signed webhooks) at API versions 2024-06-20 and 2025-02-24.acacia, verified by differential property tests against Stripe test mode.",
   "license": "MIT",
@@ -30,7 +30,7 @@
     }
   },
   "bin": {
-    "mockingbird-stripe": "./dist/cli.js"
+    "emulates-stripe": "./dist/cli.js"
   },
   "publishConfig": {
     "access": "public",
@@ -38,12 +38,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/crvouga-organization/mockingbird.git",
+    "url": "git+https://github.com/crvouga-organization/emulates.git",
     "directory": "packages/service/stripe"
   },
-  "homepage": "https://mockingbird.codes/services/stripe",
+  "homepage": "https://emulates.dev/services/stripe",
   "keywords": [
-    "mockingbird",
+    "emulates",
     "service",
     "stripe",
     "payments",
@@ -58,7 +58,7 @@
     "typescript",
     "in-memory"
   ],
-  "mockingbird": {
+  "emulates": {
     "featured": true,
     "runtime": "portable",
     "entries": {
@@ -78,7 +78,7 @@
     "playground": {
       "operation": "PostCustomers",
       "headers": {
-        "authorization": "Bearer sk_test_mockingbird"
+        "authorization": "Bearer sk_test_emulates"
       }
     },
     "discovery": {
@@ -90,7 +90,7 @@
       "oracle": {
         "kind": "Live vendor API or sandbox",
         "command": "bun run parity:service -- stripe",
-        "note": "Run from a Mockingbird checkout; credentials come only from .env.local or GitHub Actions secrets. Missing credentials exit 2."
+        "note": "Run from a Emulates checkout; credentials come only from .env.local or GitHub Actions secrets. Missing credentials exit 2."
       },
       "introspection": [
         "GET /__admin/health",
@@ -102,7 +102,7 @@
         "GET /__admin/faults/presets",
         "GET /__admin/ui"
       ],
-      "reporting": "https://github.com/crvouga-organization/mockingbird/blob/main/docs/REPORTING_ISSUES.md"
+      "reporting": "https://github.com/crvouga-organization/emulates/blob/main/docs/REPORTING_ISSUES.md"
     }
   },
   "scripts": {
@@ -122,33 +122,33 @@
     "portability": "bun ../../../scripts/portability.ts"
   },
   "dependencies": {
-    "@crvouga/mockingbird-runtime": "workspace:*",
-    "@crvouga/mockingbird-service-sqlite": "workspace:*",
+    "@crvouga/emulates-runtime": "workspace:*",
+    "@crvouga/emulates-service-sqlite": "workspace:*",
     "hono": "4.13.11",
-    "@crvouga/mockingbird-ui": "workspace:*"
+    "@crvouga/emulates-ui": "workspace:*"
   },
   "devDependencies": {
     "fast-check": "4.9.0",
-    "@crvouga/mockingbird-testing": "workspace:*",
-    "@crvouga/mockingbird-adapter-bun": "workspace:*",
-    "@crvouga/mockingbird-service-sqlite": "workspace:*",
-    "@crvouga/mockingbird-parity": "workspace:*",
-    "@crvouga/mockingbird-webhook-collector": "workspace:*",
-    "@crvouga/mockingbird-model": "workspace:*",
-    "@crvouga/mockingbird-canonicalize": "workspace:*",
-    "@crvouga/mockingbird-credentials": "workspace:*",
+    "@crvouga/emulates-testing": "workspace:*",
+    "@crvouga/emulates-adapter-bun": "workspace:*",
+    "@crvouga/emulates-service-sqlite": "workspace:*",
+    "@crvouga/emulates-parity": "workspace:*",
+    "@crvouga/emulates-webhook-collector": "workspace:*",
+    "@crvouga/emulates-model": "workspace:*",
+    "@crvouga/emulates-canonicalize": "workspace:*",
+    "@crvouga/emulates-credentials": "workspace:*",
     "stripe": "16.12.0",
     "yaml": "2.9.0",
-    "@crvouga/mockingbird-openapi-codegen": "workspace:*",
-    "@crvouga/mockingbird-openapi-metadata": "workspace:*",
-    "@crvouga/mockingbird-core": "workspace:*",
-    "@crvouga/mockingbird-sqlite": "workspace:*",
-    "@crvouga/mockingbird-openapi": "workspace:*",
-    "@crvouga/mockingbird-service": "workspace:*",
-    "@crvouga/mockingbird-http-codec": "workspace:*",
-    "@crvouga/mockingbird-commands": "workspace:*",
-    "@crvouga/mockingbird-adapter-node": "workspace:*",
-    "@crvouga/mockingbird-preview": "workspace:*",
+    "@crvouga/emulates-openapi-codegen": "workspace:*",
+    "@crvouga/emulates-openapi-metadata": "workspace:*",
+    "@crvouga/emulates-core": "workspace:*",
+    "@crvouga/emulates-sqlite": "workspace:*",
+    "@crvouga/emulates-openapi": "workspace:*",
+    "@crvouga/emulates-service": "workspace:*",
+    "@crvouga/emulates-http-codec": "workspace:*",
+    "@crvouga/emulates-commands": "workspace:*",
+    "@crvouga/emulates-adapter-node": "workspace:*",
+    "@crvouga/emulates-preview": "workspace:*",
     "stripe-v17": "npm:stripe@17.7.0",
     "@gravity-ui/icons": "2.23.1",
     "@heroui/react": "3.2.7",

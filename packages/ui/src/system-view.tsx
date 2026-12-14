@@ -3,7 +3,7 @@
  * switcher bar into the strip across the top of the shell, its tooltip, update toast and notice
  * into the harness's chrome layer below it, and portals each panel's loading or error state and the System screen into their own hosts.
  *
- * Mockingbird's stylesheet goes into the document once, scoped (`scope-css.ts`) to the `.msh-ui`
+ * Emulates's stylesheet goes into the document once, scoped (`scope-css.ts`) to the `.msh-ui`
  * containers this view draws in, so Preflight and HeroUI's classes restyle nothing of the host
  * page or of the surfaces' own content. (Shadow roots would isolate further, but React Aria's
  * press handling, behind every HeroUI button and switch, does not work across a shadow boundary.)
@@ -22,8 +22,8 @@ import {
 } from "react"
 import { createPortal, flushSync } from "react-dom"
 import { createRoot } from "react-dom/client"
-import { MOCKINGBIRD_CSS } from "../dist/styles.js"
-import { MockingbirdProvider, type MockingbirdTheme } from "./react/provider.js"
+import { EMULATES_CSS } from "../dist/styles.js"
+import { EmulatesProvider, type EmulatesTheme } from "./react/provider.js"
 import { ErrorState, LoadingState } from "./react/states.js"
 import { scopeCss } from "./scope-css.js"
 import { TONE_FILL, useBuildState, useStore } from "./system-build.js"
@@ -49,16 +49,16 @@ import {
 import type { HarnessController, HarnessSnapshot, SystemApp } from "./system-types.js"
 import { applyStoredTheme, THEME_STORAGE_KEY } from "./theme-preference.js"
 
-// ---- Styles: Mockingbird's stylesheet, scoped to `.msh-ui`, added to the document once.
+// ---- Styles: Emulates's stylesheet, scoped to `.msh-ui`, added to the document once.
 
 /** The class every container of this view carries; the stylesheet applies only inside it. */
 const SCOPE = "msh-ui"
-const STYLE_ID = "mockingbird-system-ui"
+const STYLE_ID = "emulates-system-ui"
 let scoped: string | undefined
 
 function ensureStyles(doc: Document) {
   if (doc.getElementById(STYLE_ID)) return
-  scoped ??= scopeCss(MOCKINGBIRD_CSS, `.${SCOPE}`)
+  scoped ??= scopeCss(EMULATES_CSS, `.${SCOPE}`)
   const style = doc.createElement("style")
   style.id = STYLE_ID
   style.textContent = scoped
@@ -83,7 +83,7 @@ function container(host: HTMLElement, style = ""): HTMLElement {
 // ---- Theme: the host page's pinned light or dark (`class` / `data-theme` on <html>), else the
 // background the harness actually sits on, else the system's.
 
-const pinned = (doc: Document): MockingbirdTheme => {
+const pinned = (doc: Document): EmulatesTheme => {
   const root = doc.documentElement
   const theme = root.dataset.theme
   if (theme === "light" || theme === "dark") return theme
@@ -116,7 +116,7 @@ export function isDarkBackground(color: string): boolean | undefined {
 
 /** How the harness's own UI is themed, and whether its bar can sit on the host's background. */
 export type HostTheme = {
-  theme: MockingbirdTheme
+  theme: EmulatesTheme
   /**
    * True when the host page paints a background behind the harness and pins no theme: the bar
    * is then transparent over it, so it reads as part of that page whatever its colors are.
@@ -125,7 +125,7 @@ export type HostTheme = {
 }
 
 /**
- * The theme for a harness in `shell`. A pin on <html> wins (Mockingbird's own switch sets one).
+ * The theme for a harness in `shell`. A pin on <html> wins (Emulates's own switch sets one).
  * Otherwise the nearest ancestor that paints a background decides, so a dark app on a machine set
  * to light gets dark chrome, with no option to pass. A page that paints none gets the system's.
  */
@@ -165,7 +165,7 @@ function useHostTheme(shell: HTMLElement): HostTheme {
     return `${theme}${blend ? " blend" : ""}`
   })
   return useMemo(
-    () => ({ theme: key.split(" ")[0] as MockingbirdTheme, blend: key.endsWith(" blend") }),
+    () => ({ theme: key.split(" ")[0] as EmulatesTheme, blend: key.endsWith(" blend") }),
     [key],
   )
 }
@@ -173,7 +173,7 @@ function useHostTheme(shell: HTMLElement): HostTheme {
 /** Mounts the view into the harness's chrome layer; the harness disposes it on destroy. */
 export function renderHarness(chrome: HTMLElement, controller: HarnessController) {
   const doc = chrome.ownerDocument
-  // A theme a person chose on any Mockingbird page of this origin (ThemeSwitch's `mb:theme`).
+  // A theme a person chose on any Emulates page of this origin (ThemeSwitch's `mb:theme`).
   if (pinned(doc) === "system")
     try {
       const stored = doc.defaultView?.localStorage.getItem(THEME_STORAGE_KEY)
@@ -202,20 +202,20 @@ const useSnapshot = (controller: HarnessController): HarnessSnapshot =>
 
 /**
  * The theme on a layer drawn over the host's own background (the bar, a panel's status): what
- * `MockingbirdProvider` sets, without its page background.
+ * `EmulatesProvider` sets, without its page background.
  */
 function Layer({
   theme,
   className = "",
   children,
 }: {
-  theme: MockingbirdTheme
+  theme: EmulatesTheme
   className?: string
   children: ReactNode
 }) {
   return (
     <div
-      data-mockingbird
+      data-emulates
       className={`font-sans text-foreground ${theme === "system" ? "" : theme} ${className}`}
       {...(theme === "system" ? {} : { "data-theme": theme })}
     >
@@ -232,7 +232,7 @@ function Portal({
   page = false,
 }: {
   host: HTMLElement
-  theme: MockingbirdTheme
+  theme: EmulatesTheme
   children: ReactNode
   style?: string
   /** A whole page (the System screen), on the theme's background. */
@@ -240,9 +240,9 @@ function Portal({
 }) {
   return createPortal(
     page ? (
-      <MockingbirdProvider theme={theme} className="min-h-full">
+      <EmulatesProvider theme={theme} className="min-h-full">
         {children}
-      </MockingbirdProvider>
+      </EmulatesProvider>
     ) : (
       <Layer theme={theme}>{children}</Layer>
     ),
@@ -379,8 +379,8 @@ function Chrome({
 }: {
   controller: HarnessController
   snapshot: HarnessSnapshot
-  theme: MockingbirdTheme
-  /** The bar sits on the host page's own background instead of painting Mockingbird's. */
+  theme: EmulatesTheme
+  /** The bar sits on the host page's own background instead of painting Emulates's. */
   blend: boolean
   store: ServicesStore | undefined
   openSystem(section?: string): void

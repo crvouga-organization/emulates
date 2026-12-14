@@ -1,4 +1,4 @@
-import type { SqliteClient, SqliteStatement } from "@crvouga/mockingbird-sqlite"
+import type { SqliteClient, SqliteStatement } from "@crvouga/emulates-sqlite"
 import { openJournals } from "./write-journal.js"
 
 /** Every stored record carries a monotonically increasing sequence for stable ordering. */
@@ -40,7 +40,7 @@ export class RecordLimitError extends RangeError {
 
 /** How a request that hit the record cap is answered: `507`, in the admin error shape. */
 export const recordLimitResponse = (error: RecordLimitError): Response =>
-  new Response(JSON.stringify({ error: { type: "mockingbird_admin", message: error.message } }), {
+  new Response(JSON.stringify({ error: { type: "emulates_admin", message: error.message } }), {
     status: 507,
     headers: { "content-type": "application/json; charset=utf-8" },
   })
@@ -103,7 +103,7 @@ export class Collection<T> {
       if (before === undefined) {
         before =
           this.prepare(
-            "SELECT seq, value FROM mockingbird_records WHERE namespace = ? AND collection = ? AND id = ?",
+            "SELECT seq, value FROM emulates_records WHERE namespace = ? AND collection = ? AND id = ?",
           ).get<{ seq: number; value: string }>(this.namespace, this.collectionName, id) ?? null
       }
       journal.records.set(key, { collection: this.collectionName, id, before })
@@ -112,7 +112,7 @@ export class Collection<T> {
 
   private bumpCollectionSeq(): number {
     const row = this.prepare(
-      "SELECT value FROM mockingbird_sequences WHERE namespace = ? AND name = ? AND kind = 'collection'",
+      "SELECT value FROM emulates_sequences WHERE namespace = ? AND name = ? AND kind = 'collection'",
     ).get<{ value: number }>(this.namespace, this.collectionName)
     const journals = openJournals(this.sqlite, this.namespace)
     if (journals) {
@@ -124,7 +124,7 @@ export class Collection<T> {
     }
     const next = (row?.value ?? 0) + 1
     this.prepare(
-      `INSERT INTO mockingbird_sequences (namespace, name, kind, value) VALUES (?, ?, 'collection', ?)
+      `INSERT INTO emulates_sequences (namespace, name, kind, value) VALUES (?, ?, 'collection', ?)
          ON CONFLICT(namespace, name, kind) DO UPDATE SET value = excluded.value`,
     ).run(this.namespace, this.collectionName, next)
     return next
@@ -136,7 +136,7 @@ export class Collection<T> {
 
   get(id: string): T | undefined {
     const row = this.prepare(
-      "SELECT value FROM mockingbird_records WHERE namespace = ? AND collection = ? AND id = ?",
+      "SELECT value FROM emulates_records WHERE namespace = ? AND collection = ? AND id = ?",
     ).get<{ value: string }>(this.namespace, this.collectionName, id)
     if (!row) return undefined
     return (JSON.parse(row.value) as Stored<T>).value
@@ -144,7 +144,7 @@ export class Collection<T> {
 
   has(id: string): boolean {
     const row = this.prepare(
-      "SELECT 1 AS ok FROM mockingbird_records WHERE namespace = ? AND collection = ? AND id = ?",
+      "SELECT 1 AS ok FROM emulates_records WHERE namespace = ? AND collection = ? AND id = ?",
     ).get<{ ok: number }>(this.namespace, this.collectionName, id)
     return row !== undefined
   }
@@ -153,7 +153,7 @@ export class Collection<T> {
     const limit = limitFor(this.sqlite, this.namespace)
     if (limit === undefined || this.has(id)) return
     const row = this.prepare(
-      "SELECT COUNT(*) AS n FROM mockingbird_records WHERE namespace = ?",
+      "SELECT COUNT(*) AS n FROM emulates_records WHERE namespace = ?",
     ).get<{ n: number }>(this.namespace)
     if (Number(row?.n ?? 0) < limit) return
     const error = new RecordLimitError(limit)
@@ -170,7 +170,7 @@ export class Collection<T> {
       const seq = this.bumpCollectionSeq()
       const stored = { seq, value }
       this.prepare(
-        `INSERT INTO mockingbird_records (namespace, collection, id, seq, value)
+        `INSERT INTO emulates_records (namespace, collection, id, seq, value)
            VALUES (?, ?, ?, ?, ?)
            ON CONFLICT(namespace, collection, id) DO UPDATE SET seq = excluded.seq, value = excluded.value`,
       ).run(this.namespace, this.collectionName, id, seq, JSON.stringify(stored))
@@ -182,13 +182,13 @@ export class Collection<T> {
   update(id: string, value: T): Stored<T> | undefined {
     return this.sqlite.transaction(() => {
       const row = this.prepare(
-        "SELECT seq, value FROM mockingbird_records WHERE namespace = ? AND collection = ? AND id = ?",
+        "SELECT seq, value FROM emulates_records WHERE namespace = ? AND collection = ? AND id = ?",
       ).get<{ seq: number; value: string }>(this.namespace, this.collectionName, id)
       if (!row) return undefined
       this.journalRecord(id)
       const stored = { seq: row.seq, value }
       this.prepare(
-        "UPDATE mockingbird_records SET value = ? WHERE namespace = ? AND collection = ? AND id = ?",
+        "UPDATE emulates_records SET value = ? WHERE namespace = ? AND collection = ? AND id = ?",
       ).run(JSON.stringify(stored), this.namespace, this.collectionName, id)
       return stored
     })
@@ -197,7 +197,7 @@ export class Collection<T> {
   delete(id: string): boolean {
     this.journalRecord(id)
     const result = this.prepare(
-      "DELETE FROM mockingbird_records WHERE namespace = ? AND collection = ? AND id = ?",
+      "DELETE FROM emulates_records WHERE namespace = ? AND collection = ? AND id = ?",
     ).run(this.namespace, this.collectionName, id)
     return result.changes > 0
   }
@@ -205,14 +205,14 @@ export class Collection<T> {
   /** How many records the collection holds, without reading them. */
   count(): number {
     const row = this.prepare(
-      "SELECT COUNT(*) AS n FROM mockingbird_records WHERE namespace = ? AND collection = ?",
+      "SELECT COUNT(*) AS n FROM emulates_records WHERE namespace = ? AND collection = ?",
     ).get<{ n: number }>(this.namespace, this.collectionName)
     return Number(row?.n ?? 0)
   }
 
   list(options: ListRecordsOptions<T> = {}): Array<Stored<T> & { id: string }> {
     const rows = this.prepare(
-      "SELECT id, seq, value FROM mockingbird_records WHERE namespace = ? AND collection = ?",
+      "SELECT id, seq, value FROM emulates_records WHERE namespace = ? AND collection = ?",
     ).all<RecordRow>(this.namespace, this.collectionName)
     const out: Array<Stored<T> & { id: string }> = []
     for (const row of rows) {

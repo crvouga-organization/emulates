@@ -12,7 +12,7 @@ bun run check   # every CI gate, no secrets
 ```
 
 Secrets are used by the workflows below, running on GitHub with the repo's own
-Actions secrets. Anyone with **write access** to `crvouga/mockingbird` can use them without
+Actions secrets. Anyone with **write access** to `crvouga/emulates` can use them without
 seeing a value (GitHub never returns a secret's value, to anyone):
 
 | Workflow | Secrets it reads | How to run it |
@@ -27,15 +27,15 @@ The [gateway stack](../infra/tcp/README.md) uses the GitHub Actions secret
 `DIGITALOCEAN_TOKEN` for [DigitalOcean API access](https://cloud.digitalocean.com/account/api/tokens).
 Grant Droplet read/create/delete, tag read/create, firewall read/create/update/delete
 and their required dependent scopes. The existing `CLOUDFLARE_API_TOKEN` also needs
-Zone / DNS / Edit for mockingbird.codes. The stack checks DNS write access before
+Zone / DNS / Edit for emulates.dev. The stack checks DNS write access before
 creating a paid machine. No provider credentials are copied to the machine.
 
 ## Cloudflare setup
 
-The existing [mockingbird Worker](https://dash.cloudflare.com/?to=/:account/workers/services/view/mockingbird/production)
+The existing [emulates Worker](https://dash.cloudflare.com/?to=/:account/workers/services/view/emulates/production)
 serves the docs and the fleet API. Its Fleet and Budget Durable Objects ship with it.
 The wizard needs Bun, a terminal and `gh auth login` with access to
-[repository secrets](https://github.com/crvouga-organization/mockingbird/settings/secrets/actions).
+[repository secrets](https://github.com/crvouga-organization/emulates/settings/secrets/actions).
 
 ```sh
 bun run cloudflare:setup --links    # dashboard links and required permissions
@@ -51,7 +51,7 @@ bun run cloudflare:setup --rotate   # explicitly replace the saved token
    If rotating, [create a custom token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/).
    Scope **Workers Scripts Edit**, **Workers R2 Storage Edit** (archive provisioning)
    and **Billing Read** to the hosting account and
-   **Zone Read** to `mockingbird.codes`. The wizard discovers the account via the active zone.
+   **Zone Read** to `emulates.dev`. The wizard discovers the account via the active zone.
 2. Check [Billing](https://dash.cloudflare.com/?to=/:account/billing) for two enabled
    [spending limits](https://developers.cloudflare.com/billing/manage/spend-management/),
    one for Workers and one for Durable Objects. Cloudflare alone sets the amounts for the
@@ -66,15 +66,15 @@ bun run cloudflare:setup --rotate   # explicitly replace the saved token
    An account ID repair leaves the token untouched. A fingerprint in the shared Git
    directory avoids repeating an identical update from this checkout.
 4. Once the shared workflow is on main, manually run
-   [Hosted fleet health](https://github.com/crvouga-organization/mockingbird/actions/workflows/hosted-fleet.yml)
+   [Hosted fleet health](https://github.com/crvouga-organization/emulates/actions/workflows/hosted-fleet.yml)
    on main to check stored credentials without deploying. Scheduled runs only check public
-   health. Review [Deploy docs](https://github.com/crvouga-organization/mockingbird/actions/workflows/publish.yml)
+   health. Review [Deploy docs](https://github.com/crvouga-organization/emulates/actions/workflows/publish.yml)
    for the live SDK and browser tests before revoking a replaced token.
 
 ## Live parity
 
 Each service's `scripts/parity.ts` loads its sandbox credentials from the environment through
-[`@crvouga/mockingbird-credentials`](../packages/auth/credentials). The env var names start
+[`@crvouga/emulates-credentials`](../packages/auth/credentials). The env var names start
 with the service's name (`STRIPE_SECRET_KEY`, `JUNCTION_API_KEY`), and the GitHub Actions secret
 has the same name.
 
@@ -212,7 +212,7 @@ bun github:resolve-issues setup
 
 ## Releasing
 
-The emulator services (`@crvouga/mockingbird-service-*`, the only published packages) are released
+The emulator services (`@crvouga/emulates-service-*`, the only published packages) are released
 automatically on every green push to `main` (see [RELEASING.md](RELEASING.md)) and publish with
 **npm Trusted Publishing (OIDC)**, which needs no stored credential.
 
@@ -240,7 +240,7 @@ Set by the local seed after the first publish. Manual equivalent, per package at
 `https://www.npmjs.com/package/<name>/access`:
 
 - Organization/user: `crvouga`
-- Repository: `mockingbird`
+- Repository: `emulates`
 - Workflow filename: `ci.yml`
 - Environment: (empty)
 - Allowed actions: npm publish

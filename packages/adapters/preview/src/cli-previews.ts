@@ -1,5 +1,5 @@
 /**
- * The `mockingbird-preview` commands for named Previews of one assets-only Worker (the reusable
+ * The `emulates-preview` commands for named Previews of one assets-only Worker (the reusable
  * workflow's `mode: named-previews`): deploy-preview, remove-preview, sweep, pr-section and
  * deployment. Bun / Node only.
  */
@@ -490,16 +490,16 @@ export const PREVIEW_COMMANDS: Record<
   deployment,
 }
 
-export const PREVIEW_COMMANDS_USAGE = `  mockingbird-preview deploy-preview --worker <name> --outdir <dir> --commit <sha>
+export const PREVIEW_COMMANDS_USAGE = `  emulates-preview deploy-preview --worker <name> --outdir <dir> --commit <sha>
     (--pr <n> | --branch <name>) --repository <owner/name> [--site <name>] [--name <preview>]
     [--config <wrangler.json(c)>] [--host <domain>] [--checks <module> | --gate <file>]
     [--max-file-mib 25] [--max-files 20000] [--timeout-seconds <n>] [--result <file>]
-  mockingbird-preview gate-preview --outdir <dir> --checks <module> --out <file> [--site <name>]
-  mockingbird-preview check-preview --result <file> --checks <module> [--timeout-seconds <n>]
-  mockingbird-preview remove-preview --worker <name> (--pr <n> | --name <preview>)
-  mockingbird-preview sweep --worker <name> [--retention-days 7] [--capacity 80]
+  emulates-preview gate-preview --outdir <dir> --checks <module> --out <file> [--site <name>]
+  emulates-preview check-preview --result <file> --checks <module> [--timeout-seconds <n>]
+  emulates-preview remove-preview --worker <name> (--pr <n> | --name <preview>)
+  emulates-preview sweep --worker <name> [--retention-days 7] [--capacity 80]
     (--repository <owner/name> | --open-prs <n,n,...>)
-  mockingbird-preview pr-section --repository <owner/name> --pr <n> [--state auto|<state>]
+  emulates-preview pr-section --repository <owner/name> --pr <n> [--state auto|<state>]
     [--site <name>]... [--results <dir>] [--attempted <sha>] [--run-url <url>]
-  mockingbird-preview deployment --repository <owner/name> --environment <env>
+  emulates-preview deployment --repository <owner/name> --environment <env>
     --state in_progress|success|failure|removed [--ref <sha>] [--url <url>] [--run-url <url>]`

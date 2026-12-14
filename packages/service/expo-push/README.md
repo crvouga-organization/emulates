@@ -1,18 +1,18 @@
-# @crvouga/mockingbird-service-expo-push
+# @crvouga/emulates-service-expo-push
 
-> **Expo Push emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/expo-push).
+> **Expo Push emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/expo-push).
 
 Ordered push tickets and delayed device receipts. This WIP follows the [vendor documentation](https://docs.expo.dev/push-notifications/sending-notifications/) and synthetic consumer examples.
 Script timing, faults and response details are a **best guess, not oracle-verified**.
 
 ## Install
 
-`bun add @crvouga/mockingbird-service-expo-push`
+`bun add @crvouga/emulates-service-expo-push`
 
 ## Usage
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-expo-push/server"
+import { createServer } from "@crvouga/emulates-service-expo-push/server"
 
 const server = await createServer()
 try {
@@ -23,8 +23,8 @@ try {
 }
 ```
 
-Use `mockingbird-expo-push serve --port 12231` and set your client's base URL to the listener.
-Use synthetic data only. The standard `x-mockingbird-namespace` header selects isolated state.
+Use `emulates-expo-push serve --port 12231` and set your client's base URL to the listener.
+Use synthetic data only. The standard `x-emulates-namespace` header selects isolated state.
 Use `/__admin/state` for inspection, `/__admin/clock` for time and `/__admin/reset` for a fresh scenario.
 
 ## Fixture controls

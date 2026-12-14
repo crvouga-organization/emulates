@@ -1,11 +1,11 @@
 openapi: 3.1.0
 info:
-  title: Daily.co REST API (Mockingbird subset)
+  title: Daily.co REST API (Emulates subset)
   description: |
     Stateful emulator subset of the Daily.co REST API: rooms (create, get, update, delete, presence,
     eject), meeting tokens (create, validate) and meetings (list, get).
   version: "1"
-  x-mockingbird-upstream:
+  x-emulates-upstream:
     note: https://docs.daily.co/reference/rest-api
 servers:
   - url: https://api.daily.co
@@ -15,7 +15,7 @@ paths:
   /v1/rooms:
     get:
       operationId: ListRooms
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -59,7 +59,7 @@ paths:
           $ref: "#/components/responses/ServerError"
     post:
       operationId: CreateRoom
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -90,7 +90,7 @@ paths:
       - $ref: "#/components/parameters/RoomName"
     get:
       operationId: GetRoom
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -112,7 +112,7 @@ paths:
           $ref: "#/components/responses/ServerError"
     post:
       operationId: UpdateRoom
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -142,7 +142,7 @@ paths:
           $ref: "#/components/responses/ServerError"
     delete:
       operationId: DeleteRoom
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -173,7 +173,7 @@ paths:
       - $ref: "#/components/parameters/RoomName"
     get:
       operationId: GetRoomPresence
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -207,7 +207,7 @@ paths:
       - $ref: "#/components/parameters/RoomName"
     post:
       operationId: EjectParticipants
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -259,7 +259,7 @@ paths:
   /v1/meeting-tokens:
     post:
       operationId: CreateMeetingToken
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -286,10 +286,10 @@ paths:
                 properties:
                   token:
                     type: string
-                    x-mockingbird-resource:
+                    x-emulates-resource:
                       type: meeting_token
                       identity: true
-                    x-mockingbird-volatile:
+                    x-emulates-volatile:
                       kind: token
         "400":
           $ref: "#/components/responses/InvalidRequest"
@@ -307,7 +307,7 @@ paths:
         description: A meeting token, minted by Daily or self-signed (HS256 with the API key).
         schema:
           type: string
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: meeting_token
             missing: eyJhbGciOiJIUzI1NiJ9.e30.bm90LWEtc2lnbmF0dXJl
       - name: ignoreNbf
@@ -317,7 +317,7 @@ paths:
           type: boolean
     get:
       operationId: ValidateMeetingToken
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -343,7 +343,7 @@ paths:
       description: >-
         Meeting sessions (analytics), newest first. The emulator lists the sessions ended
         through `POST /__admin/rooms/{name}/session`.
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -420,7 +420,7 @@ paths:
           type: string
     get:
       operationId: GetMeeting
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -452,7 +452,7 @@ components:
       required: true
       schema:
         type: string
-        x-mockingbird-resource-ref:
+        x-emulates-resource-ref:
           type: room
           missing: no-such-room
   responses:
@@ -493,13 +493,13 @@ components:
       properties:
         id:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         room:
           type: string
         start_time:
           type: integer
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         duration:
           type: number
@@ -759,14 +759,14 @@ components:
       properties:
         id:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         name:
           type: string
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: room
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         api_created:
           type: boolean
@@ -775,11 +775,11 @@ components:
           enum: [public, private]
         url:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: url
         created_at:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         config:
           type: object
@@ -807,7 +807,7 @@ components:
         room_name:
           type: string
           maxLength: 128
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: room
             missing: no-such-room
         knocking:

@@ -7,7 +7,7 @@ import {
   type MockControls,
   type RequestLog,
   type ServiceRuntime,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 import { document } from "./generated/openapi.js"
 import { NOTION_NAMESPACE, NotionAPI, type NotionAPIOptions } from "./index.js"
 export const NOTION_PRESETS: Record<string, FaultPreset> = {
@@ -69,7 +69,7 @@ export type NotionRuntime = ServiceRuntime<NotionAPI>
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
 const adminError = (status: number, message: string) =>
-  json(status, { error: { type: "mockingbird_admin", message } })
+  json(status, { error: { type: "emulates_admin", message } })
 const adminRoutes = (runtime: NotionRuntime): AdminRoutes => ({
   "PUT /pages/:id/blocks": ({ params, body, namespace }) => {
     if (typeof body !== "object" || body === null || Array.isArray(body))

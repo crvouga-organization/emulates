@@ -23,7 +23,7 @@ const call = async (
   const response = await mock.fetch(
     new Request(`http://mock.local${path}`, {
       method,
-      headers: { ...KEY, "x-mockingbird-namespace": namespace },
+      headers: { ...KEY, "x-emulates-namespace": namespace },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     }),
   )

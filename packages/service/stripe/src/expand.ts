@@ -1,4 +1,4 @@
-import type { OpenAPIDocument, Operation } from "@crvouga/mockingbird-openapi"
+import type { OpenAPIDocument, Operation } from "@crvouga/emulates-openapi"
 import { checkoutBreakdown } from "./checkout-sessions.js"
 import { StripeError } from "./errors.js"
 import { renderInvoicePayments } from "./invoice-payments.js"

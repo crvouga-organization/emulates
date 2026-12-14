@@ -2,16 +2,16 @@ import { I18nProvider, RouterProvider } from "@heroui/react"
 import type { ReactNode } from "react"
 import type { DocumentTheme } from "../document.js"
 
-export type MockingbirdTheme = DocumentTheme
+export type EmulatesTheme = DocumentTheme
 
-export type MockingbirdProviderProps = {
+export type EmulatesProviderProps = {
   children?: ReactNode
   /**
    * "system" (the default) follows the visitor's preference. "light" or "dark" pins this subtree.
    * Pin a whole page on `<html>` instead (`renderDocument({ theme })` does), because HeroUI's
    * overlays (menus, modals, tooltips) render into `<body>`, outside this element.
    */
-  theme?: MockingbirdTheme
+  theme?: EmulatesTheme
   /** A BCP 47 locale for dates, numbers and text direction. Default: the browser's. */
   locale?: string
   /**
@@ -23,20 +23,20 @@ export type MockingbirdProviderProps = {
 }
 
 /**
- * The root of every Mockingbird React surface. HeroUI v3 needs no provider of its own (its theme is
+ * The root of every Emulates React surface. HeroUI v3 needs no provider of its own (its theme is
  * CSS), so this only scopes the theme, the base text styles, and React Aria's locale and router.
  * Wrap each React root in exactly one.
  */
-export function MockingbirdProvider({
+export function EmulatesProvider({
   children,
   theme = "system",
   locale,
   navigate,
   className,
-}: MockingbirdProviderProps) {
+}: EmulatesProviderProps) {
   let content = (
     <div
-      data-mockingbird
+      data-emulates
       {...(theme === "system" ? {} : { "data-theme": theme })}
       className={`bg-background font-sans text-foreground ${theme === "system" ? "" : theme} ${className ?? ""}`.trim()}
     >

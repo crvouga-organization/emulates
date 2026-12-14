@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /// <reference types="node" />
-import { runCli, serveCommand } from "@crvouga/mockingbird-adapter-node"
+import { runCli, serveCommand } from "@crvouga/emulates-adapter-node"
 import { serveTarget } from "./server.js"
 
 const code = await runCli(
   {
-    bin: "mockingbird-meta",
+    bin: "emulates-meta",
     description: "stateful Meta Marketing and Conversions APIs mock",
     commands: { serve: serveCommand(serveTarget) },
   },

@@ -1,13 +1,13 @@
 openapi: 3.1.0
 info:
-  title: EMQX REST API v5 (Mockingbird subset)
+  title: EMQX REST API v5 (Emulates subset)
   description: |
     The two management endpoints the consumer calls on an EMQX 5 broker: publish a message
     and kick a client out. Trimmed from EMQX's own schema
     (apps/emqx_management/src/emqx_mgmt_api_publish.erl and emqx_mgmt_api_clients.erl at
     v5.8.6). The MQTT surface of the same broker is not HTTP and is documented in the README.
   version: "5"
-  x-mockingbird-upstream:
+  x-emulates-upstream:
     note: >-
       Hand-authored from the EMQX 5.8 management API schema and handlers
       (https://github.com/emqx/emqx/tree/v5.8.6/apps/emqx_management/src) and
@@ -21,7 +21,7 @@ paths:
     post:
       operationId: PublishMessage
       summary: Publish one message to a topic
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -82,11 +82,11 @@ paths:
         schema:
           type: string
           minLength: 1
-          examples: [mockingbird-missing-client]
+          examples: [emulates-missing-client]
     delete:
       operationId: KickClient
       summary: Kick a client out and discard its session
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -174,7 +174,7 @@ components:
           type: string
           description: The message id, 32 uppercase hexadecimal characters.
           pattern: "^[0-9A-F]{32}$"
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
     PublishError:
       type: object

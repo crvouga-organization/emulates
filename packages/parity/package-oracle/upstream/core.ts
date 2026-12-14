@@ -1,5 +1,5 @@
 import { createServer } from "node:http"
-import { snapshotNamespace, restoreNamespace } from "@crvouga/mockingbird-service"
+import { snapshotNamespace, restoreNamespace } from "@crvouga/emulates-service"
 import { Store as NativeStore } from "../../../http/provider/src/vendor/core/store.js"
 export * from "../../../http/provider/src/vendor/core/index.js"
 export class Store extends NativeStore {

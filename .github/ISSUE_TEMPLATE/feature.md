@@ -10,7 +10,7 @@ labels: agent-reported, feature
 
 ## Service
 
-- Package: `@crvouga/mockingbird-service-<service>@<exact installed version>`
+- Package: `@crvouga/emulates-service-<service>@<exact installed version>`
 - Client: <official SDK name@exact version | raw fetch>
 - Emulator answers today: <404 | not implemented | parameter ignored | wrong behavior — paste status/body>
 - Checked `SUPPORT.md` / README "Deliberately not modelled": <yes — not listed | listed, and here is why it matters>

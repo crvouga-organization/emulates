@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { createClock } from "@crvouga/mockingbird-service"
+import { createClock } from "@crvouga/emulates-service"
 import { createRuntime, type HermesRuntime, type HermesRuntimeOptions } from "./src/index.js"
 import { createServer } from "./src/server.js"
 
@@ -22,7 +22,7 @@ function client(api: HermesRuntime, actor = "", ns = "default") {
           authorization: `Bearer ${actor}`,
           "content-type": "application/json",
           "idempotency-key": key,
-          "x-mockingbird-namespace": ns,
+          "x-emulates-namespace": ns,
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       }),

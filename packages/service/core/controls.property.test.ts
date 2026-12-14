@@ -6,7 +6,7 @@
  * Replay a failure with the seed fast-check prints: `FC_SEED=<seed> bun test controls.property`.
  */
 import { describe, expect, test } from "bun:test"
-import { fcParameters } from "@crvouga/mockingbird-testing"
+import { fcParameters } from "@crvouga/emulates-testing"
 import fc from "fast-check"
 import { admin, type Mock, mock, ns, send, T0 } from "./controls.fixture.js"
 import {
@@ -176,7 +176,7 @@ const play = async (
             settled.status,
             Object.fromEntries(
               [...settled.headers].filter(
-                ([name]) => history || name !== "x-mockingbird-checkpoint",
+                ([name]) => history || name !== "x-emulates-checkpoint",
               ),
             ),
             await settled.text().catch((error: Error) => `cut: ${error.message}`),
@@ -599,7 +599,7 @@ describe("controls survive being written down", () => {
             body: { text: "a" },
             headers: { [CONTROL_HEADERS.namespace]: key },
           })
-          expect([made.status, made.headers.get("x-mockingbird")]).toEqual([
+          expect([made.status, made.headers.get("x-emulates")]).toEqual([
             200,
             expect.stringContaining(`ns=${key}`),
           ])

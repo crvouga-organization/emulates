@@ -6,8 +6,8 @@
     "baseUrl": ".",
     "lib": ["ES2022", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
     "paths": {
-      "@crvouga/mockingbird-sqlite": ["../../sqlite/src/index.ts"],
-      "@crvouga/mockingbird-service-sqlite": ["./src/index.ts"]
+      "@crvouga/emulates-sqlite": ["../../sqlite/src/index.ts"],
+      "@crvouga/emulates-service-sqlite": ["./src/index.ts"]
     }
   },
   "include": ["src/admin.ts"],

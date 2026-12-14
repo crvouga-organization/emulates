@@ -6,7 +6,7 @@
  * This script preserves its paths and schemas and adds:
  *
  * - an `operationId` per operation (the upstream spec has none),
- * - `x-mockingbird` support/parity metadata (operations our consumer never calls are
+ * - `x-emulates` support/parity metadata (operations our consumer never calls are
  *   `supported: false` with a reason),
  * - resource / volatile annotations for the parity runner,
  * - the fields the live API returns but Swagger omits (observed in the consumer's recorded
@@ -229,10 +229,10 @@ for (const [path, item] of Object.entries(paths)) {
     operation.operationId = overlay.id
     const responses = operation.responses as Record<string, Json>
     if (overlay.skip) {
-      operation["x-mockingbird"] = { supported: false, reason: overlay.skip }
+      operation["x-emulates"] = { supported: false, reason: overlay.skip }
       continue
     }
-    operation["x-mockingbird"] = overlay.unsafe
+    operation["x-emulates"] = overlay.unsafe
       ? { parity: { safe: false, reason: `Unsafe against a real tenant: ${overlay.unsafe}.` } }
       : { parity: { safe: true } }
     if (overlay.ok !== undefined) {
@@ -279,18 +279,18 @@ const parameter = (path: string, method: string, name: string, extension: Json) 
   found.schema = { ...(found.schema as Json), ...extension }
 }
 const refTo = (type: string, missing = MISSING_UUID) => ({
-  "x-mockingbird-resource-ref": { type, missing },
+  "x-emulates-resource-ref": { type, missing },
 })
 // Staging matches productCode with SQL LIKE (`a` and `%` list every product) against codes no
 // response carries, so the walk cannot know a code; our consumer never filters by it.
 parameter("/api/v2/products", "get", "productCode", {
-  "x-mockingbird-unsupported": {
+  "x-emulates-unsupported": {
     reason: "Staging matches product codes with SQL LIKE, and no response carries a code.",
   },
 })
 // eventTypes' name is the same kind of LIKE (`ჷ` lists all 12); our consumer never filters.
 parameter("/api/v2/eventTypes", "get", "name", {
-  "x-mockingbird-unsupported": {
+  "x-emulates-unsupported": {
     reason:
       "Staging matches event-type names with SQL LIKE under a collation that ignores some characters.",
   },
@@ -298,7 +298,7 @@ parameter("/api/v2/eventTypes", "get", "name", {
 // productType is a SQL LIKE too, under a collation that ignores some characters (`㏞` lists
 // every product); our consumer never filters by it.
 parameter("/api/v2/products", "get", "productType", {
-  "x-mockingbird-unsupported": {
+  "x-emulates-unsupported": {
     reason:
       "Staging matches product types with SQL LIKE under a collation that ignores some characters.",
   },
@@ -341,14 +341,14 @@ const annotate = (name: string, property: string, extension: Json) => {
   all[property] = { ...current, ...extension }
 }
 const identity = (type: string) => ({
-  "x-mockingbird-resource": { type, identity: true },
-  "x-mockingbird-volatile": { kind: "id" },
+  "x-emulates-resource": { type, identity: true },
+  "x-emulates-volatile": { kind: "id" },
 })
-const volatile = (kind: string) => ({ "x-mockingbird-volatile": { kind } })
+const volatile = (kind: string) => ({ "x-emulates-volatile": { kind } })
 
 props(".ProductDto").preassembly = { type: "boolean" }
 
-// Mockingbird's schema walker does not follow cycles: break the two recursive schemas one
+// Emulates's schema walker does not follow cycles: break the two recursive schemas one
 // level down with leaf copies (the live API nests exactly one level: component products carry
 // `components: []`, and a kit-order-line's `orderLines` carry no further `orderLines`).
 schemas[".ProductDto.Leaf"] = structuredClone(schemaNamed(".ProductDto"))
@@ -369,7 +369,7 @@ props(".KitOrderLineDto").orderLines = {
   nullable: true,
   items: ref(".KitOrderLineDto.Leaf"),
 }
-annotate(".ProductDto", "id", { "x-mockingbird-resource": { type: "product", identity: true } })
+annotate(".ProductDto", "id", { "x-emulates-resource": { type: "product", identity: true } })
 
 // Order line responses also carry placement and kit identifiers.
 Object.assign(props(".OrderLineDto"), {
@@ -441,7 +441,7 @@ annotate(
 // `estimatedPrice` is not volatile: the mock's zone table is deterministic, so self-parity
 // compares it. Live parity (scripts/parity.ts) compares code sets, never prices.
 annotate("EditAddressCommand", "id", {
-  "x-mockingbird-resource-ref": { type: "shipment", missing: MISSING_UUID },
+  "x-emulates-resource-ref": { type: "shipment", missing: MISSING_UUID },
 })
 // The shipment id is how the vendor finds what to edit; our consumer always sends it and the
 // full address (the edit replaces, never merges).
@@ -455,7 +455,7 @@ for (const name of [".ShipmentDto", "EditAddressCommand"]) {
 props(".KitOrderLineStatusesDto").fulfillment = { ...ref(".FulfillmentDto"), nullable: true }
 
 // Request bodies: what our consumer always sends, and the fields it sends that Swagger omits.
-const productRef = { "x-mockingbird-resource-ref": { type: "product", missing: MISSING_UUID } }
+const productRef = { "x-emulates-resource-ref": { type: "product", missing: MISSING_UUID } }
 annotate(".GetAvailableShippingOptions.Query", "productId", productRef)
 schemaNamed(".GetAvailableShippingOptions.Query").required = ["shippingAddress", "productId"]
 annotate("CreateOrder_Item", "productId", productRef)
@@ -476,7 +476,7 @@ props("CreateOrderForExistingKits_Item").samples = {
 annotate("CreateOrderForExistingKits_Item", "kitNumbers", {
   items: {
     type: "string",
-    "x-mockingbird-resource-ref": { type: "kit", missing: "WB000000" },
+    "x-emulates-resource-ref": { type: "kit", missing: "WB000000" },
   },
 })
 schemaNamed("CreateOrderForExistingKits_Item").required = ["productId", "kitNumbers"]
@@ -522,7 +522,7 @@ props("CreateOrder_Shipment").courierServiceCode = {
 // (the production split), zone 8, and the structural refusals.
 const corpusAddress = (row: (typeof ADDRESS_CORPUS)[number], isCommercial = false) => ({
   isCommercial,
-  recipientName: "Mockingbird Test",
+  recipientName: "Emulates Test",
   addressLine1: row.addressLine1,
   addressLine2: null,
   city: row.city,
@@ -680,7 +680,7 @@ paths["/connect/token"] = {
       "OAuth2 client-credentials token (served by the auth host, staging-auth.genebygene.com)",
     operationId: "PostConnectToken",
     security: [],
-    "x-mockingbird": { parity: { safe: true } },
+    "x-emulates": { parity: { safe: true } },
     requestBody: {
       required: true,
       content: {
@@ -713,12 +713,12 @@ paths["/connect/token"] = {
 }
 paths["/__admin/blobs/{key}"] = {
   get: {
-    tags: ["Mockingbird"],
+    tags: ["Emulates"],
     summary:
       "Result bytes behind a presignedUrl (the mock's stand-in for the S3 presigned GET; not a GxG endpoint)",
     operationId: "GetResultBlob",
     security: [],
-    "x-mockingbird": {
+    "x-emulates": {
       parity: {
         enabled: false,
         reason: "Mock-only route; the real presigned URL points at S3, not the API host.",
@@ -751,16 +751,16 @@ paths["/__admin/blobs/{key}"] = {
   },
 }
 
-Object.assign(paths["/__admin/blobs/{key}"], { "x-mockingbird-internal": true })
+Object.assign(paths["/__admin/blobs/{key}"], { "x-emulates-internal": true })
 
 const info = spec.info as Json
-info.title = "Nucleus API v2.0 (Gene by Gene), vendored for Mockingbird"
+info.title = "Nucleus API v2.0 (Gene by Gene), vendored for Emulates"
 info.description = [
   "Gene by Gene's Nucleus API v2, vendored from https://demo-api.genebygene.com/swagger/v2/swagger.json",
-  "by `scripts/vendor-openapi.ts`, with operationIds, Mockingbird annotations, the fields the live",
+  "by `scripts/vendor-openapi.ts`, with operationIds, Emulates annotations, the fields the live",
   "API returns but Swagger omits, the auth host's `/connect/token`, and the mock's `/__admin/blobs/{key}`.",
 ].join("\n")
-info["x-mockingbird-upstream"] = {
+info["x-emulates-upstream"] = {
   swagger: "https://demo-api.genebygene.com/swagger/v2/swagger.json",
   docs: "https://api.genebygene.com/assets/GxG%20API%20Services%20Developer%20Guide%202022.pdf",
   stagingApi: "https://staging-api.genebygene.com",

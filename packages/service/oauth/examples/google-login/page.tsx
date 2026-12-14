@@ -1,10 +1,10 @@
 /**
- * The example app's one page, signed out or signed in, server-rendered with the Mockingbird
+ * The example app's one page, signed out or signed in, server-rendered with the Emulates
  * design system. Plain HTML: the Sign in link and the Sign out form work without JavaScript.
  */
-import { CenteredCard, KeyValueList } from "@crvouga/mockingbird-ui/react"
-import { renderPage } from "@crvouga/mockingbird-ui/react/server"
-import { MOCKINGBIRD_CSS } from "@crvouga/mockingbird-ui/styles"
+import { CenteredCard, KeyValueList } from "@crvouga/emulates-ui/react"
+import { renderPage } from "@crvouga/emulates-ui/react/server"
+import { EMULATES_CSS } from "@crvouga/emulates-ui/styles"
 import { Alert, Button, buttonVariants } from "@heroui/react"
 
 export type AppUser = { sub: string; name?: string; email?: string }
@@ -52,6 +52,6 @@ export function appPage(user?: AppUser, error?: string): string {
         </a>
       </CenteredCard>
     ),
-    { title: PRODUCT, css: MOCKINGBIRD_CSS },
+    { title: PRODUCT, css: EMULATES_CSS },
   )
 }

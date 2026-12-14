@@ -8,7 +8,7 @@ test("local projects share lazy runtimes within a run and reset between tests", 
       fleet.fetch(
         "stripe",
         new Request("https://local.invalid/v1/customers", {
-          headers: { authorization: "Bearer sk_test_mockingbird" },
+          headers: { authorization: "Bearer sk_test_emulates" },
         }),
       )
     const created = await fleet.fetch(
@@ -16,7 +16,7 @@ test("local projects share lazy runtimes within a run and reset between tests", 
       new Request("https://local.invalid/v1/customers", {
         method: "POST",
         body: new URLSearchParams({ email: "test@example.com" }),
-        headers: { authorization: "Bearer sk_test_mockingbird" },
+        headers: { authorization: "Bearer sk_test_emulates" },
       }),
     )
     expect(created.status).toBe(200)
@@ -47,7 +47,7 @@ test("a fixture is seeded once and failed test changes cannot leak", async () =>
       "stripe",
       new Request("https://local.invalid/v1/customers", {
         method: "POST",
-        headers: { authorization: "Bearer sk_test_mockingbird" },
+        headers: { authorization: "Bearer sk_test_emulates" },
       }),
     )
     expect(res.status).toBe(200)
@@ -62,7 +62,7 @@ test("a fixture is seeded once and failed test changes cannot leak", async () =>
       const response = await fleet.fetch(
         "stripe",
         new Request("https://local.invalid/v1/customers", {
-          headers: { authorization: "Bearer sk_test_mockingbird" },
+          headers: { authorization: "Bearer sk_test_emulates" },
         }),
       )
       return ((await response.json()) as { data: unknown[] }).data.length

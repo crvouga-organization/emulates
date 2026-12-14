@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Suunto Cloud API (Mockingbird subset)
+  title: Suunto Cloud API (Emulates subset)
   description: 'Stateful emulator subset of the Suunto Cloud API: the OAuth 2.0 authorization-code flow
     (authorize, token with authorization_code and refresh_token grants), workouts, and the 24/7 sleep,
     activity, recovery and daily-statistics samples, behind the API management gateway''s subscription key.
@@ -11,7 +11,7 @@ info:
 
     '
   version: '3'
-  x-mockingbird-upstream:
+  x-emulates-upstream:
     note: Wire shapes from the consumer's requests; Suunto's per-operation schemas are behind an API Zone login.
 servers:
 - url: https://cloudapi.suunto.com
@@ -25,7 +25,7 @@ paths:
         consent mode it approves as the configured user and redirects to redirect_uri with a one-time code
         and the state unchanged; in deny mode the redirect carries error=access_denied.'
       security: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -73,7 +73,7 @@ paths:
         HTTP Basic (client_id:client_secret). The access and refresh tokens are JWTs; the access token
         carries sub (subject id) and user (Suunto username) claims.'
       security: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -115,7 +115,7 @@ paths:
       description: 'The user''s workouts, oldest first, in the {error, payload} envelope. since is epoch seconds
         (values of 1e11 and above are read as milliseconds); filter-by-modification-time=true compares it with
         each workout''s modification time instead of its start time.'
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -182,7 +182,7 @@ paths:
     get:
       operationId: GetWorkout
       description: One workout, passed through in the {error, payload} envelope.
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -229,7 +229,7 @@ paths:
       description: 'Sleep samples with timestamp in [from, to] (from and to are epoch milliseconds), oldest
         first, as a top-level array; each timestamp is an ISO 8601 string with an offset. A window longer
         than the vendor limit is a 400.'
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -270,7 +270,7 @@ paths:
       description: 'Activity samples with timestamp in [from, to] (from and to are epoch milliseconds), oldest
         first, as a top-level array; each timestamp is an ISO 8601 string with an offset. A window longer
         than the vendor limit is a 400.'
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -311,7 +311,7 @@ paths:
       description: 'Recovery samples with timestamp in [from, to] (from and to are epoch milliseconds), oldest
         first, as a top-level array; each timestamp is an ISO 8601 string with an offset. A window longer
         than the vendor limit is a 400.'
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -351,7 +351,7 @@ paths:
       operationId: ListDailyActivityStatistics
       description: 'Daily statistics (stepcount, energyconsumption) between startdate and enddate
         (YYYY-MM-DDTHH:MM:SS, read as UTC), one entry per Name with Sources[].Samples[], as a top-level array.'
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -449,13 +449,13 @@ components:
       properties:
         access_token:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: token
         token_type:
           type: string
         refresh_token:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: token
         expires_in:
           type: integer

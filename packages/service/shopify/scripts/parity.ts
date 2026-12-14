@@ -9,8 +9,8 @@
  * The walk's documents create orders, draft orders, metafields and webhook subscriptions, so
  * GraphQL only runs with `--include-unsafe`; use a development store, never a live one.
  */
-import { CredentialError, createRedactor, loadCredentials } from "@crvouga/mockingbird-credentials"
-import { parity } from "@crvouga/mockingbird-parity"
+import { CredentialError, createRedactor, loadCredentials } from "@crvouga/emulates-credentials"
+import { parity } from "@crvouga/emulates-parity"
 import { document, ShopifyAPI } from "../src/index.js"
 
 let credentials: Awaited<ReturnType<typeof loadCredentials>>
@@ -53,7 +53,7 @@ try {
     },
     mock: {
       create: () => new ShopifyAPI(),
-      headers: () => ({ "x-shopify-access-token": "shpat_mockingbird_test" }),
+      headers: () => ({ "x-shopify-access-token": "shpat_emulates_test" }),
     },
     redact: createRedactor([...credentials.secrets, token]),
   })

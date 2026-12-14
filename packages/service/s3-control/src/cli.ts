@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /// <reference types="node" />
-import { runCli, serveCommand } from "@crvouga/mockingbird-adapter-node"
+import { runCli, serveCommand } from "@crvouga/emulates-adapter-node"
 import { serveTarget } from "./server.js"
 
 const code = await runCli(
   {
-    bin: "mockingbird-s3-control",
+    bin: "emulates-s3-control",
     description: "stateful Amazon S3 Control mock",
     commands: { serve: serveCommand(serveTarget) },
   },

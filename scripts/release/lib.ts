@@ -6,8 +6,8 @@
  * files. Each public package is tagged `<name>@<version>` at the commit it was
  * released from; package.json keeps the `0.0.0-development` placeholder.
  *
- * Emulator services (`@crvouga/mockingbird-service-<name>`), the shared runtime they depend
- * on (`@crvouga/mockingbird-runtime`) and the vendor-neutral tools are public. The helper
+ * Emulator services (`@crvouga/emulates-service-<name>`), the shared runtime they depend
+ * on (`@crvouga/emulates-runtime`) and the vendor-neutral tools are public. The helper
  * packages they build on are private and bundled into the runtime or a service
  * (scripts/bundle-service.ts), so a public package's sources are its own directory plus
  * every private workspace package its `src` reaches.
@@ -25,13 +25,13 @@ import { join, relative } from "node:path"
 import { $ } from "bun"
 
 export const root = join(import.meta.dir, "../..")
-export const REPO = "crvouga-organization/mockingbird"
+export const REPO = "crvouga-organization/emulates"
 /** npm scope/name of the published packages; independent of the GitHub owner. */
-export const NPM_PROJECT = "crvouga/mockingbird"
+export const NPM_PROJECT = "crvouga/emulates"
 export const WORKFLOW_FILE = "ci.yml"
-/** Where packuments are read. MOCKINGBIRD_NPM_REGISTRY points it at a fake or a mirror. */
+/** Where packuments are read. EMULATES_NPM_REGISTRY points it at a fake or a mirror. */
 export const NPM_REGISTRY = (
-  process.env.MOCKINGBIRD_NPM_REGISTRY ?? "https://registry.npmjs.org"
+  process.env.EMULATES_NPM_REGISTRY ?? "https://registry.npmjs.org"
 ).replace(/\/+$/, "")
 
 // ── Timing and debug output ─────────────────────────────────────────
@@ -96,12 +96,12 @@ export const LEGACY_PACKAGES = [
   {
     name: "@crvouga/postgres-mem",
     repo: "crvouga-organization/postgres-mem",
-    replacement: "@crvouga/mockingbird-service-postgres",
+    replacement: "@crvouga/emulates-service-postgres",
   },
   {
     name: "@crvouga/sqlite-mem",
     repo: "crvouga-organization/sqlite-mem",
-    replacement: "@crvouga/mockingbird-service-sqlite",
+    replacement: "@crvouga/emulates-service-sqlite",
   },
 ] as const
 
@@ -109,9 +109,9 @@ export const legacyDeprecationMessage = (replacement: string): string =>
   `Moved to ${replacement} (https://github.com/${REPO}). This package is archived and no longer maintained.`
 
 /** Packages once published from this repo whose workspace directory has since been deleted. */
-export const REMOVED_PACKAGES = ["@crvouga/mockingbird", "@crvouga/mockingbird-openbao"] as const
+export const REMOVED_PACKAGES = ["@crvouga/emulates", "@crvouga/emulates-openbao"] as const
 
-export const RETIRED_DEPRECATION_MESSAGE = `No longer published: Mockingbird now ships only its emulator services (@crvouga/mockingbird-service-*), which bundle this code. See https://github.com/${REPO}.`
+export const RETIRED_DEPRECATION_MESSAGE = `No longer published: Emulates now ships only its emulator services (@crvouga/emulates-service-*), which bundle this code. See https://github.com/${REPO}.`
 
 export type Retired = {
   name: string
@@ -163,7 +163,7 @@ export type WorkspacePackage = {
   sourceDirs: string[]
 }
 
-const WORKSPACE_IMPORT = /\bfrom\s+["'](@crvouga\/mockingbird(?:-[a-z0-9-]+)?)(?:\/[^"']*)?["']/g
+const WORKSPACE_IMPORT = /\bfrom\s+["'](@crvouga\/emulates(?:-[a-z0-9-]+)?)(?:\/[^"']*)?["']/g
 
 /** Workspace packages imported by a package's shipped `src` (tests excluded). */
 function srcImports(dir: string): Set<string> {

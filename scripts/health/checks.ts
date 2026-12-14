@@ -22,7 +22,7 @@ export const checks: HealthCheck[] = [
     id: "trusted-publisher",
     summary:
       "npm packages from this repo whose GitHub Actions publisher is missing or cannot npm publish, each with its access page",
-    run: () => runPublisherHealth(process.env.MOCKINGBIRD_HEALTH_INTERACTIVE === "1"),
+    run: () => runPublisherHealth(process.env.EMULATES_HEALTH_INTERACTIVE === "1"),
   },
   {
     id: "github",

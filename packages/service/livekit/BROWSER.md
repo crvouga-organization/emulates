@@ -8,7 +8,7 @@ fixture contract based on SDK/protocol source, **not oracle-verified production 
 ## Browser and worker
 
 A page can use `createBrowserSignalServer({ api: runtime.instance("preview") })` from
-`@crvouga/mockingbird-service-livekit/browser`. `createSignalWebSocket(server)` returns a
+`@crvouga/emulates-service-livekit/browser`. `createSignalWebSocket(server)` returns a
 WebSocket-shaped constructor; the host routes only its fixture origin to it. Nothing replaces
 global WebSocket/fetch automatically. `server.validate(URL)` serves `/rtc/validate` (200/401).
 The exported `SignalPeer` interface also accepts a host's own message stream adapter.
@@ -16,8 +16,8 @@ The exported `SignalPeer` interface also accepts a host's own message stream ada
 For a runtime inside a worker, bind a private `MessagePort` to one namespace in the worker:
 
 ```ts
-import { createRuntime } from "@crvouga/mockingbird-service-livekit"
-import { hostSignalState } from "@crvouga/mockingbird-service-livekit/signal-state"
+import { createRuntime } from "@crvouga/emulates-service-livekit"
+import { hostSignalState } from "@crvouga/emulates-service-livekit/signal-state"
 
 const runtime = createRuntime()
 self.onmessage = ({ data }) => {
@@ -37,10 +37,10 @@ Await `server.close()`, close the state port, then terminate the worker when fin
 `createServer` from `./server` accepts a `signaling` option. It attaches `/rtc` WebSocket upgrades
 and `/rtc/validate` to the existing server port. Token refusal happens before the upgrade with
 HTTP 401. The query parameter `namespace` selects the namespace for browser WebSocket clients;
-Node callers can also use `x-mockingbird-namespace`.
+Node callers can also use `x-emulates-namespace`.
 
 ```ts
-import { createServer, type LiveKitServerOptions } from "@crvouga/mockingbird-service-livekit/server"
+import { createServer, type LiveKitServerOptions } from "@crvouga/emulates-service-livekit/server"
 
 export async function startFixture(signaling: NonNullable<LiveKitServerOptions["signaling"]>) {
   return createServer({ signaling })

@@ -1,5 +1,5 @@
 {
-  "name": "@crvouga/mockingbird-http-provider",
+  "name": "@crvouga/emulates-http-provider",
   "version": "0.0.0-development",
   "private": true,
   "description": "Portable vendor route primitives and SQLite-backed provider models.",
@@ -30,16 +30,16 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/crvouga-organization/mockingbird.git",
+    "url": "git+https://github.com/crvouga-organization/emulates.git",
     "directory": "packages/http/provider"
   },
-  "homepage": "https://github.com/crvouga-organization/mockingbird/tree/main/packages/http/provider#readme",
+  "homepage": "https://github.com/crvouga-organization/emulates/tree/main/packages/http/provider#readme",
   "keywords": [
-    "mockingbird",
+    "emulates",
     "form-urlencoded",
     "codec"
   ],
-  "mockingbird": {
+  "emulates": {
     "runtime": "portable",
     "layer": "http-provider"
   },
@@ -56,11 +56,11 @@
     "@types/react-dom": "19.3.0"
   },
   "dependencies": {
-    "@crvouga/mockingbird-openapi": "workspace:*",
-    "@crvouga/mockingbird-openapi-metadata": "workspace:*",
-    "@crvouga/mockingbird-service": "workspace:*",
-    "@crvouga/mockingbird-sqlite": "workspace:*",
-    "@crvouga/mockingbird-ui": "workspace:*",
+    "@crvouga/emulates-openapi": "workspace:*",
+    "@crvouga/emulates-openapi-metadata": "workspace:*",
+    "@crvouga/emulates-service": "workspace:*",
+    "@crvouga/emulates-sqlite": "workspace:*",
+    "@crvouga/emulates-ui": "workspace:*",
     "@gravity-ui/icons": "2.23.1",
     "@heroui/react": "3.2.7",
     "@heroui/styles": "3.2.7",

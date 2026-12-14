@@ -14,8 +14,8 @@ import {
   type UpstreamOptions,
   type WebhookEndpoint,
   type WebhookHub,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { type AccountConfig, AccountDirectory, validateAccounts } from "./accounts.js"
 import { seedSubscription } from "./admin-subscriptions.js"
 import { stripeCredential } from "./auth.js"
@@ -56,7 +56,7 @@ const API_ERROR = {
 const PERMISSION_ERROR = {
   error: {
     message:
-      "The provided key 'rk_test_*********' does not have the required permissions for this endpoint on account 'acct_mockingbird'.",
+      "The provided key 'rk_test_*********' does not have the required permissions for this endpoint on account 'acct_emulates'.",
     type: "invalid_request_error",
   },
 }
@@ -154,7 +154,7 @@ export type StripeRuntimeOptions = {
   seed?: number | string
   /** Prefix for all internal HTTP paths. Default /__admin. */
   adminPrefix?: string
-  /** Require `x-mockingbird-admin-key` on `/__admin/*`. */
+  /** Require `x-emulates-admin-key` on `/__admin/*`. */
   adminKey?: string
   /** Admin controls to boot with: clock, latency, faults, seed, a starting snapshot. */
   adminControls?: MockControls
@@ -215,7 +215,7 @@ export type StripeRuntime = ServiceRuntime<StripeAPI> & {
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
 const adminError = (status: number, message: string) =>
-  json(status, { error: { type: "mockingbird_admin", message } })
+  json(status, { error: { type: "emulates_admin", message } })
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
@@ -242,7 +242,7 @@ const guard = (run: () => Response): Response => {
 }
 
 /**
- * The Stripe mock with Mockingbird's full service contract: `/__admin/health`, `/__admin/*`, namespaces
+ * The Stripe mock with Emulates's full service contract: `/__admin/health`, `/__admin/*`, namespaces
  * by header, by `/__admin/ns/<name>` path prefix, or by API key (`PUT /__admin/credentials`), accounts
  * by key (`PUT /__admin/accounts`), clock control that drives renewals and expiries, fault
  * presets, and signed webhooks (`Stripe-Signature`) fanned out to every matching endpoint.

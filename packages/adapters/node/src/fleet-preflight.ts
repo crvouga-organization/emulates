@@ -6,9 +6,9 @@ import {
   normalizeIdBase,
   resolveAdminPrefix,
   upstreamRequest,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 import { checkSettings } from "./boot-settings.js"
-import type { MockingbirdConfig } from "./cli.js"
+import type { EmulatesConfig } from "./cli.js"
 import type { FleetOptions, FleetTarget } from "./fleet.js"
 import { validateCompatibilityTags } from "./fleet-archive.js"
 import { advertisedHttpBase, supportsPublicIngress } from "./fleet-proxy.js"
@@ -26,7 +26,7 @@ const destination = async (path: string): Promise<string> => {
 }
 
 /** Read-only validation/load phase. No target starts until every entry passes. */
-export async function preflightFleet(config: MockingbirdConfig, options: FleetOptions) {
+export async function preflightFleet(config: EmulatesConfig, options: FleetOptions) {
   if (
     options.readyFile &&
     options.connectionsFile &&
@@ -134,13 +134,13 @@ export async function preflightFleet(config: MockingbirdConfig, options: FleetOp
           createRequire(import.meta.url),
         ]) {
           try {
-            let directory = dirname(from.resolve(`@crvouga/mockingbird-service-${service}/server`))
+            let directory = dirname(from.resolve(`@crvouga/emulates-service-${service}/server`))
             for (;;) {
               try {
                 const manifest = JSON.parse(
                   await readFile(resolve(directory, "package.json"), "utf8"),
                 ) as { name?: string; version?: string }
-                if (manifest.name === `@crvouga/mockingbird-service-${service}`) {
+                if (manifest.name === `@crvouga/emulates-service-${service}`) {
                   packageVersion = manifest.version
                   break
                 }

@@ -1,5 +1,5 @@
-import { Collection, IdSequence } from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+import { Collection, IdSequence } from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 
 export type MetaEvent = {
   id: string
@@ -75,14 +75,14 @@ export class MetaState {
     }
     const fixtures: MarketingObject[] = [
       {
-        id: "cmp_mockingbird",
+        id: "cmp_emulates",
         kind: "campaign",
-        name: "Mockingbird launch",
+        name: "Emulates launch",
         status: "ACTIVE",
         objective: "OUTCOME_SALES",
       },
-      { id: "set_mockingbird", kind: "adset", name: "Synthetic audience", status: "ACTIVE" },
-      { id: "ad_mockingbird", kind: "ad", name: "Synthetic creative", status: "ACTIVE" },
+      { id: "set_emulates", kind: "adset", name: "Synthetic audience", status: "ACTIVE" },
+      { id: "ad_emulates", kind: "ad", name: "Synthetic creative", status: "ACTIVE" },
     ]
     for (const fixture of fixtures)
       if (!this.objects.has(fixture.id)) this.objects.insert(fixture.id, fixture)
@@ -92,14 +92,14 @@ export class MetaState {
       if (!this.insights.has(id))
         this.insights.insert(id, {
           id,
-          account_id: "act_mockingbird",
+          account_id: "act_emulates",
           date_start: date,
           date_stop: date,
-          campaign_id: "cmp_mockingbird",
-          campaign_name: "Mockingbird launch",
-          adset_id: "set_mockingbird",
+          campaign_id: "cmp_emulates",
+          campaign_name: "Emulates launch",
+          adset_id: "set_emulates",
           adset_name: "Synthetic audience",
-          ad_id: "ad_mockingbird",
+          ad_id: "ad_emulates",
           ad_name: "Synthetic creative",
           impressions: String(day * 100),
           clicks: String(day * 10),

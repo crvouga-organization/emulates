@@ -1,8 +1,8 @@
 import { AsyncLocalStorage } from "node:async_hooks"
 import { createHash, randomBytes, randomUUID } from "node:crypto"
-import type { OutboundPolicy, RequestLog } from "@crvouga/mockingbird-service"
-import { type Clock, normalizeControls, restoreClock } from "@crvouga/mockingbird-service"
-import type { MockingbirdConfig } from "./cli.js"
+import type { OutboundPolicy, RequestLog } from "@crvouga/emulates-service"
+import { type Clock, normalizeControls, restoreClock } from "@crvouga/emulates-service"
+import type { EmulatesConfig } from "./cli.js"
 import type { EndpointManifest, FleetChild } from "./fleet.js"
 import {
   type ArchiveCompatibilityPolicy,
@@ -32,7 +32,7 @@ const bootArchive = (value: unknown) =>
   !!value &&
   typeof value === "object" &&
   "format" in value &&
-  value.format === "mockingbird.boot/v1"
+  value.format === "emulates.boot/v1"
 
 export type Operation = {
   scope?: string[]
@@ -62,7 +62,7 @@ export type WorkloadAdapter = {
   resume?(context: WorkloadContext): Promise<void>
 }
 export type ScenarioBundle = {
-  format: "mockingbird.scenario/v1"
+  format: "emulates.scenario/v1"
   version: number
   description?: string
   services: Record<
@@ -108,7 +108,7 @@ type Point = {
 }
 type Context = {
   id: string
-  config: MockingbirdConfig
+  config: EmulatesConfig
   options: ManagementOptions
   children: Map<string, FleetChild>
   checkpoints: Map<string, Point>
@@ -133,7 +133,7 @@ export const fleetError = (status: number, message: string, extra: Record<string
     {
       ...extra,
       error: {
-        type: "mockingbird_admin",
+        type: "emulates_admin",
         code:
           (
             {
@@ -390,7 +390,7 @@ export class FleetManagement {
   private readonly topology = new Set<string>()
   private readonly privateRequests = new Map<string, string>()
   privateRequest(namespace: string, request: Request) {
-    const token = request.headers.get("x-mockingbird-initializer")
+    const token = request.headers.get("x-emulates-initializer")
     return (
       token !== null &&
       (this.privateRequests.get(namespace) === token ||
@@ -476,7 +476,7 @@ export class FleetManagement {
       return fleetError(409, "namespace lifecycle operation in progress", { namespace })
     if (
       this.lifecycle === "initializing" &&
-      request.headers.get("x-mockingbird-initializer") === this.initializationToken
+      request.headers.get("x-emulates-initializer") === this.initializationToken
     )
       return undefined
     if (this.lifecycle !== "ready" && this.lifecycle !== "starting")
@@ -489,7 +489,7 @@ export class FleetManagement {
       return fleetError(429, "maximum namespaces reached")
     const entry = this.remember(namespace)
     entry.activityAt = Date.now()
-    const expected = request.headers.get("x-mockingbird-generation")
+    const expected = request.headers.get("x-emulates-generation")
     if (
       !["GET", "HEAD", "OPTIONS"].includes(request.method) &&
       expected !== null &&
@@ -594,7 +594,7 @@ export class FleetManagement {
   private capability() {
     return {
       version: 1,
-      archiveFormat: "mockingbird.fleet/v1",
+      archiveFormat: "emulates.fleet/v1",
       archiveProtection: this.ctx.options.archiveProtection?.policy ?? { format: "none" },
       processId: this.ctx.id,
       authentication: ["admin-key", "scoped-credential"],
@@ -718,8 +718,8 @@ export class FleetManagement {
     action: string,
     path: string,
   ): string | Response {
-    const key = request.headers.get("x-mockingbird-admin-key")
-    const adminKey = this.ctx.config.adminKey ?? process.env.MOCKINGBIRD_ADMIN_KEY
+    const key = request.headers.get("x-emulates-admin-key")
+    const adminKey = this.ctx.config.adminKey ?? process.env.EMULATES_ADMIN_KEY
     if (key !== null && (adminKey === undefined || key !== adminKey)) {
       const credential = this.credentials.get(digest(key))
       if (credential && credential.expiresAt > Date.now()) {
@@ -753,8 +753,8 @@ export class FleetManagement {
     const methods = cors?.methods ?? ["GET", "POST", "DELETE", "OPTIONS"]
     const headers = cors?.headers ?? [
       "content-type",
-      "x-mockingbird-admin-key",
-      "x-mockingbird-namespace",
+      "x-emulates-admin-key",
+      "x-emulates-namespace",
       "idempotency-key",
       "last-event-id",
     ]
@@ -830,7 +830,7 @@ export class FleetManagement {
       namespace = /^\/fleet\/namespaces\/([^/]+)/.test(path)
         ? decodeURIComponent(path.split("/")[3] as string)
         : (url.searchParams.get("namespace") ??
-          request.headers.get("x-mockingbird-namespace") ??
+          request.headers.get("x-emulates-namespace") ??
           this.ctx.config.namespace ??
           "default")
     } catch {
@@ -949,7 +949,7 @@ export class FleetManagement {
               path,
               namespace,
               body,
-              caller === "admin" && (!member || request.headers.has("x-mockingbird-admin-key")),
+              caller === "admin" && (!member || request.headers.has("x-emulates-admin-key")),
             )) ?? (await fallback())
           if (operation) {
             operation.status = this.aborts.get(operation.id)?.signal.aborted
@@ -1037,7 +1037,7 @@ export class FleetManagement {
               await this.journalPhase(operation.id, "recovery-required")
               throw new Error("required terminal audit unavailable; recovery required")
             }
-            result.headers.set("x-mockingbird-operation-id", operation.id)
+            result.headers.set("x-emulates-operation-id", operation.id)
             this.emit(operation)
             if (
               result.ok &&
@@ -1627,7 +1627,7 @@ export class FleetManagement {
       checked(body, [])
       const bundle = this.ctx.options.scenarios?.[scenario[1] as string]
       if (
-        bundle?.format !== "mockingbird.scenario/v1" ||
+        bundle?.format !== "emulates.scenario/v1" ||
         !Number.isSafeInteger(bundle.version) ||
         bundle.version < 1
       )
@@ -1641,7 +1641,7 @@ export class FleetManagement {
           if (entry.protocol !== "http" || !child?.importCheckpoint)
             throw new Error(`scenario fixtures unsupported for ${name}`)
           await child.importCheckpoint(namespace, {
-            format: "mockingbird.snapshot/v1",
+            format: "emulates.snapshot/v1",
             service: name,
             records: entry.fixtures,
           })
@@ -1665,7 +1665,7 @@ export class FleetManagement {
           const fixtures = bundle.services[name]?.fixtures
           if (fixtures !== undefined) {
             if (!child.configure) throw new Error(`fixtures unsupported for ${name}`)
-            const document = { format: "mockingbird.snapshot/v1", service: name, records: fixtures }
+            const document = { format: "emulates.snapshot/v1", service: name, records: fixtures }
             await child.configure(namespace, { snapshot: document })
           }
         },
@@ -1705,7 +1705,7 @@ export class FleetManagement {
       const children = selected.length ? this.select({ services: selected }) : this.ctx.children
       this.scope(namespace, children)
       return Response.json({
-        format: "mockingbird.diagnostics/v1",
+        format: "emulates.diagnostics/v1",
         createdAt: new Date().toISOString(),
         processId: this.ctx.id,
         namespace,
@@ -2088,7 +2088,7 @@ export class FleetManagement {
       contents[namespace] = { clock: this.ctx.clock(namespace).state(), services }
     }
     return sealArchive({
-      format: "mockingbird.fleet/v1",
+      format: "emulates.fleet/v1",
       createdAt: new Date().toISOString(),
       sourceId: this.ctx.id,
       ...(this.ctx.options.archiveCompatibility
@@ -2249,7 +2249,7 @@ export class FleetManagement {
               signal,
               manifest: this.ctx.manifest(),
               connections,
-              headers: { "x-mockingbird-initializer": token, "x-mockingbird-namespace": namespace },
+              headers: { "x-emulates-initializer": token, "x-emulates-namespace": namespace },
             }),
             new Promise<never>((_, reject) =>
               signal.addEventListener(
@@ -2262,7 +2262,7 @@ export class FleetManagement {
         } catch (error) {
           throw Object.assign(
             new Error("application seed hook failed; recovery required", { cause: error }),
-            { code: "MOCKINGBIRD_WORKLOAD_UNCERTAIN" },
+            { code: "EMULATES_WORKLOAD_UNCERTAIN" },
           )
         } finally {
           this.privateRequests.delete(namespace)
@@ -2393,13 +2393,13 @@ export class FleetManagement {
 
 /**
  * The console page: React and HeroUI, server-rendered and hydrated, prebuilt in
- * `@crvouga/mockingbird-service` (src/ui/fleet-console.tsx). Imported on the first request for it,
+ * `@crvouga/emulates-service` (src/ui/fleet-console.tsx). Imported on the first request for it,
  * so the fleet never loads React otherwise.
  */
 const fleetConsole = async (prefix: string, dashboard?: string): Promise<string> => {
   const [{ fleetConsolePage }, { BUNDLE }] = await Promise.all([
-    import("@crvouga/mockingbird-service/ui"),
-    import("@crvouga/mockingbird-service/ui/client-bundle"),
+    import("@crvouga/emulates-service/ui"),
+    import("@crvouga/emulates-service/ui/client-bundle"),
   ])
   return fleetConsolePage(
     { base: `${prefix}/fleet`, ...(dashboard ? { dashboard } : {}) },

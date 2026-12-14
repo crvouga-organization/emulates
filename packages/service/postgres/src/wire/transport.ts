@@ -8,7 +8,7 @@
  *
  * @example
  * ```ts
- * import { createWireServer } from "@crvouga/mockingbird-service-postgres/transport";
+ * import { createWireServer } from "@crvouga/emulates-service-postgres/transport";
  *
  * const server = await createWireServer({ password: "secret" });
  * const toServer = new TransformStream<Uint8Array, Uint8Array>();
@@ -121,7 +121,7 @@ const durableOptions = (
   const options: DurableOptions = "write" in durable ? { storage: durable } : durable;
   if (typeof options.storage === "string") {
     throw new Error(
-      "createWireServer: durable storage must be a DurableStorage; a directory path needs serve() or fileStorage() from @crvouga/mockingbird-service-postgres/wire",
+      "createWireServer: durable storage must be a DurableStorage; a directory path needs serve() or fileStorage() from @crvouga/emulates-service-postgres/wire",
     );
   }
   return { ...options, storage: options.storage };

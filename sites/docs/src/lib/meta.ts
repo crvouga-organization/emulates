@@ -30,7 +30,7 @@ export function metaDescription(copy: string, max = META_DESCRIPTION_MAX): strin
 }
 
 /** The homepage `<title>`: what it is, in the words people search with, and real services. */
-export const HOME_TITLE = "Mockingbird · TypeScript emulators for Stripe, Postgres, S3 and Twilio"
+export const HOME_TITLE = "Emulates · TypeScript emulators for Stripe, Postgres, S3 and Twilio"
 
 /** The homepage meta description, and the default for a page that gives none. */
 export const HOME_DESCRIPTION = (services: number): string =>

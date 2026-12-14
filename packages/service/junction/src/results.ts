@@ -4,7 +4,7 @@ import {
   jsonRes,
   type OperationContext,
   opaqueToken,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 import { sourceMarkerOf } from "./markers.js"
 import { applySimulateTransition, requireOrder } from "./scheduling.js"
 import type { JunctionState, OrderRecord } from "./state.js"
@@ -81,7 +81,7 @@ const biomarkerLines = (
       timestamp: collected,
       reference_range: null,
       interpretation: flags.interpretation,
-      performing_laboratory: "Mockingbird Central Lab",
+      performing_laboratory: "Emulates Central Lab",
       source_sample_id: order.sample_id,
       notes: null,
       string_value: null,

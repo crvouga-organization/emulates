@@ -20,7 +20,7 @@ export function usageTransport(now: () => number) {
       scripts.delete(namespace)
     },
     async fetch(request: Request) {
-      const namespace = request.headers.get("x-mockingbird-namespace") ?? "default"
+      const namespace = request.headers.get("x-emulates-namespace") ?? "default"
       const path = new URL(request.url).pathname
       const weeklyReport = path === "/api/oauth/usage"
       if (request.method !== "GET" || (!weeklyReport && path !== "/backend-api/wham/usage"))

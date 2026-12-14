@@ -44,7 +44,7 @@ export type TraceEvent = {
   omitted: string[]
 }
 export type FleetTrace = {
-  format: "mockingbird.trace/v1"
+  format: "emulates.trace/v1"
   sourceProcess: string
   namespace: string
   baseline: FleetArchive
@@ -207,7 +207,7 @@ export class FleetObservations {
         failures.push({ kind: "leftover_work", service, diagnostics: d })
     }
     return {
-      format: "mockingbird.assertions/v1",
+      format: "emulates.assertions/v1",
       clean: failures.length === 0,
       namespace,
       baseline: id,
@@ -233,7 +233,7 @@ export class FleetObservations {
     if (this.traces.size >= 4 && !this.traces.has(namespace))
       throw new Error("trace capacity reached")
     const artifact: FleetTrace = {
-      format: "mockingbird.trace/v1",
+      format: "emulates.trace/v1",
       sourceProcess: this.processId,
       namespace,
       baseline: structuredClone(baseline),
@@ -438,7 +438,7 @@ export async function replayFleetTrace(
     verifyState?: () => boolean | Promise<boolean>
   } = {},
 ) {
-  if (trace?.format !== "mockingbird.trace/v1" || trace.sourceProcess === subject.manifest.id)
+  if (trace?.format !== "emulates.trace/v1" || trace.sourceProcess === subject.manifest.id)
     throw new Error("trace replay requires a separate explicitly selected synthetic fleet")
   validateArchive(trace.baseline)
   if (
@@ -568,8 +568,8 @@ export async function replayFleetTrace(
       ...(options.signal ? [options.signal] : []),
     ])
     const headers = new Headers(options.vendorHeaders)
-    headers.delete("x-mockingbird-admin-key")
-    headers.set("x-mockingbird-namespace", trace.namespace)
+    headers.delete("x-emulates-admin-key")
+    headers.set("x-emulates-namespace", trace.namespace)
     if (event.condition) headers.set("if-match", event.condition)
     if (event.contentType) headers.set("content-type", event.contentType)
     const response = await fetch(

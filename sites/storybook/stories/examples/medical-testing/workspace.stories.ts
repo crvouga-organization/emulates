@@ -31,7 +31,7 @@ let unmount: (() => void) | undefined
  * URL that only the docs site itself may fetch (`src/adapters/admin.ts`). Here it is answered with
  * an empty catalog, so the admin falls back to each emulator's own name.
  */
-const BRANDS = "https://mockingbird.codes/brands.json"
+const BRANDS = "https://emulates.dev/brands.json"
 const network = window.fetch.bind(window)
 window.fetch = Object.assign(
   (input: RequestInfo | URL, init?: RequestInit) =>
@@ -76,7 +76,7 @@ export const Example: StoryObj = workspace()
 /** The Emulators tab: the admin UI of every emulator behind the app. */
 export const Emulators: StoryObj = workspace(async (page) => {
   await tab(page, "emulators")
-  await page.find("[data-mockingbird-admin] *")
+  await page.find("[data-emulates-admin] *")
 })
 
 /** A sign-in code sent, then "Open Notifications": the Notifications tab on that email. */

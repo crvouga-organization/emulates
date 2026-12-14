@@ -1,12 +1,12 @@
 openapi: 3.1.0
 info:
-  title: Plane REST API (Mockingbird subset)
+  title: Plane REST API (Emulates subset)
   description: 'Stateful emulator subset of Plane''s public REST API v1 for one project: work items (cursor-paginated
     list, get, create, patch), comments, links, states, labels, cycles, work-item types, wiki pages, assets and installation tokens. Hand-authored from Plane''s API reference.
 
     '
   version: '1'
-  x-mockingbird-upstream:
+  x-emulates-upstream:
     note: https://developers.plane.so/api-reference
 servers:
 - url: https://api.plane.so
@@ -17,7 +17,7 @@ paths:
   /auth/o/token/:
     post:
       operationId: InstallationToken
-      x-mockingbird:
+      x-emulates:
         supported: true
         notes: "Best guess, not oracle-verified. See README wiki and installation fixtures."
         parity:
@@ -48,7 +48,7 @@ paths:
     - $ref: '#/components/parameters/Slug'
     get:
       operationId: ListWorkspacePages
-      x-mockingbird:
+      x-emulates:
         supported: true
         notes: "Best guess, not oracle-verified. See README wiki and installation fixtures."
         parity:
@@ -77,7 +77,7 @@ paths:
       schema: {type: string}
     get:
       operationId: GetWorkspacePage
-      x-mockingbird:
+      x-emulates:
         supported: true
         notes: "Best guess, not oracle-verified. See README wiki and installation fixtures."
         parity:
@@ -92,7 +92,7 @@ paths:
         '429': {description: Rate limited}
     put:
       operationId: ReplaceWorkspacePage
-      x-mockingbird:
+      x-emulates:
         supported: true
         notes: "Best guess, not oracle-verified. Wiki content and title replacement."
         parity:
@@ -116,7 +116,7 @@ paths:
         '429': {description: Rate limited}
     patch:
       operationId: UpdateWorkspacePage
-      x-mockingbird:
+      x-emulates:
         supported: true
         notes: "Best guess, not oracle-verified. See README wiki and installation fixtures."
         parity:
@@ -145,7 +145,7 @@ paths:
     - $ref: '#/components/parameters/ProjectId'
     get:
       operationId: ListProjectPages
-      x-mockingbird:
+      x-emulates:
         supported: true
         notes: "Best guess, not oracle-verified. See README wiki and installation fixtures."
         parity:
@@ -175,7 +175,7 @@ paths:
       schema: {type: string}
     get:
       operationId: GetProjectPage
-      x-mockingbird:
+      x-emulates:
         supported: true
         notes: "Best guess, not oracle-verified. See README wiki and installation fixtures."
         parity:
@@ -190,7 +190,7 @@ paths:
         '429': {description: Rate limited}
     put:
       operationId: ReplaceProjectPage
-      x-mockingbird:
+      x-emulates:
         supported: true
         notes: "Best guess, not oracle-verified. Wiki content and title replacement."
         parity:
@@ -214,7 +214,7 @@ paths:
         '429': {description: Rate limited}
     patch:
       operationId: UpdateProjectPage
-      x-mockingbird:
+      x-emulates:
         supported: true
         notes: "Best guess, not oracle-verified. See README wiki and installation fixtures."
         parity:
@@ -242,7 +242,7 @@ paths:
     - $ref: '#/components/parameters/Slug'
     get:
       operationId: ListCollections
-      x-mockingbird:
+      x-emulates:
         supported: true
         notes: "Best guess, not oracle-verified. See README wiki and installation fixtures."
         parity:
@@ -271,7 +271,7 @@ paths:
       schema: {type: string}
     get:
       operationId: ListCollectionPages
-      x-mockingbird:
+      x-emulates:
         supported: true
         notes: "Best guess, not oracle-verified. See README wiki and installation fixtures."
         parity:
@@ -300,7 +300,7 @@ paths:
       schema: {type: string}
     get:
       operationId: GetWorkspaceAsset
-      x-mockingbird:
+      x-emulates:
         supported: true
         notes: "Best guess, not oracle-verified. See README wiki and installation fixtures."
         parity:
@@ -322,7 +322,7 @@ paths:
       schema: {type: string}
     get:
       operationId: DownloadWorkspaceAsset
-      x-mockingbird:
+      x-emulates:
         supported: true
         notes: "Best guess, not oracle-verified. See README wiki and installation fixtures."
         parity:
@@ -344,7 +344,7 @@ paths:
     - $ref: '#/components/parameters/WorkItemId'
     get:
       operationId: ListAttachments
-      x-mockingbird:
+      x-emulates:
         supported: true
         notes: "Best guess, not oracle-verified; see README attachment contract."
         parity:
@@ -367,7 +367,7 @@ paths:
           description: Attachment response
     post:
       operationId: CreateAttachment
-      x-mockingbird:
+      x-emulates:
         supported: true
         notes: "Best guess, not oracle-verified; see README attachment contract."
         parity:
@@ -404,7 +404,7 @@ paths:
       schema: {type: string}
     patch:
       operationId: ConfirmAttachment
-      x-mockingbird:
+      x-emulates:
         supported: true
         notes: "Best guess, not oracle-verified; see README attachment contract."
         parity:
@@ -431,10 +431,10 @@ paths:
             schema:
               type: object
   /__admin/blobs/plane/uploads:
-    x-mockingbird-internal: true
+    x-emulates-internal: true
     post:
       operationId: UploadAttachment
-      x-mockingbird:
+      x-emulates:
         supported: true
         notes: "Best guess, not oracle-verified; see README attachment contract."
         parity:
@@ -459,7 +459,7 @@ paths:
     get:
       operationId: ListWorkItems
       description: Cursor-paginated work items (`cursor=<per_page>:<page>:<is_prev>`).
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -500,7 +500,7 @@ paths:
     post:
       operationId: CreateWorkItem
       description: Create a work item.
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -540,7 +540,7 @@ paths:
     get:
       operationId: GetWorkItem
       description: One work item.
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -558,7 +558,7 @@ paths:
     patch:
       operationId: UpdateWorkItem
       description: Partial update (the consumer sends `state` or `labels`).
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -590,7 +590,7 @@ paths:
     get:
       operationId: ListComments
       description: Comments on a work item.
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -617,7 +617,7 @@ paths:
     post:
       operationId: CreateComment
       description: Add a comment.
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -647,7 +647,7 @@ paths:
     get:
       operationId: ListLinks
       description: Links on a work item.
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -672,7 +672,7 @@ paths:
     post:
       operationId: CreateLink
       description: Attach a link (the same URL twice is a 400).
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -704,7 +704,7 @@ paths:
     get:
       operationId: ListStates
       description: The project's workflow states.
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -733,7 +733,7 @@ paths:
     get:
       operationId: ListLabels
       description: The project's labels.
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -758,7 +758,7 @@ paths:
     post:
       operationId: CreateLabel
       description: Create a label (a duplicate name is a 409 carrying the existing id).
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -796,7 +796,7 @@ paths:
     get:
       operationId: ListCycles
       description: Cycles, paginated except cycle_view=current (a bare array).
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -850,7 +850,7 @@ paths:
     post:
       operationId: CreateCycle
       description: Create a draft or a dated cycle in a UTC project.
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -888,13 +888,13 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: cycle
             missing: 00000000-0000-4000-8000-000000000000
     get:
       operationId: ListCycleWorkItems
       description: Paginated live work items assigned to the cycle.
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -916,7 +916,7 @@ paths:
     post:
       operationId: AddCycleWorkItems
       description: Add or move work items; unknown or foreign item ids are ignored.
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -945,7 +945,7 @@ paths:
     get:
       operationId: ListWorkItemTypes
       description: All work-item types for the project, as a bare array.
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -1001,7 +1001,7 @@ components:
       schema:
         type: string
         format: uuid
-        x-mockingbird-resource-ref:
+        x-emulates-resource-ref:
           type: work_item
           missing: 00000000-0000-4000-8000-000000000000
     PerPage:
@@ -1080,22 +1080,22 @@ components:
             - string
             - "null"
           format: uuid
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         type:
           type:
             - string
             - "null"
           format: uuid
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         id:
           type: string
           format: uuid
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: work_item
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         sequence_id:
           type: integer
@@ -1117,13 +1117,13 @@ components:
           - none
         state:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         labels:
           type: array
           items:
             type: string
-            x-mockingbird-volatile:
+            x-emulates-volatile:
               kind: id
         assignees:
           type: array
@@ -1145,7 +1145,7 @@ components:
           type:
           - string
           - 'null'
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         archived_at:
           type:
@@ -1169,7 +1169,7 @@ components:
           - 'null'
         created_at: &id008
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         updated_at: *id008
     State:
@@ -1185,10 +1185,10 @@ components:
         id:
           type: string
           format: uuid
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: state
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         name:
           type: string
@@ -1225,10 +1225,10 @@ components:
         id:
           type: string
           format: uuid
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: label
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         name:
           type: string
@@ -1259,7 +1259,7 @@ components:
         id:
           type: string
           format: uuid
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         comment_html:
           type: string
@@ -1269,7 +1269,7 @@ components:
           type: string
         issue:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         actor:
           type:
@@ -1293,7 +1293,7 @@ components:
         id:
           type: string
           format: uuid
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         url:
           type: string
@@ -1305,7 +1305,7 @@ components:
           type: object
         issue:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         project:
           type: string
@@ -1552,7 +1552,7 @@ components:
             - string
             - "null"
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: work_item_type
             missing: 00000000-0000-4000-8000-000000000000
         name:
@@ -1565,7 +1565,7 @@ components:
         state:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: state
             missing: 00000000-0000-4000-8000-000000000000
         labels:
@@ -1574,7 +1574,7 @@ components:
           items:
             type: string
             format: uuid
-            x-mockingbird-resource-ref:
+            x-emulates-resource-ref:
               type: label
               missing: 00000000-0000-4000-8000-000000000000
         priority:
@@ -1597,7 +1597,7 @@ components:
             - string
             - "null"
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: work_item_type
             missing: 00000000-0000-4000-8000-000000000000
         name:
@@ -1610,7 +1610,7 @@ components:
         state:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: state
             missing: 00000000-0000-4000-8000-000000000000
         labels:
@@ -1619,7 +1619,7 @@ components:
           items:
             type: string
             format: uuid
-            x-mockingbird-resource-ref:
+            x-emulates-resource-ref:
               type: label
               missing: 00000000-0000-4000-8000-000000000000
         priority:
@@ -1703,10 +1703,10 @@ components:
         id:
           type: string
           format: uuid
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: cycle
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         name: &a1
           type: string
@@ -1724,7 +1724,7 @@ components:
         workspace: *a1
         created_at: &a3
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         updated_at: *a3
         archived_at: *a2
@@ -1826,10 +1826,10 @@ components:
         id:
           type: string
           format: uuid
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: cycle_membership
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         cycle:
           type: string
@@ -1854,7 +1854,7 @@ components:
           items:
             type: string
             format: uuid
-            x-mockingbird-resource-ref:
+            x-emulates-resource-ref:
               type: work_item
               missing: 00000000-0000-4000-8000-000000000000
     CycleError:
@@ -1890,10 +1890,10 @@ components:
         id:
           type: string
           format: uuid
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: work_item_type
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         name:
           type: string
@@ -1916,11 +1916,11 @@ components:
           type: number
         created_at:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         updated_at:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         deleted_at:
           type:

@@ -6,5 +6,5 @@ import { dirname, join, resolve } from "node:path"
  */
 export function seedCachePath(gitCommonDir: string): string {
   const primaryRepository = dirname(resolve(gitCommonDir))
-  return join(dirname(primaryRepository), ".mockingbird-seed-main")
+  return join(dirname(primaryRepository), ".emulates-seed-main")
 }

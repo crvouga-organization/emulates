@@ -15,7 +15,7 @@
       "get": {
         "operationId": "GET /.well-known/openid-configuration",
         "summary": "GET /.well-known/openid-configuration",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -35,7 +35,7 @@
       "get": {
         "operationId": "GET /auth/authorize",
         "summary": "GET /auth/authorize",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -55,7 +55,7 @@
       "get": {
         "operationId": "GET /auth/keys",
         "summary": "GET /auth/keys",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -75,7 +75,7 @@
       "post": {
         "operationId": "POST /auth/authorize/callback",
         "summary": "POST /auth/authorize/callback",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -95,7 +95,7 @@
       "post": {
         "operationId": "POST /auth/revoke",
         "summary": "POST /auth/revoke",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -115,7 +115,7 @@
       "post": {
         "operationId": "POST /auth/token",
         "summary": "POST /auth/token",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,

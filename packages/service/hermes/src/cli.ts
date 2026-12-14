@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /// <reference types="node" />
-import { runCli, serveCommand } from "@crvouga/mockingbird-adapter-node"
+import { runCli, serveCommand } from "@crvouga/emulates-adapter-node"
 import { serveTarget } from "./server.js"
 
 const code = await runCli(
   {
-    bin: "mockingbird-hermes",
+    bin: "emulates-hermes",
     description: "Hermes peer-run API mock (WIP: synthetic run lifecycle)",
     commands: { serve: serveCommand(serveTarget) },
   },

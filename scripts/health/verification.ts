@@ -36,7 +36,7 @@ export async function readVerificationBlocker(runId: number): Promise<string | u
     .filter((entry) => entry.name === "junction-verify-report" && !entry.expired)
     .sort((a, b) => b.id - a.id)[0]
   if (!artifact) return undefined
-  const dir = mkdtempSync(join(tmpdir(), "mockingbird-verify-health-"))
+  const dir = mkdtempSync(join(tmpdir(), "emulates-verify-health-"))
   try {
     const proc = Bun.spawn(["gh", "api", `repos/${REPO}/actions/artifacts/${artifact.id}/zip`], {
       stdin: "ignore",

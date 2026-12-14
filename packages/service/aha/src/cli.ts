@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /// <reference types="node" />
-import { runCli, serveCommand } from "@crvouga/mockingbird-adapter-node"
+import { runCli, serveCommand } from "@crvouga/emulates-adapter-node"
 import { serveTarget } from "./server.js"
 
 const code = await runCli(
   {
-    bin: "mockingbird-aha",
+    bin: "emulates-aha",
     description: "stateful AHA at-home phlebotomy partner API mock",
     commands: { serve: serveCommand(serveTarget) },
   },

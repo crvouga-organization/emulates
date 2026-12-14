@@ -1,17 +1,17 @@
-# @crvouga/mockingbird-service-whoop
+# @crvouga/emulates-service-whoop
 
-> **WHOOP emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/whoop).
+> **WHOOP emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/whoop).
 
 WIP WHOOP v2 emulator for synthetic workout, sleep, recovery and cycle synchronization.
 
 ## Install
 
-`bun add @crvouga/mockingbird-service-whoop`
+`bun add @crvouga/emulates-service-whoop`
 
 ## Usage
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-whoop/server"
+import { createServer } from "@crvouga/emulates-service-whoop/server"
 
 // Test setup: a local WHOOP. The application's API base is its URL plus /developer.
 const server = await createServer()
@@ -26,7 +26,7 @@ const { records } = await response.json()
 await server.close()
 ```
 
-Run `mockingbird-whoop serve --port 12129`. Inject the local origin plus `/developer` as the consumer API base, and the origin alone as OAuth base. Consumer endpoint wiring is separate from this emulator.
+Run `emulates-whoop serve --port 12129`. Inject the local origin plus `/developer` as the consumer API base, and the origin alone as OAuth base. Consumer endpoint wiring is separate from this emulator.
 
 ## Routes and state
 

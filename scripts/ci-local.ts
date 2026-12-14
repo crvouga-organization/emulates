@@ -137,7 +137,7 @@ async function commitlintJob(): Promise<void> {
   finished.push({ label: "Commitlint", seconds: 0 })
 }
 
-console.log("mockingbird check:full")
+console.log("emulates check:full")
 console.log("Mirrors the PR gates (pr.yml, sql-verification.yml) and release checks (ci.yml).")
 if (process.platform !== "linux") {
   notes.push(`CI runs on ubuntu-latest; this host is ${process.platform}.`)

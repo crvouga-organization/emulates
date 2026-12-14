@@ -1,5 +1,5 @@
 {
-  "name": "@crvouga/mockingbird-example-fleet-reference",
+  "name": "@crvouga/emulates-example-fleet-reference",
   "version": "0.0.0-development",
   "private": true,
   "type": "module",
@@ -16,11 +16,11 @@
     "ioredis": "5.11.1"
   },
   "dependencies": {
-    "@crvouga/mockingbird-service-stripe": "workspace:*",
-    "@crvouga/mockingbird-service-postgres": "workspace:*",
-    "@crvouga/mockingbird-service-redis": "workspace:*"
+    "@crvouga/emulates-service-stripe": "workspace:*",
+    "@crvouga/emulates-service-postgres": "workspace:*",
+    "@crvouga/emulates-service-redis": "workspace:*"
   },
-  "mockingbird": {
+  "emulates": {
     "layer": "example",
     "runtime": "node"
   }

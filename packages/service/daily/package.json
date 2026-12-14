@@ -1,5 +1,5 @@
 {
-  "name": "@crvouga/mockingbird-service-daily",
+  "name": "@crvouga/emulates-service-daily",
   "version": "0.0.0-development",
   "description": "Stateful emulator of the Daily.co REST API: rooms, presence, eject, meeting tokens (minted and self-signed HS256, verified and decodable), meetings, and transcription/recording webhooks with transcripts written to S3 (JSON or Daily's WebVTT).",
   "license": "MIT",
@@ -30,7 +30,7 @@
     }
   },
   "bin": {
-    "mockingbird-daily": "./dist/cli.js"
+    "emulates-daily": "./dist/cli.js"
   },
   "publishConfig": {
     "access": "public",
@@ -38,12 +38,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/crvouga-organization/mockingbird.git",
+    "url": "git+https://github.com/crvouga-organization/emulates.git",
     "directory": "packages/service/daily"
   },
-  "homepage": "https://mockingbird.codes/services/daily",
+  "homepage": "https://emulates.dev/services/daily",
   "keywords": [
-    "mockingbird",
+    "emulates",
     "service",
     "daily",
     "daily.co",
@@ -58,7 +58,7 @@
     "typescript",
     "in-memory"
   ],
-  "mockingbird": {
+  "emulates": {
     "runtime": "portable",
     "entries": {
       "server": "node",
@@ -83,7 +83,7 @@
       "oracle": {
         "kind": "Live vendor API or sandbox",
         "command": "bun run parity:service -- daily",
-        "note": "Run from a Mockingbird checkout; credentials come only from .env.local or GitHub Actions secrets. Missing credentials exit 2."
+        "note": "Run from a Emulates checkout; credentials come only from .env.local or GitHub Actions secrets. Missing credentials exit 2."
       },
       "introspection": [
         "GET /__admin/health",
@@ -95,7 +95,7 @@
         "GET /__admin/faults/presets",
         "GET /__admin/ui"
       ],
-      "reporting": "https://github.com/crvouga-organization/mockingbird/blob/main/docs/REPORTING_ISSUES.md"
+      "reporting": "https://github.com/crvouga-organization/emulates/blob/main/docs/REPORTING_ISSUES.md"
     }
   },
   "scripts": {
@@ -111,24 +111,24 @@
     "pack:check": "bun ../../../scripts/pack-check.ts"
   },
   "dependencies": {
-    "@crvouga/mockingbird-runtime": "workspace:*",
-    "@crvouga/mockingbird-service-sqlite": "workspace:*",
+    "@crvouga/emulates-runtime": "workspace:*",
+    "@crvouga/emulates-service-sqlite": "workspace:*",
     "hono": "4.13.11"
   },
   "devDependencies": {
     "fast-check": "4.9.0",
-    "@crvouga/mockingbird-testing": "workspace:*",
-    "@crvouga/mockingbird-service-sqlite": "workspace:*",
-    "@crvouga/mockingbird-parity": "workspace:*",
-    "@crvouga/mockingbird-credentials": "workspace:*",
-    "@crvouga/mockingbird-openapi-codegen": "workspace:*",
-    "@crvouga/mockingbird-openapi-metadata": "workspace:*",
-    "@crvouga/mockingbird-core": "workspace:*",
-    "@crvouga/mockingbird-sqlite": "workspace:*",
-    "@crvouga/mockingbird-openapi": "workspace:*",
-    "@crvouga/mockingbird-service": "workspace:*",
-    "@crvouga/mockingbird-http-codec": "workspace:*",
-    "@crvouga/mockingbird-adapter-node": "workspace:*",
+    "@crvouga/emulates-testing": "workspace:*",
+    "@crvouga/emulates-service-sqlite": "workspace:*",
+    "@crvouga/emulates-parity": "workspace:*",
+    "@crvouga/emulates-credentials": "workspace:*",
+    "@crvouga/emulates-openapi-codegen": "workspace:*",
+    "@crvouga/emulates-openapi-metadata": "workspace:*",
+    "@crvouga/emulates-core": "workspace:*",
+    "@crvouga/emulates-sqlite": "workspace:*",
+    "@crvouga/emulates-openapi": "workspace:*",
+    "@crvouga/emulates-service": "workspace:*",
+    "@crvouga/emulates-http-codec": "workspace:*",
+    "@crvouga/emulates-adapter-node": "workspace:*",
     "@playwright/test": "1.65.0",
     "esbuild": "0.28.2"
   }

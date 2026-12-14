@@ -58,9 +58,9 @@ export interface Service {
   description: string
   keywords: string[]
   category: string
-  /** The vendor surface this emulator keeps in step, declared as `mockingbird.parity`. */
+  /** The vendor surface this emulator keeps in step, declared as `emulates.parity`. */
   parity: string
-  /** Editorially featured in the docs, declared as `mockingbird.featured`. */
+  /** Editorially featured in the docs, declared as `emulates.featured`. */
   featured: boolean
   kind: ServiceKind
   surfaces: {

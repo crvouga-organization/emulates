@@ -13,7 +13,7 @@ import { type Browser, chromium, type Page } from "@playwright/test"
 import { startStaticDocsServer } from "./static-server.ts"
 
 /** The admin UI loads brand marks from here, so the page has to be served from it too. */
-const ORIGIN = "https://mockingbird.codes"
+const ORIGIN = "https://emulates.dev"
 
 let server: ReturnType<typeof startStaticDocsServer>
 let browser: Browser

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict"
 import Stripe from "stripe"
 
-export const api = "https://fleet.mockingbird.codes"
+export const api = "https://fleet.emulates.dev"
 export const endpoint = `${api}/v1/fleets`
-export const namespace = "x-mockingbird-namespace"
+export const namespace = "x-emulates-namespace"
 export type Send = (url: string, init?: RequestInit) => Promise<Response>
 export type Fleet = {
   id: string
@@ -39,7 +39,7 @@ export async function create(send: Send) {
 }
 
 function fixture(send: Send, fleet: Fleet, ns: string) {
-  const stripe = new Stripe("sk_test_mockingbird", {
+  const stripe = new Stripe("sk_test_emulates", {
     host: new URL(fleet.urls.stripe).hostname,
     maxNetworkRetries: 0,
     httpClient: Stripe.createFetchHttpClient((url: string, init: RequestInit) => {
@@ -78,7 +78,7 @@ function fixture(send: Send, fleet: Fleet, ns: string) {
       assert.equal(data.length, count, "customer count")
       // Exercise the SDK-friendly header route against the same state as the returned URLs.
       const response = await send(`${api}/emails`, {
-        headers: { ...headers, "x-mockingbird-fleet": fleet.id, "x-mockingbird-service": "resend" },
+        headers: { ...headers, "x-emulates-fleet": fleet.id, "x-emulates-service": "resend" },
       })
       assert.equal(response.status, 200, "read synthetic email")
       assert.equal(

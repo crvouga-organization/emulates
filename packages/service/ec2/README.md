@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-ec2
+# @crvouga/emulates-service-ec2
 
-> **Amazon Elastic Compute Cloud emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/ec2).
+> **Amazon Elastic Compute Cloud emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/ec2).
 
 Transport scaffold for Amazon Elastic Compute Cloud. ESM; Node 22+ or Bun 1.2+.
 
@@ -8,7 +8,7 @@ Transport scaffold for Amazon Elastic Compute Cloud. ESM; Node 22+ or Bun 1.2+.
 
 ```ts
 import { DescribeInstancesCommand, EC2Client } from "@aws-sdk/client-ec2"
-import { createServer } from "@crvouga/mockingbird-service-ec2/server"
+import { createServer } from "@crvouga/emulates-service-ec2/server"
 
 // Test setup: the EC2 client your application already uses, pointed at the emulator.
 const server = await createServer()
@@ -44,7 +44,7 @@ No vendor operations are implemented. Requests fail explicitly with `UnknownOper
 ## Install
 
 ```sh
-bun add @crvouga/mockingbird-service-ec2
+bun add @crvouga/emulates-service-ec2
 ```
 
 ## API

@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-intercom
+# @crvouga/emulates-service-intercom
 
-> **Intercom emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/intercom).
+> **Intercom emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/intercom).
 
 Stateful emulator of the **Intercom REST API (version 2.11)** for test suites. It serves the calls
 our backend makes:
@@ -18,24 +18,24 @@ replies) send Intercom's `notification_event` webhooks, signed with
 `X-Hub-Signature: sha1=<hex HMAC-SHA1>`, to both of our receivers: the backend's
 `POST /messaging/webhook` and the EMR's `POST /v1/webhooks/intercom`.
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/intercom/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga/emulates/blob/main/packages/service/intercom/SUPPORT.md)
 - The contract (`openapi.yaml`) is trimmed from Intercom's published 2.11 reference to what our
   consumers use.
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-intercom
+npm install -D @crvouga/emulates-service-intercom
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-intercom serve`, `createServer` from `./server` (Node), or `createRuntime` with
+`npx emulates-intercom serve`, `createServer` from `./server` (Node), or `createRuntime` with
 any Fetch server.
 
 ## Usage
 
 ```bash
-npx mockingbird-intercom serve --port 8807 \
+npx emulates-intercom serve --port 8807 \
   --webhook-url http://127.0.0.1:3000/messaging/webhook \
   --emr-webhook-url http://127.0.0.1:4000/v1/webhooks/intercom \
   --webhook-secret "$INTERCOM_WEBHOOK_SECRET"
@@ -53,7 +53,7 @@ default.
 
 ```ts
 import { IntercomClient } from "intercom-client"
-import { createServer } from "@crvouga/mockingbird-service-intercom/server"
+import { createServer } from "@crvouga/emulates-service-intercom/server"
 
 const emulator = await createServer({
   webhooks: {
@@ -256,7 +256,7 @@ Fault presets (`POST /__admin/faults {"preset": "<name>", "count"?: n}`):
 
 ### Namespaces
 
-- the `x-mockingbird-namespace` header;
+- the `x-emulates-namespace` header;
 - a `/__admin/ns/<name>` prefix on `INTERCOM_API_BASE_URL`;
 - the access token: `PUT /__admin/credentials {"credentials": {"<INTERCOM_ACCESS_TOKEN>": "<namespace>"}}`.
 
@@ -295,4 +295,4 @@ never records message bodies or contact details.
 | `document`, `operationIds`, `supportedOperationIds` | values | The vendored OpenAPI contract and its operation ids. |
 | `createServer`, `serveTarget`, `DEFAULT_PORT` (`./server`) | Node | Serve over `node:http`; the `serve` CLI target (`--webhook-url`, `--webhook-events`, `--emr-webhook-url`, `--webhook-secret`, `--access-token`); port 8807. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga/emulates).

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { readFile } from "node:fs/promises"
-import { createRuntime } from "@crvouga/mockingbird-service"
+import { createRuntime } from "@crvouga/emulates-service"
 import { startFleet } from "./src/fleet.js"
 import { fleetConfigSchema, validateFleetConfig } from "./src/fleet-schema.js"
 

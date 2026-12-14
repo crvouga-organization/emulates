@@ -9,7 +9,7 @@ import {
   type MockControls,
   type RequestLog,
   type ServiceRuntime,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 import { document } from "./generated/openapi.js"
 import {
   type ActivityLogEntry,
@@ -77,7 +77,7 @@ export type FitbitRuntime = ServiceRuntime<FitbitAPI>
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 const adminError = (status: number, message: string) =>
-  jsonRes(status, { error: { type: "mockingbird_admin", message } })
+  jsonRes(status, { error: { type: "emulates_admin", message } })
 
 const adminRoutes = (runtime: FitbitRuntime): AdminRoutes => ({
   "GET /consent": ({ namespace }) =>

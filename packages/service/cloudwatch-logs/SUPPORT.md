@@ -1,4 +1,4 @@
-# Amazon CloudWatch Logs (Mockingbird subset) — operation support
+# Amazon CloudWatch Logs (Emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

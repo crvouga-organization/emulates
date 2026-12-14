@@ -30,7 +30,7 @@ export function holdFormPosts(emulator: Emulator): Emulator {
           "",
         )
         // The shared form-post page (`renderFormPostPage`) submits through this script.
-        .replace(/<script[^>]*>[^<]*MockingbirdFormPost[^<]*<\/script>/, "")
+        .replace(/<script[^>]*>[^<]*EmulatesFormPost[^<]*<\/script>/, "")
       return new Response(html, { status: response.status, headers: response.headers })
     },
   }

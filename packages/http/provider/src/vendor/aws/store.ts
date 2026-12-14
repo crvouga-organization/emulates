@@ -1,4 +1,4 @@
-/*! Adapted from vercel-labs/emulate (Apache-2.0), modified for Mockingbird. See port.json, LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
+/*! Adapted from vercel-labs/emulate (Apache-2.0), modified for Emulates. See port.json, LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
 import { Store, type Collection } from "../core/index.js";
 import type { S3Bucket, S3Object, SqsQueue, SqsMessage, IamUser, IamRole } from "./entities.js";
 

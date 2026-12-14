@@ -1,8 +1,8 @@
 /// <reference types="node" />
-import { type Listening, listen, type ServeTarget } from "@crvouga/mockingbird-adapter-node"
+import { type Listening, listen, type ServeTarget } from "@crvouga/emulates-adapter-node"
 import { createRuntime, type PrismRuntime, type PrismRuntimeOptions } from "./runtime.js"
 
-/** Port `mockingbird-prism serve` listens on when none is given. */
+/** Port `emulates-prism serve` listens on when none is given. */
 export const DEFAULT_PORT = 8825
 
 export type PrismServerOptions = PrismRuntimeOptions & {
@@ -70,6 +70,6 @@ export const serveTarget: ServeTarget = {
   },
   banner: () => [
     "auth: Authorization: Bearer <PRISM_API_KEY>, Accept: application/json;v=1",
-    "namespaces: x-mockingbird-namespace, /__admin/ns/<name>/…, or PUT /__admin/credentials {<api key>: <ns>}",
+    "namespaces: x-emulates-namespace, /__admin/ns/<name>/…, or PUT /__admin/credentials {<api key>: <ns>}",
   ],
 }

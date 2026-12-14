@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-paddle
+# @crvouga/emulates-service-paddle
 
-> **Paddle emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/paddle).
+> **Paddle emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/paddle).
 
 Stateful emulator of the **Paddle Billing** API for test suites. Customers, addresses, businesses,
 products and prices behave as Paddle's do (validation, `invalid_field` errors, `include=`,
@@ -11,18 +11,18 @@ checkout in one call, run a renewal, fail a payment**. Every change produces the
 would emit, listed at `GET /events` and delivered as a `Paddle-Signature` webhook that the
 official SDK's `paddle.webhooks.unmarshal` verifies.
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/paddle/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga/emulates/blob/main/packages/service/paddle/SUPPORT.md)
 - `openapi.yaml` is hand-authored from Paddle's API reference and the wire types of
   `@paddle/paddle-node-sdk@3.10.0`.
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-paddle
+npm install -D @crvouga/emulates-service-paddle
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-paddle serve`, `createServer` from `./server` (Node), or `createRuntime` with
+`npx emulates-paddle serve`, `createServer` from `./server` (Node), or `createRuntime` with
 any Fetch server.
 
 ## Usage
@@ -32,7 +32,7 @@ the emulator by passing the emulator's URL as the environment. Give the app the 
 secret as `--webhook-secret`.
 
 ```bash
-npx mockingbird-paddle serve --port 8795 --fixtures \
+npx emulates-paddle serve --port 8795 --fixtures \
   --webhook-url http://127.0.0.1:3000/webhooks/paddle \
   --webhook-secret "$PADDLE_WEBHOOK_SECRET" \
   --payment-link https://pay.example.com/checkout
@@ -40,7 +40,7 @@ PADDLE_API_BASE_URL=http://127.0.0.1:8795 node app.js
 ```
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-paddle/server"
+import { createServer } from "@crvouga/emulates-service-paddle/server"
 import { type Environment, Paddle } from "@paddle/paddle-node-sdk"
 
 const emulator = await createServer({ paymentLink: "https://pay.example.com/checkout" })
@@ -74,7 +74,7 @@ await emulator.close()
 With `fixtures: true` the catalog is already seeded, and one admin call completes a checkout:
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-paddle/server"
+import { createServer } from "@crvouga/emulates-service-paddle/server"
 import { type Environment, Paddle } from "@paddle/paddle-node-sdk"
 
 const emulator = await createServer({ fixtures: true })
@@ -198,7 +198,7 @@ answers 500 `internal_error`), `bad_gateway_html` (reads answer a 502 HTML page)
 
 `new Paddle(key)` cannot add a namespace header on its own (it can with `customHeaders`), so
 map API keys to namespaces: `PUT /__admin/credentials {"credentials": {"<PADDLE_API_KEY>":
-"<namespace>"}}`. Also `x-mockingbird-namespace`, or a `/__admin/ns/<name>` prefix on the base URL
+"<namespace>"}}`. Also `x-emulates-namespace`, or a `/__admin/ns/<name>` prefix on the base URL
 (`meta.pagination.next` keeps it).
 
 ### Deliberately not modelled
@@ -267,7 +267,7 @@ renewal, and refund → approval → transaction readback, including webhook con
 - Transaction and subscription status filters validate every comma-separated value against
   their documented enums ([transactions](https://developer.paddle.com/api-reference/transactions/list-transactions),
   [subscriptions](https://developer.paddle.com/api-reference/subscriptions/list-subscriptions)).
-  The [sandbox comparison](https://github.com/crvouga-organization/mockingbird/actions/runs/49255140830)
+  The [sandbox comparison](https://github.com/crvouga-organization/emulates/actions/runs/49255140830)
   returned 400 [`invalid_field`](https://developer.paddle.com/errors/shared/invalid_field)
   for invalid transactions and 400 [`bad_request`](https://developer.paddle.com/errors/shared/bad_request)
   for invalid subscriptions and negative or fractional page sizes. Zero selects the
@@ -306,4 +306,4 @@ fixtures and an external checkout/renewal driver.
 | `document`, `operationIds`, `supportedOperationIds` | values | The vendored OpenAPI contract and its operation ids. |
 | `createServer`, `serveTarget`, `DEFAULT_PORT` (`./server`) | Node | Serve over `node:http`; the `serve` CLI target (`--webhook-url`, `--webhook-secret`, `--payment-link`, `--fixtures`); port 8795. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga/emulates).

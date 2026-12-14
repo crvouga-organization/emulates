@@ -5,7 +5,7 @@ import {
   ReceiveMessageCommand,
   SQSClient,
 } from "@aws-sdk/client-sqs"
-import { awsMd5 } from "@crvouga/mockingbird-service"
+import { awsMd5 } from "@crvouga/emulates-service"
 import { createServer } from "./src/server.js"
 
 // The AWS query protocol (form-encoded `Action=…`, XML answers) that older SDKs still speak.

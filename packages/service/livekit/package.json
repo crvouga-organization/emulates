@@ -1,5 +1,5 @@
 {
-  "name": "@crvouga/mockingbird-service-livekit",
+  "name": "@crvouga/emulates-service-livekit",
   "version": "0.0.0-development",
   "description": "Stateful LiveKit emulator with Twirp room APIs, JWT grants, participants, data, SIP/egress controls, and signed webhooks.",
   "license": "MIT",
@@ -35,7 +35,7 @@
     }
   },
   "bin": {
-    "mockingbird-livekit": "./dist/cli.js"
+    "emulates-livekit": "./dist/cli.js"
   },
   "publishConfig": {
     "access": "public",
@@ -43,12 +43,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/crvouga-organization/mockingbird.git",
+    "url": "git+https://github.com/crvouga-organization/emulates.git",
     "directory": "packages/service/livekit"
   },
-  "homepage": "https://mockingbird.codes/services/livekit",
+  "homepage": "https://emulates.dev/services/livekit",
   "keywords": [
-    "mockingbird",
+    "emulates",
     "livekit",
     "video",
     "voice",
@@ -61,7 +61,7 @@
     "typescript",
     "in-memory"
   ],
-  "mockingbird": {
+  "emulates": {
     "runtime": "portable",
     "entries": {
       "server": "node",
@@ -85,7 +85,7 @@
       "oracle": {
         "kind": "Live vendor API or sandbox",
         "command": "bun run parity:service -- livekit",
-        "note": "Run from a Mockingbird checkout; credentials come only from .env.local or GitHub Actions secrets. Missing credentials exit 2."
+        "note": "Run from a Emulates checkout; credentials come only from .env.local or GitHub Actions secrets. Missing credentials exit 2."
       },
       "introspection": [
         "GET /__admin/health",
@@ -97,7 +97,7 @@
         "GET /__admin/faults/presets",
         "GET /__admin/ui"
       ],
-      "reporting": "https://github.com/crvouga-organization/mockingbird/blob/main/docs/REPORTING_ISSUES.md"
+      "reporting": "https://github.com/crvouga-organization/emulates/blob/main/docs/REPORTING_ISSUES.md"
     }
   },
   "scripts": {
@@ -113,21 +113,21 @@
     "pack:check": "bun ../../../scripts/pack-check.ts"
   },
   "dependencies": {
-    "@crvouga/mockingbird-runtime": "workspace:*",
-    "@crvouga/mockingbird-service-sqlite": "workspace:*",
+    "@crvouga/emulates-runtime": "workspace:*",
+    "@crvouga/emulates-service-sqlite": "workspace:*",
     "@livekit/protocol": "1.50.4",
     "ws": "8.23.0"
   },
   "devDependencies": {
-    "@crvouga/mockingbird-adapter-node": "workspace:*",
-    "@crvouga/mockingbird-core": "workspace:*",
-    "@crvouga/mockingbird-openapi": "workspace:*",
-    "@crvouga/mockingbird-openapi-codegen": "workspace:*",
-    "@crvouga/mockingbird-openapi-metadata": "workspace:*",
-    "@crvouga/mockingbird-parity": "workspace:*",
-    "@crvouga/mockingbird-service": "workspace:*",
-    "@crvouga/mockingbird-sqlite": "workspace:*",
-    "@crvouga/mockingbird-testing": "workspace:*",
+    "@crvouga/emulates-adapter-node": "workspace:*",
+    "@crvouga/emulates-core": "workspace:*",
+    "@crvouga/emulates-openapi": "workspace:*",
+    "@crvouga/emulates-openapi-codegen": "workspace:*",
+    "@crvouga/emulates-openapi-metadata": "workspace:*",
+    "@crvouga/emulates-parity": "workspace:*",
+    "@crvouga/emulates-service": "workspace:*",
+    "@crvouga/emulates-sqlite": "workspace:*",
+    "@crvouga/emulates-testing": "workspace:*",
     "fast-check": "4.9.0",
     "livekit-server-sdk": "2.19.1",
     "livekit-reconciliation": "npm:livekit-server-sdk@2.19.0",

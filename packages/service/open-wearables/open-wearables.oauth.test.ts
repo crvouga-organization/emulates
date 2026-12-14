@@ -92,7 +92,7 @@ test("pairing filters providers and invalid or cancelled consent cannot mutate c
 
 test("consent expiry and namespace isolation prevent unintended connections", async () => {
   const runtime = createRuntime()
-  const namespaced = { ...headers, "x-mockingbird-namespace": "branch" }
+  const namespaced = { ...headers, "x-emulates-namespace": "branch" }
   const user = await (
     await runtime.fetch(
       new Request("https://wearables.test/api/v1/users", {

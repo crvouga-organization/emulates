@@ -1,5 +1,5 @@
-import { requestBaseUrl } from "@crvouga/mockingbird-core"
-import { escapeHtml, renderDocument } from "@crvouga/mockingbird-ui/document"
+import { requestBaseUrl } from "@crvouga/emulates-core"
+import { escapeHtml, renderDocument } from "@crvouga/emulates-ui/document"
 import { type AdminClient, loadAdminClient } from "./admin-client.js"
 import type { AdminRoutes } from "./control.js"
 import { ADMIN_BRANDS_PATH, ADMIN_KEY_HEADER, ADMIN_PREFIX } from "./control.js"
@@ -25,9 +25,9 @@ export type AdminBrand = {
  * defines it from `sites/docs/src/data/brands.json` and the logo file; unbundled (tests,
  * source checkouts) it is absent and the admin shows no chip.
  */
-declare const __MOCKINGBIRD_ADMIN_BRAND__: AdminBrand | undefined
+declare const __EMULATES_ADMIN_BRAND__: AdminBrand | undefined
 const EMBEDDED_BRAND: AdminBrand | undefined =
-  typeof __MOCKINGBIRD_ADMIN_BRAND__ === "object" ? __MOCKINGBIRD_ADMIN_BRAND__ : undefined
+  typeof __EMULATES_ADMIN_BRAND__ === "object" ? __EMULATES_ADMIN_BRAND__ : undefined
 
 /**
  * A brand record, or a function that produces one on the first request for it. A packaged
@@ -65,12 +65,12 @@ const adminDocument = (client: AdminClient, service: string, adminPrefix: string
     brandsUrl: `${adminPrefix}${ADMIN_BRANDS_PATH}`,
     service,
   })
-  // The same document head as every Mockingbird page (title suffix, favicon, color scheme). The
+  // The same document head as every Emulates page (title suffix, favicon, color scheme). The
   // client bundle brings the design system's stylesheet itself, so only the root's height is here.
   return renderDocument({
     title: `${service} admin`,
-    css: "html,body,[data-mockingbird-root],#admin-root{min-height:100%}body{margin:0}",
-    body: `<main id="admin-root" data-mockingbird-admin data-admin-ui-library="heroui" data-service="${name}"><noscript>Enable JavaScript to use administration.</noscript></main>${script}`,
+    css: "html,body,[data-emulates-root],#admin-root{min-height:100%}body{margin:0}",
+    body: `<main id="admin-root" data-emulates-admin data-admin-ui-library="heroui" data-service="${name}"><noscript>Enable JavaScript to use administration.</noscript></main>${script}`,
   })
 }
 

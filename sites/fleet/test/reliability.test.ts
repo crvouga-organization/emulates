@@ -24,7 +24,7 @@ test("stalled and oversized streams are cancelled without waiting for the produc
 
 test("rollout waits through transient errors and stale revisions using only health GETs", async () => {
   const respond = (revision: string) =>
-    Response.json({ ok: true }, { headers: { "x-mockingbird-revision": revision } })
+    Response.json({ ok: true }, { headers: { "x-emulates-revision": revision } })
   const replies = [undefined, new Response(null, { status: 503 }), respond("old"), respond("new")]
   const delays: number[] = []
   const requests: unknown[] = []

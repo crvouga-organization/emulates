@@ -2,7 +2,7 @@ import {
   type RuntimeOptions,
   type ServiceRuntime,
   createRuntime as serviceRuntime,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 import { APPLE_NAMESPACE, AppleAPI, type AppleAPIOptions, document } from "./index.js"
 export type AppleRuntimeOptions = Pick<
   RuntimeOptions<AppleAPI>,

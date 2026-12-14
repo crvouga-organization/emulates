@@ -1,10 +1,10 @@
-import { mediaTypeOf } from "@crvouga/mockingbird-http-codec"
+import { mediaTypeOf } from "@crvouga/emulates-http-codec"
 import {
   deref,
   resolveSchema,
   type SchemaObject,
   validateValue,
-} from "@crvouga/mockingbird-openapi"
+} from "@crvouga/emulates-openapi"
 import type { OperationContext } from "./service.js"
 
 /**

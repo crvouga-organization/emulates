@@ -46,7 +46,7 @@ type Envelope<T> = { data: T; error: string | null; success: boolean }
 export const consumer = (
   send: Transport = (request) => fetch(request),
   baseUrl = "http://mosaic.local",
-  headers: HeadersInit = { ApiKey: "mockingbird" },
+  headers: HeadersInit = { ApiKey: "emulates" },
 ) => {
   const request = (
     path: string,

@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-pharmetika
+# @crvouga/emulates-service-pharmetika
 
-> **Pharmetika emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/pharmetika).
+> **Pharmetika emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/pharmetika).
 
 Stateful emulator of the **Pharmetika** compounding-pharmacy provider portal for test suites:
 clinic and patient lookup, patient create, medication-order validate / EPCS prepare / submit /
@@ -8,7 +8,7 @@ lookup, the v7 cancel, the medication-template catalog, and the status webhooks 
 posts back. Orders move only when a test says so (an admin transition or an auto-advance path on
 the emulator clock).
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/pharmetika/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga/emulates/blob/main/packages/service/pharmetika/SUPPORT.md)
 - The vendor publishes no spec: the contract (`openapi.yaml`) is hand-authored from the wire
   shapes our consumer reads and writes (`pharmetika-fulfillment.adapter.ts`,
   `pharmetika-live.client.ts`, and the bodies recorded in the adapter's spec).
@@ -20,11 +20,11 @@ the emulator clock).
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-pharmetika
+npm install -D @crvouga/emulates-service-pharmetika
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-pharmetika serve`, `createServer` from `./server` (Node), or `createRuntime` with
+`npx emulates-pharmetika serve`, `createServer` from `./server` (Node), or `createRuntime` with
 any Fetch server.
 
 ## Usage
@@ -35,14 +35,14 @@ with `--api-token`). Set `PHARMETIKA_WEBHOOK_SECRET` in the app and pass the sam
 `PHARMETIKA_CLINIC_NAME=Acme` picks the seeded clinic.
 
 ```bash
-npx mockingbird-pharmetika serve --port 8801 \
+npx emulates-pharmetika serve --port 8801 \
   --webhook-url http://127.0.0.1:3000/prescriptions/webhooks/pharmetika \
   --webhook-secret "$PHARMETIKA_WEBHOOK_SECRET" \
   --auto-advance "2000:data_entry,shipped,completed"
 ```
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-pharmetika/server"
+import { createServer } from "@crvouga/emulates-service-pharmetika/server"
 
 // Test setup: a local Pharmetika that posts its status webhooks to the app.
 const server = await createServer({
@@ -158,7 +158,7 @@ Fault presets (`POST /__admin/faults {"preset": "<name>", "count"?: n}`; `GET /_
 ### Namespaces
 
 Our backend's `fetch` cannot add headers, so a namespace can be chosen three ways:
-`x-mockingbird-namespace`, a `/__admin/ns/<name>` prefix on `PHARMETIKA_API_URL`, or by credential:
+`x-emulates-namespace`, a `/__admin/ns/<name>` prefix on `PHARMETIKA_API_URL`, or by credential:
 `PUT /__admin/credentials {"credentials": {"<PHARMETIKA_API_TOKEN>": "<namespace>"}}` (the Basic
 username works the same way for the catalog client).
 
@@ -189,4 +189,4 @@ username works the same way for the catalog client).
 | `document`, `operationIds`, `supportedOperationIds` | values | The vendored OpenAPI contract and its operation ids. |
 | `createServer`, `serveTarget`, `DEFAULT_PORT` (`./server`) | Node | Serve over `node:http` (auto-advance ticks every 100 ms); the `serve` CLI target; port 8801. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga/emulates).

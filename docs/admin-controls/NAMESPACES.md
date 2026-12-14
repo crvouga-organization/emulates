@@ -8,7 +8,7 @@ A namespace is an isolation key that lets parallel test workers share one emulat
 
 | Carrier | How |
 | --- | --- |
-| Request header | `x-mockingbird-namespace: <key>` |
+| Request header | `x-emulates-namespace: <key>` |
 | Base URL | `<origin>/__admin/ns/<key>/…`, for SDKs that only take a base URL |
 | Vendor credential | `PUT /__admin/credentials` maps a credential to a key, for SDKs that take neither |
 | Admin API | `?namespace=<key>` or the header on any admin route · `GET /__admin/namespaces` · `DELETE /__admin/namespaces/<key>` |
@@ -28,15 +28,15 @@ Every screen shares the header **Namespace** select. It lists keys that already 
 **By header.** Any client that can set a header:
 
 ```bash
-curl localhost:8787/v1/customers -H 'x-mockingbird-namespace: worker-3' \
-  -H 'authorization: Bearer sk_test_mockingbird'
+curl localhost:8787/v1/customers -H 'x-emulates-namespace: worker-3' \
+  -H 'authorization: Bearer sk_test_emulates'
 ```
 
 **By base URL.** Put the key in the path and hand that to the SDK as its base URL. The prefix is removed before the request reaches the emulator:
 
 ```bash
 curl localhost:8787/__admin/ns/worker-3/v1/customers \
-  -H 'authorization: Bearer sk_test_mockingbird'
+  -H 'authorization: Bearer sk_test_emulates'
 ```
 
 **By credential.** Map a vendor credential to a key once; every request that carries the credential then lands in that namespace:
@@ -54,7 +54,7 @@ When more than one is present, the header wins over the base URL, and both win o
 
 ## Admin API
 
-Every admin route acts on one namespace: the one named by `?namespace=<key>`, else by the `x-mockingbird-namespace` header, else `default`.
+Every admin route acts on one namespace: the one named by `?namespace=<key>`, else by the `x-emulates-namespace` header, else `default`.
 
 ### `GET /__admin/namespaces`
 
@@ -140,7 +140,7 @@ runtime.instance("worker-3")        // the emulator instance behind a key, creat
 runtime.namespaces()                // ["default", "worker-3"]
 await runtime.dropNamespace("worker-3")
 runtime.credentials.set("sk_test_a", "worker-3")
-runtime.headers({ namespace: "worker-3" }) // { "x-mockingbird-namespace": "worker-3" }
+runtime.headers({ namespace: "worker-3" }) // { "x-emulates-namespace": "worker-3" }
 ```
 
 ## What a namespace owns

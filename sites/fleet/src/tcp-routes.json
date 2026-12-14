@@ -1,5 +1,5 @@
 {
-  "host": "db.mockingbird.codes",
+  "host": "db.emulates.dev",
   "listeners": [
     { "service": "postgres", "protocol": "postgres", "port": 5432, "starttls": "postgres" }
   ]

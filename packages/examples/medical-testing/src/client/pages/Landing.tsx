@@ -1,4 +1,4 @@
-import { CenteredCard } from "@crvouga/mockingbird-ui/react"
+import { CenteredCard } from "@crvouga/emulates-ui/react"
 import {
   Alert,
   Button,

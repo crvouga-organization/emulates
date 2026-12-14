@@ -8,4 +8,4 @@ trap 'rm -rf "$legacy"' EXIT
 git archive "$base:packages/service/core/src" | tar -x -C "$legacy"
 git show "$base:packages/adapters/fleet/src/persistence.ts" > "$legacy/persistence.ts"
 git show "$base:packages/adapters/fleet/src/settings.ts" > "$legacy/settings.ts"
-MOCKINGBIRD_LEGACY_READER="$legacy" bun test ./sites/fleet/test/local.test.ts -t "all public runtimes"
+EMULATES_LEGACY_READER="$legacy" bun test ./sites/fleet/test/local.test.ts -t "all public runtimes"

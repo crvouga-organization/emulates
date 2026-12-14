@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { createServer as twilio } from "@crvouga/mockingbird-service-twilio/server"
+import { createServer as twilio } from "@crvouga/emulates-service-twilio/server"
 import { createNotificationHarness } from "./src/index.js"
 import { adminGateway, createServer, type NotificationServer } from "./src/server.js"
 
@@ -17,8 +17,8 @@ const emulator = (seen: Seen[]) => async (request: Request) => {
   seen.push({
     method: request.method,
     url: `${url.pathname}${url.search}`,
-    key: request.headers.get("x-mockingbird-admin-key"),
-    namespace: request.headers.get("x-mockingbird-namespace"),
+    key: request.headers.get("x-emulates-admin-key"),
+    namespace: request.headers.get("x-emulates-namespace"),
     body: request.method === "GET" ? "" : await request.text(),
   })
   if (url.pathname === "/__admin/health") return Response.json({ status: "ok", service: "ledger" })
@@ -62,7 +62,7 @@ describe("admin gateway", () => {
     // Writes pass through: only the harness's own routes are read-only.
     const reset = await get(harness, "/admin/apis/card-vault/reset?hard=1", {
       method: "POST",
-      headers: { "content-type": "application/json", "x-mockingbird-namespace": "run-7" },
+      headers: { "content-type": "application/json", "x-emulates-namespace": "run-7" },
       body: JSON.stringify({ keep: ["plans"] }),
     })
     expect(reset.status).toBe(201)
@@ -92,7 +92,7 @@ describe("admin gateway", () => {
     await get(harness, "/admin/apis/vault/state")
     expect(seen.at(-1)?.key).toBe("vault-key")
     await get(harness, "/admin/apis/vault/state", {
-      headers: { "x-mockingbird-admin-key": "typed-by-viewer" },
+      headers: { "x-emulates-admin-key": "typed-by-viewer" },
     })
     expect(seen.at(-1)?.key).toBe("typed-by-viewer")
     harness.close()
@@ -124,11 +124,11 @@ describe("admin gateway", () => {
     const source = await script.text()
     expect(source.length).toBeGreaterThan(100_000)
     // Booleans, so a failure does not print the megabyte it looked in.
-    expect(source.includes("MockingbirdAdmin")).toBe(true)
+    expect(source.includes("EmulatesAdmin")).toBe(true)
     expect(source.trimStart().startsWith("<script")).toBe(false)
     // The page mounts it itself, with the config from /api/admin.
     expect(source.trimEnd().endsWith("</script>")).toBe(false)
-    expect(source.includes('MockingbirdAdmin.mount(document.getElementById("admin-root")')).toBe(
+    expect(source.includes('EmulatesAdmin.mount(document.getElementById("admin-root")')).toBe(
       false,
     )
     expect((await get(harness, "/admin/ui.js", { method: "POST" })).status).toBe(405)

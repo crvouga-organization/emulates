@@ -1,10 +1,10 @@
 import { createConnection, createServer } from "node:net"
-import type { ConfigService, FleetChild } from "@crvouga/mockingbird-adapter-node"
+import type { ConfigService, FleetChild } from "@crvouga/emulates-adapter-node"
 import {
   matchNamespacePath,
   normalizeBootControls,
   resolveAdminPrefix,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 import { createRedis, type Redis } from "./engine.ts"
 import { RespParser } from "./protocol.ts"
 import { createRespServer, type RespServerOptions } from "./transport.ts"

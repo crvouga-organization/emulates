@@ -1,5 +1,5 @@
 {
-  "name": "@crvouga/mockingbird-service-pgbouncer",
+  "name": "@crvouga/emulates-service-pgbouncer",
   "version": "0.0.0-development",
   "description": "PgBouncer transaction-pooling proxy emulator (pool_mode=transaction, PostgreSQL protocol 3.0) in front of a real or emulated PostgreSQL: bounded per-(user, database) pools, session-state leaks between clients, query_wait_timeout and CancelRequest translation.",
   "license": "MIT",
@@ -29,12 +29,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/crvouga-organization/mockingbird.git",
+    "url": "git+https://github.com/crvouga-organization/emulates.git",
     "directory": "packages/service/pgbouncer"
   },
-  "homepage": "https://mockingbird.codes/services/pgbouncer",
+  "homepage": "https://emulates.dev/services/pgbouncer",
   "keywords": [
-    "mockingbird",
+    "emulates",
     "pgbouncer",
     "postgres",
     "postgresql",
@@ -46,7 +46,7 @@
     "typescript",
     "in-memory"
   ],
-  "mockingbird": {
+  "emulates": {
     "runtime": "portable",
     "entries": {
       "proxy": "node"
@@ -69,13 +69,13 @@
       "oracle": {
         "kind": "Live vendor API or sandbox",
         "command": "bun run parity:service -- pgbouncer",
-        "note": "Run from a Mockingbird checkout; credentials come only from .env.local or GitHub Actions secrets. Missing credentials exit 2."
+        "note": "Run from a Emulates checkout; credentials come only from .env.local or GitHub Actions secrets. Missing credentials exit 2."
       },
       "introspection": [
         "README.md public test controls",
         "SUPPORT.md compatibility and divergence evidence"
       ],
-      "reporting": "https://github.com/crvouga-organization/mockingbird/blob/main/docs/REPORTING_ISSUES.md"
+      "reporting": "https://github.com/crvouga-organization/emulates/blob/main/docs/REPORTING_ISSUES.md"
     }
   },
   "scripts": {
@@ -88,11 +88,11 @@
     "parity": "bun scripts/parity.ts"
   },
   "dependencies": {
-    "@crvouga/mockingbird-runtime": "workspace:*"
+    "@crvouga/emulates-runtime": "workspace:*"
   },
   "devDependencies": {
-    "@crvouga/mockingbird-credentials": "workspace:*",
-    "@crvouga/mockingbird-service-postgres": "workspace:*",
+    "@crvouga/emulates-credentials": "workspace:*",
+    "@crvouga/emulates-service-postgres": "workspace:*",
     "@types/pg": "8.23.1",
     "esbuild": "^0.28.2",
     "pg": "8.23.0"

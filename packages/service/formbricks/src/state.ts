@@ -1,5 +1,5 @@
-import { Collection, IdSequence } from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+import { Collection, IdSequence } from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import corpus from "./corpus/surveys.json" with { type: "json" }
 
 /** A survey definition, passed through as Formbricks serves it (blocks, elements, endings, …). */

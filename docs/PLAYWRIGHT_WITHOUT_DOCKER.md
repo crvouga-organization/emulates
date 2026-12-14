@@ -7,10 +7,10 @@ A browser, the app server and a Playwright worker usually run in separate proces
 Install the fleet CLI and the Resend emulator in the application repository.
 
 ```sh
-npm install -D @crvouga/mockingbird-fleet @crvouga/mockingbird-service-resend
+npm install -D @crvouga/emulates-fleet @crvouga/emulates-service-resend
 ```
 
-Save this configuration in `mockingbird.json`. Port zero lets the OS choose available ports.
+Save this configuration in `emulates.json`. Port zero lets the OS choose available ports.
 
 ```json
 {
@@ -20,7 +20,7 @@ Save this configuration in `mockingbird.json`. Port zero lets the OS choose avai
 ```
 
 ```sh
-npx mockingbird-fleet serve --config mockingbird.json --dashboard-port 0 --ready-file ready.json
+npx emulates-fleet serve --config emulates.json --dashboard-port 0 --ready-file ready.json
 ```
 
 ## Exercise the signup path
@@ -30,13 +30,13 @@ npx mockingbird-fleet serve --config mockingbird.json --dashboard-port 0 --ready
 3. Wait for the message addressed to that recipient. Follow its confirmation link and assert the signed-in state in the application.
 4. Reset the test environment after the assertion. Give parallel workers their own namespaces or independent fleet processes and ready files.
 
-This covers the application’s email contents and verification logic. Keep actual delivery checks separate. The [notification test guide](https://github.com/crvouga-organization/mockingbird/blob/main/docs/notifications/END_TO_END_TESTS.md) includes ready signals, selectors and code examples.
+This covers the application’s email contents and verification logic. Keep actual delivery checks separate. The [notification test guide](https://github.com/crvouga-organization/emulates/blob/main/docs/notifications/END_TO_END_TESTS.md) includes ready signals, selectors and code examples.
 
-[Fleet configuration and lifecycle](https://mockingbird.codes/docs/fleets) · [Resend operations](https://mockingbird.codes/services/resend)
+[Fleet configuration and lifecycle](https://emulates.dev/docs/fleets) · [Resend operations](https://emulates.dev/services/resend)
 
 ## Run the checkout example
 
-The [checkout demo](https://github.com/crvouga-organization/mockingbird/tree/main/scripts/awareness/examples)
+The [checkout demo](https://github.com/crvouga-organization/emulates/tree/main/scripts/awareness/examples)
 uses PostgreSQL, Redis, Stripe and Resend emulators. When two tests share the same stack,
 one test’s cleanup deletes the other’s order. Playwright repeats the same steps with a
 stack per test and checks that the order and receipt survive.
@@ -47,6 +47,6 @@ From the repository root after `bun run setup` and installing Playwright Chromiu
 bun scripts/awareness/examples/verify.ts
 ```
 
-[Watch the shared and isolated runs](https://mockingbird.codes/examples/parallel-checkout.webm).
+[Watch the shared and isolated runs](https://emulates.dev/examples/parallel-checkout.webm).
 The final timer covers 20 checkouts across two browser sessions, including resets and assertions.
 It excludes startup and pauses for reading the report.

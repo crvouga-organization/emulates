@@ -1,4 +1,4 @@
-/*! Adapted from vercel-labs/emulate (Apache-2.0), modified to exercise Mockingbird native services. See LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
+/*! Adapted from vercel-labs/emulate (Apache-2.0), modified to exercise Emulates native services. See LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { WebClient } from "@slack/web-api";
 import { getSlackStore } from "../../../../http/provider/src/vendor/slack/index.js";

@@ -194,8 +194,8 @@ const productSort = (sortKey: unknown): SortBy<ProductRecord> | undefined => {
       return (row) => row.vendor.toLowerCase()
     default:
       throw new GraphQLError(
-        `The Mockingbird emulator does not support products(sortKey: ${String(sortKey)})`,
-        { extensions: { code: "MOCKINGBIRD_UNSUPPORTED" } },
+        `The Emulates emulator does not support products(sortKey: ${String(sortKey)})`,
+        { extensions: { code: "EMULATES_UNSUPPORTED" } },
       )
   }
 }
@@ -506,8 +506,8 @@ export class ShopifyGraph {
       userErrors: [{ field: ["definition", ...field], message, code }],
     })
     if (input.ownerType !== "ORDER" || input.type !== "id") {
-      throw new GraphQLError("Mockingbird supports creating only ORDER definitions of type id", {
-        extensions: { code: "MOCKINGBIRD_UNSUPPORTED" },
+      throw new GraphQLError("Emulates supports creating only ORDER definitions of type id", {
+        extensions: { code: "EMULATES_UNSUPPORTED" },
       })
     }
     if (!name.trim()) return fail(["name"], "Name cannot be blank.", "BLANK")
@@ -771,8 +771,8 @@ export class ShopifyGraph {
     for (const { field } of filters) {
       if (field !== null && !["sku", "product_id", "title", "barcode", "id"].includes(field)) {
         throw new GraphQLError(
-          `The Mockingbird emulator does not support the productVariants search field '${field}'`,
-          { extensions: { code: "MOCKINGBIRD_UNSUPPORTED" } },
+          `The Emulates emulator does not support the productVariants search field '${field}'`,
+          { extensions: { code: "EMULATES_UNSUPPORTED" } },
         )
       }
     }
@@ -803,15 +803,15 @@ export class ShopifyGraph {
    * Shopify search syntax, the subset that finds products: free text (title, vendor or a variant
    * SKU contains it), `title:`, `status:` (comma-separated), `vendor:`, `sku:`, `id:`,
    * `variant_id:` and `variant_title:`, joined by spaces or `AND`. Anything else (`OR`, `NOT`,
-   * `-term`, parentheses, comparisons, other fields) is an explicit `MOCKINGBIRD_UNSUPPORTED`
+   * `-term`, parentheses, comparisons, other fields) is an explicit `EMULATES_UNSUPPORTED`
    * error, never ignored.
    */
   private searchProducts(query: string | null): ProductRecord[] {
     const rows = this.state.products.list().map((row) => row.value)
     if (!query?.trim()) return rows
     const unsupported = (what: string) =>
-      new GraphQLError(`The Mockingbird emulator does not support ${what} in a products search`, {
-        extensions: { code: "MOCKINGBIRD_UNSUPPORTED" },
+      new GraphQLError(`The Emulates emulator does not support ${what} in a products search`, {
+        extensions: { code: "EMULATES_UNSUPPORTED" },
       })
     const terms = query.match(/(?:[^\s"':]+:)?(?:"[^"]*"|'[^']*'|\S+)/g) ?? []
     const filters = terms
@@ -1217,8 +1217,8 @@ export class ShopifyGraph {
     const topic = String(args.topic)
     const input = isRecord(args.webhookSubscription) ? args.webhookSubscription : {}
     if (input.format === "XML") {
-      throw new GraphQLError("The Mockingbird emulator delivers only JSON webhooks", {
-        extensions: { code: "MOCKINGBIRD_UNSUPPORTED" },
+      throw new GraphQLError("The Emulates emulator delivers only JSON webhooks", {
+        extensions: { code: "EMULATES_UNSUPPORTED" },
       })
     }
     const uri = text(input.callbackUrl) ?? text(input.uri)

@@ -583,7 +583,7 @@ describe("Google Identity Services script", () => {
         callback: (r: unknown) => calls.push(r),
       })
       .requestCode()
-    gis.post({}, { type: "mockingbird:gsi", code: "forged" })
+    gis.post({}, { type: "emulates:gsi", code: "forged" })
     expect(calls).toEqual([])
   })
 

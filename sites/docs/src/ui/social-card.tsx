@@ -1,4 +1,4 @@
-import { Logo, MOCKINGBIRD } from "@crvouga/mockingbird-ui/react"
+import { Logo, EMULATES } from "@crvouga/emulates-ui/react"
 import { Chip } from "@heroui/react"
 
 /**
@@ -31,7 +31,7 @@ export function SocialCard({
       <header className="flex items-center justify-between">
         <span className="inline-flex items-center gap-4 text-[34px] font-semibold tracking-tight">
           <Logo size={52} />
-          {MOCKINGBIRD.name}
+          {EMULATES.name}
         </span>
         <span className="font-mono text-[22px] text-muted">{host}</span>
       </header>

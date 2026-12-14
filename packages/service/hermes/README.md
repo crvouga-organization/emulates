@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-hermes
+# @crvouga/emulates-service-hermes
 
-> **Hermes Agent emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/hermes).
+> **Hermes Agent emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/hermes).
 
 Work-in-progress emulator for the Hermes Agent public peer-run API pinned to
 `v2026.8.31`. Submission, polling and stop work with explicit synthetic lifecycle observations.
@@ -11,13 +11,13 @@ Opt-in fixtures add interactive runs, session history, and scripted events. No a
 ## Install
 
 ```sh
-bun add @crvouga/mockingbird-service-hermes
+bun add @crvouga/emulates-service-hermes
 ```
 
 ## Usage
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-hermes/server"
+import { createServer } from "@crvouga/emulates-service-hermes/server"
 
 // Test setup: the emulator on an ephemeral loopback port.
 const server = await createServer({ seed: 42 })
@@ -42,7 +42,7 @@ provider account, prompt data, API key, or local service. Without a listener,
 The admin controls share the origin:
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-hermes/server"
+import { createServer } from "@crvouga/emulates-service-hermes/server"
 
 const server = await createServer() // ephemeral loopback port
 try {
@@ -52,7 +52,7 @@ try {
 }
 ```
 
-The CLI is `mockingbird-hermes serve --port 8827`. Point a peer HTTP client's base
+The CLI is `emulates-hermes serve --port 8827`. Point a peer HTTP client's base
 URL at `http://127.0.0.1:8827`; submission returns immediately while execution remains queued until scripted.
 The Node entry is separate from the portable Fetch entry.
 
@@ -61,12 +61,12 @@ The Node entry is separate from the portable Fetch entry.
 `POST /v1/runs` admits a run and `GET /v1/runs/{run_id}` polls it.
 `POST /v1/runs/{run_id}/stop` requests interruption. Without a fixture profile, events, approval and steer
 return an emulator-only 501 envelope with `error.type` of
-`mockingbird_unsupported` and `error.code` of `operation_not_implemented`.
+`emulates_unsupported` and `error.code` of `operation_not_implemented`.
 Missing runs use the pinned `run_not_found` 404 envelope. Unknown paths return
 404. Emulator-only errors do not claim real Hermes rejection behavior.
 
 - `GET /__admin/health` identifies the `hermes` runtime.
-- Select isolated namespaces with `x-mockingbird-namespace` or `/__admin/ns/<name>/…`.
+- Select isolated namespaces with `x-emulates-namespace` or `/__admin/ns/<name>/…`.
 - `POST /__admin/reset` clears selected provider state and Timeline. Shared clock,
   faults and diagnostic journal retain their standard independent lifetimes.
 - `POST /__admin/clock` controls the shared clock.
@@ -98,12 +98,12 @@ The Node-only `/server` entry exports:
 
 Types include `HermesAPIOptions`, `HermesRuntime`, `HermesRuntimeOptions`,
 `OperationId`, `SupportedOperationId`, `HermesServer`, and `HermesServerOptions`.
-The executable `mockingbird-hermes` provides `serve`.
+The executable `emulates-hermes` provides `serve`.
 
 ## Script a run
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-hermes/server"
+import { createServer } from "@crvouga/emulates-service-hermes/server"
 
 const server = await createServer({ seed: 42 })
 const baseUrl = server.url
@@ -172,7 +172,7 @@ Python cannot UTF-8 encode that fingerprint either.
 
 `POST /__admin/hermes/scope` with `{ "profile": "synthetic-profile",
 "identity": "synthetic-listener" }` selects an explicit synthetic scope within
-the current Mockingbird namespace. Defaults are `default` and
+the current Emulates namespace. Defaults are `default` and
 `unauthenticated-test-listener`. Use only synthetic labels, never credentials.
 Changing scope isolates reservations and public polling; returning to it restores
 access to its runs. Session IDs and memory keys are not scope selectors, and
@@ -398,7 +398,7 @@ limitations remain explicit. Keep this package WIP until independent Ready requi
 
 ## HTTP replay example
 
-Start `mockingbird-hermes serve --port 8827`, then submit a synthetic delivery:
+Start `emulates-hermes serve --port 8827`, then submit a synthetic delivery:
 
 ```sh
 curl -sS http://127.0.0.1:8827/v1/runs \

@@ -2,11 +2,11 @@ import {
   AppShell,
   ErrorState,
   LoadingState,
-  MockingbirdProvider,
+  EmulatesProvider,
   THEME_STORAGE_KEY,
   ThemeSwitch,
-} from "@crvouga/mockingbird-ui/react"
-import { MOCKINGBIRD_CSS } from "@crvouga/mockingbird-ui/styles"
+} from "@crvouga/emulates-ui/react"
+import { EMULATES_CSS } from "@crvouga/emulates-ui/styles"
 import {
   AbbrApi,
   ArrowRotateRight,
@@ -287,7 +287,7 @@ function Workspace({ host, config }: { host: HTMLElement; config: AdminConfig })
   const apiConfig = apiConfigs.find((candidate) => candidate.id === apiId) ??
     apiConfigs[0] ?? { ...config, id: config.service, label: config.service }
   const [namespace, setNamespace] = useState(params.get("namespace") || "default")
-  const [key, setKey] = useState(params.get("admin_key") ?? remember("mockingbird-admin-key") ?? "")
+  const [key, setKey] = useState(params.get("admin_key") ?? remember("emulates-admin-key") ?? "")
   const [draftKey, setDraftKey] = useState(key)
   const [view, setView] = useState(new URL(runtime.href()).hash.slice(1) || "overview")
   const [paletteOpen, setPaletteOpen] = useState(false)
@@ -311,7 +311,7 @@ function Workspace({ host, config }: { host: HTMLElement; config: AdminConfig })
     return () => observer.disconnect()
   }, [host, runtime])
   useEffect(() => {
-    remember("mockingbird-admin-key", key)
+    remember("emulates-admin-key", key)
     if (params.has("admin_key")) {
       const url = new URL(runtime.href())
       url.searchParams.delete("admin_key")
@@ -595,7 +595,7 @@ function Workspace({ host, config }: { host: HTMLElement; config: AdminConfig })
  * is mounted in, or the document's `<head>`. Each container gets it once, however many admins
  * are mounted there, and loses it when the last one is disposed.
  */
-const STYLE_ATTRIBUTE = "data-mockingbird-admin-styles"
+const STYLE_ATTRIBUTE = "data-emulates-admin-styles"
 const styleUsers = new WeakMap<Element, number>()
 
 function injectStyles(container: Element | ShadowRoot): () => void {
@@ -603,7 +603,7 @@ function injectStyles(container: Element | ShadowRoot): () => void {
   if (!style) {
     style = document.createElement("style")
     style.setAttribute(STYLE_ATTRIBUTE, "")
-    style.textContent = MOCKINGBIRD_CSS
+    style.textContent = EMULATES_CSS
     container.prepend(style)
   }
   const element = style
@@ -619,18 +619,18 @@ function injectStyles(container: Element | ShadowRoot): () => void {
 function Themed({ pinned, children }: { pinned?: Theme; children: ReactNode }) {
   const theme = useResolvedTheme(pinned)
   return (
-    <MockingbirdProvider theme={theme} className="min-h-full">
+    <EmulatesProvider theme={theme} className="min-h-full">
       <Chrome>
         <Boundary>{children}</Boundary>
       </Chrome>
-    </MockingbirdProvider>
+    </EmulatesProvider>
   )
 }
 
 /**
  * Mount the admin shell into `host` and return its dispose function. The prebuilt document
- * calls this as `MockingbirdAdmin.mount(host, config)`; a page that bundles
- * `@crvouga/mockingbird-admin-ui/browser` calls it directly and can pass an `env` to answer
+ * calls this as `EmulatesAdmin.mount(host, config)`; a page that bundles
+ * `@crvouga/emulates-admin-ui/browser` calls it directly and can pass an `env` to answer
  * requests in-process and keep the shell off the page's own URL.
  */
 export function mount(
@@ -683,13 +683,13 @@ function mountRoot(
   const dispose = () => {
     if (disposed) return
     disposed = true
-    document.removeEventListener("mockingbird:unmount", dispose)
+    document.removeEventListener("emulates:unmount", dispose)
     window.removeEventListener("pagehide", dispose)
     root.unmount()
     mountPoint.remove()
     removeStyles()
   }
-  document.addEventListener("mockingbird:unmount", dispose, { once: true })
+  document.addEventListener("emulates:unmount", dispose, { once: true })
   window.addEventListener("pagehide", dispose, { once: true })
   return dispose
 }

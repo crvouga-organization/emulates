@@ -1,5 +1,5 @@
-import { Collection, seedFrom } from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+import { Collection, seedFrom } from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 
 export type EdgeCase =
   | "hideEmail"

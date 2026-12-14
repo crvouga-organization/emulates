@@ -15,7 +15,7 @@ const stroke = (paths: string): { svg: string } => ({
   svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`,
 })
 
-/** Icons for the surfaces Mockingbird itself provides. */
+/** Icons for the surfaces Emulates itself provides. */
 export const SYSTEM_ICONS = {
   /** The System screen: the controls for everything else. */
   system: stroke(

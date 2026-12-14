@@ -1,17 +1,17 @@
-# @crvouga/mockingbird-service-fitbit
+# @crvouga/emulates-service-fitbit
 
-> **Fitbit emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/fitbit).
+> **Fitbit emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/fitbit).
 
 WIP Fitbit legacy Web API emulator: OAuth 2.0 authorization code with PKCE, refresh rotation and revoke, the profile, the activity log list, the sleep log by date and the daily activity summary, over synthetic data. Fitbit announced the end of support for the legacy Web API on 2026-09-30 and its shutdown on 2026-10-30 (migration target: the Google Health API); this emulator keeps the documented legacy contract testable after that.
 
 ## Install
 
-`bun add @crvouga/mockingbird-service-fitbit`
+`bun add @crvouga/emulates-service-fitbit`
 
 ## Usage
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-fitbit/server"
+import { createServer } from "@crvouga/emulates-service-fitbit/server"
 
 // Test setup: a local Fitbit. One origin serves the API, token, revoke and authorize routes, so it
 // replaces https://api.fitbit.com and https://www.fitbit.com in the application.
@@ -35,7 +35,7 @@ const { activities, pagination } = await response.json()
 await server.close()
 ```
 
-Run `mockingbird-fitbit serve --port 12141`. Fitbit publishes no JS SDK and the consumer uses raw HTTP, so inject the emulator origin as the API origin, the token origin, the revoke origin and the authorize page origin (one local origin serves all four). A browser or simulator reaches the authorize page over HTTP, so use the served emulator rather than in-process `fetch` for the consent step.
+Run `emulates-fitbit serve --port 12141`. Fitbit publishes no JS SDK and the consumer uses raw HTTP, so inject the emulator origin as the API origin, the token origin, the revoke origin and the authorize page origin (one local origin serves all four). A browser or simulator reaches the authorize page over HTTP, so use the served emulator rather than in-process `fetch` for the consent step.
 
 ## Routes
 
@@ -67,7 +67,7 @@ Seed with `createRuntime`/`createServer` options (`users`, `clients`, `grants`, 
 | `POST /tokens/expire` `{ userId }` | Expire the user's access tokens now, without moving the clock; refresh tokens still work. |
 | `POST /tokens/revoke` `{ userId }` | Revoke every token of the user, so the next refresh is `invalid_grant`. |
 
-`POST /clock {"advance": ms}` moves the namespace clock: an access token older than 28800 seconds then answers 401 `expired_token`, and a code older than 10 minutes is refused. Standard `/__admin/health`, `/state` (collections `users`, `clients`, `grants`, `codes`, `activity_logs`, `sleep_logs`, `daily_summaries`, `settings`), `/reset`, `/requests`, Timeline checkpoints and faults are available. The header `x-mockingbird-namespace`, `/__admin/ns/<name>` paths and credential mappings (bearer token or Basic client id) isolate data. Journals contain metadata, never token or health payloads.
+`POST /clock {"advance": ms}` moves the namespace clock: an access token older than 28800 seconds then answers 401 `expired_token`, and a code older than 10 minutes is refused. Standard `/__admin/health`, `/state` (collections `users`, `clients`, `grants`, `codes`, `activity_logs`, `sleep_logs`, `daily_summaries`, `settings`), `/reset`, `/requests`, Timeline checkpoints and faults are available. The header `x-emulates-namespace`, `/__admin/ns/<name>` paths and credential mappings (bearer token or Basic client id) isolate data. Journals contain metadata, never token or health payloads.
 
 Presets (`POST /__admin/faults {"preset": "<name>", "count": n}`): `unauthorized` (401 `expired_token`), `forbidden` (403 `insufficient_scope`), `rate_limited` (429 with `Retry-After: 2` and `fitbit-rate-limit-*` headers), `rate_limited_no_retry_after`, `server_error` (500), `connection_drop`. No webhooks: the Subscription API is not modelled.
 

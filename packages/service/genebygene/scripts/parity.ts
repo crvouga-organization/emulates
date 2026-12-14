@@ -27,8 +27,8 @@
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
-import { CredentialError, createRedactor, loadCredentials } from "@crvouga/mockingbird-credentials"
-import { parity } from "@crvouga/mockingbird-parity"
+import { CredentialError, createRedactor, loadCredentials } from "@crvouga/emulates-credentials"
+import { parity } from "@crvouga/emulates-parity"
 import type { GeneByGeneCorpus } from "../src/corpus.js"
 import { document, GeneByGeneAPI, supportedOperationIds } from "../src/index.js"
 import { ADDRESS_CORPUS, menuFor, zoneFor } from "../src/shipping.js"
@@ -213,7 +213,7 @@ const productId =
 if (!productId) throw new Error("The shipping parity walk requires a shippable bundle")
 const address = (over: Json): Json => ({
   isCommercial: false,
-  recipientName: "Mockingbird Test",
+  recipientName: "Emulates Test",
   addressLine1: "",
   addressLine2: null,
   addressLine3: null,
@@ -324,7 +324,7 @@ for (const c of recording.cases) {
     items: [
       {
         productId,
-        placerOrderNumber: `mockingbird-parity:${Date.now()}`,
+        placerOrderNumber: `emulates-parity:${Date.now()}`,
         shipments: [
           { quantity: 1, address: address(c.address), courierServiceCode: c.courierServiceCode },
         ],
@@ -353,7 +353,7 @@ if (unsafe) {
     items: [
       {
         productId,
-        placerOrderNumber: `mockingbird-parity:${Date.now()}`,
+        placerOrderNumber: `emulates-parity:${Date.now()}`,
         shipments: [
           {
             quantity: 1,

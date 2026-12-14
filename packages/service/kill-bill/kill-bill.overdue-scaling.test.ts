@@ -4,8 +4,8 @@
  * accounts does not read accounts × invoices records.
  */
 import { expect, test } from "bun:test"
-import { Database } from "@crvouga/mockingbird-service-sqlite"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+import { Database } from "@crvouga/emulates-service-sqlite"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { createRuntime } from "./src/index.js"
 
 const headers = {
@@ -25,7 +25,7 @@ const counting = () => {
     transaction: (fn) => db.transaction(fn),
     prepare: (sql) => {
       const statement = db.prepare(sql)
-      const reads = sql.includes("FROM mockingbird_records")
+      const reads = sql.includes("FROM emulates_records")
       return {
         run: (...params) => statement.run(...params),
         get: (...params) => {

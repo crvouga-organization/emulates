@@ -55,7 +55,7 @@ export type SystemDevStatus = {
   endpoint?: string
 }
 
-/** What the System screen lists and switches. `@crvouga/mockingbird-preview`'s `controls()` is one. */
+/** What the System screen lists and switches. `@crvouga/emulates-preview`'s `controls()` is one. */
 export type SystemServices = {
   list(): Promise<{ dev: SystemDevStatus; services: readonly SystemService[] }>
   setMode(id: string, mode: SystemServiceMode): Promise<void>
@@ -123,7 +123,7 @@ export type SystemSnapshot = {
   load(file: File): Promise<void>
   /** Back to the seeded state. */
   reset(): Promise<void>
-  /** The downloaded file's name. Default `mockingbird-state-<time>.json`. */
+  /** The downloaded file's name. Default `emulates-state-<time>.json`. */
   fileName?(): string
 }
 
@@ -146,7 +146,7 @@ export type SystemBackend = {
 export type SystemTimelineStep = { label: string; atMs: number }
 
 /**
- * The in-tab backends and emulators. `@crvouga/mockingbird-preview`'s `createBackendHost()` and
+ * The in-tab backends and emulators. `@crvouga/emulates-preview`'s `createBackendHost()` and
  * `backendControls()` are ones; `subscribe` repaints the list when a state changes.
  */
 export type SystemBackends = {

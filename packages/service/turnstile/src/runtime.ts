@@ -5,8 +5,8 @@ import {
   type MockControls,
   type RequestLog,
   type ServiceRuntime,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { document } from "./generated/openapi.js"
 import { type Site, type Token, TURNSTILE_NAMESPACE, TurnstileAPI } from "./index.js"
 export const TURNSTILE_PRESETS: Record<string, FaultPreset> = {

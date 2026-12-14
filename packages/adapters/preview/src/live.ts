@@ -104,7 +104,7 @@ export type LivePreviewOptions = {
   load(version: PreviewVersion): Promise<Disposer>
   /** Auto-apply delay. Default 10 000 ms. `0` applies a new version as soon as it is live. */
   countdownMs?: number
-  /** Persists the auto-update preference under `mockingbird.preview.auto-update`. */
+  /** Persists the auto-update preference under `emulates.preview.auto-update`. */
   storage?: Pick<Storage, "getItem" | "setItem">
   /** Default the global `EventSource`. `null` (or no global) polls `/status` instead. */
   EventSource?: EventSourceConstructorLike | null
@@ -124,7 +124,7 @@ export type LivePreviewOptions = {
   }
 }
 
-export const LIVE_PREVIEW_STORAGE_KEY = "mockingbird.preview.auto-update"
+export const LIVE_PREVIEW_STORAGE_KEY = "emulates.preview.auto-update"
 
 /** Consecutive stream errors without a snapshot before the client polls instead. */
 const SSE_MAX_ERRORS = 3

@@ -6,8 +6,8 @@ import {
   type RequestLog,
   type ServiceRuntime,
   type UpstreamOptions,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { junctionAdminRoutes, junctionFaultPresets } from "./admin.js"
 import type { CatalogOverlay } from "./catalog-overlays.js"
 import type { IdentityMode, JunctionFixtures } from "./fixtures.js"
@@ -31,7 +31,7 @@ import {
 export type JunctionRuntimeOptions = {
   /**
    * Recorded vendor data every namespace starts from. The served mock loads the corpus
-   * shipped at `@crvouga/mockingbird-service-junction/corpus` unless told otherwise.
+   * shipped at `@crvouga/emulates-service-junction/corpus` unless told otherwise.
    */
   corpus?: SealedCorpus
   /** Default: `corpus` when a corpus is loaded, otherwise `synthetic`. */
@@ -78,7 +78,7 @@ export type JunctionRuntimeOptions = {
   seed?: number | string
   /** Prefix for all internal HTTP paths. Default /__admin. */
   adminPrefix?: string
-  /** Require `x-mockingbird-admin-key` on `/__admin/*`. */
+  /** Require `x-emulates-admin-key` on `/__admin/*`. */
   adminKey?: string
   /** Admin controls to boot with: clock, latency, faults, seed, a starting snapshot. */
   adminControls?: MockControls
@@ -97,9 +97,9 @@ export type JunctionRuntime = ServiceRuntime<JunctionAPI> & {
 }
 
 /**
- * The Junction mock with Mockingbird's full service contract: unauthenticated
+ * The Junction mock with Emulates's full service contract: unauthenticated
  * `/__admin/health`, the `/__admin/*` control plane, per-request namespaces
- * (`x-mockingbird-namespace`), clock control, fault injection and request metrics.
+ * (`x-emulates-namespace`), clock control, fault injection and request metrics.
  * Runtime-neutral: serve it with any Fetch-native server, or use `./server` for Node.
  */
 export const createRuntime = (options: JunctionRuntimeOptions = {}): JunctionRuntime => {

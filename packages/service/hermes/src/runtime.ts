@@ -4,7 +4,7 @@ import {
   jsonRes,
   type RuntimeOptions,
   type ServiceRuntime,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 import { type HermesFixtures, scopeDigest } from "./fixtures.js"
 import { document } from "./generated/openapi.js"
 import { HERMES_NAMESPACE, HermesAPI } from "./index.js"

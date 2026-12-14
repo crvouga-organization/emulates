@@ -7,21 +7,21 @@
  *       The entry and everything it imports (React, react-dom/server, HeroUI, the shared
  *       components) as one minified ES module with the same exports. Portable: no Node API, no
  *       `process`, no CommonJS left, so it passes `bun run portability` inside a service's dist.
- *       `@crvouga/mockingbird-ui/styles` stays an import, so the stylesheet is not copied into
+ *       `@crvouga/emulates-ui/styles` stays an import, so the stylesheet is not copied into
  *       every page module.
  *
- *   --client src/ui/client.tsx --global MockingbirdOAuth   → dist-ui/client.bundle.js (+ .d.ts)
- *       A browser IIFE that assigns the entry's exports to `globalThis.MockingbirdOAuth`, held as
+ *   --client src/ui/client.tsx --global EmulatesOAuth   → dist-ui/client.bundle.js (+ .d.ts)
+ *       A browser IIFE that assigns the entry's exports to `globalThis.EmulatesOAuth`, held as
  *       the string `BUNDLE`, for `renderDocument({ script: { source: BUNDLE, call: … } })`.
  *
  * Third-party license notices ride inside both. The runtime reaches the SSR module only through
  * a dynamic `import()`, so React is never on its hot path. Run from the consuming package
  * directory, as part of its build (see packages/ui/README.md, "Pages served as strings"):
  *
- *   bun ../../../packages/ui/scripts/bundle.ts --ssr src/ui/server.tsx --client src/ui/client.tsx --global MockingbirdOAuth
+ *   bun ../../../packages/ui/scripts/bundle.ts --ssr src/ui/server.tsx --client src/ui/client.tsx --global EmulatesOAuth
  *
  * Imports resolve from the entry's package, which therefore declares react, react-dom,
- * @heroui/react and @crvouga/mockingbird-ui itself.
+ * @heroui/react and @crvouga/emulates-ui itself.
  */
 import { mkdir, rm, writeFile } from "node:fs/promises"
 import { basename, extname, join, resolve } from "node:path"
@@ -47,7 +47,7 @@ export type BundleOptions = {
 export type BundleOutput = { file: string; bytes: number; packages: string[] }
 
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/
-const STYLES = "@crvouga/mockingbird-ui/styles"
+const STYLES = "@crvouga/emulates-ui/styles"
 
 const shared = (debug: boolean): BuildOptions => ({
   bundle: true,

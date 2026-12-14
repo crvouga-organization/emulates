@@ -1,4 +1,4 @@
-import { createRuntime } from "@crvouga/mockingbird-service-stripe"
+import { createRuntime } from "@crvouga/emulates-service-stripe"
 import type { Meta, StoryObj } from "@storybook/html-vite"
 import { expect, userEvent, within } from "storybook/test"
 import { SECRET_KEY } from "../../emulators/stripe/stripe.js"
@@ -41,7 +41,7 @@ export const Namespaces: StoryObj = admin(
           headers: {
             authorization: `Bearer ${SECRET_KEY}`,
             "content-type": "application/x-www-form-urlencoded",
-            "x-mockingbird-namespace": namespace,
+            "x-emulates-namespace": namespace,
           },
           body: "email=carol%40example.com",
         }),

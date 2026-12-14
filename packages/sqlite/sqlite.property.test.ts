@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import { Database } from "@crvouga/mockingbird-service-sqlite"
-import { fcParameters } from "@crvouga/mockingbird-testing"
+import { Database } from "@crvouga/emulates-service-sqlite"
+import { fcParameters } from "@crvouga/emulates-testing"
 import fc from "fast-check"
 import {
   CORE_MIGRATIONS,
@@ -44,8 +44,8 @@ describe("migrate", () => {
           migrateCore(sqlite)
           const first = listAppliedMigrations(sqlite)
           expect(first).toEqual(CORE_MIGRATIONS.map((m) => m.id))
-          expect(tableExists(sqlite, "mockingbird_records")).toBe(true)
-          expect(tableExists(sqlite, "mockingbird_sequences")).toBe(true)
+          expect(tableExists(sqlite, "emulates_records")).toBe(true)
+          expect(tableExists(sqlite, "emulates_sequences")).toBe(true)
 
           migrateCore(sqlite)
           expect(listAppliedMigrations(sqlite)).toEqual(first)
@@ -119,17 +119,17 @@ describe("migrateCore legacy names", () => {
       VALUES ('ns', 'customers', 'cus_1', 1, '{}');
   `
 
-  test("renames tables created under emulates_ or emulators_ back to mockingbird_", () => {
+  test("renames tables created under emulates_ or emulators_ back to emulates_", () => {
     for (const prefix of ["emulates", "emulators"] as const) {
       const sqlite = createDefaultSqlite()
       sqlite.exec(legacySchema(prefix))
       migrateCore(sqlite)
-      expect(tableExists(sqlite, "mockingbird_records")).toBe(true)
-      expect(tableExists(sqlite, "mockingbird_sequences")).toBe(true)
+      expect(tableExists(sqlite, "emulates_records")).toBe(true)
+      expect(tableExists(sqlite, "emulates_sequences")).toBe(true)
       expect(tableExists(sqlite, `${prefix}_records`)).toBe(false)
       expect(tableExists(sqlite, `${prefix}_sequences`)).toBe(false)
       const row = sqlite
-        .prepare("SELECT id FROM mockingbird_records WHERE namespace = ?")
+        .prepare("SELECT id FROM emulates_records WHERE namespace = ?")
         .get<{ id: string }>("ns")
       expect(row?.id).toBe("cus_1")
     }

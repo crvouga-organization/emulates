@@ -1,15 +1,15 @@
 import { mkdir, readFile } from "node:fs/promises"
 import { join } from "node:path"
-import { serveTarget as postgres } from "@crvouga/mockingbird-service-postgres/server"
-import { serveTarget as redis } from "@crvouga/mockingbird-service-redis/server"
+import { serveTarget as postgres } from "@crvouga/emulates-service-postgres/server"
+import { serveTarget as redis } from "@crvouga/emulates-service-redis/server"
 import {
   FleetClient,
   filesystemRepository,
-  type MockingbirdConfig,
+  type EmulatesConfig,
   startFleet,
   validateArchive,
-} from "@crvouga/mockingbird-service-stripe/fleet"
-import { serveTarget as stripe } from "@crvouga/mockingbird-service-stripe/server"
+} from "@crvouga/emulates-service-stripe/fleet"
+import { serveTarget as stripe } from "@crvouga/emulates-service-stripe/server"
 
 if (!["linux", "darwin"].includes(process.platform) || !["arm64", "x64"].includes(process.arch))
   throw new Error(
@@ -18,12 +18,12 @@ if (!["linux", "darwin"].includes(process.platform) || !["arm64", "x64"].include
 const environment = process.env
 const state = environment.FLEET_STATE_DIR ?? "/state"
 await mkdir(state, { recursive: true, mode: 0o700 })
-const adminKey = environment.MOCKINGBIRD_ADMIN_KEY
+const adminKey = environment.EMULATES_ADMIN_KEY
 if (!adminKey)
   throw new Error(
-    "MOCKINGBIRD_ADMIN_KEY is required; pass it at runtime, never bake it into the image",
+    "EMULATES_ADMIN_KEY is required; pass it at runtime, never bake it into the image",
   )
-const config: MockingbirdConfig = environment.FLEET_CONFIG
+const config: EmulatesConfig = environment.FLEET_CONFIG
   ? JSON.parse(await readFile(environment.FLEET_CONFIG, "utf8"))
   : {
       services: {

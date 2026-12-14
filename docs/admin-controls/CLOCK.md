@@ -9,7 +9,7 @@ Set, freeze or advance the clock that every emulator timestamp reads from. Expir
 | Carrier | How |
 | --- | --- |
 | Admin API | `GET /__admin/clock` · `POST /__admin/clock` |
-| Request header | `x-mockingbird-time: <instant>` · `x-mockingbird-advance: <duration>` |
+| Request header | `x-emulates-time: <instant>` · `x-emulates-advance: <duration>` |
 | At boot | `adminControls.clock` · `--clock <instant>` · `--freeze` · `--auto-advance <duration>` |
 | In process | `runtime.namespaceClock(key?)` · `runtime.clock` |
 | Admin page | **Clock** at `/__admin/ui#clock` |
@@ -88,14 +88,14 @@ curl -X POST localhost:8787/__admin/clock -d '{"advance": "15m"}'
 
 | Header | Does |
 | --- | --- |
-| `x-mockingbird-time: <instant>` | Freeze the namespace clock at this instant, before the request is handled |
-| `x-mockingbird-advance: <duration>` | Move the namespace clock by this much, before the request is handled |
+| `x-emulates-time: <instant>` | Freeze the namespace clock at this instant, before the request is handled |
+| `x-emulates-advance: <duration>` | Move the namespace clock by this much, before the request is handled |
 
-Both persist, like the admin call they stand for. Sending the same `x-mockingbird-time` on every request of a test pins every one of them to that instant.
+Both persist, like the admin call they stand for. Sending the same `x-emulates-time` on every request of a test pins every one of them to that instant.
 
 ```bash
-curl -X POST localhost:8787/v1/customers -H 'x-mockingbird-time: 2030-01-01T00:00:00Z' \
-  -H 'authorization: Bearer sk_test_mockingbird' -d email=ada@example.com
+curl -X POST localhost:8787/v1/customers -H 'x-emulates-time: 2030-01-01T00:00:00Z' \
+  -H 'authorization: Bearer sk_test_emulates' -d email=ada@example.com
 ```
 
 ## At boot
@@ -105,7 +105,7 @@ curl -X POST localhost:8787/v1/customers -H 'x-mockingbird-time: 2030-01-01T00:0
 ```
 
 ```bash
-npx mockingbird-stripe serve --clock 2030-01-01T00:00:00Z --freeze --auto-advance 1s
+npx emulates-stripe serve --clock 2030-01-01T00:00:00Z --freeze --auto-advance 1s
 ```
 
 | Field | Flag | Meaning |
@@ -134,7 +134,7 @@ runtime.clock          // the base clock every namespace follows
 Pass a source with only `now()` when your application already owns simulated time:
 
 ```ts
-import { createRuntime } from "@crvouga/mockingbird-service-stripe"
+import { createRuntime } from "@crvouga/emulates-service-stripe"
 
 let now = Date.parse("2030-01-01T00:00:00Z")
 const runtime = createRuntime({ clock: { now: () => now } })

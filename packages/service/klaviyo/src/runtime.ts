@@ -7,8 +7,8 @@ import {
   outboxAdminRoutes,
   type RequestLog,
   type ServiceRuntime,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { klaviyoApiKey, klaviyoError } from "./errors.js"
 import { document } from "./generated/openapi.js"
 import { KLAVIYO_NAMESPACE, KlaviyoAPI } from "./index.js"
@@ -121,7 +121,7 @@ const adminRoutes = (runtime: ServiceRuntime<KlaviyoAPI>): AdminRoutes => ({
 })
 
 /**
- * The Klaviyo mock with Mockingbird's full service contract: `/__admin/health`, `/__admin/*`,
+ * The Klaviyo mock with Emulates's full service contract: `/__admin/health`, `/__admin/*`,
  * namespaces by header, by `/__admin/ns/<name>` path prefix (in `KLAVIYO_URL`), or by private key
  * (`PUT /__admin/credentials {"credentials": {"<KLAVIYO_API_KEY>": "<namespace>"}}`), clock
  * control, fault presets, the event outbox and a request journal.

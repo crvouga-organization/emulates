@@ -1,28 +1,28 @@
-# @crvouga/mockingbird-fleet
+# @crvouga/emulates-fleet
 
-> Local emulators. Real API contracts. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on, written in isomorphic TypeScript.
+> Local emulators. Real API contracts. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on, written in isomorphic TypeScript.
 
-The recommended way to run Mockingbird: one `mockingbird.json`, one process, every emulator your
+The recommended way to run Emulates: one `emulates.json`, one process, every emulator your
 application calls on its own port, one controller to reset and snapshot them together, and one
 dashboard for their admin UIs and the notifications your app sent. Requires Node.js 22 or newer.
 
 ## Install
 
 ```sh
-npm install -D @crvouga/mockingbird-fleet @crvouga/mockingbird-service-stripe @crvouga/mockingbird-service-twilio @crvouga/mockingbird-service-resend
+npm install -D @crvouga/emulates-fleet @crvouga/emulates-service-stripe @crvouga/emulates-service-twilio @crvouga/emulates-service-resend
 ```
 
 ## Local PostgreSQL
 
-Install `@crvouga/mockingbird-fleet` and `@crvouga/mockingbird-service-postgres` in your project.
-Run `npx --no-install mockingbird create postgres` once, then `npx --no-install mockingbird start`.
-The process writes private local connection details under `.mockingbird/`. For a temporary
-public URL use `npx --no-install mockingbird create postgres --hosted`. Treat every value in
-the resulting file as private. Use synthetic data only. See the [hosted limits](https://mockingbird.codes/fleet/).
+Install `@crvouga/emulates-fleet` and `@crvouga/emulates-service-postgres` in your project.
+Run `npx --no-install emulates create postgres` once, then `npx --no-install emulates start`.
+The process writes private local connection details under `.emulates/`. For a temporary
+public URL use `npx --no-install emulates create postgres --hosted`. Treat every value in
+the resulting file as private. Use synthetic data only. See the [hosted limits](https://emulates.dev/fleet/).
 
 ## Quick start
 
-`mockingbird.json`:
+`emulates.json`:
 
 ```json
 {
@@ -36,7 +36,7 @@ the resulting file as private. Use synthetic data only. See the [hosted limits](
 ```
 
 ```sh
-npx mockingbird-fleet serve --config mockingbird.json --dashboard --ready-file ready.json
+npx emulates-fleet serve --config emulates.json --dashboard --ready-file ready.json
 # fleet ready: http://127.0.0.1:9000/__admin/fleet
 # dashboard:   http://127.0.0.1:8790
 ```
@@ -48,11 +48,11 @@ npx mockingbird-fleet serve --config mockingbird.json --dashboard --ready-file r
 - **Control every emulator at once.** `curl -X POST http://127.0.0.1:9000/__admin/fleet/namespaces/default/reset`
   puts them all back to their boot state; snapshots, restore and the clock work the same way.
 
-A service is named by its package suffix (`stripe` loads `@crvouga/mockingbird-service-stripe`).
+A service is named by its package suffix (`stripe` loads `@crvouga/emulates-service-stripe`).
 Install only the emulator packages your application uses; none is required, Stripe included.
-The private `@crvouga/mockingbird-adapter-node` implementation is bundled, never installed separately.
-Existing `@crvouga/mockingbird-service-stripe/fleet` imports remain supported with the same API.
-The [Fleets guide](https://mockingbird.codes/docs/fleets) covers the configuration, the
+The private `@crvouga/emulates-adapter-node` implementation is bundled, never installed separately.
+Existing `@crvouga/emulates-service-stripe/fleet` imports remain supported with the same API.
+The [Fleets guide](https://emulates.dev/docs/fleets) covers the configuration, the
 controller's routes and archives.
 
 ## Usage
@@ -60,11 +60,11 @@ controller's routes and archives.
 A test runner's global setup can own the fleet instead of the CLI:
 
 ```sh
-npm install -D @crvouga/mockingbird-fleet @crvouga/mockingbird-service-postgres @crvouga/mockingbird-service-redis @crvouga/mockingbird-service-cognito
+npm install -D @crvouga/emulates-fleet @crvouga/emulates-service-postgres @crvouga/emulates-service-redis @crvouga/emulates-service-cognito
 ```
 
 ```ts
-import { createInstalledServiceLoader, FleetClient, startFleet } from '@crvouga/mockingbird-fleet'
+import { createInstalledServiceLoader, FleetClient, startFleet } from '@crvouga/emulates-fleet'
 
 const fleet = await startFleet({ services: {
   database: { target: 'postgres', port: 0 },
@@ -84,37 +84,37 @@ try {
 The resolver only loads allowlisted installed service suffixes from their `/server` export,
 relative to the explicit consumer project root (including pnpm symlinks). It never installs
 packages. Distinct instance names use `target`. A custom `load` callback remains supported. To mix a local or private package into the CLI
-fleet, register `"#mockingbird/jobs/server": "@example/jobs/server"` (or `"./dist/jobs.js"`) in
+fleet, register `"#emulates/jobs/server": "@example/jobs/server"` (or `"./dist/jobs.js"`) in
 the consumer's `package.json` `imports`. Use `"target": "jobs"` in the fleet configuration.
-The module exports the matching named `serveTarget`. [Custom service guide](https://github.com/crvouga/mockingbird/blob/main/docs/AUTHORING_A_SERVICE.md#custom-http-services-in-your-own-project)
+The module exports the matching named `serveTarget`. [Custom service guide](https://github.com/crvouga/emulates/blob/main/docs/AUTHORING_A_SERVICE.md#custom-http-services-in-your-own-project)
 
 ## CLI
 
 ```sh
-mockingbird-fleet serve --config mockingbird.json --ready-json     # readiness JSON on standard output
-mockingbird-fleet fleet doctor --config mockingbird.json --json    # validate without starting anything
+emulates-fleet serve --config emulates.json --ready-json     # readiness JSON on standard output
+emulates-fleet fleet doctor --config emulates.json --json    # validate without starting anything
 ```
 
 `serve` takes `--config` (required), `--ready-json`, `--ready-file <path>`,
 `--connections-file <path>` (credential-bearing URLs, mode 0600), `--dashboard`,
 `--dashboard-port <n>`, `--project-root <dir>` and `--fleet <slug>`. The directory of a ready or
-connections file must already exist. `MOCKINGBIRD_ADMIN_KEY` sets the admin key when the
+connections file must already exist. `EMULATES_ADMIN_KEY` sets the admin key when the
 configuration has none. `fleet control`, `fleet render` and `fleet rehearse` are the other
-management commands; `mockingbird-fleet <command> --help` lists each one's options.
+management commands; `emulates-fleet <command> --help` lists each one's options.
 
 `--dashboard` also serves one page with every emulator's admin UI and the
-[notifications](https://github.com/crvouga/mockingbird/tree/main/packages/notifications#readme)
+[notifications](https://github.com/crvouga/emulates/tree/main/packages/notifications#readme)
 they sent, on port 8790 (`--dashboard-port <n>`; `0` picks a free one):
 
 ```sh
-mockingbird-fleet serve --config mockingbird.json --dashboard
+emulates-fleet serve --config emulates.json --dashboard
 # fleet ready: http://127.0.0.1:9000/__admin/fleet
 # dashboard:   http://127.0.0.1:8790
 ```
 
 `"dashboard": true` or `"dashboard": { "port": 8790 }` in the configuration does the same, and so
 does `startFleet(config, { load, dashboard: { port: 0 } })`; the URL is `manifest.dashboard`, in the
-ready file too, and it closes with the fleet. `@crvouga/mockingbird-notifications` is a dependency
+ready file too, and it closes with the fleet. `@crvouga/emulates-notifications` is a dependency
 of this package, so there is nothing more to install. The dashboard sends the fleet's admin key to
 the emulators itself: keep it on loopback (the default) or another private address.
 
@@ -127,7 +127,7 @@ write connection files to private paths. Public ingress support is provider-spec
 With the fleet CLI and your pinned emulator installed in the consumer project, run:
 
 ```sh
-npx mockingbird-fleet parity --config mockingbird.json --service elevenlabs --seed 42 --out report.json
+npx emulates-fleet parity --config emulates.json --service elevenlabs --seed 42 --out report.json
 ```
 
 `--service` selects a key in the fleet configuration. The command runs the installed emulator's
@@ -147,9 +147,9 @@ Replay with the same seed, safety flags and environment run settings.
 - **2** — credentials missing. The command names the environment variables it needs.
 - **3** — the service is cold tier or its installed version has no parity entry.
 
-## One file: `mockingbird.yaml`
+## One file: `emulates.yaml`
 
-`serve --config` takes a fleet configuration in JSON or YAML, or a `mockingbird.yaml`
+`serve --config` takes a fleet configuration in JSON or YAML, or a `emulates.yaml`
 declaration.
 
 ```yaml
@@ -165,7 +165,7 @@ projects:
 ```
 
 ```sh
-npx mockingbird-fleet serve --config mockingbird.yaml          # add --fleet <slug> when it declares several
+npx emulates-fleet serve --config emulates.yaml          # add --fleet <slug> when it declares several
 ```
 
 Cloud-only keys (`durability`, `flushIntervalMs`, `webhookOrigins`, `local`, and a fleet's
@@ -175,7 +175,7 @@ Cloud-only keys (`durability`, `flushIntervalMs`, `webhookOrigins`, `local`, and
 
 `DASHBOARD_PORT`, `FleetClient`, `FleetClientError`, `FleetClientResponseError`, `FleetInstrumentation`, `FleetObservations`, `FleetRunError`, `NamespacePool`, `RepositoryWriter`, `advertisedHttpBase`, `archiveCompatibility`, `archiveProtector`, `archiveReachability`, `assertArchiveCompatibility`, `assertFleetConfig`, `compactArchive`, `composeFleetSchema`, `createFleetIngress`, `createInstalledServiceLoader`, `diffArchives`, `doctorFleet`, `fileParticipant`, `filesystemConditionalStore`, `filesystemOperationJournal`, `filesystemRepository`, `fleetCommands`, `fleetDashboard`, `fleetConfigSchema`, `incrementalArchive`, `ingressSupport`, `inspectArchive`, `launchFleet`, `listen`, `materializeArchive`, `migrateAndVerify`, `migrateApplicationArchive`, `migrateArchive`, `ownedTransport`, `participantConformance`, `planRestoreBindings`, `providerServeOptions`, `providerServeValues`, `publishIncremental`, `readJsonOption`, `rebaseArchiveNamespace`, `reconcileOperation`, `rehearseFleet`, `renderConnections`, `replayFleetTrace`, `resolveServeControls`, `resolveServeIdBase`, `resolveServeSettings`, `runCli`, `s3ConditionalStore`, `s3Repository`, `serve`, `serveCommand`, `startFleet`, `validateArchive`, `validateFleetConfig`, `withFleetRun`, `writeConnections`.
 
-`mockingbird.yaml` declarations: `parseDeclaration`, `checkDeclaration`, `DeclarationError`, `isDeclaration`, `declaredFleets`, `localFleetConfig`, `DURABILITY_MODES`, `ACCESS_MODES`, `CLOUD_SERVICE_KEYS`.
+`emulates.yaml` declarations: `parseDeclaration`, `checkDeclaration`, `DeclarationError`, `isDeclaration`, `declaredFleets`, `localFleetConfig`, `DURABILITY_MODES`, `ACCESS_MODES`, `CLOUD_SERVICE_KEYS`.
 
 ## Client transport and private settings
 
@@ -229,16 +229,16 @@ protection for authenticity/confidentiality against an adversary able to replace
 artifacts, installs them outside the monorepo, then uses Node to start, discover, namespace,
 export and import that fleet. It asserts Stripe and private helper packages are absent. The
 neutral CLI is also exercised from outside the consumer project and resolves installed services
-from its consumer root. Run `bunx turbo run test --filter=@crvouga/mockingbird-fleet` in a checkout.
+from its consumer root. Run `bunx turbo run test --filter=@crvouga/emulates-fleet` in a checkout.
 
 ## Listener-free fleet host
 
-`@crvouga/mockingbird-fleet/in-process` exports `createFleet` without Node imports,
+`@crvouga/emulates-fleet/in-process` exports `createFleet` without Node imports,
 listeners or a package discovery scan. Register only the installed services needed:
 
 ```ts
-import { createFleet } from "@crvouga/mockingbird-fleet/in-process"
-import { createRuntime } from "@crvouga/mockingbird-service-twilio"
+import { createFleet } from "@crvouga/emulates-fleet/in-process"
+import { createRuntime } from "@crvouga/emulates-service-twilio"
 
 const fleet = createFleet({
   services: {
@@ -293,7 +293,7 @@ blocks capture until consumed or cancelled. `controlTimeoutMs` bounds waiting fo
 controller without poisoning later admission. The barrier cannot pause arbitrary timers, external
 databases or direct access to retained runtime references.
 
-Archives use the distinct `mockingbird.in-process/v1` format with exact configured service
+Archives use the distinct `emulates.in-process/v1` format with exact configured service
 versions. They contain runtime portable namespace state, not sockets, named snapshot
 history or arbitrary external resources. Import validates versions and stages fresh owned
 runtimes; a codec or restore failure leaves live runtimes and their boot status unchanged.
@@ -305,10 +305,10 @@ commit is returned as `{committed: true, cleanupErrors}` and retained as `cleanu
 status; it is not reported as a successful rollback. Factory side effects outside their
 owned runtime cannot be rolled back.
 
-`exportArchive()` and the controller's archive export use the shared `mockingbird.fleet/v1`
+`exportArchive()` and the controller's archive export use the shared `emulates.fleet/v1`
 codec, canonical SHA-256 and optional `archiveCompatibility` tags. Node and in-process hosts
 exchange HTTP participant state directly, tested in both directions. Idle services use the explicit
-`mockingbird.boot/v1` marker: capture does not start them, and a Node importer restores boot state.
+`emulates.boot/v1` marker: capture does not start them, and a Node importer restores boot state.
 Import verifies protocol, target and package version before staging. Node-format selected imports
 preserve unselected services/namespaces. `export()` retains the older complete in-process document
 for existing callers. Archive integrity is not authentication; accept archives only from trusted
@@ -327,7 +327,7 @@ it. No wire listener is opened.
 `await fleet.dashboard()` returns the existing notifications harness, including its aggregate
 admin gateway, rather than another UI. Mount `dashboard.fetch(Request)` on a virtual page route.
 `fleet.dispose()` stops that harness and disposes owned runtimes. The gateway subpath is also
-available as `@crvouga/mockingbird-notifications/admin-gateway` for other portable hosts.
+available as `@crvouga/emulates-notifications/admin-gateway` for other portable hosts.
 
 The listener-free controller intentionally does not implement the entire Node management plane:
 repository storage, credentials/roles, profiles, scenarios, lifecycle event streaming, recovery,
@@ -338,15 +338,15 @@ not a safe place for real vendor credentials.
 
 ### Lazy, persistent fleets on Durable Objects
 
-`@crvouga/mockingbird-fleet/cloudflare` exports `createDurableFleet`, `routeToFleet` and
+`@crvouga/emulates-fleet/cloudflare` exports `createDurableFleet`, `routeToFleet` and
 `durableObjectStorage` for a Cloudflare Worker, also without Node imports. The
-[hosting guide](https://mockingbird.codes/docs/fleets#host-a-fleet-on-cloudflare-durable-objects) has the Worker, the
+[hosting guide](https://emulates.dev/docs/fleets#host-a-fleet-on-cloudflare-durable-objects) has the Worker, the
 build and the limits.
 
 From `/in-process`, for any host:
 
 - `httpEmulator`, `postgresEmulator`, `redisEmulator` and `sqliteEmulator` make `services` entries
-  whose code loads on first use. `mockingbird-fleet catalog --out src/services.ts` writes one for
+  whose code loads on first use. `emulates-fleet catalog --out src/services.ts` writes one for
   every emulator the project depends on.
 - `createFleet({ persistence: { storage } })` saves state after each change and restores it when a
   service next starts. `flush()` saves at once; `dispose({ save: false })` discards what is unsaved.
@@ -360,7 +360,7 @@ Unlike `postgresParticipant`, `postgresEmulator`'s clock runs unless it is froze
 
 For Node fleets, a service entry may specify `upstream: {baseUrl, mode?}`. Supply
 `startFleet(config, {load, upstreams: {serviceName: {fetch, rewriteAuth?}}})` separately: transports
-and credentials never live in `mockingbird.json`. Preflight rejects missing transports and targets
+and credentials never live in `emulates.json`. Preflight rejects missing transports and targets
 that do not declare forwarding support. Resend, Twilio, Slack, Customer.io and FCM support it.
 
 The in-process host accepts the same entry and `upstreams` map. Its factory receives `upstream`

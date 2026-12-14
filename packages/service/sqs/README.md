@@ -1,13 +1,13 @@
-# @crvouga/mockingbird-service-sqs
+# @crvouga/emulates-service-sqs
 
-> **Amazon SQS emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/sqs).
+> **Amazon SQS emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/sqs).
 
 Stateful Amazon SQS emulator for AWS SDK v3 (AWS JSON) and for older SDKs and clients that speak the AWS query protocol. It models standard and FIFO queues, message attributes, visibility and receipt handles, batches, deduplication, purge locking, and dead-letter redrive without contacting AWS.
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-sqs
+npm install -D @crvouga/emulates-service-sqs
 ```
 
 ESM only. Node 22+ or Bun 1.2+.
@@ -23,7 +23,7 @@ import {
   SendMessageCommand,
   SQSClient,
 } from "@aws-sdk/client-sqs"
-import { createServer } from "@crvouga/mockingbird-service-sqs/server"
+import { createServer } from "@crvouga/emulates-service-sqs/server"
 
 // Test setup: start the emulator with a seeded queue and point the SDK's endpoint at it.
 const server = await createServer({
@@ -104,7 +104,7 @@ Best guess, not oracle-verified: the [AWS JSON 1.0 protocol](https://smithy.io/2
 - `POST /__admin/queues/:name/drain` atomically empties one queue.
 - Fault presets are `throttled` and one-shot `unavailable`; generic faults can delay or duplicate a receive at the caller level.
 
-The shared runtime supplies reset, clock, journal, timeline, metrics, faults, and namespace isolation. Select a namespace through `x-mockingbird-namespace`, `/__admin/ns/<name>`, or SigV4 access-key mappings.
+The shared runtime supplies reset, clock, journal, timeline, metrics, faults, and namespace isolation. Select a namespace through `x-emulates-namespace`, `/__admin/ns/<name>`, or SigV4 access-key mappings.
 
 ### Deliberately not modelled
 
@@ -114,7 +114,7 @@ Operations outside the surface listed above (queue permissions and message move 
 
 - `SqsAPI`, `SqsAPIOptions`, `SqsSeedQueue`: AWS JSON and AWS query handler and fixtures.
 - `SqsMessage`, `SqsMessageAttribute`, `SqsQueue`: state types.
-- `createRuntime`, `SqsRuntime`, `SqsRuntimeOptions`: full Mockingbird runtime.
+- `createRuntime`, `SqsRuntime`, `SqsRuntimeOptions`: full Emulates runtime.
 - `SQS_NAMESPACE`, `SQS_PRESETS`, `accessKeyCredential`: constants and controls.
 - `document`, `operationIds`, `supportedOperationIds`: generated OpenAPI metadata.
 - `createServer`, `SqsServerOptions`, `DEFAULT_PORT`, `serveTarget` from `./server`: Node HTTP adapter and CLI integration.

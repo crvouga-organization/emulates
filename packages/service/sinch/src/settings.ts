@@ -1,4 +1,4 @@
-import { fromBase64 } from "@crvouga/mockingbird-service"
+import { fromBase64 } from "@crvouga/emulates-service"
 
 export type Settings = {
   applicationKey: string

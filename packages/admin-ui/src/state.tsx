@@ -1,4 +1,4 @@
-import { EmptyState, LoadingState } from "@crvouga/mockingbird-ui/react"
+import { EmptyState, LoadingState } from "@crvouga/emulates-ui/react"
 import { Pencil, Plus } from "@gravity-ui/icons"
 import { Alert, Button, Chip, Form, Modal, Pagination } from "@heroui/react"
 import { useState } from "react"
@@ -246,7 +246,7 @@ function RecordEditor({
             <Modal.Heading>{editing ? "Edit record" : "New record"}</Modal.Heading>
           </Modal.Header>
           <Form
-            id="mockingbird-record-editor"
+            id="emulates-record-editor"
             className="contents"
             onSubmit={(event) => {
               event.preventDefault()

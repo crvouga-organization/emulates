@@ -2,7 +2,7 @@
  * The JavaScript half of scripts/bundle-service.ts: one esbuild pass with code splitting, in
  * which the admin page's browser client stays a file of its own.
  *
- * The client (`@crvouga/mockingbird-admin-ui/document`) is ~1.5 MB of React + HeroUI + the design system stylesheet held as
+ * The client (`@crvouga/emulates-admin-ui/document`) is ~1.5 MB of React + HeroUI + the design system stylesheet held as
  * one string. The service runtime reaches it only through a dynamic `import()` on the first
  * `/__admin/ui` request (packages/service/core/src/admin-client.ts), so with splitting it never
  * lands in an entry's static import graph: an app that only calls `createRuntime().fetch` never
@@ -10,7 +10,7 @@
  * package whose bundle reaches it gets it as `dist/admin-ui.js`, a stable name rather than a
  * hashed chunk, so a single-file app bundle can leave it out by name
  * (`esbuild --external:./admin-ui.js`). It is not an `exports` subpath: only the runtime's own
- * `import("./admin-ui.js")` loads it. A package that declares `@crvouga/mockingbird-admin-ui`
+ * `import("./admin-ui.js")` loads it. A package that declares `@crvouga/emulates-admin-ui`
  * itself imports it as it chooses; every other package reaching it through the runtime fails to
  * build if any entry would load it statically.
  */
@@ -22,7 +22,7 @@ import { type BuildOptions, build, type Metafile } from "esbuild"
 export const ADMIN_CLIENT_ENTRY = "admin-ui"
 
 const ADMIN_UI_DIST = join(import.meta.dir, "..", "packages", "admin-ui", "dist")
-/** `@crvouga/mockingbird-admin-ui/document`, built. Services reach it through the runtime. */
+/** `@crvouga/emulates-admin-ui/document`, built. Services reach it through the runtime. */
 export const ADMIN_CLIENT_MODULE = join(ADMIN_UI_DIST, "document.js")
 /** The module that holds the string itself (`ADMIN_BROWSER_BUNDLE`). */
 const ADMIN_BUNDLE_MODULE = join(ADMIN_UI_DIST, "bundle.js")
@@ -58,7 +58,7 @@ export type ServiceJsOptions = Pick<
   /** Output name (no extension) → source path. */
   entryPoints: Record<string, string>
   /**
-   * The package imports `@crvouga/mockingbird-admin-ui` itself, because it always serves the page
+   * The package imports `@crvouga/emulates-admin-ui` itself, because it always serves the page
    * (the notifications harness): its imports stay as written and are not checked.
    */
   importsAdminUi?: boolean
@@ -109,7 +109,7 @@ export async function bundleServiceJs(options: ServiceJsOptions): Promise<Metafi
   const leaks = adminClientLeaks(metafile, absWorkingDir, outdir)
   if (leaks.length > 0)
     throw new Error(
-      `the admin UI bundle is imported statically (it is in ${leaks.join(", ")}); load it only through the runtime's dynamic import of @crvouga/mockingbird-admin-ui/document`,
+      `the admin UI bundle is imported statically (it is in ${leaks.join(", ")}); load it only through the runtime's dynamic import of @crvouga/emulates-admin-ui/document`,
     )
   return metafile
 }

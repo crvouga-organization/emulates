@@ -39,7 +39,7 @@ test("unsupported signaling fails explicitly without mutating room state", async
     expect(response.status).toBe(501)
     expect(await response.json()).toEqual({
       code: "unimplemented",
-      msg: "Mockingbird emulator limitation: LiveKit signaling and WebRTC transport are unsupported; use the Twirp APIs and synthetic participant controls",
+      msg: "Emulates emulator limitation: LiveKit signaling and WebRTC transport are unsupported; use the Twirp APIs and synthetic participant controls",
       meta: {},
     })
   }

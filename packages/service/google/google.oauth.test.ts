@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { createClock } from "@crvouga/mockingbird-service"
+import { createClock } from "@crvouga/emulates-service"
 import { createLocalJWKSet, jwtVerify } from "jose"
 import { createRuntime } from "./src/index.js"
 
@@ -15,7 +15,7 @@ function setup() {
   const post = (path: string, values: Record<string, string>, namespace = "default") =>
     request(path, {
       method: "POST",
-      headers: { "x-mockingbird-namespace": namespace },
+      headers: { "x-emulates-namespace": namespace },
       body: new URLSearchParams(values),
     })
   const code = async (claim = true) => {

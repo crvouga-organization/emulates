@@ -1,8 +1,8 @@
 /// <reference types="node" />
-import { type Listening, listen, type ServeTarget } from "@crvouga/mockingbird-adapter-node"
+import { type Listening, listen, type ServeTarget } from "@crvouga/emulates-adapter-node"
 import { createRuntime, type ShopifyRuntime, type ShopifyRuntimeOptions } from "./runtime.js"
 
-/** Port `mockingbird-shopify serve` listens on when none is given. */
+/** Port `emulates-shopify serve` listens on when none is given. */
 export const DEFAULT_PORT = 12159
 
 export type ShopifyServerOptions = ShopifyRuntimeOptions & {
@@ -69,6 +69,6 @@ export const serveTarget: ServeTarget = {
   banner: () => [
     "GraphQL: POST /admin/api/<version>/graphql.json with X-Shopify-Access-Token",
     "webhooks: webhookSubscriptionCreate, signed with X-Shopify-Hmac-Sha256 (--api-secret)",
-    "namespaces: x-mockingbird-namespace, /__admin/ns/<name>/admin/api/…, or PUT /__admin/credentials {<token>: <ns>}",
+    "namespaces: x-emulates-namespace, /__admin/ns/<name>/admin/api/…, or PUT /__admin/credentials {<token>: <ns>}",
   ],
 }

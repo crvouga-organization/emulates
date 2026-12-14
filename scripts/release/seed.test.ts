@@ -6,7 +6,7 @@ import { fakeRegistry } from "./fake-registry.ts"
 import { discoverPackages, root } from "./lib.ts"
 
 async function dryRun(script: string, args: string[]) {
-  const dir = mkdtempSync(join(tmpdir(), "mockingbird-trust-test-"))
+  const dir = mkdtempSync(join(tmpdir(), "emulates-trust-test-"))
   const calls = join(dir, "calls")
   writeFileSync(calls, "")
   try {
@@ -22,7 +22,7 @@ case '${name}'" $1" in
   'gh run')
     case "$2" in
       list) echo '[{"databaseId":42,"status":"completed","conclusion":"failure"}]';;
-      view) echo 'Check its Trusted Publisher (repo crvouga/mockingbird, workflow ci.yml): https://www.npmjs.com/package/@crvouga/mockingbird-service-ecs/access';;
+      view) echo 'Check its Trusted Publisher (repo crvouga/emulates, workflow ci.yml): https://www.npmjs.com/package/@crvouga/emulates-service-ecs/access';;
       *) exit 99;;
     esac;;
   'bun scripts/release/publish.ts') exit 0;;
@@ -36,13 +36,13 @@ esac
       ...process.env,
       PATH: `${dir}:${process.env.PATH}`,
       TEST_RELEASE_CALLS: calls,
-      TEST_MISSING_PACKAGE: args.includes("--reserve") ? "@crvouga/mockingbird-service-ecs" : "",
+      TEST_MISSING_PACKAGE: args.includes("--reserve") ? "@crvouga/emulates-service-ecs" : "",
       GITHUB_ACTIONS: "false",
     }
     const registry = fakeRegistry(join(dir, "npm"), env)
     const proc = Bun.spawn([process.execPath, script, ...args], {
       cwd: root,
-      env: { ...env, MOCKINGBIRD_NPM_REGISTRY: registry.url },
+      env: { ...env, EMULATES_NPM_REGISTRY: registry.url },
       stdout: "pipe",
       stderr: "pipe",
     })
@@ -68,10 +68,10 @@ test("reserve dry run reports only missing names without publishing or waiting",
   expect(result.calls.every((call) => call.startsWith("npm view "))).toBe(true)
   expect(result.calls).toHaveLength(discoverPackages().filter((pkg) => pkg.isPublic).length)
   expect(result.stdout).not.toContain(
-    "would verify and repair Trusted Publisher for @crvouga/mockingbird-service-ecs",
+    "would verify and repair Trusted Publisher for @crvouga/emulates-service-ecs",
   )
   expect(result.stdout.split("\n").filter((line) => line.startsWith("would reserve"))).toEqual([
-    "would reserve @crvouga/mockingbird-service-ecs@0.0.0-reserved (dist-tag reserved)",
+    "would reserve @crvouga/emulates-service-ecs@0.0.0-reserved (dist-tag reserved)",
   ])
   expect(result.stdout).not.toContain("Waiting for npm to list")
 }, 15_000)
@@ -117,11 +117,11 @@ test("refresh inspects only packages rejected by the latest Release", async () =
   expect(result.code).toBe(0)
   expect(result.calls.filter((call) => call.startsWith("gh "))).toHaveLength(2)
   expect(result.calls.filter((call) => call.startsWith("npm "))).toEqual([
-    "npm view @crvouga/mockingbird-service-ecs versions --json --prefer-online",
+    "npm view @crvouga/emulates-service-ecs versions --json --prefer-online",
   ])
   expect(result.stdout).toContain("refreshing 1 publisher(s)")
   expect(result.stdout).toContain(
-    "would verify and repair Trusted Publisher for @crvouga/mockingbird-service-ecs",
+    "would verify and repair Trusted Publisher for @crvouga/emulates-service-ecs",
   )
 })
 

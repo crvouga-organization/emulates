@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-iam
+# @crvouga/emulates-service-iam
 
-> **Amazon Identity and Access Management emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/iam).
+> **Amazon Identity and Access Management emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/iam).
 
 Stateful local emulator of Amazon Identity and Access Management. ESM; Node 22+ or Bun 1.2+.
 
@@ -8,7 +8,7 @@ Stateful local emulator of Amazon Identity and Access Management. ESM; Node 22+ 
 
 ```ts
 import { CreateUserCommand, IAMClient, ListUsersCommand } from "@aws-sdk/client-iam"
-import { createServer } from "@crvouga/mockingbird-service-iam/server"
+import { createServer } from "@crvouga/emulates-service-iam/server"
 
 // Test setup: the IAM client your application already uses, pointed at the emulator.
 const server = await createServer()
@@ -41,7 +41,7 @@ No LocalStack run is recorded for this integration. The parity command is a boun
 ## Install
 
 ```sh
-bun add @crvouga/mockingbird-service-iam
+bun add @crvouga/emulates-service-iam
 ```
 
 ## API

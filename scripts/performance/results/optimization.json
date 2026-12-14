@@ -432,11 +432,11 @@
       "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15",
       "results": [
         {
-          "name": "mockingbird/insert/1000",
+          "name": "emulates/insert/1000",
           "totalMs": 9
         },
         {
-          "name": "mockingbird/lookup/1000",
+          "name": "emulates/lookup/1000",
           "medianMs": 0.0011999999999999945,
           "p95Ms": 0.0034,
           "samples": 9
@@ -452,11 +452,11 @@
           "samples": 9
         },
         {
-          "name": "mockingbird/insert/10000",
+          "name": "emulates/insert/10000",
           "totalMs": 13
         },
         {
-          "name": "mockingbird/lookup/10000",
+          "name": "emulates/lookup/10000",
           "medianMs": 0.001,
           "p95Ms": 0.0020000000000000226,
           "samples": 9
@@ -553,11 +553,11 @@
       "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15",
       "results": [
         {
-          "name": "mockingbird/insert/1000",
+          "name": "emulates/insert/1000",
           "totalMs": 4
         },
         {
-          "name": "mockingbird/lookup/1000",
+          "name": "emulates/lookup/1000",
           "medianMs": 0.0008,
           "p95Ms": 0.0012,
           "samples": 9
@@ -573,11 +573,11 @@
           "samples": 9
         },
         {
-          "name": "mockingbird/insert/10000",
+          "name": "emulates/insert/10000",
           "totalMs": 11
         },
         {
-          "name": "mockingbird/lookup/10000",
+          "name": "emulates/lookup/10000",
           "medianMs": 0.0008,
           "p95Ms": 0.0023999999999999772,
           "samples": 9

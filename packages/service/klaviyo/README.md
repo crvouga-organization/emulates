@@ -1,24 +1,24 @@
-# @crvouga/mockingbird-service-klaviyo
+# @crvouga/emulates-service-klaviyo
 
-> **Klaviyo emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/klaviyo).
+> **Klaviyo emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/klaviyo).
 
 Stateful emulator of the **Klaviyo** events API for test suites: the JSON:API create-event endpoint
 our backend posts `Ordered Product` and `Placed Order` to after checkout, the event reads, and an
 outbox a suite asserts on. Errors come back in Klaviyo's JSON:API `errors[]` shape, so the text
 our client throws (and logs) is the text the real API would produce.
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/klaviyo/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga/emulates/blob/main/packages/service/klaviyo/SUPPORT.md)
 - The contract (`openapi.yaml`) is trimmed from Klaviyo's published API (revision `2024-02-15`,
   the one our backend pins) to what our consumer sends.
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-klaviyo
+npm install -D @crvouga/emulates-service-klaviyo
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-klaviyo serve`, `createServer` from `./server` (Node), or `createRuntime` with
+`npx emulates-klaviyo serve`, `createServer` from `./server` (Node), or `createRuntime` with
 any Fetch server.
 
 ## Usage
@@ -27,13 +27,13 @@ Point `KLAVIYO_URL` (Joi-required, fully overridable) at the emulator's event en
 `KLAVIYO_API_KEY` works.
 
 ```bash
-npx mockingbird-klaviyo serve --port 8811
+npx emulates-klaviyo serve --port 8811
 # KLAVIYO_URL=http://127.0.0.1:8811/api/events/
 ```
 
 ```ts
 import { ApiKeySession, EventEnum, EventsApi, MetricEnum, ProfileEnum } from "klaviyo-api"
-import { createServer } from "@crvouga/mockingbird-service-klaviyo/server"
+import { createServer } from "@crvouga/emulates-service-klaviyo/server"
 
 const klaviyo = await createServer()
 
@@ -85,7 +85,7 @@ Fault presets (`POST /__admin/faults {"preset": "<name>", "count"?: n}`; `GET /_
 
 ### Namespaces
 
-`x-mockingbird-namespace`, a `/__admin/ns/<name>` prefix in `KLAVIYO_URL`, or by private key:
+`x-emulates-namespace`, a `/__admin/ns/<name>` prefix in `KLAVIYO_URL`, or by private key:
 `PUT /__admin/credentials {"credentials": {"<KLAVIYO_API_KEY>": "<namespace>"}}`.
 
 ### Deliberately not modelled
@@ -111,4 +111,4 @@ Fault presets (`POST /__admin/faults {"preset": "<name>", "count"?: n}`; `GET /_
 | `document`, `operationIds`, `supportedOperationIds` | values | The vendored OpenAPI contract and its operation ids. |
 | `createServer`, `serveTarget`, `DEFAULT_PORT` (`./server`) | Node | Serve over `node:http`; the `serve` CLI target; port 8811. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga/emulates).

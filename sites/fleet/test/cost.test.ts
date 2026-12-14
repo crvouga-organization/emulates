@@ -45,7 +45,7 @@ test("public dashboard shares aggregate reads and recovers after a failed refres
     },
   } as unknown as Parameters<typeof worker.fetch>[1]
   const read = () =>
-    worker.fetch(new Request("https://fleet.mockingbird.codes/v1/transparency"), env)
+    worker.fetch(new Request("https://fleet.emulates.dev/v1/transparency"), env)
   expect((await read()).status).toBe(503)
   const responses = await Promise.all(Array.from({ length: 1000 }, read))
   expect(calls).toBe(2)

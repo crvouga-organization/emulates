@@ -11,7 +11,7 @@ import {
   signers,
   type WebhookEndpoint,
   type WebhookHub,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 import { document } from "./generated/openapi.js"
 import {
   GARMIN_HEALTH_NAMESPACE,
@@ -154,7 +154,7 @@ export type GarminHealthRuntime = ServiceRuntime<GarminHealthAPI> & {
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
 const adminError = (status: number, message: string) =>
-  json(status, { error: { type: "mockingbird_admin", message } })
+  json(status, { error: { type: "emulates_admin", message } })
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 const listOf = (body: unknown, key: string): unknown[] | undefined =>
@@ -285,7 +285,7 @@ const adminRoutes = (runtime: ServiceRuntime<GarminHealthAPI>, hub: WebhookHub):
 })
 
 /**
- * The Garmin Health mock with Mockingbird's full service contract. Namespaces select by header,
+ * The Garmin Health mock with Emulates's full service contract. Namespaces select by header,
  * by `/__admin/ns/<name>` path prefix (which ping `callbackURL`s carry) or by access token.
  */
 export const createRuntime = (options: GarminHealthRuntimeOptions = {}): GarminHealthRuntime => {

@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test"
-import type { MockingbirdConfig } from "../../adapters/node/src/cli.js"
+import type { EmulatesConfig } from "../../adapters/node/src/cli.js"
 import { startFleet } from "../../adapters/node/src/fleet.js"
 import { createFleetIngress } from "../../adapters/node/src/fleet-proxy.js"
 import { DEFAULT_CLIENT_ID, DEFAULT_CLIENT_SECRET } from "./src/api.js"
 import { serveTarget } from "./src/server.js"
 
 const publicBase = "https://synthetic.example.test/health"
-const config: MockingbirdConfig = {
+const config: EmulatesConfig = {
   adminKey: "synthetic-admin",
   services: {
     health: {
@@ -79,7 +79,7 @@ test("Medplum public FHIR/OAuth links retain namespace and survive changed liste
         (
           await ingress(
             new Request(`${publicBase}${path}`, {
-              headers: { "x-mockingbird-admin-key": "synthetic-admin" },
+              headers: { "x-emulates-admin-key": "synthetic-admin" },
             }),
           )
         ).status,

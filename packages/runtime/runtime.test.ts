@@ -7,7 +7,7 @@ const manifest = JSON.parse(readFileSync(join(import.meta.dir, "package.json"), 
   exports: Record<string, { types: string; default: string }>
 }
 
-describe("@crvouga/mockingbird-runtime", () => {
+describe("@crvouga/emulates-runtime", () => {
   test("RUNTIME_SUBPATHS lists every exported subpath", () => {
     expect(Object.keys(manifest.exports)).toEqual([
       ".",
@@ -26,7 +26,7 @@ describe("@crvouga/mockingbird-runtime", () => {
         expect(source).toContain("export ")
         continue
       }
-      expect(source).toBe(`export * from "@crvouga/mockingbird-${subpath}"\n`)
+      expect(source).toBe(`export * from "@crvouga/emulates-${subpath}"\n`)
     }
   })
 })

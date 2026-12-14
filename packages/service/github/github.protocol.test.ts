@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { createClock } from "@crvouga/mockingbird-service"
+import { createClock } from "@crvouga/emulates-service"
 import { createRuntime, type GitHubRuntimeOptions } from "./src/index.js"
 
 // Deliberately inert local fixture strings: never send these to a vendor.
@@ -147,7 +147,7 @@ test("#1006 private resources are concealed and token policy is explicit, resett
     (await request("/user", "GET", undefined, { authorization: `Bearer ${invalid}` })).status,
   ).toBe(401)
   expect(
-    (await request("/user", "GET", undefined, { "x-mockingbird-namespace": "separate" })).status,
+    (await request("/user", "GET", undefined, { "x-emulates-namespace": "separate" })).status,
   ).toBe(200)
 })
 
@@ -254,7 +254,7 @@ test("#1007 quota observations restore with Timeline and remain isolated across 
   expect(
     (
       await (
-        await request("/rate_limit", "GET", undefined, { "x-mockingbird-namespace": "separate" })
+        await request("/rate_limit", "GET", undefined, { "x-emulates-namespace": "separate" })
       ).json()
     ).resources.core.used,
   ).toBe(0)

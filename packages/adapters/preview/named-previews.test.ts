@@ -21,7 +21,7 @@ import {
 } from "./src/serving.js"
 import { deployPreviewSite } from "./src/site.js"
 
-const root = mkdtempSync(join(tmpdir(), "mockingbird-named-previews-"))
+const root = mkdtempSync(join(tmpdir(), "emulates-named-previews-"))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 
 let dirs = 0

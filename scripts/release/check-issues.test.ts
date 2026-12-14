@@ -61,18 +61,18 @@ test("a turbo check files one issue per failing task, named after it, with its c
     needs({ shard: "failure" }),
     [],
     [
-      job("Shard 1", 1, ["@crvouga/mockingbird-ui#test"]),
-      job("Shard 3", 3, ["@crvouga/mockingbird-ui#test", "//#check:llms"]),
+      job("Shard 1", 1, ["@crvouga/emulates-ui#test"]),
+      job("Shard 3", 3, ["@crvouga/emulates-ui#test", "//#check:llms"]),
     ],
     run,
   )
   expect(actions.map((action) => action.kind === "open" && action.title)).toEqual([
     "Release check failing: //#check:llms",
-    "Release check failing: @crvouga/mockingbird-ui#test",
+    "Release check failing: @crvouga/emulates-ui#test",
   ])
   const ui = actions[1]
-  expect(ui?.key).toBe(keyOf("shard", "@crvouga/mockingbird-ui#test"))
-  expect(ui?.body).toContain("`bunx turbo run test --filter=@crvouga/mockingbird-ui`")
+  expect(ui?.key).toBe(keyOf("shard", "@crvouga/emulates-ui#test"))
+  expect(ui?.body).toContain("`bunx turbo run test --filter=@crvouga/emulates-ui`")
   expect(actions[0]?.body).toContain("`bunx turbo run check:llms --filter=//`")
 })
 
@@ -158,11 +158,11 @@ test("release jobs and live parity say what they hold back", () => {
 test("failedTasks reads turbo's summary out of an Actions log", () => {
   const log = [
     "2026-11-22T08:00:00.0000000Z \u001b[1m Tasks:\u001b[0m    10 successful, 12 total",
-    "2026-11-22T08:00:00.0000000Z Failed:    @crvouga/mockingbird-ui#test, //#check:llms",
+    "2026-11-22T08:00:00.0000000Z Failed:    @crvouga/emulates-ui#test, //#check:llms",
     "2026-11-22T08:00:01.0000000Z  ERROR  run failed: command  exited (1)",
-    "2026-11-22T08:00:02.0000000Z Failed:    @crvouga/mockingbird-ui#test",
+    "2026-11-22T08:00:02.0000000Z Failed:    @crvouga/emulates-ui#test",
   ].join("\n")
-  expect(failedTasks(log)).toEqual(["//#check:llms", "@crvouga/mockingbird-ui#test"])
+  expect(failedTasks(log)).toEqual(["//#check:llms", "@crvouga/emulates-ui#test"])
   expect(failedTasks("no summary here\nFailed: to connect")).toEqual([])
 })
 

@@ -1,4 +1,4 @@
-import type { OperationContext, OperationHandler } from "@crvouga/mockingbird-service"
+import type { OperationContext, OperationHandler } from "@crvouga/emulates-service"
 import { afterIntentSucceeded } from "./billing.js"
 import { portalChange, runPortalAction } from "./billing-portal.js"
 import {

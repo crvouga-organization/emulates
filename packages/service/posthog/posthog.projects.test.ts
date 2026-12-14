@@ -14,7 +14,7 @@ function setup(scoped = true) {
         headers: {
           authorization: "Bearer fixture",
           "content-type": "application/json",
-          ...(ns ? { "x-mockingbird-namespace": ns } : {}),
+          ...(ns ? { "x-emulates-namespace": ns } : {}),
         },
         ...(body ? { body: JSON.stringify(body) } : {}),
       }),

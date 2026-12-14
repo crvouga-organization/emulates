@@ -10,8 +10,8 @@ import {
   signers,
   type WebhookEndpoint,
   type WebhookHub,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { S3_NAMESPACE, S3API, type S3SeedObject } from "./api.js"
 import { document } from "./generated/openapi.js"
 import { DEFAULT_VIRTUAL_HOSTS, toPathStyle } from "./hosting.js"
@@ -132,7 +132,7 @@ const admin = (runtime: ServiceRuntime<S3API>): AdminRoutes => ({
     )
       return Response.json(
         {
-          error: { type: "mockingbird_admin", message: "bucket, key and string body are required" },
+          error: { type: "emulates_admin", message: "bucket, key and string body are required" },
         },
         { status: 400 },
       )
@@ -155,7 +155,7 @@ const admin = (runtime: ServiceRuntime<S3API>): AdminRoutes => ({
           headers: { "content-type": object.contentType ?? "application/octet-stream" },
         })
       : Response.json(
-          { error: { type: "mockingbird_admin", message: "object not found" } },
+          { error: { type: "emulates_admin", message: "object not found" } },
           { status: 404 },
         )
   },

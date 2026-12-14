@@ -1,13 +1,13 @@
-# @crvouga/mockingbird-service-posthog
+# @crvouga/emulates-service-posthog
 
-> **PostHog emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/posthog).
+> **PostHog emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/posthog).
 
 Stateful emulator of **PostHog** for test suites: remote feature-flag evaluation (`/flags` v2 and
 the legacy `/decide` shape), remote config, event capture (`/batch/`, `/e/`, `/i/v0/e/`),
 session-recording intake, the posthog-js asset and survey endpoints, and the slice of the
 management API for scheduled jobs and other clients (feature-flag list/create/patch, HogQL). Admin routes configure boolean flags, variants and JSON payloads per test.
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/posthog/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga/emulates/blob/main/packages/service/posthog/SUPPORT.md)
 - The contract (`openapi.yaml`) is hand-authored from the wire shapes of posthog-node 5.52.2,
   `@posthog/core` 1.54.0 (posthog-react-native 4.72.1's base) and posthog-js 1.433.2, and from
   direct HTTP requests. All three SDKs are proven against it (`posthog.sdk.test.ts`).
@@ -19,11 +19,11 @@ The documentation uses generic SDK and HTTP client examples. Existing callers ca
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-posthog
+npm install -D @crvouga/emulates-service-posthog
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-posthog serve`, `createServer` from `./server` (Node), or `createRuntime` with
+`npx emulates-posthog serve`, `createServer` from `./server` (Node), or `createRuntime` with
 any Fetch server.
 
 ## Usage
@@ -31,12 +31,12 @@ any Fetch server.
 Configure the SDK host (`host` in posthog-node, `api_host` in posthog-js) to point to the emulator. The default port is 8795.
 
 ```bash
-npx mockingbird-posthog serve --port 8795 --import-flags dev
+npx emulates-posthog serve --port 8795 --import-flags dev
 ```
 
 ```ts
 import { PostHog } from "posthog-node"
-import { createRuntime } from "@crvouga/mockingbird-service-posthog"
+import { createRuntime } from "@crvouga/emulates-service-posthog"
 
 // Test setup: the emulator and the flags this worker should see.
 const emulator = createRuntime()
@@ -175,7 +175,7 @@ PostHog SDKs cannot add headers. Choose a namespace by:
   read from `/array/{token}/…`, `?token=`, the body (`token`, `api_key`, or a batch's first
   event's `properties.token`, after decoding gzip/base64), or a personal key's
   `Authorization: Bearer` on the management API.
-- `x-mockingbird-namespace`, for raw clients.
+- `x-emulates-namespace`, for raw clients.
 
 The management API's `next` page URL preserves the configured admin prefix and namespace.
 
@@ -223,4 +223,4 @@ Send the personal key in the Authorization header on each page request.
 | `document`, `operationIds`, `supportedOperationIds` | values | The vendored OpenAPI contract and its operation ids. |
 | `createServer`, `serveTarget`, `DEFAULT_PORT` (`./server`) | Node | Serve over `node:http`; the `serve` CLI target (`--import-flags dev\|prod`, `--import-flags-file <path>`, `--session-recording`); port 8795. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga/emulates).

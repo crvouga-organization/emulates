@@ -1,18 +1,18 @@
-declare module "virtual:mockingbird/catalog" {
+declare module "virtual:emulates/catalog" {
   const catalog: import("./lib/types.ts").Catalog
   export default catalog
 }
 
-declare module "virtual:mockingbird/deployment" {
+declare module "virtual:emulates/deployment" {
   const manifest: import("./lib/deployment.ts").DeploymentManifest
   export default manifest
 }
 
-declare module "virtual:mockingbird/runtimes" {
+declare module "virtual:emulates/runtimes" {
   // biome-ignore lint/suspicious/noExplicitAny: each service module has its own export shape.
   export const loaders: Record<string, () => Promise<any>>
 }
 
-declare module "virtual:mockingbird/examples" {
+declare module "virtual:emulates/examples" {
   export const exampleLoaders: Record<string, () => Promise<import("./lib/types.ts").ExampleModule>>
 }

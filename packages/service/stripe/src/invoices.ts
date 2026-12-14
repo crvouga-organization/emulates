@@ -1,4 +1,4 @@
-import { jsonResponse, type OperationHandler } from "@crvouga/mockingbird-service"
+import { jsonResponse, type OperationHandler } from "@crvouga/emulates-service"
 import {
   applyDiscountRequests,
   createDraftInvoice,

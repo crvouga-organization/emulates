@@ -32,7 +32,7 @@ function walkHtml(dir: string, skipDir: string, out: string[] = []): string[] {
  */
 export function staticHeaders(): AstroIntegration {
   return {
-    name: "mockingbird-static-headers",
+    name: "emulates-static-headers",
     hooks: {
       "astro:build:done": ({ dir, logger }) => {
         const outDir = fileURLToPath(dir)

@@ -10,7 +10,7 @@ const fixture = () => {
         method: body === undefined ? "GET" : path === "/__admin/settings" ? "PUT" : "POST",
         headers: {
           "content-type": "application/json",
-          "x-mockingbird-namespace": namespace,
+          "x-emulates-namespace": namespace,
           authorization: ["/v1/identify", "/v1/track"].includes(path)
             ? `Basic ${btoa("fixture:")}`
             : "Bearer fixture",

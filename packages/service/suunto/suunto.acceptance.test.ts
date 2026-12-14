@@ -704,14 +704,14 @@ describe("15 namespaces", () => {
       runtime.fetch(
         new Request(`${base}${path}`, {
           ...init,
-          headers: { "x-mockingbird-namespace": namespace, ...init.headers },
+          headers: { "x-emulates-namespace": namespace, ...init.headers },
         }),
       )
     const consumer = (namespace: string) =>
       new SuuntoClient({
         fetcher: (r) => {
           const next = new Request(r, { headers: new Headers(r.headers) })
-          next.headers.set("x-mockingbird-namespace", namespace)
+          next.headers.set("x-emulates-namespace", namespace)
           return runtime.fetch(next)
         },
         dataUrl: base,
@@ -760,7 +760,7 @@ describe("15 namespaces", () => {
       runtime.fetch(
         new Request(`${base}/__admin/settings`, {
           method: "PUT",
-          headers: { "content-type": "application/json", "x-mockingbird-namespace": namespace },
+          headers: { "content-type": "application/json", "x-emulates-namespace": namespace },
           body: JSON.stringify({ subscriptionKey: "k" }),
         }),
       )
@@ -770,7 +770,7 @@ describe("15 namespaces", () => {
         new Request(`${base}/v3/workouts/`, {
           headers: {
             authorization: `Bearer ${DEFAULT_ACCESS_TOKEN}`,
-            "x-mockingbird-namespace": namespace,
+            "x-emulates-namespace": namespace,
           },
         }),
       )

@@ -1,4 +1,4 @@
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import type { Clock, ClockSource, ClockState } from "./clock.js"
 import type { ControlHeaderInput, MockControls, NamespaceControls } from "./controls.js"
 import type { CredentialRegistry } from "./credentials.js"

@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Medplum API (Mockingbird contract)
+  title: Medplum API (Emulates contract)
   description: |
     The surface of a self-hosted Medplum server (v5.1.37) that the emulator implements: FHIR R4 REST
     (every resource type, through Medplum's own FHIR router), OAuth2 and the auth API, the project
@@ -10,7 +10,7 @@ info:
     typed schema, used by the random parity walks. Behaviour is proven against a real self-hosted
     server by the scenario recordings and random differential walks in `scripts/parity.ts`.
   version: "5.1.37"
-  x-mockingbird-upstream:
+  x-emulates-upstream:
     docs: https://www.medplum.com/docs/api
     selfHosting: https://www.medplum.com/docs/self-hosting/install-from-scratch
     source: https://github.com/medplum/medplum/tree/v5.1.37/packages/server
@@ -24,7 +24,7 @@ paths:
     get:
       operationId: GetRoot
       security: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: true, reason: "Static server root; covered by the server scenarios." }
       responses:
@@ -33,7 +33,7 @@ paths:
     get:
       operationId: GetHealthcheck
       security: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: true, reason: "Reports the host (platform, runtime) the server runs on." }
       responses:
@@ -42,7 +42,7 @@ paths:
     get:
       operationId: GetRobots
       security: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: true, reason: "Static text; covered by the server scenarios." }
       responses:
@@ -51,7 +51,7 @@ paths:
     get:
       operationId: GetJwks
       security: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: true, reason: "Signing keys are generated per server." }
       responses:
@@ -60,7 +60,7 @@ paths:
     get:
       operationId: GetOpenIdConfiguration
       security: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: true, reason: "Discovery document; endpoints use the configured public base and namespace; fleet origin/prefix ingress is covered by acceptance tests." }
       responses:
@@ -69,7 +69,7 @@ paths:
     get:
       operationId: GetSmartConfiguration
       security: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: true, reason: "Discovery document; endpoints use the configured public base and namespace; fleet origin/prefix ingress is covered by acceptance tests." }
       responses:
@@ -78,7 +78,7 @@ paths:
     post:
       operationId: PostAuthLogin
       security: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: true, reason: "Password flows are covered by the auth scenarios." }
       requestBody:
@@ -92,7 +92,7 @@ paths:
     post:
       operationId: PostAuthProfile
       security: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: true, reason: "Multi-membership login step." }
       requestBody:
@@ -105,7 +105,7 @@ paths:
     post:
       operationId: PostAuthResetPassword
       security: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: false, reason: "Creates a UserSecurityRequest; covered by the auth acceptance tests." }
       requestBody:
@@ -118,7 +118,7 @@ paths:
     post:
       operationId: PostAuthSetPassword
       security: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: false, reason: "Consumes a UserSecurityRequest; covered by the auth acceptance tests." }
       requestBody:
@@ -131,7 +131,7 @@ paths:
   /auth/changepassword:
     post:
       operationId: PostAuthChangePassword
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: false, reason: "Changes the caller's password and revokes their logins; verified against the oracle by hand, covered by the account acceptance tests." }
       requestBody:
@@ -145,7 +145,7 @@ paths:
     post:
       operationId: PostAuthGoogle
       security: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: false, reason: "Needs a credential signed by Google; validation and client-id errors verified against the oracle by hand, sign-in covered by the account acceptance tests." }
       requestBody:
@@ -158,7 +158,7 @@ paths:
   /auth/me:
     get:
       operationId: GetAuthMe
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: true, reason: "Covered by the auth and admin scenarios." }
       responses:
@@ -168,7 +168,7 @@ paths:
     post:
       operationId: PostOauth2Token
       security: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: true, reason: "Tokens are minted per call; covered by the auth scenarios." }
       requestBody:
@@ -180,14 +180,14 @@ paths:
   /oauth2/userinfo:
     get:
       operationId: GetOauth2UserInfo
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: true, reason: "Covered by the auth scenarios." }
       responses:
         "200": { description: OpenID claims, content: { application/json: { schema: { type: object } } } }
     post:
       operationId: PostOauth2UserInfo
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: true, reason: "Covered by the auth scenarios." }
       responses:
@@ -195,14 +195,14 @@ paths:
   /oauth2/logout:
     get:
       operationId: GetOauth2Logout
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: false, reason: "Revokes the caller's login." }
       responses:
         "200": { description: Logged out, content: { application/fhir+json: { schema: { $ref: "#/components/schemas/OperationOutcome" } } } }
     post:
       operationId: PostOauth2Logout
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: false, reason: "Revokes the caller's login." }
       responses:
@@ -210,7 +210,7 @@ paths:
   /admin/projects/{projectId}:
     get:
       operationId: GetAdminProject
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: true, reason: "Project admins only; covered by the admin scenarios." }
       parameters: [{ $ref: "#/components/parameters/projectId" }]
@@ -220,7 +220,7 @@ paths:
   /admin/projects/{projectId}/client:
     post:
       operationId: PostAdminProjectClient
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: false, reason: "Creates credentials; covered by the admin scenarios." }
       parameters: [{ $ref: "#/components/parameters/projectId" }]
@@ -234,7 +234,7 @@ paths:
   /admin/projects/{projectId}/invite:
     post:
       operationId: PostAdminProjectInvite
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: false, reason: "Creates users; covered by the admin scenarios." }
       parameters: [{ $ref: "#/components/parameters/projectId" }]
@@ -249,7 +249,7 @@ paths:
   /admin/projects/{projectId}/settings:
     post:
       operationId: PostAdminProjectSettings
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: false, reason: "Rewrites the caller's project." }
       parameters: [{ $ref: "#/components/parameters/projectId" }]
@@ -258,7 +258,7 @@ paths:
   /admin/projects/{projectId}/secrets:
     post:
       operationId: PostAdminProjectSecrets
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: false, reason: "Rewrites the caller's project." }
       parameters: [{ $ref: "#/components/parameters/projectId" }]
@@ -267,7 +267,7 @@ paths:
   /admin/projects/{projectId}/sites:
     post:
       operationId: PostAdminProjectSites
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: false, reason: "Rewrites the caller's project." }
       parameters: [{ $ref: "#/components/parameters/projectId" }]
@@ -276,7 +276,7 @@ paths:
   /admin/projects/{projectId}/members/{membershipId}:
     get:
       operationId: GetAdminProjectMember
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: true, reason: "Covered by the admin scenarios." }
       parameters: [{ $ref: "#/components/parameters/projectId" }, { $ref: "#/components/parameters/membershipId" }]
@@ -285,7 +285,7 @@ paths:
         "403": { description: Not in the caller's project, content: { application/fhir+json: { schema: { $ref: "#/components/schemas/OperationOutcome" } } } }
     post:
       operationId: PostAdminProjectMember
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: false, reason: "Rewrites a membership." }
       parameters: [{ $ref: "#/components/parameters/projectId" }, { $ref: "#/components/parameters/membershipId" }]
@@ -293,7 +293,7 @@ paths:
         "200": { description: The updated ProjectMembership, content: { application/json: { schema: { type: object } } } }
     delete:
       operationId: DeleteAdminProjectMember
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: false, reason: "Removes a member (and a project-scoped user)." }
       parameters: [{ $ref: "#/components/parameters/projectId" }, { $ref: "#/components/parameters/membershipId" }]
@@ -303,7 +303,7 @@ paths:
     get:
       operationId: GetStorageBinary
       security: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: true, reason: "Presigned URLs carry a per-server signature; covered by the binary scenario." }
       parameters:
@@ -316,7 +316,7 @@ paths:
   /fhir/R4:
     get:
       operationId: FhirSearchSystem
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: true, reason: "Covered by the search scenarios." }
       responses:
@@ -324,7 +324,7 @@ paths:
         "400": { description: Bad search, content: { application/fhir+json: { schema: { $ref: "#/components/schemas/OperationOutcome" } } } }
     post:
       operationId: FhirBatch
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: false, reason: "Batch and feature-gated atomic transactions, including rollback of rest-hook notifications; covered by scenarios and transaction regressions." }
       requestBody:
@@ -338,7 +338,7 @@ paths:
     get:
       operationId: FhirCapabilities
       security: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: true, reason: "Covered by the auth scenarios (compared in full)." }
       responses:
@@ -346,7 +346,7 @@ paths:
   /fhir/R4/$graphql:
     post:
       operationId: FhirGraphql
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: false, reason: "Covered by the graphql scenario." }
       requestBody:
@@ -358,7 +358,7 @@ paths:
   /fhir/R4/Binary:
     post:
       operationId: FhirBinaryUpload
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: false, reason: "Covered by the binary scenario." }
       requestBody:
@@ -369,7 +369,7 @@ paths:
   /fhir/R4/Binary/{id}:
     get:
       operationId: FhirBinaryRead
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: true, reason: "Covered by the binary scenario." }
       parameters: [{ $ref: "#/components/parameters/id" }]
@@ -378,7 +378,7 @@ paths:
         "404": { description: Not found, content: { application/fhir+json: { schema: { $ref: "#/components/schemas/OperationOutcome" } } } }
     put:
       operationId: FhirBinaryReplace
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: false, reason: "Covered by the binary scenario." }
       parameters: [{ $ref: "#/components/parameters/id" }]
@@ -390,7 +390,7 @@ paths:
   /fhir/R4/Patient:
     get:
       operationId: SearchPatient
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: true, safe: true }
       parameters:
@@ -404,7 +404,7 @@ paths:
         "400": { description: Bad search, content: { application/fhir+json: { schema: { $ref: "#/components/schemas/OperationOutcome" } } } }
     post:
       operationId: CreatePatient
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: true, safe: true }
       requestBody:
@@ -416,7 +416,7 @@ paths:
   /fhir/R4/Patient/{id}:
     get:
       operationId: ReadPatient
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: true, safe: true }
       parameters: [{ $ref: "#/components/parameters/patientId" }]
@@ -426,7 +426,7 @@ paths:
         "410": { description: Deleted, content: { application/fhir+json: { schema: { $ref: "#/components/schemas/OperationOutcome" } } } }
     put:
       operationId: UpdatePatient
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: true, reason: "The body must carry the id from the path; covered by the random differential walks." }
       parameters: [{ $ref: "#/components/parameters/patientId" }]
@@ -439,7 +439,7 @@ paths:
         "404": { description: Not found, content: { application/fhir+json: { schema: { $ref: "#/components/schemas/OperationOutcome" } } } }
     delete:
       operationId: DeletePatient
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: true, safe: true }
       parameters: [{ $ref: "#/components/parameters/patientId" }]
@@ -449,7 +449,7 @@ paths:
   /fhir/R4/Patient/{id}/_history:
     get:
       operationId: ReadPatientHistory
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: true, safe: true }
       parameters: [{ $ref: "#/components/parameters/patientId" }]
@@ -459,7 +459,7 @@ paths:
   /fhir/R4/Patient/{id}/$everything:
     get:
       operationId: PatientEverything
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: true, reason: "Covered by the resource variety scenario." }
       parameters: [{ $ref: "#/components/parameters/id" }]
@@ -469,7 +469,7 @@ paths:
   /fhir/R4/User/{id}/$update-email:
     post:
       operationId: FhirUserUpdateEmail
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: false, reason: "Rewrites a login email; verified against the oracle by hand, covered by the account acceptance tests." }
       parameters: [{ $ref: "#/components/parameters/id" }]
@@ -483,7 +483,7 @@ paths:
   /fhir/R4/Bot/$execute:
     get:
       operationId: BotExecuteByIdentifierGet
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: false, reason: "Runs the suite's bots handler in place of deployed code; covered by the bot acceptance tests." }
       parameters: [{ name: identifier, in: query, required: false, schema: { type: string } }]
@@ -493,7 +493,7 @@ paths:
         "404": { description: Unknown bot, content: { application/fhir+json: { schema: { $ref: "#/components/schemas/OperationOutcome" } } } }
     post:
       operationId: BotExecuteByIdentifier
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: false, reason: "Runs the suite's bots handler in place of deployed code; covered by the bot acceptance tests." }
       parameters: [{ name: identifier, in: query, required: false, schema: { type: string } }]
@@ -503,14 +503,14 @@ paths:
   /fhir/R4/Bot/{id}/$execute:
     get:
       operationId: BotExecuteGet
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: false, reason: "Runs the suite's bots handler in place of deployed code; covered by the bot acceptance tests." }
       parameters: [{ $ref: "#/components/parameters/id" }]
       responses: *botExecuteResponses
     post:
       operationId: BotExecute
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: false, reason: "Runs the suite's bots handler in place of deployed code; covered by the bot acceptance tests." }
       parameters: [{ $ref: "#/components/parameters/id" }]
@@ -520,7 +520,7 @@ paths:
   /fhir/R4/{resourceType}:
     get:
       operationId: FhirSearch
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: true, reason: "Every resource type; covered by the search scenarios and random walks." }
       parameters: [{ $ref: "#/components/parameters/resourceType" }]
@@ -530,9 +530,9 @@ paths:
         "403": { description: Not permitted, content: { application/fhir+json: { schema: { $ref: "#/components/schemas/OperationOutcome" } } } }
     post:
       operationId: FhirCreate
-      x-mockingbird:
+      x-emulates:
         supported: true
-        parity: { enabled: false, safe: false, reason: "Every resource type, including rest-hook Subscriptions. Rest-hook retries retain the original version and are exposed through Mockingbird webhook admin controls. Retry extension range validation is a best guess, not oracle-verified." }
+        parity: { enabled: false, safe: false, reason: "Every resource type, including rest-hook Subscriptions. Rest-hook retries retain the original version and are exposed through Emulates webhook admin controls. Retry extension range validation is a best guess, not oracle-verified." }
       parameters: [{ $ref: "#/components/parameters/resourceType" }]
       requestBody:
         required: true
@@ -544,7 +544,7 @@ paths:
         "412": { description: Conditional create matched several, content: { application/fhir+json: { schema: { $ref: "#/components/schemas/OperationOutcome" } } } }
     put:
       operationId: FhirConditionalUpdate
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: false, reason: "Covered by the conditional scenario." }
       parameters: [{ $ref: "#/components/parameters/resourceType" }]
@@ -557,7 +557,7 @@ paths:
         "412": { description: Matched several, content: { application/fhir+json: { schema: { $ref: "#/components/schemas/OperationOutcome" } } } }
     patch:
       operationId: FhirConditionalPatch
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: false, reason: "Covered by the conditional scenario." }
       parameters: [{ $ref: "#/components/parameters/resourceType" }]
@@ -569,7 +569,7 @@ paths:
         "404": { description: Nothing matched, content: { application/fhir+json: { schema: { $ref: "#/components/schemas/OperationOutcome" } } } }
     delete:
       operationId: FhirConditionalDelete
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: false, reason: "Covered by the conditional scenario." }
       parameters: [{ $ref: "#/components/parameters/resourceType" }]
@@ -579,7 +579,7 @@ paths:
   /fhir/R4/{resourceType}/_search:
     post:
       operationId: FhirSearchPost
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: true, reason: "Covered by the search scenarios." }
       parameters: [{ $ref: "#/components/parameters/resourceType" }]
@@ -591,7 +591,7 @@ paths:
   /fhir/R4/{resourceType}/$validate:
     post:
       operationId: FhirValidate
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: true, reason: "Covered by the server scenarios." }
       parameters: [{ $ref: "#/components/parameters/resourceType" }]
@@ -604,7 +604,7 @@ paths:
   /fhir/R4/{resourceType}/{id}:
     get:
       operationId: FhirRead
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: true, reason: "Every resource type; covered by the scenarios and random walks." }
       parameters: [{ $ref: "#/components/parameters/resourceType" }, { $ref: "#/components/parameters/id" }]
@@ -614,7 +614,7 @@ paths:
         "410": { description: Deleted, content: { application/fhir+json: { schema: { $ref: "#/components/schemas/OperationOutcome" } } } }
     put:
       operationId: FhirUpdate
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: false, reason: "Covered by the scenarios and random walks." }
       parameters: [{ $ref: "#/components/parameters/resourceType" }, { $ref: "#/components/parameters/id" }]
@@ -627,7 +627,7 @@ paths:
         "412": { description: If-Match mismatch, content: { application/fhir+json: { schema: { $ref: "#/components/schemas/OperationOutcome" } } } }
     patch:
       operationId: FhirPatch
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: false, reason: "Covered by the patch scenario and random walks." }
       parameters: [{ $ref: "#/components/parameters/resourceType" }, { $ref: "#/components/parameters/id" }]
@@ -639,7 +639,7 @@ paths:
         "400": { description: Invalid patch, content: { application/fhir+json: { schema: { $ref: "#/components/schemas/OperationOutcome" } } } }
     delete:
       operationId: FhirDelete
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: false, reason: "Covered by the scenarios and random walks." }
       parameters: [{ $ref: "#/components/parameters/resourceType" }, { $ref: "#/components/parameters/id" }]
@@ -648,7 +648,7 @@ paths:
   /fhir/R4/{resourceType}/{id}/_history:
     get:
       operationId: FhirHistory
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: true, reason: "Covered by the scenarios and random walks." }
       parameters: [{ $ref: "#/components/parameters/resourceType" }, { $ref: "#/components/parameters/id" }]
@@ -657,7 +657,7 @@ paths:
   /fhir/R4/{resourceType}/{id}/_history/{versionId}:
     get:
       operationId: FhirVersionRead
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: true, reason: "Covered by the CRUD scenarios." }
       parameters:
@@ -670,7 +670,7 @@ paths:
   /fhir/R4/{resourceType}/{id}/$expunge:
     post:
       operationId: FhirExpunge
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: false, safe: false, reason: "Super admin only; erases history." }
       parameters: [{ $ref: "#/components/parameters/resourceType" }, { $ref: "#/components/parameters/id" }]
@@ -692,7 +692,7 @@ components:
       required: true
       schema:
         type: string
-        x-mockingbird-resource-ref: { type: patient, missing: not_found }
+        x-emulates-resource-ref: { type: patient, missing: not_found }
   schemas:
     HealthStatus:
       type: object
@@ -761,7 +761,7 @@ components:
       required: [login]
       properties:
         login: { type: string }
-        code: { type: string, x-mockingbird-volatile: { kind: token } }
+        code: { type: string, x-emulates-volatile: { kind: token } }
         memberships: { type: array, items: { type: object } }
     TokenRequest:
       type: object
@@ -785,9 +785,9 @@ components:
         token_type: { type: string, enum: [Bearer] }
         expires_in: { type: integer }
         scope: { type: string }
-        access_token: { type: string, x-mockingbird-volatile: { kind: token } }
-        id_token: { type: string, x-mockingbird-volatile: { kind: token } }
-        refresh_token: { type: string, x-mockingbird-volatile: { kind: token } }
+        access_token: { type: string, x-emulates-volatile: { kind: token } }
+        id_token: { type: string, x-emulates-volatile: { kind: token } }
+        refresh_token: { type: string, x-emulates-volatile: { kind: token } }
         project: { type: object }
         profile: { type: object }
     OAuthError:
@@ -820,8 +820,8 @@ components:
     Meta:
       type: object
       properties:
-        versionId: { type: string, x-mockingbird-volatile: { kind: id } }
-        lastUpdated: { type: string, format: date-time, x-mockingbird-volatile: { kind: timestamp } }
+        versionId: { type: string, x-emulates-volatile: { kind: id } }
+        lastUpdated: { type: string, format: date-time, x-emulates-volatile: { kind: timestamp } }
     # Request side: the enums and caps narrow what the walker generates, not what the server
     # takes; any non-blank string and any number of parts are accepted and echoed as sent.
     HumanName:
@@ -856,7 +856,7 @@ components:
         resourceType: { type: string, enum: [Patient] }
         id:
           type: string
-          x-mockingbird-resource: { type: patient, identity: true }
+          x-emulates-resource: { type: patient, identity: true }
         meta: { $ref: "#/components/schemas/Meta" }
         active: { type: boolean }
         gender: { type: string }

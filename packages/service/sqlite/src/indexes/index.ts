@@ -1,4 +1,4 @@
-import { ForkMap } from "@crvouga/mockingbird-core";
+import { ForkMap } from "@crvouga/emulates-core";
 import { SqliteError } from "../errors/index.ts";
 import type { Rowid } from "../storage/row.ts";
 import { compareSql, isSqlJsonText, isSqlReal, type SqlValue } from "../types/value.ts";

@@ -1,4 +1,4 @@
-export const FLEETS_API = "https://fleet.mockingbird.codes/v1/fleets"
+export const FLEETS_API = "https://fleet.emulates.dev/v1/fleets"
 
 export type HostedFleet = {
   id: string
@@ -12,7 +12,7 @@ export const STRIPE_EXAMPLE = `import Stripe from "stripe"
 const base = process.env.STRIPE_BASE_URL
 if (!base) throw new Error("Set STRIPE_BASE_URL to your fleet's Stripe URL")
 
-const stripe = new Stripe("sk_test_mockingbird", {
+const stripe = new Stripe("sk_test_emulates", {
   httpClient: Stripe.createFetchHttpClient((url, init) => {
     const { pathname, search } = new URL(url)
     return fetch(base + pathname + search, init)
@@ -32,12 +32,12 @@ const { id, adminToken, urls } = await created.json()
 const admin = { authorization: "Bearer " + adminToken }
 
 try {
-  const scope = { "x-mockingbird-namespace": "worker-1" }
-  const stripe = new Stripe("sk_test_mockingbird", {
+  const scope = { "x-emulates-namespace": "worker-1" }
+  const stripe = new Stripe("sk_test_emulates", {
     httpClient: Stripe.createFetchHttpClient((url, init) => {
       const { pathname, search } = new URL(url)
       const headers = new Headers(init.headers)
-      headers.set("x-mockingbird-namespace", scope["x-mockingbird-namespace"])
+      headers.set("x-emulates-namespace", scope["x-emulates-namespace"])
       return fetch(urls.stripe + pathname + search, { ...init, headers })
     }),
   })

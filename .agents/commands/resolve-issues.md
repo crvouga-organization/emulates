@@ -77,7 +77,7 @@ for behavior that was not observed.
 
 - HTTP services: send the same requests to the provider sandbox (`bun run parity:remote -- <service>`
   on GitHub, or `curl` / `bun run parity:service -- <service>` with keys from `.env.local`). A parity seed in the report
-  reproduces with `FC_SEED=<seed>`, and `MOCKINGBIRD_TRACE=1` prints the walk. Never print key values.
+  reproduces with `FC_SEED=<seed>`, and `EMULATES_TRACE=1` prints the walk. Never print key values.
 - SQLite and PostgreSQL: run the statements against the real engine through the package's oracle
   tests.
 - `medplum`: run the requests against a real Medplum server (see the package README).
@@ -108,7 +108,7 @@ Report missing credential names without values and continue through the selected
 ## 4. Reproduce, then fix
 
 For `ci-failure` issues, the issue names the check (or the turbo task, such as
-`@crvouga/mockingbird-ui#test`), the failing run and the command that reproduces it. Run that command
+`@crvouga/emulates-ui#test`), the failing run and the command that reproduces it. Run that command
 on a branch from `main`, read the failure, and fix its root cause in the code it checks: never skip,
 loosen or delete the check. Do not close the issue yourself; the Release workflow closes it when the
 check passes on `main` after your PR merges. A failure that names no task (a timeout, a runner or

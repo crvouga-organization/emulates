@@ -26,13 +26,13 @@ jobs:
       - name: Check both Durable Objects and the fleet page
         shell: bash
         run: |
-          curl -fsS --max-time 15 --retry 2 --retry-connrefused -D headers.txt https://fleet.mockingbird.codes/healthz | jq -e '.ok == true'
-          if grep -iq '^x-mockingbird-postgres: enabled' headers.txt; then
-            timeout 12 openssl s_client -starttls postgres -connect db.mockingbird.codes:5432 \
-              -servername db.mockingbird.codes -verify_hostname db.mockingbird.codes \
+          curl -fsS --max-time 15 --retry 2 --retry-connrefused -D headers.txt https://fleet.emulates.dev/healthz | jq -e '.ok == true'
+          if grep -iq '^x-emulates-postgres: enabled' headers.txt; then
+            timeout 12 openssl s_client -starttls postgres -connect db.emulates.dev:5432 \
+              -servername db.emulates.dev -verify_hostname db.emulates.dev \
               -verify_return_error -brief </dev/null
           fi
-          curl -fsS --max-time 15 --retry 2 --retry-connrefused https://mockingbird.codes/fleet -o fleet.html
+          curl -fsS --max-time 15 --retry 2 --retry-connrefused https://emulates.dev/fleet -o fleet.html
           grep -q 'Create fleet' fleet.html
 
   exercise:
@@ -70,8 +70,8 @@ jobs:
           if (( $(date +%s) - $(git show -s --format=%ct HEAD) >= 1800 )); then
             export EXPECTED_HOSTED_REVISION="$GITHUB_SHA"
           fi
-          curl -fsS --max-time 15 -D headers.txt https://fleet.mockingbird.codes/healthz -o /dev/null
-          if grep -iq '^x-mockingbird-postgres: enabled' headers.txt; then
+          curl -fsS --max-time 15 -D headers.txt https://fleet.emulates.dev/healthz -o /dev/null
+          if grep -iq '^x-emulates-postgres: enabled' headers.txt; then
             (cd infra/tcp && bun install --frozen-lockfile --ignore-scripts)
             export EXERCISE_TCP=1
           fi

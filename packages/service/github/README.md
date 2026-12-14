@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-github
+# @crvouga/emulates-service-github
 
-> **GitHub emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/github).
+> **GitHub emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/github).
 
 WIP GitHub REST emulator targeting `X-GitHub-Api-Version: 2026-03-10`.
 Repository observations, commit-backed references, and same-repository pull-request
@@ -38,7 +38,7 @@ commit deployments. See the tests for complete queries and mutation variables.
 ## Install
 
 ```sh
-bun add @crvouga/mockingbird-service-github
+bun add @crvouga/emulates-service-github
 ```
 
 ## API
@@ -49,7 +49,7 @@ Types include `GitHubAPIOptions`, `GitHubRuntime`, `GitHubRuntimeOptions`,
 `GitHubFixtures`, `PreparedGitHubFixtures`,
 `Repository`, `Commit`, `PullRequest`, `OperationId`, and `SupportedOperationId`.
 The Node-only `/server` entry exports `createServer`, `DEFAULT_PORT`, `serveTarget`,
-`GitHubServerOptions`, and `GitHubServer`. The executable is `mockingbird-github`.
+`GitHubServerOptions`, and `GitHubServer`. The executable is `emulates-github`.
 
 `prepareFixtures(input)` generates omitted synthetic App private keys with WebCrypto. Pass its
 `fixtures` to `createRuntime` and use `generatedPrivateKeys` in your test's JWT signer; supplied
@@ -64,7 +64,7 @@ The example uses the official `@octokit/rest` SDK (22.0.1).
 
 ```ts
 import { Octokit } from "@octokit/rest"
-import { createRuntime } from "@crvouga/mockingbird-service-github"
+import { createRuntime } from "@crvouga/emulates-service-github"
 
 // Test setup: the emulator, seeded with a synthetic repository and commit graph.
 const emulator = createRuntime({ seed: 42 })
@@ -107,16 +107,16 @@ All requests above stay inside the local Fetch runtime. The branch target must
 already exist in the synthetic commit graph; this is not a Git push.
 
 `createRuntime` adds health, namespaces, clock, scoped faults, redacted request
-journal and shared Timeline. Select a namespace with `x-mockingbird-namespace`
+journal and shared Timeline. Select a namespace with `x-emulates-namespace`
 or `/__admin/ns/<name>/...` consistently on seed and provider requests. Reset removes
 repository, owner, ancestry and branch state in that namespace; diagnostic history
 and fault settings retain their shared runtime lifetimes. Checkpoints restore
 all stored provider state through the shared Timeline.
 
 `GitHubAPI` is the portable provider-only Fetch/Hono entry; `createServer` from
-`@crvouga/mockingbird-service-github/server` exposes Node HTTP and returns a
+`@crvouga/emulates-service-github/server` exposes Node HTTP and returns a
 `close` function. Programmatic servers default to an ephemeral loopback port.
-The CLI is `mockingbird-github serve --port 8828`.
+The CLI is `emulates-github serve --port 8828`.
 
 ## Synthetic setup and boundaries
 
@@ -150,7 +150,7 @@ unknown nonempty bearer/token credentials as the synthetic fallback user. To tes
 bad credentials, explicitly supply either map, including an empty map:
 
 ```ts
-import { createRuntime } from "@crvouga/mockingbird-service-github"
+import { createRuntime } from "@crvouga/emulates-service-github"
 
 const strict = createRuntime({ fixtures: {
   users: [{ login: "fixture-user" }],
@@ -307,9 +307,9 @@ all nine operations after repairing the empty-body update mismatch found in its
 first run. Each run closed its fixture PR and deleted its two unchanged fixture
 branches; closed PR history and Git objects remain. The runner is available only
 in the repository checkout; see the
-[oracle guide](https://github.com/crvouga/mockingbird/tree/main/packages/service/github/oracle).
+[oracle guide](https://github.com/crvouga/emulates/tree/main/packages/service/github/oracle).
 It requires a reviewed manifest and explicit writes/notifications/cleanup approval,
-plus `MOCKINGBIRD_GITHUB_TOKEN` or explicitly selected authenticated `gh` usage.
+plus `EMULATES_GITHUB_TOKEN` or explicitly selected authenticated `gh` usage.
 Ordinary package tests never invoke it.
 
 This evidence covers selected identity/state/ref/PR fields and two error cases.

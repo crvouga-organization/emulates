@@ -1,4 +1,4 @@
-import { AppShell, Brand, MOCKINGBIRD } from "@crvouga/mockingbird-ui/react"
+import { AppShell, Brand, EMULATES } from "@crvouga/emulates-ui/react"
 import { Alert, buttonVariants, Link } from "@heroui/react"
 import type { ReactNode } from "react"
 import { Icon } from "./icon.tsx"
@@ -73,7 +73,7 @@ const FOOTER_COLUMNS = (repo: string) => [
       { href: "/examples", label: "Examples" },
       { href: "/coverage", label: "Coverage" },
       { href: "/docs", label: "Guides" },
-      { href: "/why", label: "Why Mockingbird" },
+      { href: "/why", label: "Why Emulates" },
       { href: "/identity", label: "Design system" },
     ],
   },
@@ -90,7 +90,7 @@ const FOOTER_COLUMNS = (repo: string) => [
     links: [
       { href: repo, label: "GitHub", external: true },
       {
-        href: "https://www.npmjs.com/search?q=%40crvouga%2Fmockingbird-service",
+        href: "https://www.npmjs.com/search?q=%40crvouga%2Femulates-service",
         label: "npm",
         external: true,
       },
@@ -109,7 +109,7 @@ function SiteFooter({ repo }: { repo: string }) {
       <div className="grid grid-cols-2 gap-8 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
         <div className="col-span-2 flex flex-col gap-2 md:col-span-1">
           <Brand href="/" />
-          <p className="font-medium text-foreground">{MOCKINGBIRD.tagline}</p>
+          <p className="font-medium text-foreground">{EMULATES.tagline}</p>
           <p>Stateful emulators for the third-party APIs and databases your app depends on.</p>
         </div>
         {FOOTER_COLUMNS(repo).map((column) => (
@@ -148,7 +148,7 @@ export function GithubAction({ repo }: { repo: string }) {
       href={repo}
       target="_blank"
       rel="noopener"
-      aria-label="Mockingbird on GitHub"
+      aria-label="Emulates on GitHub"
       className={`${buttonVariants({ variant: "ghost", size: "sm", isIconOnly: true })} hidden sm:inline-flex`}
     >
       <Icon name="github" />

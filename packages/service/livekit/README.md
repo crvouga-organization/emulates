@@ -1,13 +1,13 @@
-# @crvouga/mockingbird-service-livekit
+# @crvouga/emulates-service-livekit
 
-> **LiveKit emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/livekit).
+> **LiveKit emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/livekit).
 
 Stateful LiveKit emulator for `livekit-server-sdk`. It serves Twirp JSON room and agent-dispatch APIs, validates genuine HS256 LiveKit grants, models participant/track/data state, exposes deterministic SIP and egress controls, and emits correctly signed lifecycle webhooks.
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-livekit
+npm install -D @crvouga/emulates-service-livekit
 ```
 
 ESM only. Node 22+ or Bun 1.2+.
@@ -16,7 +16,7 @@ ESM only. Node 22+ or Bun 1.2+.
 
 ```ts
 import { RoomServiceClient } from "livekit-server-sdk"
-import { createServer } from "@crvouga/mockingbird-service-livekit/server"
+import { createServer } from "@crvouga/emulates-service-livekit/server"
 
 // Test setup: the emulator, with the API key and secret the application signs with.
 const emulator = await createServer({

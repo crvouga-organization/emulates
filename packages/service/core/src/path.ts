@@ -1,5 +1,5 @@
-import type { Operation } from "@crvouga/mockingbird-openapi"
-import { operationMetadata } from "@crvouga/mockingbird-openapi-metadata"
+import type { Operation } from "@crvouga/emulates-openapi"
+import { operationMetadata } from "@crvouga/emulates-openapi-metadata"
 
 /** Compile the same explicit terminal-tail contract for dispatch and observation. */
 export const operationPath = (operation: Operation) => {

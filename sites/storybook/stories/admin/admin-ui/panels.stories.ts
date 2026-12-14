@@ -1,4 +1,4 @@
-import type { Panel } from "@crvouga/mockingbird-admin-ui/browser"
+import type { Panel } from "@crvouga/emulates-admin-ui/browser"
 import type { Meta, StoryObj } from "@storybook/html-vite"
 import { userEvent, within } from "storybook/test"
 import { type AdminVisit, admin, emulatorFetch, SHELL_SOURCES, shows } from "./admin.js"

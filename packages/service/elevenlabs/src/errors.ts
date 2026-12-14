@@ -1,4 +1,4 @@
-import { jsonRes } from "@crvouga/mockingbird-service"
+import { jsonRes } from "@crvouga/emulates-service"
 
 /** The body of every error except a 422: the vendor's `detail` object. */
 export type ErrorDetail = {

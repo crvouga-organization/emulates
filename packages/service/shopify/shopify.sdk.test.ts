@@ -6,9 +6,9 @@ import { createRuntime } from "./src/index.js"
 const sdk = () => {
   const runtime = createRuntime()
   const client = createAdminApiClient({
-    storeDomain: "mockingbird-test.myshopify.com",
+    storeDomain: "emulates-test.myshopify.com",
     apiVersion: "2026-10",
-    accessToken: "shpat_mockingbird_test",
+    accessToken: "shpat_emulates_test",
     customFetchApi: (url, init) => runtime.fetch(new Request(url, init)),
   })
   return { runtime, client }

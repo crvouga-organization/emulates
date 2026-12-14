@@ -2,10 +2,10 @@
  * Trusted Publisher health for every npm package associated with this repo.
  *
  * Association is the logged-in account's packages whose registry repository is
- * crvouga/mockingbird, plus every public workspace package (including one that
+ * crvouga/emulates, plus every public workspace package (including one that
  * is not on npm yet). npm can only record a publisher on a package that already
  * exists, and direct `npm publish` from this repo's Release workflow needs a
- * GitHub Actions publisher for crvouga-organization/mockingbird, workflow ci.yml, with no
+ * GitHub Actions publisher for crvouga-organization/emulates, workflow ci.yml, with no
  * environment and permission to publish (not stage-only). The fix is the
  * package access page.
  */
@@ -48,7 +48,7 @@ export type PackageTrust = {
 export type PublisherGap = "missing" | "stage-only" | "environment" | "not-published"
 
 const GAP_SUMMARY: Record<PublisherGap, string> = {
-  missing: `No GitHub Actions publisher for ${REPO} ${WORKFLOW_FILE}. On the access page add one and allow npm publish. Organization crvouga-organization, repository mockingbird, workflow filename ci.yml, environment empty.`,
+  missing: `No GitHub Actions publisher for ${REPO} ${WORKFLOW_FILE}. On the access page add one and allow npm publish. Organization crvouga-organization, repository emulates, workflow filename ci.yml, environment empty.`,
   "stage-only":
     "GitHub Actions publisher does not allow npm publish (stage only). On the access page, allow npm publish.",
   environment:
@@ -67,13 +67,13 @@ export function registryPackagePath(name: string): string {
 }
 
 /**
- * `github.com/crvouga/mockingbird` or `github:crvouga/mockingbird`, including
- * `.git` and a trailing path. A longer repo name such as `mockingbird-extra`
+ * `github.com/crvouga/emulates` or `github:crvouga/emulates`, including
+ * `.git` and a trailing path. A longer repo name such as `emulates-extra`
  * does not match. The repo also lived under `crvouga-organization`, and versions
  * published from there keep that URL, so both owners match.
  */
 const PROJECT_REPOSITORY =
-  /(?:^|[/:@])(?:github\.com[:/]|github:)(?:crvouga|crvouga-organization)\/mockingbird(?:\.git)?(?=$|[/#?])/
+  /(?:^|[/:@])(?:github\.com[:/]|github:)(?:crvouga|crvouga-organization)\/emulates(?:\.git)?(?=$|[/#?])/
 
 function repositoryText(repository: unknown): string | undefined {
   if (typeof repository === "string") return repository
@@ -90,7 +90,7 @@ export function repositoryMatchesProject(repository: unknown): boolean {
   return text !== undefined && PROJECT_REPOSITORY.test(text.trim())
 }
 
-/** Names this repo publishes or used to publish (`@crvouga/mockingbird` and `-…`). */
+/** Names this repo publishes or used to publish (`@crvouga/emulates` and `-…`). */
 export function isProjectPackageName(name: string): boolean {
   return name === `@${NPM_PROJECT}` || name.startsWith(`@${NPM_PROJECT}-`)
 }

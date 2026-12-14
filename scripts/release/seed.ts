@@ -1,7 +1,7 @@
 /**
  * Seed npm: reconcile the npm registry with origin/main, from your own npm login.
  *
- * Only mock services (`@crvouga/mockingbird-service-*`) are published; every other
+ * Only mock services (`@crvouga/emulates-service-*`) are published; every other
  * workspace package is private and bundled into the services. Reconciling means:
  *   - publish every service that is not on npm yet (Trusted Publishing (OIDC) cannot
  *     create packages, so a maintainer does it once with an interactive npm login),
@@ -176,7 +176,7 @@ try {
     console.log(
       `release:seed: npm ${npmVersion} is too old for \`npm trust\`; using npm@11 for this run`,
     )
-    npmScratch = mkdtempSync(join(tmpdir(), "mockingbird-seed-npm-"))
+    npmScratch = mkdtempSync(join(tmpdir(), "emulates-seed-npm-"))
     const prefix = join(npmScratch, "npm")
     await $`npm install --silent --no-audit --no-fund --prefix ${prefix} npm@11`.quiet()
     env.PATH = `${join(prefix, "node_modules/.bin")}:${process.env.PATH}`

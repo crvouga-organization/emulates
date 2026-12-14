@@ -1,5 +1,5 @@
-import type { OperationContext } from "@crvouga/mockingbird-service"
-import { jsonResponse, type OperationHandler } from "@crvouga/mockingbird-service"
+import type { OperationContext } from "@crvouga/emulates-service"
+import { jsonResponse, type OperationHandler } from "@crvouga/emulates-service"
 import {
   addInterval,
   addSubscriptionInvoiceItems,

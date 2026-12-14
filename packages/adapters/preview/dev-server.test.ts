@@ -7,7 +7,7 @@ import { createPreviewDevServer, type PreviewDevServer } from "./src/dev-server.
 import { createLivePreview, type EventSourceLike, type PreviewVersion } from "./src/live.js"
 import type { PreviewStatusSnapshot } from "./src/preview-status.js"
 
-const root = mkdtempSync(join(tmpdir(), "mockingbird-preview-dev-"))
+const root = mkdtempSync(join(tmpdir(), "emulates-preview-dev-"))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 
 let dirs = 0
@@ -305,7 +305,7 @@ writeFileSync("dist/version.json", JSON.stringify({ version: "development", buil
   })
 })
 
-describe("mockingbird-preview dev", () => {
+describe("emulates-preview dev", () => {
   test("serves until its signal, building with the command", async () => {
     const p = project()
     writeFileSync(

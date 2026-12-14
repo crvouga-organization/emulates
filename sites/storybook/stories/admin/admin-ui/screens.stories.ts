@@ -1,4 +1,4 @@
-import { createRuntime as plane } from "@crvouga/mockingbird-service-plane"
+import { createRuntime as plane } from "@crvouga/emulates-service-plane"
 import type { Meta, StoryObj } from "@storybook/html-vite"
 import { expect, userEvent, waitFor, within } from "storybook/test"
 import { admin, choose, emulatorFetch, SHELL_SOURCES, shows } from "./admin.js"

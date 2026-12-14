@@ -1,4 +1,4 @@
-import manifest from "virtual:mockingbird/deployment"
+import manifest from "virtual:emulates/deployment"
 import type { APIRoute } from "astro"
 
 export const prerender = true

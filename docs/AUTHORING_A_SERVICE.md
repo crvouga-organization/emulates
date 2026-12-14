@@ -1,10 +1,10 @@
 # Build a custom emulator or add one to the catalog
 
-Build a custom HTTP emulator in your own project with the public runtime, or contribute a vendor emulator to the Mockingbird catalog.
+Build a custom HTTP emulator in your own project with the public runtime, or contribute a vendor emulator to the Emulates catalog.
 
 ## Custom HTTP services in your own project
 
-Install `@crvouga/mockingbird-runtime` and import `defineHttpService` from its `/authoring` entry.
+Install `@crvouga/emulates-runtime` and import `defineHttpService` from its `/authoring` entry.
 The [job queue example](../packages/runtime/examples/jobs.ts) is a complete TypeScript implementation.
 It compiles against the packed npm runtime and runs alongside installed emulators in the [fleet](FLEETS.md) consumer test.
 
@@ -22,16 +22,16 @@ It compiles against the packed npm runtime and runs alongside installed emulator
    It accepts the standard boot options including seed, clock, admin key and controls. To run without
    listeners alongside another HTTP emulator, register each factory with
    `createFleet({ services: { jobs: { version: serveTarget.packageVersion, create: () => createRuntime() } } })`
-   from `@crvouga/mockingbird-fleet/in-process`. Send requests through `fleet.fetch("jobs", request)`
+   from `@crvouga/emulates-fleet/in-process`. Send requests through `fleet.fetch("jobs", request)`
    and await `fleet.dispose()` at teardown.
 
 ### Run alongside installed services
 
-Install `@crvouga/mockingbird-fleet` and the built-ins you need. Compile the example to ESM.
+Install `@crvouga/emulates-fleet` and the built-ins you need. Compile the example to ESM.
 In the **consuming application's** `package.json`, register an exact Node package import for its target:
 
 ```json
-{ "type": "module", "imports": { "#mockingbird/jobs/server": "./dist/jobs.js" } }
+{ "type": "module", "imports": { "#emulates/jobs/server": "./dist/jobs.js" } }
 ```
 
 For a workspace or private npm package, the value can instead be `"@example/jobs/server"`.
@@ -43,9 +43,9 @@ whose `name` matches the registered target. A second instance can use a differen
 { "services": { "queue": { "target": "jobs", "port": 0 }, "redis": { "port": 0 } } }
 ```
 
-Save that as `mockingbird.json`. From the consuming application, run
-`npx mockingbird-fleet fleet doctor --config mockingbird.json --json`, then
-`npx mockingbird-fleet serve --config mockingbird.json --ready-json`.
+Save that as `emulates.json`. From the consuming application, run
+`npx emulates-fleet fleet doctor --config emulates.json --json`, then
+`npx emulates-fleet serve --config emulates.json --ready-json`.
 Use `services.queue.url` in the ready manifest as the HTTP base URL. Built-ins still resolve by
 suffix. Programmatic Node fleets can also pass the exported target directly in the loader's
 `targets` array, with its name in `services`.
@@ -63,10 +63,10 @@ The remaining sections describe the repository conventions. The
 
 ```
 packages/service/<name>/
-  package.json            # @crvouga/mockingbird-service-<name>, bin mockingbird-<name>
+  package.json            # @crvouga/emulates-service-<name>, bin emulates-<name>
   tsconfig.json           # includes src, test, *.test.ts
   tsconfig.build.json
-  openapi.yaml            # the vendor contract, with x-mockingbird annotations
+  openapi.yaml            # the vendor contract, with x-emulates annotations
   SUPPORT.md              # generated (bun run generate)
   DISCOVERY.md            # generated installed-package index for agents and tooling
   README.md               # the consumer/agent integration guide (see "Docs")
@@ -75,7 +75,7 @@ packages/service/<name>/
     index.ts              # <Name>API class (FetchAPI) + public exports
     runtime.ts            # createRuntime: presets, admin routes, webhooks, credential carrier
     server.ts             # createServer, serveTarget, DEFAULT_PORT (Node only)
-    cli.ts                # mockingbird-<name> serve
+    cli.ts                # emulates-<name> serve
     state.ts, …           # Collections, lifecycle, fixtures
   test/consumer.ts        # port of OUR consumer's client logic (the acceptance oracle)
   scripts/parity.ts       # live parity against the real sandbox (exits 2 without credentials)
@@ -84,13 +84,13 @@ packages/service/<name>/
   <name>.sdk.test.ts        # the vendor's official SDK pointed at the emulator (when one exists)
 ```
 
-## The service contract (what `@crvouga/mockingbird-service` gives you)
+## The service contract (what `@crvouga/emulates-service` gives you)
 
 `createRuntime({ name, document, create, … })` wraps your API class in the standard contract:
 
-Every Mockingbird HTTP extension lives under one reserved prefix, default `/__admin`.
+Every Emulates HTTP extension lives under one reserved prefix, default `/__admin`.
 Set `adminPrefix` on any emulator's `createRuntime` / `createServer`, or use
-`serve --admin-prefix /_control/emulator` (`MOCKINGBIRD_ADMIN_PREFIX`). It moves health,
+`serve --admin-prefix /_control/emulator` (`EMULATES_ADMIN_PREFIX`). It moves health,
 admin APIs, UI, signed emulator downloads, and namespace base URLs together. Prefixes
 are absolute non-root paths of literal letters, digits, underscores and hyphens,
 without a trailing slash. The runtime rejects declared vendor routes that overlap
@@ -100,21 +100,21 @@ prefix is never a vendor resource name. Change the prefix if a test needs that n
 All other paths belong to the vendor. `/health` and `/ns/<name>` have no compatibility aliases.
 
 Service admin routes are relative (`GET /settings`), never mounted separately.
-Signed transport stand-ins may declare `x-mockingbird-internal: true` on an OpenAPI
+Signed transport stand-ins may declare `x-emulates-internal: true` on an OpenAPI
 path under `/__admin/blobs/`; the runtime relocates it with the prefix while retaining
 its signature authentication, faults, logging and vendor response shape. Never put
-Mockingbird-specific paths into the vendor contract without that annotation.
+Emulates-specific paths into the vendor contract without that annotation.
 
 | Contract item | How |
 | --- | --- |
-| `GET /__admin/health`, `/__admin/*`, reset, snapshots, Timeline checkpoints/branches, clock, latency, metrics (with unmatched paths), [journal](admin-controls/JOURNAL_AND_STATE.md) (`GET /__admin/requests`), `x-mockingbird` response header | automatic. The user-facing guide is [Admin controls](ADMIN_CONTROLS.md), with a page per control in `docs/admin-controls/`; `ADMIN_ROUTE_REFERENCE`, `CONTROL_HEADER_REFERENCE` and `ADMIN_CONTROL_PAGES` are the lists, and a test fails when a page misses a route or a header, or shows an example the runtime does not answer that way. |
-| Boot controls (`adminControls`), control headers (`x-mockingbird-time`, `-fault`, `-delay`, …) | automatic once your `createRuntime` forwards `adminControls` beside `adminKey` and `seed`, and your `./server` forwards `common.adminControls`. `packages/service/conformance` boots every emulator with them and fails when one does not. |
-| Generated ids that differ per boot (`--id-base`, `MOCKINGBIRD_ID_BASE`, a fleet `idBase`) | automatic: the CLI and fleet call `runtime.setIdBase` on the runtime your `serveTarget.create` returns, and `IdSequence` honors it. Ids you derive some other way, without an `IdSequence`, do not. |
-| Boot settings (`--settings`, `MOCKINGBIRD_SETTINGS`, a fleet entry's `settings`) | opt in. If the service has a settings document, give `serveTarget` a `parseSettings(raw)` that validates and returns it (throwing a message that names the bad field), and forward `common.settings` to your runtime's `settings` option. Without `parseSettings` the flag is refused. |
+| `GET /__admin/health`, `/__admin/*`, reset, snapshots, Timeline checkpoints/branches, clock, latency, metrics (with unmatched paths), [journal](admin-controls/JOURNAL_AND_STATE.md) (`GET /__admin/requests`), `x-emulates` response header | automatic. The user-facing guide is [Admin controls](ADMIN_CONTROLS.md), with a page per control in `docs/admin-controls/`; `ADMIN_ROUTE_REFERENCE`, `CONTROL_HEADER_REFERENCE` and `ADMIN_CONTROL_PAGES` are the lists, and a test fails when a page misses a route or a header, or shows an example the runtime does not answer that way. |
+| Boot controls (`adminControls`), control headers (`x-emulates-time`, `-fault`, `-delay`, …) | automatic once your `createRuntime` forwards `adminControls` beside `adminKey` and `seed`, and your `./server` forwards `common.adminControls`. `packages/service/conformance` boots every emulator with them and fails when one does not. |
+| Generated ids that differ per boot (`--id-base`, `EMULATES_ID_BASE`, a fleet `idBase`) | automatic: the CLI and fleet call `runtime.setIdBase` on the runtime your `serveTarget.create` returns, and `IdSequence` honors it. Ids you derive some other way, without an `IdSequence`, do not. |
+| Boot settings (`--settings`, `EMULATES_SETTINGS`, a fleet entry's `settings`) | opt in. If the service has a settings document, give `serveTarget` a `parseSettings(raw)` that validates and returns it (throwing a message that names the bad field), and forward `common.settings` to your runtime's `settings` option. Without `parseSettings` the flag is refused. |
 | Determinism | read time only from the `clock` (`now: clock.now`) and randomness only from the `rng` in the instance context. Both are per namespace, restored by a snapshot and rewound by reset. In an admin route use `runtime.namespaceClock(namespace)`, never `runtime.clock`, which is the base clock every namespace follows. If your service keeps a schedule (renewals, expiries, session sweeps), pass `onClockChange: (namespace) => …` and run it there: it is called whenever a namespace's clock is moved by a control, so what came due is seen at once. Conformance boots each emulator twice from one seed and compares the state. Key material that must be random is the only exception; list the emulator in `CRYPTOGRAPHIC_BOOT_STATE` with the reason. |
 | State introspection | automatic. `GET /__admin/state` lists every collection: ones you declare with `state:`, every `Collection` hanging off the instance, and every name already stored. `POST /__admin/state/:collection` with `{ id?, value }` creates a row; `PUT` replaces, `PATCH` shallow-merges an object, `DELETE` removes it. A successful write checkpoints `main`. The same view is `runtime.state(namespace?)`. |
 | Admin UI | automatic at `GET /__admin/ui` (the HTML shell is not behind the admin key; `/__admin/ui/manifest` and the data routes are). Pass `adminUi.panels` to add a view (`id`, `title`, `html`, optional `script` called as `(root, api) => void`). Pass `adminUi.render({ service, defaultHtml })` to replace the document; call `defaultHtml()` to keep the shared shell. [`packages/service/plane`](../packages/service/plane) is the bespoke-panel example. |
-| Namespaces by header | automatic (`x-mockingbird-namespace`) |
+| Namespaces by header | automatic (`x-emulates-namespace`) |
 | Namespaces by path prefix | automatic: `/__admin/ns/<name>/…` is stripped and selects `<name>` |
 | Namespaces by credential | pass `credential: (request) => string \| undefined` (`bearerToken`, `basicAuth(r)?.username`, `sigV4AccessKeyId`, or your own); suites map credentials with `PUT /__admin/credentials {"credentials": {"<cred>": "<ns>"}}` |
 | Fault injection | automatic (`POST /__admin/faults`): match on `operationId`, `method`, `path`, `pathPrefix`, `pathPattern`, `requestHeaders`, `query`, `requestBody`; schedule with `after`, `every`, `count`, `rate`, `from`, `until`; act with `status`, `body`, `headers`, `delay`, `jitter`, `timeout`, `drop`, `truncate`, `effect` |
@@ -157,11 +157,11 @@ would echo back.
 - Request schemas are both the emulator's validation rules and the parity generator's input: keep
   them as permissive as the real vendor (don't invent tight patterns our consumer would violate),
   but constrained enough that generated bodies are meaningful.
-- Annotate: `x-mockingbird-resource {type, identity: true}` on ids the API returns,
-  `x-mockingbird-resource-ref {type, missing}` on ids a request references,
-  `x-mockingbird-volatile {kind: id|timestamp|token|url|opaque}` on nondeterministic fields,
-  `x-mockingbird: {parity: {safe: false}}` on operations with real-world side effects (sends,
-  charges), `x-mockingbird: {supported: false, reason}` for what you deliberately skip.
+- Annotate: `x-emulates-resource {type, identity: true}` on ids the API returns,
+  `x-emulates-resource-ref {type, missing}` on ids a request references,
+  `x-emulates-volatile {kind: id|timestamp|token|url|opaque}` on nondeterministic fields,
+  `x-emulates: {parity: {safe: false}}` on operations with real-world side effects (sends,
+  charges), `x-emulates: {supported: false, reason}` for what you deliberately skip.
 - Non-JSON surfaces (HTML pages, JS shims, event streams, binary audio) are still operations in
   the spec; give them a plain `text/html` / `application/octet-stream` response and, if random
   walks can't meaningfully exercise them, `parity: {enabled: false, reason}`.
@@ -171,7 +171,7 @@ would echo back.
 ## Proof: the tests every service ships
 
 1. **Self-parity** (`<name>.property.test.ts`): two independent instances run the same random
-   OpenAPI-driven walks (`parity()` from `@crvouga/mockingbird-parity`, `includeUnsafe: true`) and
+   OpenAPI-driven walks (`parity()` from `@crvouga/emulates-parity`, `includeUnsafe: true`) and
    must agree after every command, with every emulator response conforming to the spec. Assert that
    the walks exercised **every** parity-enabled operation. Add a "deliberately divergent instance
    is caught" test.
@@ -195,7 +195,7 @@ would echo back.
    `<NAME>_*` secrets in the Parity workflow);
    without them print which keys are missing and `process.exit(2)`. Run only safe operations by
    default. Never print secret values; never send real messages, charges or orders to real people.
-   Declare `"parityTier": "cold"` in the package's `mockingbird` block (see
+   Declare `"parityTier": "cold"` in the package's `emulates` block (see
    [Parity tiers](TESTING.md#parity-tiers)); a new service starts cold.
 
 Use `fcParameters(process.env)` so `FC_SEED` / `FC_NUM_RUNS` replay failures, and keep each test
@@ -203,7 +203,7 @@ file under ~60 s.
 
 ## Docs
 
-`README.md` must start `# @crvouga/mockingbird-service-<name>`, then a blank line, then the
+`README.md` must start `# @crvouga/emulates-service-<name>`, then a blank line, then the
 shared epigraph `EPIGRAPH` from `sites/docs/src/lib/content.ts` (pack-check prints the exact
 line). It must also contain `## Install`, `## Usage` (with a ```ts example), and `## API`
 listing **every runtime export** of every entry point. Also document: how to point the app at
@@ -211,7 +211,7 @@ it (env vars), routes, webhooks, admin routes, presets, namespace carriers, and 
 not modelled** section.
 
 Examples show the application's code, not the emulator's. Call the vendor through its official
-SDK, the way the application already does, and keep Mockingbird to the setup lines that point
+SDK, the way the application already does, and keep Emulates to the setup lines that point
 that SDK at the emulator: inject `(url, init) => emulator.fetch(new Request(url, init))` where the
 SDK accepts a fetch implementation or HTTP client, otherwise pass `createServer().url` as its base
 URL or endpoint. Where the vendor publishes no JS SDK, use plain `fetch` against `server.url`.
@@ -222,10 +222,10 @@ Run every example before committing it, and add any package it imports to `READM
 
 The docs site (`sites/docs`, `bun docs`) is built from the package itself: the README is the
 service page, the contract gives the operations list and coverage, and the built module runs in
-the page's playground. It reads these fields from the `mockingbird` block of `package.json`, and
+the page's playground. It reads these fields from the `emulates` block of `package.json`, and
 its build fails when they are missing or stale:
 
-Every published service also declares `mockingbird.discovery` in `package.json` and ships every
+Every published service also declares `emulates.discovery` in `package.json` and ships every
 file it names. Run `bun run service:discovery` at the repository root after adding or renaming a
 service. It generates `DISCOVERY.md`, records the behavior guide, exact capability evidence,
 contract, public types, oracle command, runtime introspection surfaces, and reporting contract,
@@ -274,12 +274,12 @@ bun test
 ## Bespoke interactive examples
 
 A service can attach any number of interactive examples to its docs page through
-`mockingbird.examples` in its `package.json`. Keep the implementation in that service's
+`emulates.examples` in its `package.json`. Keep the implementation in that service's
 `examples/` directory:
 
 ```json
 {
-  "mockingbird": {
+  "emulates": {
     "examples": [{
       "id": "google-login",
       "title": "Try a complete Google login",

@@ -1,4 +1,4 @@
-# Amazon DynamoDB (Mockingbird subset) — operation support
+# Amazon DynamoDB (Emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

@@ -32,7 +32,7 @@ const fixture = async (
         headers: {
           authorization: "Bearer fixture",
           "Intercom-Version": "2.11",
-          "x-mockingbird-namespace": namespace,
+          "x-emulates-namespace": namespace,
           ...(data instanceof FormData ? {} : { "content-type": "application/json" }),
         },
         body: data instanceof FormData ? data : JSON.stringify(data),
@@ -99,7 +99,7 @@ test("origin override and namespace isolation apply to local uploads only", asyn
   expect(new URL(first.url).origin).toBe("http://localhost:8888")
   expect(await (await runtime.fetch(new Request(first.url))).text()).toBe("abc")
   const get = (namespace: string) =>
-    runtime.fetch(new Request(first.url, { headers: { "x-mockingbird-namespace": namespace } }))
+    runtime.fetch(new Request(first.url, { headers: { "x-emulates-namespace": namespace } }))
   expect((await get("two")).status).toBe(404)
   expect(await (await get("one")).text()).toBe("abc")
   const url = "https://example.invalid/remote.txt"

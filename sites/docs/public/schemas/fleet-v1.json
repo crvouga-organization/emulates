@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://mockingbird.codes/schemas/fleet-v1.json",
-  "title": "Mockingbird fleet configuration v1",
+  "$id": "https://emulates.dev/schemas/fleet-v1.json",
+  "title": "Emulates fleet configuration v1",
   "type": "object",
   "required": ["services"],
   "additionalProperties": false,
   "properties": {
     "$schema": {
-      "const": "https://mockingbird.codes/schemas/fleet-v1.json"
+      "const": "https://emulates.dev/schemas/fleet-v1.json"
     },
     "schemaVersion": {
       "const": 1
@@ -55,7 +55,7 @@
       }
     },
     "dashboard": {
-      "description": "Serve the dashboard (every emulator's admin UI and the notifications UI) next to the fleet. Honored by mockingbird-fleet serve.",
+      "description": "Serve the dashboard (every emulator's admin UI and the notifications UI) next to the fleet. Honored by emulates-fleet serve.",
       "anyOf": [
         {
           "type": "boolean"

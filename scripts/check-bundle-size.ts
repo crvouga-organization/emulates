@@ -26,7 +26,7 @@ import { gzipSync } from "node:zlib"
 const root = resolve(import.meta.dir, "..")
 const BUDGETS = join(import.meta.dir, "bundle-size-budgets.json")
 /** Text only the admin page's client bundle contains: its IIFE global (packages/admin-ui/scripts/build.ts). */
-const CLIENT_MARKER = "var MockingbirdAdmin="
+const CLIENT_MARKER = "var EmulatesAdmin="
 
 export type Budgets = { defaultGzipKiB: number; entries: Record<string, number> }
 export type EntrySize = {

@@ -48,8 +48,8 @@ requireFile("package.json");
 
 const pkg = await Bun.file(join(root, "package.json")).json();
 
-if (pkg.name !== "@crvouga/mockingbird-service-postgres") {
-  fail(`package.json name must be "@crvouga/mockingbird-service-postgres" (got ${JSON.stringify(pkg.name)})`);
+if (pkg.name !== "@crvouga/emulates-service-postgres") {
+  fail(`package.json name must be "@crvouga/emulates-service-postgres" (got ${JSON.stringify(pkg.name)})`);
 }
 
 if (!pkg.exports?.["."]?.import || !pkg.exports?.["."]?.types) {

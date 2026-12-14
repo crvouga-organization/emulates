@@ -80,7 +80,7 @@ describe("sqlite admin", () => {
     expect(shell.headers.get("content-type")).toContain("text/html");
     const html = await shell.text();
     expect(html).toContain('data-admin-ui-library="heroui"');
-    expect(html).toContain("MockingbirdAdmin.mount(");
+    expect(html).toContain("EmulatesAdmin.mount(");
   });
 });
 
@@ -96,7 +96,7 @@ test("SQL admin uses the configured prefix for health, UI and query routes", asy
   const query = await admin.fetch(
     request("/_control/mock/sql/query", {
       method: "POST",
-      headers: { "content-type": "application/json", "x-mockingbird-admin-key": "locked" },
+      headers: { "content-type": "application/json", "x-emulates-admin-key": "locked" },
       body: JSON.stringify({ sql: "SELECT 1 AS value" }),
     }),
   );

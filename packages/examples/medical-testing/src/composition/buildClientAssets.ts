@@ -1,7 +1,7 @@
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { renderDocument } from "@crvouga/mockingbird-ui/document"
-import { MOCKINGBIRD_CSS } from "@crvouga/mockingbird-ui/styles"
+import { renderDocument } from "@crvouga/emulates-ui/document"
+import { EMULATES_CSS } from "@crvouga/emulates-ui/styles"
 import type { ClientAssets } from "../app/http/app.js"
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -13,7 +13,7 @@ const clientDir = join(here, "..", "client")
  */
 const HTML = renderDocument({
   title: "Lab ordering workspace",
-  css: MOCKINGBIRD_CSS,
+  css: EMULATES_CSS,
   rootId: "app",
   rememberTheme: true,
   head: '<script type="module" src="/client.js"></script>',

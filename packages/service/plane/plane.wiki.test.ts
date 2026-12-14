@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { createClock } from "@crvouga/mockingbird-service"
+import { createClock } from "@crvouga/emulates-service"
 import { createRuntime } from "./src/index.js"
 
 const base = "/api/v1/workspaces/demo/"
@@ -39,7 +39,7 @@ function setup() {
         method,
         headers: {
           "x-api-key": "fixture",
-          "x-mockingbird-namespace": ns,
+          "x-emulates-namespace": ns,
           "content-type": "application/json",
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),

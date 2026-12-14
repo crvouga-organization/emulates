@@ -15,7 +15,7 @@
       "get": {
         "operationId": "GET /",
         "summary": "GET /",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -35,7 +35,7 @@
       "get": {
         "operationId": "GET /graphql",
         "summary": "GET /graphql",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -53,7 +53,7 @@
       "post": {
         "operationId": "POST /graphql",
         "summary": "POST /graphql",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -73,7 +73,7 @@
       "get": {
         "operationId": "GET /oauth/authorize",
         "summary": "GET /oauth/authorize",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -93,7 +93,7 @@
       "post": {
         "operationId": "POST /oauth/authorize/callback",
         "summary": "POST /oauth/authorize/callback",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -113,7 +113,7 @@
       "post": {
         "operationId": "POST /oauth/revoke",
         "summary": "POST /oauth/revoke",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -133,7 +133,7 @@
       "post": {
         "operationId": "POST /oauth/token",
         "summary": "POST /oauth/token",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,

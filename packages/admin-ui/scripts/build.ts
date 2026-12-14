@@ -19,7 +19,7 @@ const options: BuildOptions = {
 const result = await build({
   ...options,
   format: "iife",
-  globalName: "MockingbirdAdmin",
+  globalName: "EmulatesAdmin",
   metafile: true,
 })
 const output = result.outputFiles?.[0]
@@ -64,18 +64,18 @@ await mkdir("dist", { recursive: true })
 await writeFile("dist/bundle.js", `export const ADMIN_BROWSER_BUNDLE = ${JSON.stringify(source)}\n`)
 await writeFile("dist/bundle.d.ts", "export declare const ADMIN_BROWSER_BUNDLE: string\n")
 // The same client as an ES module, for a page that bundles it instead of pasting a document:
-// `import { mount } from "@crvouga/mockingbird-admin-ui/browser"`. Nothing is evaluated from a
+// `import { mount } from "@crvouga/emulates-admin-ui/browser"`. Nothing is evaluated from a
 // string (custom panel scripts come from the embedder as real functions), so it runs under a
 // Content Security Policy without 'unsafe-eval'.
 const module = (
   await build({
     ...options,
     format: "esm",
-    define: { ...options.define, __MOCKINGBIRD_ADMIN_COMPILES_PANELS__: "false" },
+    define: { ...options.define, __EMULATES_ADMIN_COMPILES_PANELS__: "false" },
   })
 ).outputFiles?.[0]
 if (!module) throw new Error("Admin UI build produced no module")
 await writeFile("dist/browser.bundle.js", `${notice}${module.text}`)
 console.log(
-  `admin-ui: bundled React + HeroUI + the Mockingbird stylesheet (${Math.round(source.length / 1024)} KiB)`,
+  `admin-ui: bundled React + HeroUI + the Emulates stylesheet (${Math.round(source.length / 1024)} KiB)`,
 )

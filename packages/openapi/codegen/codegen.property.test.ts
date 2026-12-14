@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import { listOperations, type OpenAPIDocument } from "@crvouga/mockingbird-openapi"
-import { fcParameters } from "@crvouga/mockingbird-testing"
+import { listOperations, type OpenAPIDocument } from "@crvouga/emulates-openapi"
+import { fcParameters } from "@crvouga/emulates-testing"
 import fc from "fast-check"
 import { stringify } from "yaml"
 import { generate, loadSpec, renderModule, SpecValidationError } from "./src/index.js"
@@ -31,7 +31,7 @@ const documentArb: fc.Arbitrary<OpenAPIDocument> = fc
         responses: { "200": { description: row.description } },
         ...(row.supported
           ? {}
-          : { "x-mockingbird": { supported: false, reason: "not implemented" } }),
+          : { "x-emulates": { supported: false, reason: "not implemented" } }),
       }
     }
     return { openapi: "3.1.0", info: { title: "gen", version: "1" }, paths }
@@ -103,9 +103,9 @@ describe("codegen", () => {
               properties: {
                 id: {
                   type: "string",
-                  "x-mockingbird-resource": { type: "comment", identity: true },
+                  "x-emulates-resource": { type: "comment", identity: true },
                 },
-                parent_id: { type: "string", "x-mockingbird-resource-ref": { type: refType } },
+                parent_id: { type: "string", "x-emulates-resource-ref": { type: refType } },
                 // A property that is itself a `$ref` back to its own schema.
                 parent: { $ref: "#/components/schemas/comment" },
               },
@@ -129,7 +129,7 @@ describe("codegen", () => {
         if (!item) return
         const operation = item.get ?? item.post ?? item.delete
         if (!operation) return
-        operation["x-mockingbird"] = { supported: false }
+        operation["x-emulates"] = { supported: false }
         expect(() => loadSpec(stringify(broken))).toThrow(SpecValidationError)
       }),
       params,

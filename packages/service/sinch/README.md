@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-sinch
+# @crvouga/emulates-service-sinch
 
-> **Sinch emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/sinch).
+> **Sinch emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/sinch).
 
 Emulates the Sinch SMS Verification API, OAuth client credentials, and Number Lookup v2.
 Each namespace keeps its own references, bearer tokens, lookup fixtures and SMS outbox.
@@ -8,8 +8,8 @@ Each namespace keeps its own references, bearer tokens, lookup fixtures and SMS 
 ## Install
 
 ```sh
-npm install -D @crvouga/mockingbird-service-sinch
-npx mockingbird-sinch serve
+npm install -D @crvouga/emulates-service-sinch
+npx emulates-sinch serve
 ```
 
 The CLI listens on `http://127.0.0.1:8829` by default. In a fleet, configure an
@@ -24,7 +24,7 @@ built-in application key `sinch-app` and its emulator-only Base64 secret.
 
 ```ts
 import { createHash, createHmac } from "node:crypto"
-import { createServer } from "@crvouga/mockingbird-service-sinch/server"
+import { createServer } from "@crvouga/emulates-service-sinch/server"
 
 const emulator = await createServer()
 try {
@@ -106,7 +106,7 @@ reference. It exits 2 when credentials are absent.
 | `POST /__admin/faults` | Supports `verification_rate_limited`, `auth_rate_limited`, `lookup_rate_limited` (429), and the corresponding `*_unavailable` presets (503). |
 | `POST /__admin/reset` | Restores the chosen namespace to boot state. Snapshots include fixtures, counters, references, outbox and tokens. |
 
-Select a namespace with `x-mockingbird-namespace`, a path under `/__admin/ns/{namespace}`,
+Select a namespace with `x-emulates-namespace`, a path under `/__admin/ns/{namespace}`,
 or `PUT /__admin/credentials` mappings for the application key and OAuth key ID.
 Bearer tokens follow their issuing key ID. When using a namespace path prefix, sign
 the vendor path after the prefix.

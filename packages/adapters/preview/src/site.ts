@@ -1,6 +1,6 @@
 /**
  * One site's named Preview, end to end: stamp, gate, upload, prove it is served, check it again.
- * Bun / Node only (it reads the built directory). The `mockingbird-preview` CLI wires it to
+ * Bun / Node only (it reads the built directory). The `emulates-preview` CLI wires it to
  * Cloudflare and GitHub; tests inject both.
  */
 import { existsSync } from "node:fs"
@@ -167,13 +167,13 @@ export async function deployPreviewSite(input: {
   host?: string
   checks?: PreviewChecks
   /**
-   * The gate's results when they were computed elsewhere (`mockingbird-preview gate-preview` in a
+   * The gate's results when they were computed elsewhere (`emulates-preview gate-preview` in a
    * job without credentials), in place of running `checks` on the built directory here.
    */
   gate?: PreviewCheck[]
   /**
    * Run `checks` after upload here (default true). The reusable workflow passes false and runs
-   * them in a job without credentials (`mockingbird-preview check-preview`).
+   * them in a job without credentials (`emulates-preview check-preview`).
    */
   checksAfterUpload?: boolean
   /** Refuse the upload when the directory breaks these limits (`assertPreviewAssets`). */

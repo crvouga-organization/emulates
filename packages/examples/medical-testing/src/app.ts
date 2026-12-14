@@ -1,5 +1,5 @@
-import { installBrowserRuntime } from "@crvouga/mockingbird-adapter-browser"
-import type { SystemBuild } from "@crvouga/mockingbird-ui"
+import { installBrowserRuntime } from "@crvouga/emulates-adapter-browser"
+import type { SystemBuild } from "@crvouga/emulates-ui"
 
 /**
  * One version of the preview app, built to a hashed file (`app-<hash>.js`) that `version.json`

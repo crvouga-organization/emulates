@@ -1,4 +1,4 @@
-import { Logo } from "@crvouga/mockingbird-ui/react"
+import { Logo } from "@crvouga/emulates-ui/react"
 import { buttonVariants, Card } from "@heroui/react"
 import { Icon } from "./icon.tsx"
 import { Actions, ButtonLink } from "./primitives.tsx"

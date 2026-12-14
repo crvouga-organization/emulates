@@ -30,7 +30,7 @@ test("fixed public ingress keeps Stripe hosted pages and namespace follow-ups be
       new Request("https://synthetic.example.test/billing/__admin/ns/alpha/v1/checkout/sessions", {
         method: "POST",
         headers: {
-          authorization: "Bearer sk_test_mockingbird",
+          authorization: "Bearer sk_test_emulates",
           forwarded: "host=attacker.example.test;proto=http",
           host: "attacker.example.test",
           "x-forwarded-host": "attacker.example.test",
@@ -58,14 +58,14 @@ test("fixed public ingress keeps Stripe hosted pages and namespace follow-ups be
     const follow = await ingress(
       new Request(
         `https://synthetic.example.test/billing/__admin/ns/alpha/v1/checkout/sessions/${created.id}`,
-        { headers: { authorization: "Bearer sk_test_mockingbird" } },
+        { headers: { authorization: "Bearer sk_test_emulates" } },
       ),
     )
     expect(follow.status).toBe(200)
     const wrongNamespace = await ingress(
       new Request(
         `https://synthetic.example.test/billing/__admin/ns/beta/v1/checkout/sessions/${created.id}`,
-        { headers: { authorization: "Bearer sk_test_mockingbird" } },
+        { headers: { authorization: "Bearer sk_test_emulates" } },
       ),
     )
     expect(wrongNamespace.status).toBe(404)
@@ -73,7 +73,7 @@ test("fixed public ingress keeps Stripe hosted pages and namespace follow-ups be
       (
         await ingress(
           new Request("https://synthetic.example.test/billing/__admin/metrics", {
-            headers: { "x-mockingbird-admin-key": "synthetic-admin" },
+            headers: { "x-emulates-admin-key": "synthetic-admin" },
           }),
         )
       ).status,

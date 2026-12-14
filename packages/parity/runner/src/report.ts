@@ -1,7 +1,7 @@
-import type { CanonicalExchange, Difference, Exchange } from "@crvouga/mockingbird-canonicalize"
-import { formatDifference } from "@crvouga/mockingbird-canonicalize"
-import type { ConcreteRequest, LogicalCommand } from "@crvouga/mockingbird-commands"
-import { describeCommand } from "@crvouga/mockingbird-commands"
+import type { CanonicalExchange, Difference, Exchange } from "@crvouga/emulates-canonicalize"
+import { formatDifference } from "@crvouga/emulates-canonicalize"
+import type { ConcreteRequest, LogicalCommand } from "@crvouga/emulates-commands"
+import { describeCommand } from "@crvouga/emulates-commands"
 
 import type { ParityReport } from "./parity.js"
 

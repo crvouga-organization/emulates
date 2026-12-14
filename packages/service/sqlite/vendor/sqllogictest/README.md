@@ -12,7 +12,7 @@ The official Fossil archive required browser verification when this pin was coll
 the importer uses the mirror, verifies bytes, and never executes upstream scripts.
 
 ```bash
-export SQLITE_MEM_SLT_ROOT=/tmp/mockingbird-sqllogictest/test
+export SQLITE_MEM_SLT_ROOT=/tmp/emulates-sqllogictest/test
 bun run import:sqllogictest -- --full
 SQLITE_MEM_SLT_MODE=sample bun run test:sqllogictest
 SQLITE_MEM_SLT_MODE=full bun run test:sqllogictest

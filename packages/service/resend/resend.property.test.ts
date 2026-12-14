@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
-import { operationMetadata } from "@crvouga/mockingbird-openapi-metadata"
-import { ParityError, parity } from "@crvouga/mockingbird-parity"
-import { fcParameters } from "@crvouga/mockingbird-testing"
+import { operationMetadata } from "@crvouga/emulates-openapi-metadata"
+import { ParityError, parity } from "@crvouga/emulates-parity"
+import { fcParameters } from "@crvouga/emulates-testing"
 import fc from "fast-check"
 import { document, ResendAPI } from "./src/index.js"
 

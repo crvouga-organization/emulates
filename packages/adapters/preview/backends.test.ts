@@ -301,7 +301,7 @@ describe("#838 per-backend swap", () => {
 })
 
 describe("#899 replace one app server inside a running system", () => {
-  const dir = mkdtempSync(join(tmpdir(), "mockingbird-backend-modules-"))
+  const dir = mkdtempSync(join(tmpdir(), "emulates-backend-modules-"))
   let modules = 0
   /** Writes an app-server module (loaded by URL, as the worker would) and returns its URL. */
   const serverModule = (label: string, options: { bootMs?: number; fail?: boolean } = {}) => {

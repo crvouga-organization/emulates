@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { Collection, createRuntime, type MockControls } from "@crvouga/mockingbird-service"
+import { Collection, createRuntime, type MockControls } from "@crvouga/emulates-service"
 import { resolveServeControls, type ServeTarget } from "./src/cli.js"
 import { startFleet } from "./src/fleet.js"
 import { listen } from "./src/listen.js"
@@ -30,7 +30,7 @@ const runtimeWith = (adminControls?: MockControls, name = "fixture") =>
   })
 
 test("serve flags, the environment and a file build one control document", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "mockingbird-controls-"))
+  const dir = await mkdtemp(join(tmpdir(), "emulates-controls-"))
   try {
     expect(await resolveServeControls({}, {})).toBeUndefined()
 
@@ -56,7 +56,7 @@ test("serve flags, the environment and a file build one control document", async
 
     // The environment carries the whole document; a flag overrides the part it names.
     const env = {
-      MOCKINGBIRD_ADMIN_CONTROLS: JSON.stringify({
+      EMULATES_ADMIN_CONTROLS: JSON.stringify({
         latency: "5ms",
         clock: { now: T0, frozen: true },
         faults: [{ preset: "slow" }],
@@ -70,7 +70,7 @@ test("serve flags, the environment and a file build one control document", async
 
     // --admin-controls and --snapshot read files.
     const snapshot = {
-      format: "mockingbird.snapshot/v1",
+      format: "emulates.snapshot/v1",
       records: [{ collection: "things", id: "1", value: { at: 1 } }],
     }
     await writeFile(join(dir, "controls.json"), JSON.stringify({ seed: 7, virtualTime: true }))
@@ -119,16 +119,16 @@ test("a served mock drops the socket for a timeout, a drop and a truncated body"
     const started = performance.now()
     const before = runtime.namespaceClock().now()
     expect(
-      await call("/things", { "x-mockingbird-timeout": "30s" }, "POST").catch(() => "dropped"),
+      await call("/things", { "x-emulates-timeout": "30s" }, "POST").catch(() => "dropped"),
     ).toBe("dropped")
     expect(performance.now() - started).toBeLessThan(5000)
     expect(runtime.namespaceClock().now() - before).toBeGreaterThanOrEqual(30_000)
 
     expect(
-      await call("/things", { "x-mockingbird-fault": "drop" }, "POST").catch(() => "dropped"),
+      await call("/things", { "x-emulates-fault": "drop" }, "POST").catch(() => "dropped"),
     ).toBe("dropped")
 
-    const cut = await call("/essay", { "x-mockingbird-fault": "truncate=100" })
+    const cut = await call("/essay", { "x-emulates-fault": "truncate=100" })
     expect(cut.status).toBe(200)
     expect(await cut.text().catch(() => "cut off")).toBe("cut off")
 
@@ -154,7 +154,7 @@ test("a real wait ends when the client gives up, without taking the server down"
   const server = await listen(runtime)
   try {
     const held = await fetch(`${server.url}/things`, {
-      headers: { "x-mockingbird-timeout": "60s" },
+      headers: { "x-emulates-timeout": "60s" },
       signal: AbortSignal.timeout(100),
     }).catch((error: Error) => error.name)
     expect(held).toBe("TimeoutError")
@@ -262,7 +262,7 @@ test("a served CLI boots with the controls its flags and environment name", asyn
       "--log",
       "off",
     ]),
-    { MOCKINGBIRD_ADMIN_CONTROLS: JSON.stringify({ namespaces: { tenant: { latency: "5ms" } } }) },
+    { EMULATES_ADMIN_CONTROLS: JSON.stringify({ namespaces: { tenant: { latency: "5ms" } } }) },
   )
   try {
     expect(server.url).toBeDefined()
@@ -279,13 +279,13 @@ test("a served CLI boots with the controls its flags and environment name", asyn
 
     // The fault it booted with answers, and a header on the next request overrides nothing stored.
     const limited = await fetch(`${server.url}/search`, { method: "POST" })
-    expect([limited.status, limited.headers.get("x-mockingbird-fault")]).toEqual([
+    expect([limited.status, limited.headers.get("x-emulates-fault")]).toEqual([
       429,
       "rate_limited",
     ])
     const scripted = await fetch(`${server.url}/search`, {
       method: "POST",
-      headers: { "x-mockingbird-namespace": "w", "x-mockingbird-fault": "503" },
+      headers: { "x-emulates-namespace": "w", "x-emulates-fault": "503" },
     })
     expect(scripted.status).toBe(503)
     // One second of auto-advance and 40ms of virtual latency for the one request `default` took.

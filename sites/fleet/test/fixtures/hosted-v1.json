@@ -1,10 +1,10 @@
 {
   "default/stripe": {
-    "format": "mockingbird.service-state/v1",
+    "format": "emulates.service-state/v1",
     "version": "0.0.0-development",
     "namespaces": {
       "default": {
-        "format": "mockingbird.snapshot/v1",
+        "format": "emulates.snapshot/v1",
         "service": "stripe",
         "records": [
           {
@@ -157,11 +157,11 @@
     "settings": []
   },
   "default/resend": {
-    "format": "mockingbird.service-state/v1",
+    "format": "emulates.service-state/v1",
     "version": "0.0.0-development",
     "namespaces": {
       "default": {
-        "format": "mockingbird.snapshot/v1",
+        "format": "emulates.snapshot/v1",
         "service": "resend",
         "records": [
           {
@@ -251,11 +251,11 @@
     "settings": []
   },
   "default/airtable": {
-    "format": "mockingbird.service-state/v1",
+    "format": "emulates.service-state/v1",
     "version": "0.0.0-development",
     "namespaces": {
       "default": {
-        "format": "mockingbird.snapshot/v1",
+        "format": "emulates.snapshot/v1",
         "service": "airtable",
         "records": [
           {
@@ -403,11 +403,11 @@
     "settings": []
   },
   "default/expo-push": {
-    "format": "mockingbird.service-state/v1",
+    "format": "emulates.service-state/v1",
     "version": "0.0.0-development",
     "namespaces": {
       "default": {
-        "format": "mockingbird.snapshot/v1",
+        "format": "emulates.snapshot/v1",
         "service": "expo-push",
         "records": [
           {
@@ -470,11 +470,11 @@
     "settings": []
   },
   "default/turnstile": {
-    "format": "mockingbird.service-state/v1",
+    "format": "emulates.service-state/v1",
     "version": "0.0.0-development",
     "namespaces": {
       "default": {
-        "format": "mockingbird.snapshot/v1",
+        "format": "emulates.snapshot/v1",
         "service": "turnstile",
         "records": [
           {
@@ -534,11 +534,11 @@
     "settings": []
   },
   "default/slack": {
-    "format": "mockingbird.service-state/v1",
+    "format": "emulates.service-state/v1",
     "version": "0.0.0-development",
     "namespaces": {
       "default": {
-        "format": "mockingbird.snapshot/v1",
+        "format": "emulates.snapshot/v1",
         "service": "slack",
         "records": [
           {
@@ -663,8 +663,8 @@
             "seq": 1,
             "value": {
               "teamId": "T0MOCKBIRD",
-              "teamName": "Mockingbird",
-              "teamDomain": "mockingbird",
+              "teamName": "Emulates",
+              "teamDomain": "emulates",
               "botUserId": "U0MOCKBOT",
               "botId": "B0MOCKBOT",
               "appId": "A0MOCKAPP",
@@ -804,8 +804,8 @@
             "seq": 1,
             "value": {
               "id": "U0MOCKBOT",
-              "name": "mockingbird",
-              "real_name": "Mockingbird Bot",
+              "name": "emulates",
+              "real_name": "Emulates Bot",
               "email": null,
               "is_bot": true,
               "deleted": false,

@@ -11,7 +11,7 @@ import type { AstroIntegration } from "astro"
 export function storybook(repoRoot: string): AstroIntegration {
   const built = join(repoRoot, "sites/storybook/storybook-static")
   return {
-    name: "mockingbird-storybook",
+    name: "emulates-storybook",
     hooks: {
       "astro:build:done": ({ dir, logger }) => {
         if (!existsSync(join(built, "index.html"))) {

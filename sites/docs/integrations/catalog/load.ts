@@ -62,7 +62,7 @@ export async function loadCatalog({ repoRoot, docsRoot }: CatalogPaths): Promise
     }))
     .filter((p) => existsSync(p.file))
     .map((p) => ({ ...p, pkg: readJson(p.file) }))
-    .filter((p) => p.pkg.private !== true && p.pkg.mockingbird?.layer === "service")
+    .filter((p) => p.pkg.private !== true && p.pkg.emulates?.layer === "service")
   const repo = repositoryUrl(packages[0]?.pkg)
   const brandsFile = join(docsRoot, BRANDS)
   const brands: Record<string, Brand> = existsSync(brandsFile) ? readJson(brandsFile) : {}
@@ -79,26 +79,26 @@ export async function loadCatalog({ repoRoot, docsRoot }: CatalogPaths): Promise
   const loaded = await mapLimited(
     packages.map(({ name, dir, pkg }) => async (): Promise<Service | null> => {
       const where = `packages/service/${name}/package.json`
-      const meta = pkg.mockingbird ?? {}
+      const meta = pkg.emulates ?? {}
       if (meta.featured !== undefined && typeof meta.featured !== "boolean") {
-        problems.push(`${where}: "mockingbird.featured" must be a boolean`)
+        problems.push(`${where}: "emulates.featured" must be a boolean`)
         return null
       }
       if (!isCategory(meta.category ?? "")) {
         problems.push(
-          `${where}: "mockingbird.category" must be one of ${Object.keys(CATEGORIES).join(", ")} (got ${JSON.stringify(meta.category)})`,
+          `${where}: "emulates.category" must be one of ${Object.keys(CATEGORIES).join(", ")} (got ${JSON.stringify(meta.category)})`,
         )
         return null
       }
       if (typeof meta.displayName !== "string" || meta.displayName.trim() === "") {
         problems.push(
-          `${where}: "mockingbird.displayName" is required (the vendor's name as people write it)`,
+          `${where}: "emulates.displayName" is required (the vendor's name as people write it)`,
         )
         return null
       }
       if (typeof meta.parity !== "string" || meta.parity.trim() === "" || meta.parity.length > 80) {
         problems.push(
-          `${where}: "mockingbird.parity" is required: a short statement of the vendor surface this emulator keeps in step (got ${JSON.stringify(meta.parity)})`,
+          `${where}: "emulates.parity" is required: a short statement of the vendor surface this emulator keeps in step (got ${JSON.stringify(meta.parity)})`,
         )
         return null
       }
@@ -127,7 +127,7 @@ export async function loadCatalog({ repoRoot, docsRoot }: CatalogPaths): Promise
       )
       if ((meta.runtime ?? "portable") !== "portable") {
         problems.push(
-          `${where}: every service emulator runs in Node, Bun, browsers, and Workers, so "mockingbird.runtime" must be "portable" (got ${JSON.stringify(meta.runtime)})`,
+          `${where}: every service emulator runs in Node, Bun, browsers, and Workers, so "emulates.runtime" must be "portable" (got ${JSON.stringify(meta.runtime)})`,
         )
       }
       const kind: ServiceKind =
@@ -154,14 +154,14 @@ export async function loadCatalog({ repoRoot, docsRoot }: CatalogPaths): Promise
       const defaultOperation = pickDefault(operations, playground.operation)
       if (headers && !operations.some((o) => o.verified)) {
         problems.push(
-          `${where}: no sample request succeeds with "mockingbird.playground.headers" / "basicAuth"; the credentials no longer match what the emulator accepts`,
+          `${where}: no sample request succeeds with "emulates.playground.headers" / "basicAuth"; the credentials no longer match what the emulator accepts`,
         )
       }
       if (playground.operation) {
         const op = operations.find((o) => o.id === playground.operation)
         if (!op?.verified) {
           problems.push(
-            `${where}: "mockingbird.playground.operation" ${JSON.stringify(playground.operation)} ${op ? `does not succeed with its sample request (${sampleFailures.get(op.id) ?? "no runnable sample"})` : "is not an operation in the contract"}`,
+            `${where}: "emulates.playground.operation" ${JSON.stringify(playground.operation)} ${op ? `does not succeed with its sample request (${sampleFailures.get(op.id) ?? "no runnable sample"})` : "is not an operation in the contract"}`,
           )
         }
       }
@@ -226,7 +226,7 @@ export async function loadCatalog({ repoRoot, docsRoot }: CatalogPaths): Promise
         displayName: meta.displayName,
         description: pkg.description ?? "",
         keywords: (pkg.keywords ?? []).filter(
-          (k: string) => k !== "mockingbird" && k !== "service",
+          (k: string) => k !== "emulates" && k !== "service",
         ),
         category: meta.category,
         parity,
@@ -244,7 +244,7 @@ export async function loadCatalog({ repoRoot, docsRoot }: CatalogPaths): Promise
         origin,
         contract: {
           title: document?.info?.title ?? null,
-          upstream: document?.info?.["x-mockingbird-upstream"]?.note ?? null,
+          upstream: document?.info?.["x-emulates-upstream"]?.note ?? null,
         },
         links: {
           npm: `https://www.npmjs.com/package/${pkg.name}`,

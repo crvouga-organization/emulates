@@ -1,4 +1,4 @@
-import { loadCredentials } from "@crvouga/mockingbird-credentials"
+import { loadCredentials } from "@crvouga/emulates-credentials"
 import { TavilyAPI } from "../src/index.js"
 
 let apiKey: string

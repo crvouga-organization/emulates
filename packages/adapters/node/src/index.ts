@@ -1,5 +1,5 @@
-export type { OutboundPolicy, OwnedTransport } from "@crvouga/mockingbird-service"
-export { ownedTransport } from "@crvouga/mockingbird-service"
+export type { OutboundPolicy, OwnedTransport } from "@crvouga/emulates-service"
+export { ownedTransport } from "@crvouga/emulates-service"
 export type {
   CliCommand,
   CliOption,
@@ -8,7 +8,7 @@ export type {
   CommonServeOptions,
   ConfigService,
   LogFormat,
-  MockingbirdConfig,
+  EmulatesConfig,
   ServeTarget,
 } from "./cli.js"
 export {

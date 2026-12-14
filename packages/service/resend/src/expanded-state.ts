@@ -1,4 +1,4 @@
-import { getResendStore, type ProviderExpansion } from "@crvouga/mockingbird-http-provider"
+import { getResendStore, type ProviderExpansion } from "@crvouga/emulates-http-provider"
 import type { ResendState } from "./state.js"
 
 export function syncToExpanded(state: ResendState, expansion: ProviderExpansion): void {

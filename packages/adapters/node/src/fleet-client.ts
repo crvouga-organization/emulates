@@ -63,7 +63,7 @@ export class FleetClient {
       method: options.method ?? (options.body === undefined ? "GET" : "POST"),
       headers: {
         "content-type": "application/json",
-        ...(this.options.adminKey ? { "x-mockingbird-admin-key": this.options.adminKey } : {}),
+        ...(this.options.adminKey ? { "x-emulates-admin-key": this.options.adminKey } : {}),
         ...(options.idempotencyKey ? { "idempotency-key": options.idempotencyKey } : {}),
       },
       ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
@@ -186,7 +186,7 @@ export class FleetClient {
     })
   }
   importArchive(archive: FleetArchive | ProtectedArchive, namespace?: string) {
-    if (archive.format !== "mockingbird.jwe/v1") validateArchive(archive)
+    if (archive.format !== "emulates.jwe/v1") validateArchive(archive)
     return this.request("archives/import", {
       body: { archive, ...(namespace ? { namespace } : {}) },
     })

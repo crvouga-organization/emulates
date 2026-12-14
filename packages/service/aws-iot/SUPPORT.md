@@ -1,4 +1,4 @@
-# AWS IoT Core data plane (Mockingbird subset) — operation support
+# AWS IoT Core data plane (Emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

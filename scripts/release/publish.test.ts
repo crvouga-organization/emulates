@@ -150,7 +150,7 @@ describe("GitHub release retries", () => {
   test("retries the 500 that aborts a seed, and backs off", () => {
     expect(
       isRetryableGitHubError(
-        "HTTP 500 (https://api.github.com/repos/crvouga/mockingbird/releases)",
+        "HTTP 500 (https://api.github.com/repos/crvouga/emulates/releases)",
       ),
     ).toBe(true)
     expect(isRetryableGitHubError("You have exceeded a secondary rate limit")).toBe(true)
@@ -216,7 +216,7 @@ describe("consumerPeerDependencies", () => {
     const peers = consumerPeerDependencies(
       [
         {
-          name: "@crvouga/mockingbird-ui",
+          name: "@crvouga/emulates-ui",
           peerDependencies: { "@heroui/react": "^3.2.7", react: ">=19.0.0" },
         },
         { name: "@crvouga/a", peerDependencies: { esbuild: ">=0.28.0", "@crvouga/b": "1.0.0" } },

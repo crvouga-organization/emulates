@@ -7,7 +7,7 @@ import type {
   SystemServices,
   SystemServiceTest,
   SystemTimelineStep,
-} from "@crvouga/mockingbird-ui"
+} from "@crvouga/emulates-ui"
 import { SYSTEM_SERVICES } from "./services.js"
 
 /**

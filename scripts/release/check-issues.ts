@@ -5,7 +5,7 @@
  * (scripts/resolve-issues.ts QUEUE_KINDS), so an agent can pick it up and fix it forward.
  *
  * A check that runs turbo tasks (Static, the shards) files one issue per failing task, named after
- * it (`@crvouga/mockingbird-ui#test`), read from the turbo summary in the failed job's log; the
+ * it (`@crvouga/emulates-ui#test`), read from the turbo summary in the failed job's log; the
  * other checks, or a turbo job whose log names no task, file one issue for the check. For each:
  *   failing, issue open     comment with the new run (never a second issue)
  *   failing, issue closed   reopen it with the new run, so its history stays in one place

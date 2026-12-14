@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-redshift
+# @crvouga/emulates-service-redshift
 
-> **Amazon Redshift emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/redshift).
+> **Amazon Redshift emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/redshift).
 
 Transport scaffold for Amazon Redshift. ESM; Node 22+ or Bun 1.2+.
 
@@ -8,7 +8,7 @@ Transport scaffold for Amazon Redshift. ESM; Node 22+ or Bun 1.2+.
 
 ```ts
 import { DescribeClustersCommand, RedshiftClient } from "@aws-sdk/client-redshift"
-import { createServer } from "@crvouga/mockingbird-service-redshift/server"
+import { createServer } from "@crvouga/emulates-service-redshift/server"
 
 // Test setup: the Redshift client your application already uses, pointed at the emulator.
 const server = await createServer()
@@ -46,7 +46,7 @@ No vendor operations are implemented. Requests fail explicitly with `UnknownOper
 ## Install
 
 ```sh
-bun add @crvouga/mockingbird-service-redshift
+bun add @crvouga/emulates-service-redshift
 ```
 
 ## API

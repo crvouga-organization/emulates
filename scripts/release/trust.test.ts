@@ -6,7 +6,7 @@ const config: TrustConfig = {
   id: "healthy-id",
   type: "github",
   permissions: ["createPackage"],
-  claims: { repository: "crvouga-organization/mockingbird", workflow_ref: { file: "ci.yml" } },
+  claims: { repository: "crvouga-organization/emulates", workflow_ref: { file: "ci.yml" } },
 }
 
 describe("local seed trust reconciliation", () => {
@@ -18,7 +18,7 @@ describe("local seed trust reconciliation", () => {
       { ...config, claims: { ...config.claims, workflow_ref: { file: "other.yml" } } },
       {
         ...config,
-        claims: { ...config.claims, repository: "crvouga-organization/mockingbird-extra" },
+        claims: { ...config.claims, repository: "crvouga-organization/emulates-extra" },
       },
     ]) {
       expect(hasReleasePublisher(JSON.stringify([other]))).toBe(false)
@@ -36,7 +36,7 @@ describe("local seed trust reconciliation", () => {
           id: "cli-id",
           type: "github",
           file: "ci.yml",
-          repository: "crvouga-organization/mockingbird",
+          repository: "crvouga-organization/emulates",
           permissions: ["createPackage", "createStagedPackage"],
         }),
       ),
@@ -48,10 +48,10 @@ describe("local seed trust reconciliation", () => {
       normalizedTrustConfig({
         type: "github",
         file: "ci.yml",
-        repository: "crvouga-organization/mockingbird",
+        repository: "crvouga-organization/emulates",
       }).claims,
     ).toEqual({
-      repository: "crvouga-organization/mockingbird",
+      repository: "crvouga-organization/emulates",
       workflow_ref: { file: "ci.yml" },
     })
   })

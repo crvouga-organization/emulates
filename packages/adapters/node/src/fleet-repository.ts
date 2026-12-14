@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { link, mkdir, open, readdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
-import { signV4 } from "@crvouga/mockingbird-service"
+import { signV4 } from "@crvouga/emulates-service"
 import { type FleetArchive, validateArchive } from "./fleet-archive.js"
 import type { ArchiveProtector } from "./fleet-protection.js"
 
@@ -161,7 +161,7 @@ export type S3RepositoryOptions = {
 export function s3Repository(options: S3RepositoryOptions): ArchiveRepository {
   const protection = options.protection
   const max = options.maxBytes ?? 64 * 1024 * 1024
-  const prefix = options.prefix ?? "mockingbird-backups/"
+  const prefix = options.prefix ?? "emulates-backups/"
   const send = async (
     method: string,
     key: string,

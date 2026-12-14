@@ -19,7 +19,7 @@ export async function verifyCheckout(serviceDir: string): Promise<void> {
   for (const step of CHECKOUT.steps) {
     let code = step.code as string
     for (const pkg of CHECKOUT.packages) {
-      const name = pkg.replace("@crvouga/mockingbird-service-", "")
+      const name = pkg.replace("@crvouga/emulates-service-", "")
       code = code.replaceAll(
         JSON.stringify(pkg),
         JSON.stringify(pathToFileURL(join(serviceDir, name, "dist/index.js")).href),

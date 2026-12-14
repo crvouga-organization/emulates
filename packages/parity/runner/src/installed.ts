@@ -1,5 +1,5 @@
-import type { CanonicalExchange, Exchange } from "@crvouga/mockingbird-canonicalize"
-import { listOperations } from "@crvouga/mockingbird-openapi"
+import type { CanonicalExchange, Exchange } from "@crvouga/emulates-canonicalize"
+import { listOperations } from "@crvouga/emulates-openapi"
 import { type ParityOptions, type ParityReport, parity } from "./parity.js"
 import { ParityError, type Redactor } from "./report.js"
 

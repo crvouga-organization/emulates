@@ -172,9 +172,9 @@ Stripe CLI source were consulted directly:
 - [GitHub REST troubleshooting, API 2026-03-10](https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api?apiVersion=2026-03-10).
 
 Public GitHub scenarios and OAuth discovery/JWKS were observed live successfully.
-The [Stripe and Paddle sandbox run](https://github.com/crvouga-organization/mockingbird/actions/runs/49257868220)
+The [Stripe and Paddle sandbox run](https://github.com/crvouga-organization/emulates/actions/runs/49257868220)
 confirmed the named Stripe scenarios, including delivered billing webhook projections,
 and Paddle trial pricing, subscription filters, authentication and pagination. The
-[Paddle follow-up](https://github.com/crvouga-organization/mockingbird/actions/runs/49258689208)
+[Paddle follow-up](https://github.com/crvouga-organization/emulates/actions/runs/49258689208)
 confirmed all ten named scenarios, including indexed transaction filter errors. The broader
 OpenAPI walks failed separately. These results cover only the declared scenario observations.

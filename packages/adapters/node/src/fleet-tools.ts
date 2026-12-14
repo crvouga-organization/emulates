@@ -11,10 +11,10 @@ import {
   writeConnections,
 } from "./fleet-client.js"
 import { preflightFleet } from "./fleet-preflight.js"
-import type { CliCommand, FleetTarget, MockingbirdConfig } from "./index.js"
+import type { CliCommand, FleetTarget, EmulatesConfig } from "./index.js"
 
 export async function doctorFleet(
-  config: MockingbirdConfig,
+  config: EmulatesConfig,
   options: FleetOptions,
   probes: { url: string; timeoutMs?: number }[] = [],
 ) {
@@ -27,7 +27,7 @@ export async function doctorFleet(
       let version = "development"
       try {
         version = (
-          require(`@crvouga/mockingbird-service-${service}/package.json`) as { version: string }
+          require(`@crvouga/emulates-service-${service}/package.json`) as { version: string }
         ).version
       } catch {}
       plan.push({
@@ -79,7 +79,7 @@ export async function doctorFleet(
 
 /** Boots a separate in-memory fleet on ephemeral ports; never uses source files or repositories. */
 export async function rehearseFleet(
-  config: MockingbirdConfig,
+  config: EmulatesConfig,
   options: Pick<FleetOptions, "load" | "archiveCompatibility">,
   input: unknown,
   probes: ((fleet: Fleet, signal: AbortSignal) => Promise<void>)[] = [],
@@ -87,7 +87,7 @@ export async function rehearseFleet(
 ) {
   const archive = assertArchiveCompatibility(input, options.archiveCompatibility)
   const startedAt = new Date().toISOString()
-  const isolated: MockingbirdConfig = {
+  const isolated: EmulatesConfig = {
     ...config,
     control: { host: "127.0.0.1", port: 0 },
     services: Object.fromEntries(
@@ -147,7 +147,7 @@ export function fleetCommands(
         "key-env": {
           type: "string",
           description: "Admin-key environment variable name",
-          default: "MOCKINGBIRD_ADMIN_KEY",
+          default: "EMULATES_ADMIN_KEY",
         },
         "idempotency-key": { type: "string", description: "Retry identity" },
       },
@@ -155,7 +155,7 @@ export function fleetCommands(
         try {
           if (typeof values.base !== "string" || typeof values.action !== "string")
             throw new Error("--base and --action required")
-          const key = process.env[String(values["key-env"] ?? "MOCKINGBIRD_ADMIN_KEY")]
+          const key = process.env[String(values["key-env"] ?? "EMULATES_ADMIN_KEY")]
           const client = new FleetClient(values.base, {
             ...(key ? { adminKey: key } : {}),
             ...(typeof values.namespace === "string" ? { namespace: values.namespace } : {}),
@@ -190,7 +190,7 @@ export function fleetCommands(
       async run(values) {
         try {
           const report = await doctorFleet(
-            (await parse(values.config)) as MockingbirdConfig,
+            (await parse(values.config)) as EmulatesConfig,
             {
               load,
               ...(typeof values["ready-file"] === "string"
@@ -264,7 +264,7 @@ export function fleetCommands(
           console.log(
             JSON.stringify(
               await rehearseFleet(
-                (await parse(values.config)) as MockingbirdConfig,
+                (await parse(values.config)) as EmulatesConfig,
                 { load },
                 (await parse(values.archive)) as FleetArchive,
               ),

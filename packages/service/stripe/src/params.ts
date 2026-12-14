@@ -1,6 +1,6 @@
-import type { FormValue } from "@crvouga/mockingbird-http-codec"
-import { resolveSchema, type SchemaObject } from "@crvouga/mockingbird-openapi"
-import { type FormIssue, type OperationContext, parseForm } from "@crvouga/mockingbird-service"
+import type { FormValue } from "@crvouga/emulates-http-codec"
+import { resolveSchema, type SchemaObject } from "@crvouga/emulates-openapi"
+import { type FormIssue, type OperationContext, parseForm } from "@crvouga/emulates-service"
 import { requestInfo } from "./context.js"
 import { SUPPORTED_CURRENCIES } from "./currencies.js"
 import {

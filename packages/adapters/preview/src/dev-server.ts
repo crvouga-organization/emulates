@@ -5,7 +5,7 @@
  * snapshots it sends say `dev: true`, so the tab applies each build at once (no countdown, no
  * prompt) whenever it keeps the tab's data (`stateVersion` unchanged).
  *
- *   mockingbird-preview dev --outdir preview-dist --build "bun run build:preview" --watch src
+ *   emulates-preview dev --outdir preview-dist --build "bun run build:preview" --watch src
  *
  * Bun / Node only (the file system, `node:http` and child processes).
  */
@@ -263,7 +263,7 @@ export async function createPreviewDevServer(
         current = await stamp(version)
         lastFailure = undefined
         outcome = { version, ok: true, changed: [...changed], ms: Date.now() - started }
-        log(`mockingbird-preview dev: built ${version} in ${outcome.ms} ms`)
+        log(`emulates-preview dev: built ${version} in ${outcome.ms} ms`)
       } catch (error) {
         lastFailure = { version, at: new Date().toISOString(), message: describe(error) }
         outcome = {
@@ -273,7 +273,7 @@ export async function createPreviewDevServer(
           ms: Date.now() - started,
           error: describe(error),
         }
-        log(`mockingbird-preview dev: build ${version} failed: ${describe(error)}`)
+        log(`emulates-preview dev: build ${version} failed: ${describe(error)}`)
       }
       building = undefined
       history.push(outcome)

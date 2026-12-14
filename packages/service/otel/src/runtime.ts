@@ -6,8 +6,8 @@ import {
   type MockControls,
   type RequestLog,
   type ServiceRuntime,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { document } from "./generated/openapi.js"
 import { adminRow, OTEL_NAMESPACE, OtelAPI, otelCredential } from "./index.js"
 import { formatKey, type Row } from "./otlp.js"
@@ -91,7 +91,7 @@ export type OtelRuntime = ServiceRuntime<OtelAPI>
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
 const adminError = (status: number, message: string) =>
-  json(status, { error: { type: "mockingbird_admin", message } })
+  json(status, { error: { type: "emulates_admin", message } })
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
@@ -210,7 +210,7 @@ const adminRoutes = (runtime: ServiceRuntime<OtelAPI>): AdminRoutes => {
         if (Date.now() >= deadline) {
           return json(408, {
             error: {
-              type: "mockingbird_admin",
+              type: "emulates_admin",
               message: `timed out after ${timeoutMs} ms: ${matched.length}/${count} ${kind}s matched`,
             },
             matched: matched.map(adminRow),
@@ -290,7 +290,7 @@ const adminRoutes = (runtime: ServiceRuntime<OtelAPI>): AdminRoutes => {
 }
 
 /**
- * The OTLP collector + OpenObserve search mock with Mockingbird's full service contract:
+ * The OTLP collector + OpenObserve search mock with Emulates's full service contract:
  * `/__admin/health`, `/__admin/*` (logs, spans, wait), namespaces by header, by `/__admin/ns/<name>` path
  * prefix, or by credential (the OTLP bearer token, or the Basic username of a Basic collector
  * or of O2), clock control and fault presets.

@@ -1,4 +1,4 @@
-import { jsonRes, type OperationContext } from "@crvouga/mockingbird-service"
+import { jsonRes, type OperationContext } from "@crvouga/emulates-service"
 import type { FirstPromoterAPI } from "./index.js"
 import type { PromoterRecord } from "./state.js"
 
@@ -6,12 +6,12 @@ import type { PromoterRecord } from "./state.js"
  * The legacy v1 API (`X-API-KEY`): promoters list/show/create/update/delete, signup tracking and
  * the campaigns report, over the same store as v2. Best guess from the vendor's published v1
  * OpenAPI (docs.firstpromoter.com/api-reference-v1), not oracle-verified. Documented options the
- * emulator has no state for answer 501 `mockingbird_unsupported` instead of being ignored.
+ * emulator has no state for answer 501 `emulates_unsupported` instead of being ignored.
  */
 
 const error = (status: number, message: string) => jsonRes(status, { error: message })
 const unsupported = (message: string) =>
-  jsonRes(501, { message: `Mockingbird: ${message}`, code: "mockingbird_unsupported" })
+  jsonRes(501, { message: `Emulates: ${message}`, code: "emulates_unsupported" })
 const invalid = (message: string) => jsonRes(422, { message, code: "invalid_params" })
 const NOT_FOUND = "Promoter not found."
 

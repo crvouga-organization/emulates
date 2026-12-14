@@ -15,7 +15,7 @@ test("an image icon is used as given; SVG, a missing icon and a bad URL need no 
   expect(iconSources({ favicon: "not a url" })).toEqual([])
 })
 
-test("Mockingbird's own icons are theme-following inline SVG", () => {
+test("Emulates's own icons are theme-following inline SVG", () => {
   for (const icon of Object.values(SYSTEM_ICONS)) {
     expect(icon.svg).toStartWith("<svg")
     expect(icon.svg).toContain('stroke="currentColor"')

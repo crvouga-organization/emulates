@@ -17,7 +17,7 @@ import {
 
 const archive = (value: string) =>
   sealArchive({
-    format: "mockingbird.fleet/v1",
+    format: "emulates.fleet/v1",
     sourceId: "synthetic",
     createdAt: new Date(0).toISOString(),
     namespaces: {
@@ -34,7 +34,7 @@ const archive = (value: string) =>
     },
   })
 const registry: MigrationRegistry = {
-  sourceFormats: ["mockingbird.fleet/v0"],
+  sourceFormats: ["emulates.fleet/v0"],
   transformations: [
     {
       id: "synthetic-fixture-0-to-1",
@@ -50,7 +50,7 @@ const legacy = () => {
     { sha256: _sha, ...header } = base
   const content = {
     ...header,
-    format: "mockingbird.fleet/v0",
+    format: "emulates.fleet/v0",
     namespaces: {
       alpha: {
         ...base.namespaces.alpha,

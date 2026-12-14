@@ -33,13 +33,13 @@ export function listenerPorts(listeners: { service: string; port: number }[]) {
   return [...ports].map(String)
 }
 const ports = listenerPorts(listeners)
-if (!/^[a-z0-9-]+[.]mockingbird[.]codes$/.test(host)) throw Error("Invalid TCP host")
-const owner = "mockingbird-tcp"
-const legacy = "mockingbird-postgres"
+if (!/^[a-z0-9-]+[.]emulates[.]codes$/.test(host)) throw Error("Invalid TCP host")
+const owner = "emulates-tcp"
+const legacy = "emulates-postgres"
 const tag = `managed-by-${owner}`
 const oldTag = `managed-by-${legacy}`
 const managed = (comment: string) => comment === tag || comment === oldTag
-const zone = "mockingbird.codes"
+const zone = "emulates.dev"
 export function release(sha: string) {
   if (!/^[a-f0-9]{64}$/.test(sha)) throw Error("Invalid binary digest")
   const user_data = source("cloud-init.sh").replaceAll("@SHA@", sha).replaceAll("@HOST@", host)

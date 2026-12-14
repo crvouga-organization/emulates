@@ -1,15 +1,15 @@
 # Design guide: product language, color and components
 
-This guide sets Mockingbird's product language, mark, color, typography, components and documentation surfaces.
-Mockingbird is a developer toolkit for local API and database emulation. Its documentation
+This guide sets Emulates's product language, mark, color, typography, components and documentation surfaces.
+Emulates is a developer toolkit for local API and database emulation. Its documentation
 uses neutral surfaces, clear navigation, technical examples, and explicit coverage. The
-project name stays Mockingbird; describe each service as an **emulator**.
+project name stays Emulates; describe each service as an **emulator**.
 
 ## Product language
 
 **Local emulators. Real API contracts.**
 
-Every surface leads with one sentence, `DEFINITION`: "Mockingbird is a catalog of emulators for
+Every surface leads with one sentence, `DEFINITION`: "Emulates is a catalog of emulators for
 the services your code depends on (Postgres, S3, Stripe, Twilio, Redis and more), written in
 isomorphic TypeScript, so each one runs in-process in Node, Bun, browsers, and Workers." The
 homepage, the README, `llms.txt`, `llms-full.txt` and `catalog.json` open with it. Fleets, the
@@ -35,11 +35,11 @@ remain compatible with consumers.
 
 ## Mark
 
-The project icon is the black bird emoji **🐦‍⬛**, defined as `IDENTITY.icon` in
+The project icon is the black bird emoji **🧩**, defined as `IDENTITY.icon` in
 `sites/docs/src/lib/content.ts`. The shared `Logo` and `Brand` components render the native emoji in every top
 bar, footer and single-purpose page; the generated README uses the same emoji in its title.
 
-`sites/docs/public/identity/mockingbird.svg` contains the emoji for the favicon.
+`sites/docs/public/identity/emulates.svg` contains the emoji for the favicon.
 `MARK_REPO_PATH` and `MARK_HREF` identify that asset, and `check:readme` requires it to exist.
 Keep the interface focused on developer documentation: code, API routes, diagrams, and runtime state.
 
@@ -51,7 +51,7 @@ corner stays empty.
 
 ## Color
 
-Every Mockingbird UI (this site, the admin, the example apps and the pages
+Every Emulates UI (this site, the admin, the example apps and the pages
 emulators serve) is React and [HeroUI v3](https://heroui.com) on one theme,
 `packages/ui/src/tokens.css`, so they read as one product. Style with its tokens, never raw
 colors:
@@ -91,7 +91,7 @@ The quick start presents a connected checkout through Data → API → Client ta
 modules live in `sites/docs/src/lib/quick-start.ts`; the docs build executes those exact modules
 against PostgreSQL and Stripe and verifies the confirmed payment and persisted order.
 
-Featured emulators declare `mockingbird.featured: true` in their package manifest. A star marks
+Featured emulators declare `emulates.featured: true` in their package manifest. A star marks
 them on the homepage, docs index, catalog, service pages, guide navigation, and search palette.
 The catalog's Featured filter is shareable as `/services?featured=1`, and `catalog.json`
 includes the boolean. Featured status is an editorial selection, separate from coverage or parity.
@@ -110,7 +110,7 @@ code scroll inside their own panel. On a phone the top bar's section links scrol
 under the brand. Text fields render at 16px on touch devices, because iOS
 zooms the page when a focused field is smaller.
 
-Every surface starts from `packages/ui` (`@crvouga/mockingbird-ui`): its README lists the shared
+Every surface starts from `packages/ui` (`@crvouga/emulates-ui`): its README lists the shared
 React components (`AppShell`, `PageHeader`, `CodeBlock`, `StatusChip`, …) and the rules. Only a
 page that imitates another product's UI (Stripe Checkout, a vendor's own screen) breaks from it.
 

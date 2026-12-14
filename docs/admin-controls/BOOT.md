@@ -1,8 +1,8 @@
 # Boot an emulator with its starting controls
 
-An emulator starts with whatever controls you give it at boot: in code, on the command line, in the environment or in a [fleet](../FLEETS.md)'s `mockingbird.json`. That starting point is also what a [reset](RESET.md) returns to.
+An emulator starts with whatever controls you give it at boot: in code, on the command line, in the environment or in a [fleet](../FLEETS.md)'s `emulates.json`. That starting point is also what a [reset](RESET.md) returns to.
 
-<!-- search: boot startup start initial configuration cli flags environment variables env createRuntime createServer serve fleet mockingbird.json options -->
+<!-- search: boot startup start initial configuration cli flags environment variables env createRuntime createServer serve fleet emulates.json options -->
 
 ## Interface
 
@@ -10,8 +10,8 @@ An emulator starts with whatever controls you give it at boot: in code, on the c
 | --- | --- |
 | In code | `createRuntime({ seed, adminControls })` · `createServer({ seed, adminControls })` · `idBase` · `settings` |
 | Command line | `serve --admin-controls <json\|file>` and one flag per control |
-| Environment | `MOCKINGBIRD_ADMIN_CONTROLS` · `MOCKINGBIRD_SEED` · `MOCKINGBIRD_ID_BASE` · `MOCKINGBIRD_SETTINGS` · `MOCKINGBIRD_ADMIN_KEY` · `MOCKINGBIRD_ADMIN_PREFIX` |
-| Fleet | `adminControls` in `mockingbird.json`, for every service or for one |
+| Environment | `EMULATES_ADMIN_CONTROLS` · `EMULATES_SEED` · `EMULATES_ID_BASE` · `EMULATES_SETTINGS` · `EMULATES_ADMIN_KEY` · `EMULATES_ADMIN_PREFIX` |
+| Fleet | `adminControls` in `emulates.json`, for every service or for one |
 | Admin page | Not a screen. Reset returns to whatever boot set |
 
 All of them take the same [control document](CONTROL_DOCUMENT.md).
@@ -25,7 +25,7 @@ Boot is how the process starts, so the admin page does not edit it. **Overview**
 `adminControls` is an option of every emulator's `createRuntime` and `createServer`:
 
 ```ts
-import { createRuntime } from "@crvouga/mockingbird-service-stripe"
+import { createRuntime } from "@crvouga/emulates-service-stripe"
 
 const stripe = createRuntime({
   seed: 7,
@@ -42,16 +42,16 @@ A document that cannot be read throws a `ControlError` before the emulator exist
 ## Command line
 
 ```bash
-npx mockingbird-stripe serve --seed 7 --clock 2030-01-01T00:00:00Z --freeze \
+npx emulates-stripe serve --seed 7 --clock 2030-01-01T00:00:00Z --freeze \
   --latency 40ms --fault rate_limited
-npx mockingbird-stripe serve --admin-controls ./controls.json
-npx mockingbird-stripe serve --admin-controls '{"latency": "40ms"}'
+npx emulates-stripe serve --admin-controls ./controls.json
+npx emulates-stripe serve --admin-controls '{"latency": "40ms"}'
 ```
 
 | Flag | Environment | Sets | Page |
 | --- | --- | --- | --- |
-| `--admin-controls <json\|file>` | `MOCKINGBIRD_ADMIN_CONTROLS` | The whole document, inline or from a file | [Control document](CONTROL_DOCUMENT.md) |
-| `--seed <seed>` | `MOCKINGBIRD_SEED` | `seed` | [Seed and determinism](SEED_AND_DETERMINISM.md) |
+| `--admin-controls <json\|file>` | `EMULATES_ADMIN_CONTROLS` | The whole document, inline or from a file | [Control document](CONTROL_DOCUMENT.md) |
+| `--seed <seed>` | `EMULATES_SEED` | `seed` | [Seed and determinism](SEED_AND_DETERMINISM.md) |
 | `--clock <instant>` | | `clock.now` | [Clock](CLOCK.md) |
 | `--freeze` | | `clock.frozen` | [Clock](CLOCK.md) |
 | `--auto-advance <duration>` | | `clock.autoAdvance` | [Clock](CLOCK.md) |
@@ -60,14 +60,14 @@ npx mockingbird-stripe serve --admin-controls '{"latency": "40ms"}'
 | `--virtual-time` | | `virtualTime` | [Latency and timeouts](LATENCY_AND_TIMEOUTS.md#virtual-time) |
 | `--fault <fault>` | | One more entry in `faults`, in [header syntax](FAULTS.md#request-header) | [Faults](FAULTS.md) |
 | `--snapshot <file>` | | `snapshot` | [Snapshot and restore](SNAPSHOT_AND_RESTORE.md) |
-| `--id-base <n\|boot>` | `MOCKINGBIRD_ID_BASE` | Where generated ids start, so a restart does not reissue the last boot's ids | [Seed and determinism](SEED_AND_DETERMINISM.md#ids-that-outlive-a-boot) |
-| `--settings <json\|file>` | `MOCKINGBIRD_SETTINGS` | The emulator's own settings (the ones `createRuntime({ settings })` and `PUT /__admin/settings` take), for every namespace. Only emulators that have settings accept it | [Settings](#settings) |
-| `--admin-key <key>` | `MOCKINGBIRD_ADMIN_KEY` | Who may use the controls | [Reference](REFERENCE.md#access) |
-| `--admin-prefix <path>` | `MOCKINGBIRD_ADMIN_PREFIX` | Where the controls live. Default `/__admin` | [Reference](REFERENCE.md#access) |
+| `--id-base <n\|boot>` | `EMULATES_ID_BASE` | Where generated ids start, so a restart does not reissue the last boot's ids | [Seed and determinism](SEED_AND_DETERMINISM.md#ids-that-outlive-a-boot) |
+| `--settings <json\|file>` | `EMULATES_SETTINGS` | The emulator's own settings (the ones `createRuntime({ settings })` and `PUT /__admin/settings` take), for every namespace. Only emulators that have settings accept it | [Settings](#settings) |
+| `--admin-key <key>` | `EMULATES_ADMIN_KEY` | Who may use the controls | [Reference](REFERENCE.md#access) |
+| `--admin-prefix <path>` | `EMULATES_ADMIN_PREFIX` | Where the controls live. Default `/__admin` | [Reference](REFERENCE.md#access) |
 
 How they combine:
 
-- `--admin-controls` is used instead of `MOCKINGBIRD_ADMIN_CONTROLS` when both are set.
+- `--admin-controls` is used instead of `EMULATES_ADMIN_CONTROLS` when both are set.
 - A control flag replaces the matching key of the document. `--fault` adds to the document's `faults` instead of replacing them.
 - A value that cannot be read stops the command before anything listens, and names the flag or key.
 
@@ -76,9 +76,9 @@ How they combine:
 Some emulators have settings of their own beyond the controls (Formbricks' `legacyEnvironmentIds`, for one). `--settings` boots one with them without a wrapper process or a `PUT` after boot:
 
 ```bash
-npx mockingbird-formbricks serve --settings '{"legacyEnvironmentIds": {"env_old": "ws_main"}}'
-npx mockingbird-formbricks serve --settings ./settings.json
-MOCKINGBIRD_SETTINGS=./settings.json npx mockingbird-formbricks serve
+npx emulates-formbricks serve --settings '{"legacyEnvironmentIds": {"env_old": "ws_main"}}'
+npx emulates-formbricks serve --settings ./settings.json
+EMULATES_SETTINGS=./settings.json npx emulates-formbricks serve
 ```
 
 - The object is the emulator's settings document, checked by the emulator's own schema; a bad field stops the command before anything listens and names the field.
@@ -107,7 +107,7 @@ Here every namespace has 5 ms of latency, except `tenant-a`, which has 50 ms and
 
 ## Fleet
 
-In a fleet's `mockingbird.json`, `adminControls` at the top level boots every HTTP service with it, and a service's own entry replaces the keys it names:
+In a fleet's `emulates.json`, `adminControls` at the top level boots every HTTP service with it, and a service's own entry replaces the keys it names:
 
 ```jsonc
 {
@@ -119,7 +119,7 @@ In a fleet's `mockingbird.json`, `adminControls` at the top level boots every HT
 }
 ```
 
-A service entry also takes `settings` (the emulator's settings, as `--settings` does) and `idBase`; a top-level `idBase` is the default for every HTTP service. Flags and `MOCKINGBIRD_ADMIN_CONTROLS` apply on top of the file, and `--id-base` or `MOCKINGBIRD_ID_BASE` fills in a top-level `idBase` the file leaves out. See [Fleets](../FLEETS.md).
+A service entry also takes `settings` (the emulator's settings, as `--settings` does) and `idBase`; a top-level `idBase` is the default for every HTTP service. Flags and `EMULATES_ADMIN_CONTROLS` apply on top of the file, and `--id-base` or `EMULATES_ID_BASE` fills in a top-level `idBase` the file leaves out. See [Fleets](../FLEETS.md).
 
 ## Rules
 

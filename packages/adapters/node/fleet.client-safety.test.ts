@@ -67,14 +67,14 @@ test("client bounds JSON diagnostics, preserves proxy statuses, accepts empty re
   }
   const error = await client(() =>
     Response.json(
-      { error: { type: "mockingbird_admin", code: "conflict", message: "secret diagnostic" } },
+      { error: { type: "emulates_admin", code: "conflict", message: "secret diagnostic" } },
       { status: 409 },
     ),
   )
     .discover()
     .catch((e: unknown) => e)
   expect((error as FleetClientError).details).toEqual({
-    type: "mockingbird_admin",
+    type: "emulates_admin",
     code: "conflict",
     body: "omitted",
   })

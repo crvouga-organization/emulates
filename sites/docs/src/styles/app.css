@@ -1,11 +1,11 @@
 /*
- * The docs site's one stylesheet: Tailwind CSS v4, HeroUI v3 and the Mockingbird theme
- * (@crvouga/mockingbird-ui/theme.css), compiled with the site's own markup as the source. Every
+ * The docs site's one stylesheet: Tailwind CSS v4, HeroUI v3 and the Emulates theme
+ * (@crvouga/emulates-ui/theme.css), compiled with the site's own markup as the source. Every
  * page is React components (src/ui) styled with utility classes and the theme's tokens; the few
  * rules below cover markup no component draws: Shiki's highlighted code.
  */
 
-@import "@crvouga/mockingbird-ui/theme.css";
+@import "@crvouga/emulates-ui/theme.css";
 
 @source "../";
 /* The build-time markdown renderer emits the code frames of every README and guide. */

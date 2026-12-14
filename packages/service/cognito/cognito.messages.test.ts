@@ -158,11 +158,11 @@ describe("Cognito delivered messages (GET /__admin/outbox)", () => {
         Password: "Password!122",
         UserAttributes: [{ Name: "email", Value: "ada@example.test" }],
       },
-      { "x-mockingbird-namespace": "beta" },
+      { "x-emulates-namespace": "beta" },
     )
     expect((await admin(runtime, "/outbox")).body.messages).toEqual([])
     const beta = await runtime.fetch(
-      new Request(`${origin}/__admin/outbox`, { headers: { "x-mockingbird-namespace": "beta" } }),
+      new Request(`${origin}/__admin/outbox`, { headers: { "x-emulates-namespace": "beta" } }),
     )
     expect((await beta.json()).messages).toHaveLength(1)
   })
@@ -174,7 +174,7 @@ test("GET /__admin/codes without ?username= is a 400 naming the parameter", asyn
     const response = await admin(runtime, path)
     expect(response.status).toBe(400)
     expect(response.body).toEqual({
-      error: { type: "mockingbird_admin", message: "the username query parameter is required" },
+      error: { type: "emulates_admin", message: "the username query parameter is required" },
     })
   }
   expect((await admin(runtime, "/codes?username=nobody")).status).toBe(404)

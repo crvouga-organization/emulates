@@ -2,7 +2,7 @@
  * A GitHub emulator in the browser with a user and, unless told otherwise, the app registered as
  * an OAuth app; and the OAuth dance the settings stories go through to be signed in.
  */
-import { createRuntime } from "@crvouga/mockingbird-service-github"
+import { createRuntime } from "@crvouga/emulates-service-github"
 import type { Emulator } from "../../../src/frame.js"
 import { CALLBACK, signedIn } from "../oauth/browser.js"
 

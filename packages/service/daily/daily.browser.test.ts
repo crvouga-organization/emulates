@@ -26,7 +26,7 @@ const harness = async (properties: Record<string, unknown> = {}) => {
     })
   ).json()
   const options = { baseUrl: "http://daily.test", fetch, pollIntervalMs: 60000 }
-  return { runtime, api, options, token, url: "https://mockingbird.daily.co/fixture" }
+  return { runtime, api, options, token, url: "https://emulates.daily.co/fixture" }
 }
 
 test("call objects share durable presence and track state and observe ejection", async () => {
@@ -82,7 +82,7 @@ test("join refuses capacity, invalid token and missing room without adding parti
     await a.join(h)
     await expect(b.join(h)).rejects.toThrow("room-full")
     await expect(b.join({ ...h, token: "invalid" })).rejects.toThrow("ejected")
-    await expect(b.join({ ...h, url: "https://mockingbird.daily.co/missing" })).rejects.toThrow(
+    await expect(b.join({ ...h, url: "https://emulates.daily.co/missing" })).rejects.toThrow(
       "no-room",
     )
     expect(errors).toEqual(["room-full", "ejected", "no-room"])
@@ -187,7 +187,7 @@ test("browser participants survive snapshots, remain isolated, and observe reset
   const a = createCallObject(h.options)
   const isolated = createCallObject({
     ...h.options,
-    headers: { "x-mockingbird-namespace": "isolated" },
+    headers: { "x-emulates-namespace": "isolated" },
   })
   try {
     await a.join(h)

@@ -15,7 +15,7 @@ import { loadSplitPreviewFile } from "./src/split-load.js"
 import { createVercelPreviewHosting, VERCEL_PREVIEW_STATE } from "./src/vercel.js"
 
 const MIB = 1024 * 1024
-const root = mkdtempSync(join(tmpdir(), "mockingbird-preview-hosting-"))
+const root = mkdtempSync(join(tmpdir(), "emulates-preview-hosting-"))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 let dirs = 0
 const site = (files: Record<string, string | Uint8Array>) => {

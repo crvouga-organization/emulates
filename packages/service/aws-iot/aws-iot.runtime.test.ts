@@ -120,7 +120,7 @@ describe("contract", () => {
         ...http,
         fetch: (request: Request) => {
           const headers = new Headers(request.headers)
-          headers.set("x-mockingbird-namespace", "a")
+          headers.set("x-emulates-namespace", "a")
           return fetch(new Request(request, { headers }))
         },
       }
@@ -320,7 +320,7 @@ describe("test controls", () => {
       ]) {
         const refused = await admin("PUT", "/settings", body)
         expect(refused.status).toBe(400)
-        expect(await refused.json()).toMatchObject({ error: { type: "mockingbird_admin" } })
+        expect(await refused.json()).toMatchObject({ error: { type: "emulates_admin" } })
       }
       await admin("POST", "/reset")
       expect(await (await admin("GET", "/settings")).json()).toMatchObject({ credentials: [KEY] })

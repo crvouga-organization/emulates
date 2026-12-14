@@ -11,7 +11,7 @@
 # write token never check out or run the PR's code: they validate the artifact (regular files only,
 # within the size and count limits), recheck that the PR is still open at the built commit, and
 # deploy with tools the workflow pins (wrangler from npm, a wrangler config rebuilt from an
-# allowlist) or the `mockingbird-preview` CLI installed from the PR's base commit.
+# allowlist) or the `emulates-preview` CLI installed from the PR's base commit.
 #
 #   pull_request opened/synchronize/reopened → build (untrusted), then deploy (trusted), status
 #   pull_request closed                      → delete the preview
@@ -23,7 +23,7 @@
 #
 # `mode: named-previews` (opt-in) instead deploys each PR as Preview `pr-<n>` of one assets-only
 # Worker per site (free plan at any traffic, served at `pr-<n>.<host>`), through the
-# `mockingbird-preview` CLI: no Worker script, no per-PR Worker, no `/__preview/*` live status.
+# `emulates-preview` CLI: no Worker script, no per-PR Worker, no `/__preview/*` live status.
 #
 #   pull_request opened/synchronize/reopened → per site (concurrently): build and gate checks
 #                                              (untrusted), upload and prove version.json
@@ -75,7 +75,7 @@ on:
         type: string
         default: "."
       install:
-        description: "Installs dependencies (must make the `mockingbird-preview` CLI available). Empty: `bun install --frozen-lockfile`, `pnpm install --frozen-lockfile` or `npm ci` by package-manager."
+        description: "Installs dependencies (must make the `emulates-preview` CLI available). Empty: `bun install --frozen-lockfile`, `pnpm install --frozen-lockfile` or `npm ci` by package-manager."
         type: string
         default: ""
       build:
@@ -91,9 +91,9 @@ on:
         type: string
         default: ""
       cli:
-        description: Runs the `mockingbird-preview` CLI (in the build job from the PR's install; in credentialed jobs from the base commit's install).
+        description: Runs the `emulates-preview` CLI (in the build job from the PR's install; in credentialed jobs from the base commit's install).
         type: string
-        default: bunx mockingbird-preview
+        default: bunx emulates-preview
       bun-version:
         type: string
         default: "1.4.0"
@@ -153,7 +153,7 @@ on:
         type: string
         default: ""
       split-large-files:
-        description: Split files over the per-file limit into parts (`mockingbird-preview check --split`) that `loadSplitPreviewFile` joins in the browser.
+        description: Split files over the per-file limit into parts (`emulates-preview check --split`) that `loadSplitPreviewFile` joins in the browser.
         type: boolean
         default: false
     outputs:
@@ -849,7 +849,7 @@ jobs:
           esac
 
   # ── mode: named-previews ──────────────────────────────────────────────────────────────────────
-  # Previews `pr-<n>` of one assets-only Worker per site, through the `mockingbird-preview` CLI.
+  # Previews `pr-<n>` of one assets-only Worker per site, through the `emulates-preview` CLI.
 
   plan:
     if: inputs.mode == 'named-previews'

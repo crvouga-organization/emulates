@@ -21,7 +21,7 @@ export const paddleScenarios: Scenario[] = [
       const product = await client.call(
         "create-product",
         "/products",
-        { method: "POST", json: { name: "Mockingbird synthetic parity", tax_category: "saas" } },
+        { method: "POST", json: { name: "Emulates synthetic parity", tax_category: "saas" } },
         (value) => pick(object(value).data ?? null, ["id", "name", "status", "tax_category"]),
         [201],
         (created) => {

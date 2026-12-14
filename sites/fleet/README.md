@@ -2,23 +2,23 @@
 
 For local development, funding, capacity measurements, optional features and rollout, see the [operations guide](OPERATIONS.md).
 
-Open [Create a fleet](https://mockingbird.codes/fleet/) or use the following Node 22+ script.
+Open [Create a fleet](https://emulates.dev/fleet/) or use the following Node 22+ script.
 Use synthetic fixtures and fake vendor credentials only. Anyone with a base URL can read or
 modify the fleet's emulated data across namespaces and services. Keep the URLs and admin token
 in memory, out of source control, command lines, shared request logs, browser history and CI
 output. The token cannot be recovered. The service has no signup, backups for users or SLA.
 
 ```js
-const api = "https://fleet.mockingbird.codes/v1/fleets"
+const api = "https://fleet.emulates.dev/v1/fleets"
 const created = await fetch(api, { method: "POST" })
 if (!created.ok) throw Error("Fleet creation failed")
 const { id, urls, adminToken } = await created.json()
-const headers = { "x-mockingbird-namespace": "worker-1" }
+const headers = { "x-emulates-namespace": "worker-1" }
 const admin = { ...headers, authorization: "Bearer " + adminToken }
 try {
   const result = await fetch(urls.stripe + "/v1/customers", {
     method: "POST",
-    headers: { ...headers, authorization: "Bearer sk_test_mockingbird" },
+    headers: { ...headers, authorization: "Bearer sk_test_emulates" },
     body: new URLSearchParams({ email: "test@example.com" }),
   })
   if (!result.ok) throw Error("Customer creation failed")
@@ -32,8 +32,8 @@ try {
 
 Each returned URL ends in `/f/<id>/<service>`. Append the vendor path including its leading
 slash. A relative URL constructor with an absolute path drops the prefix. For SDKs requiring
-the path at the domain root, send both `x-mockingbird-fleet: <id>` and
-`x-mockingbird-service: <service>` to the same host. This also keeps the capability out of
+the path at the domain root, send both `x-emulates-fleet: <id>` and
+`x-emulates-service: <service>` to the same host. This also keeps the capability out of
 vendor request URLs. The admin token belongs only in the control Authorization header. See
 [the SDK smoke](test/smoke.ts) for a real Stripe client.
 
@@ -79,9 +79,9 @@ recovery and provider retention can outlive logical deletion.
 
 ## State and upgrades
 
-Each fleet has one SQLite index (`mockingbird.hosted-fleet/v1`). Each namespace and
+Each fleet has one SQLite index (`emulates.hosted-fleet/v1`). Each namespace and
 service pair owns one [service document](../../packages/adapters/fleet/src/persistence.ts)
-(`mockingbird.service-state/v1`). All six services use the same internal `default`
+(`emulates.service-state/v1`). All six services use the same internal `default`
 snapshot for records, sequences, clock, random state, controls and webhook state.
 The gateway owns namespace selection. Public documents cannot replay admin settings
 or import named snapshots.
@@ -136,8 +136,8 @@ digest verification to force a restore.
 
 ## Operation
 
-The existing `mockingbird` Worker serves docs through its ASSETS binding and routes only
-`https://fleet.mockingbird.codes` to the gateway. Both SQLite classes belong to that Worker. [Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)
+The existing `emulates` Worker serves docs through its ASSETS binding and routes only
+`https://fleet.emulates.dev` to the gateway. Both SQLite classes belong to that Worker. [Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)
 require exact hostnames. A separate domain avoids taking over unrelated hosts with a zone-wide
 wildcard. The gateway strips routing overrides, reserves controls, hashes the fleet capability
 to name one SQLite Durable Object, and forwards vendor credentials unchanged. The object stores
@@ -148,7 +148,7 @@ From the repository root run
 
 ```sh
 bun run setup
-bunx turbo run build test typecheck lint --filter=@crvouga/mockingbird-hosted
+bunx turbo run build test typecheck lint --filter=@crvouga/emulates-hosted
 bun run docs:build
 (cd sites/docs && bunx wrangler deploy --dry-run)
 bun run --cwd sites/fleet smoke
@@ -165,7 +165,7 @@ The last two commands use live synthetic data. The local suite runs the split pr
 modules in workerd and uses test-only SQLite inspection for eviction and time boundaries.
 The [deployment workflow](../../.github/workflows/publish.yml) builds the workspace
 emulators and docs together on main. Before the live SDK and browser tests, it waits for
-`GET /healthz` to report the deployed Git SHA in `x-mockingbird-revision`. Only the
+`GET /healthz` to report the deployed Git SHA in `x-emulates-revision`. Only the
 readiness GET is retried. [Scheduled checks](../../.github/workflows/hosted-fleet.yml)
 probe the page and both SQLite objects every 15 minutes without creating fleets or
 consuming admission quota. At 03:43 and 15:43 UTC a synthetic SDK run also creates
@@ -177,8 +177,8 @@ To run the browser test against local SQLite objects, build both bundles above a
 these listeners in separate terminals from `sites/docs`. Use disposable local state.
 
 ```sh
-bunx wrangler dev --local --local-protocol https --port 18781 --local-upstream mockingbird.codes
-bunx wrangler dev --local --local-protocol https --port 18782 --inspector-port 19332 --local-upstream fleet.mockingbird.codes --log-level error
+bunx wrangler dev --local --local-protocol https --port 18781 --local-upstream emulates.dev
+bunx wrangler dev --local --local-protocol https --port 18782 --inspector-port 19332 --local-upstream fleet.emulates.dev --log-level error
 LOCAL_FLEET=1 bun test ./e2e/fleet.e2e.ts
 ```
 
@@ -236,8 +236,8 @@ fails the build when a change would cross a billing cliff or the bound.
 - **Requests.** Admission, meter blocks, cached refusals and the relay's one new
   connection per second bound object requests.
 
-The relay forwards each client's address in `x-mockingbird-client`. The Worker trusts
-that header only from the relay's own address, the A record of `db.mockingbird.codes`
+The relay forwards each client's address in `x-emulates-client`. The Worker trusts
+that header only from the relay's own address, the A record of `db.emulates.dev`
 resolved over DNS-over-HTTPS and cached for its 60-second TTL. A resolver failure keeps
 the last answer. Connections from a relay build without the header carry no source
 and stay bounded by the relay's own per-address limits. Set `RELAY_ADDRESSES` to a

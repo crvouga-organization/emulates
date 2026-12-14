@@ -1,5 +1,5 @@
-import { mountMembers } from "@crvouga/mockingbird-admin-ui/browser"
-import { PageHeader } from "@crvouga/mockingbird-ui/react"
+import { mountMembers } from "@crvouga/emulates-admin-ui/browser"
+import { PageHeader } from "@crvouga/emulates-ui/react"
 import { useEffect, useRef } from "react"
 import { PERMISSIONS, ROLES } from "../../app/model.js"
 import { fetchApp, type User } from "../api.js"

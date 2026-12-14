@@ -1,4 +1,4 @@
-import { EmptyState, ErrorState, LoadingState, PageHeader } from "@crvouga/mockingbird-ui/react"
+import { EmptyState, ErrorState, LoadingState, PageHeader } from "@crvouga/emulates-ui/react"
 import { ArrowRight, Check, Magnifier, Plus, ShoppingCart, Xmark } from "@gravity-ui/icons"
 import {
   Alert,

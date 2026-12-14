@@ -1,4 +1,4 @@
-import type { FetchAPI } from "@crvouga/mockingbird-core"
+import type { FetchAPI } from "@crvouga/emulates-core"
 import {
   type APIOptions,
   annotateResponse,
@@ -9,7 +9,7 @@ import {
   fromBase64,
   jsonRes,
   type OperationContext,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 import {
   CANCEL_REASONS,
   COUNTRIES,
@@ -191,8 +191,8 @@ export class MosaicAPI implements FetchAPI {
         serverError(request) ??
         (apiKey(request)
           ? jsonRes(501, {
-              message: `Mockingbird: ${operation.operationId} is not implemented`,
-              code: "mockingbird_unsupported",
+              message: `Emulates: ${operation.operationId} is not implemented`,
+              code: "emulates_unsupported",
             })
           : unauthenticated()),
       onError: () => problem({ sqlite, namespace }, 500),

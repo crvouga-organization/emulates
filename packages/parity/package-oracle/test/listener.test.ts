@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { createClock } from "@crvouga/mockingbird-service"
+import { createClock } from "@crvouga/emulates-service"
 import { importJWK, type JWK, jwtVerify } from "jose"
 import { createServer as appleServer } from "../../../service/apple/src/server.js"
 import { createServer as clerkServer } from "../../../service/clerk/src/server.js"

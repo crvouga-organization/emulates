@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { createClock } from "@crvouga/mockingbird-service"
+import { createClock } from "@crvouga/emulates-service"
 import { importJWK, importPKCS8, type JWK, jwtVerify, SignJWT } from "jose"
 import { startFleet } from "../../../adapters/node/src/index.js"
 import { createRuntime as github, prepareFixtures } from "../../../service/github/src/index.js"
@@ -86,7 +86,7 @@ test("mounted Google OAuth preserves discovery, namespace forms, callbacks, JWKS
   expect(verified.payload.email).toBe("fixture@example.test")
   const ui = "https://preview.example.test/api/mock/google/__admin/ui"
   expect((await request(ui.replace("/ui", "/state"))).status).toBe(401)
-  const admin = await request(ui, { headers: { "x-mockingbird-admin-key": "fixture-admin" } })
+  const admin = await request(ui, { headers: { "x-emulates-admin-key": "fixture-admin" } })
   expect(admin.status).toBe(200)
   expect(await admin.text()).toContain('"adminPrefix":"/api/mock/google/__admin"')
 })
@@ -135,7 +135,7 @@ test("mounted Stripe checkout advertises and completes its hosted page inside th
 })
 
 test("provider CLI fixtures seed the native runtime and survive reset", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "mockingbird-provider-"))
+  const directory = await mkdtemp(join(tmpdir(), "emulates-provider-"))
   try {
     const file = join(directory, "google.json")
     await writeFile(file, JSON.stringify({ users: [{ email: "cli-fixture@example.test" }] }))
@@ -255,7 +255,7 @@ for (const name of ["google", "apple", "microsoft", "okta", "clerk"] satisfies N
     const initial = await jwks()
     const snapshot = runtime.snapshot()
     const other = await runtime
-      .fetch(new Request(discovery.jwks_uri, { headers: { "x-mockingbird-namespace": "other" } }))
+      .fetch(new Request(discovery.jwks_uri, { headers: { "x-emulates-namespace": "other" } }))
       .then((r) => r.json())
     expect(other).not.toEqual(initial)
     const child = Bun.spawn(

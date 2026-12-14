@@ -1,20 +1,20 @@
-# @crvouga/mockingbird-service-vibe
+# @crvouga/emulates-service-vibe
 
-> **Vibe emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/vibe).
+> **Vibe emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/vibe).
 
 WIP Vibe revision **2026-06-01** OAuth and asynchronous campaign-spend reports.
 
 ## Install
 
 ```sh
-bun add @crvouga/mockingbird-service-vibe
+bun add @crvouga/emulates-service-vibe
 ```
 
 ## Usage
 
 ```ts
-import { DEFAULT_ADVERTISER } from "@crvouga/mockingbird-service-vibe"
-import { createServer } from "@crvouga/mockingbird-service-vibe/server"
+import { DEFAULT_ADVERTISER } from "@crvouga/emulates-service-vibe"
+import { createServer } from "@crvouga/emulates-service-vibe/server"
 
 // Test setup: a local Vibe with one spend row for the default client's advertiser.
 const advertiserId = DEFAULT_ADVERTISER
@@ -35,7 +35,7 @@ console.log(report.id, report.status)
 await server.close()
 ```
 
-Run `mockingbird-vibe serve --port 12128`, then inject `http://localhost:12128` as the
+Run `emulates-vibe serve --port 12128`, then inject `http://localhost:12128` as the
 consumer's API origin. Downloads point at this same origin. There is no universal vendor
 environment variable for that override; keep the consumer's production HTTPS policy intact.
 

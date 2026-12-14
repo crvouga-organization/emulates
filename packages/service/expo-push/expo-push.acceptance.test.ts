@@ -22,7 +22,7 @@ test("ordered batches, pending snapshot, delayed invalidation and isolated proje
         headers: {
           "content-type": "application/json",
           authorization: `Bearer ${key}`,
-          "x-mockingbird-namespace": ns,
+          "x-emulates-namespace": ns,
         },
         body: JSON.stringify(body),
       }),

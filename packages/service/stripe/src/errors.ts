@@ -1,4 +1,4 @@
-import { HttpError } from "@crvouga/mockingbird-service"
+import { HttpError } from "@crvouga/emulates-service"
 
 export type StripeErrorType =
   | "invalid_request_error"
@@ -59,7 +59,7 @@ export class StripeError extends HttpError {
  * parameters fail validation … we don't save the idempotent result because no API endpoint
  * initiates the execution" (https://docs.stripe.com/api/idempotent_requests). Never sent out.
  */
-export const IDEMPOTENCY_UNSAVED = "x-mockingbird-idempotency-unsaved"
+export const IDEMPOTENCY_UNSAVED = "x-emulates-idempotency-unsaved"
 
 export const invalidRequest = (message: string, param?: string, code?: string) =>
   new StripeError({

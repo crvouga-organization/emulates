@@ -163,7 +163,7 @@ export function allowance(document: unknown, budget = 2500, fixed = 900) {
 if (import.meta.main) {
   const { CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: id } = process.env
   if (!token || !id || !/^[a-f0-9]{32}$/.test(id)) throw Error("Cloudflare credentials unavailable")
-  const capability = createHmac("sha256", token).update(`mockingbird/budget/v1/${id}`).digest("hex")
+  const capability = createHmac("sha256", token).update(`emulates/budget/v1/${id}`).digest("hex")
   if (process.argv[2] === "verifier") {
     console.log(createHash("sha256").update(capability).digest("hex"))
   } else if (process.argv[2] === "refresh" || process.argv[2] === "check") {
@@ -206,7 +206,7 @@ if (import.meta.main) {
       const body = snapshot
         ? { ...snapshot, support }
         : outage(policies.result, ceiling, fixed, now)
-      const update = await fetch("https://fleet.mockingbird.codes/v1/allowance", {
+      const update = await fetch("https://fleet.emulates.dev/v1/allowance", {
         ...options(),
         method: "POST",
         body: JSON.stringify(body),

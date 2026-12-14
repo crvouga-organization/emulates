@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Flex HSA/FSA payments API (Mockingbird subset)
+  title: Flex HSA/FSA payments API (Emulates subset)
   description: |
     Stateful emulator subset of the Flex (withflex.com) payments API: products, checkout sessions
     (payment, subscription, off-session and setup modes), subscriptions, customers, setup
@@ -9,7 +9,7 @@ info:
     Hand-authored from the consumer's wire shapes and the Flex API reference
     (https://docs.withflex.com/api-reference); Flex publishes no machine-readable spec.
   version: "1"
-  x-mockingbird-upstream:
+  x-emulates-upstream:
     note: >-
       Hand-authored from the wire shapes our consumer reads and writes (flex-api.client.ts,
       flex-payment.types.ts, flex-product.types.ts, flex-webhook.service.ts,
@@ -25,7 +25,7 @@ paths:
   /v1/products:
     get:
       operationId: ListProducts
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -44,7 +44,7 @@ paths:
           description: The last product_id of the previous page.
           schema:
             type: string
-            x-mockingbird-resource-ref:
+            x-emulates-resource-ref:
               type: product
               missing: fprod_00000000000000000000000000
       responses:
@@ -60,7 +60,7 @@ paths:
           $ref: "#/components/responses/Error"
     post:
       operationId: CreateProduct
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -89,12 +89,12 @@ paths:
         required: true
         schema:
           type: string
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: product
             missing: fprod_00000000000000000000000000
     get:
       operationId: GetProduct
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -112,7 +112,7 @@ paths:
           $ref: "#/components/responses/Error"
     patch:
       operationId: UpdateProduct
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -139,7 +139,7 @@ paths:
   /v1/checkout/sessions:
     get:
       operationId: ListCheckoutSessions
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -175,7 +175,7 @@ paths:
           required: false
           schema:
             type: string
-            x-mockingbird-resource-ref:
+            x-emulates-resource-ref:
               type: checkout_session
               missing: fcs_00000000000000000000000000
       responses:
@@ -191,7 +191,7 @@ paths:
           $ref: "#/components/responses/Error"
     post:
       operationId: CreateCheckoutSession
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -235,12 +235,12 @@ paths:
         required: true
         schema:
           type: string
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: checkout_session
             missing: fcs_00000000000000000000000000
     get:
       operationId: GetCheckoutSession
-      x-mockingbird:
+      x-emulates:
         supported: true
         reason: Expanded PaymentIntent decline details are a best guess, not oracle-verified (see README).
         parity:
@@ -277,12 +277,12 @@ paths:
         required: true
         schema:
           type: string
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: checkout_session
             missing: fcs_00000000000000000000000000
     post:
       operationId: RefundCheckoutSession
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -320,7 +320,7 @@ paths:
   /v1/customers:
     post:
       operationId: CreateCustomer
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -360,12 +360,12 @@ paths:
         required: true
         schema:
           type: string
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: setup_intent
             missing: fseti_00000000000000000000000000
     get:
       operationId: GetSetupIntent
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -396,12 +396,12 @@ paths:
         required: true
         schema:
           type: string
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: subscription
             missing: fsub_00000000000000000000000000
     get:
       operationId: GetSubscription
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -428,7 +428,7 @@ paths:
     get:
       operationId: HostedCheckoutPage
       security: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -456,7 +456,7 @@ paths:
     post:
       operationId: SubmitHostedCheckout
       security: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         reason: Payment declines emit a signed PaymentIntent failure event. Best guess, not oracle-verified (see README).
         parity:
@@ -526,7 +526,7 @@ paths:
     get:
       operationId: CancelHostedCheckout
       security: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -625,10 +625,10 @@ components:
       properties:
         product_id:
           type: string
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: product
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         name:
           type: string
@@ -655,7 +655,7 @@ components:
             type: string
         created_at:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
     ProductEnvelope:
       type: object
@@ -728,7 +728,7 @@ components:
           properties:
             product:
               type: string
-              x-mockingbird-resource-ref:
+              x-emulates-resource-ref:
                 type: product
                 missing: fprod_00000000000000000000000000
             unit_amount:
@@ -801,7 +801,7 @@ components:
               maxLength: 255
             customer:
               type: string
-              x-mockingbird-resource-ref:
+              x-emulates-resource-ref:
                 type: customer
                 missing: fcus_00000000000000000000000000
             setup_future_use:
@@ -848,10 +848,10 @@ components:
       properties:
         customer_id:
           type: string
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: customer
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         first_name:
           type: ["string", "null"]
@@ -865,7 +865,7 @@ components:
           type: boolean
         created_at:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
     CustomerEnvelope:
       type: object
@@ -879,7 +879,7 @@ components:
       properties:
         payment_method_id:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         type:
           type: string
@@ -888,7 +888,7 @@ components:
           type: boolean
         customer:
           type: ["string", "null"]
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
     PaymentIntent:
       type: object
@@ -896,7 +896,7 @@ components:
       properties:
         payment_intent_id:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         amount:
           type: integer
@@ -904,11 +904,11 @@ components:
           type: ["integer", "null"]
         customer:
           type: ["string", "null"]
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         payment_method:
           type: ["string", "null"]
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         metadata:
           type: ["object", "null"]
@@ -935,7 +935,7 @@ components:
             - canceled
         created_at:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
     LastPaymentError:
       type: object
@@ -952,7 +952,7 @@ components:
           type: string
         payment_method:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
     SetupIntent:
       type: object
@@ -960,7 +960,7 @@ components:
       properties:
         setup_intent_id:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         status:
           type: string
@@ -977,7 +977,7 @@ components:
             - type: "null"
         created_at:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
     SetupIntentEnvelope:
       type: object
@@ -1002,7 +1002,7 @@ components:
           properties:
             url:
               type: string
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: url
         provide_second_payment_method:
           type: object
@@ -1010,7 +1010,7 @@ components:
           properties:
             url:
               type: string
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: url
         provide_alternative_payment_method:
           type: object
@@ -1018,7 +1018,7 @@ components:
           properties:
             url:
               type: string
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: url
         payment_failed:
           type: object
@@ -1032,7 +1032,7 @@ components:
           properties:
             product:
               type: string
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: id
             unit_amount:
               type: integer
@@ -1058,10 +1058,10 @@ components:
       properties:
         checkout_session_id:
           type: string
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: checkout_session
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         client_reference_id:
           type: ["string", "null"]
@@ -1076,30 +1076,30 @@ components:
         customer:
           anyOf:
             - type: string
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: id
             - $ref: "#/components/schemas/Customer"
             - type: "null"
         payment_intent:
           anyOf:
             - type: string
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: id
             - $ref: "#/components/schemas/PaymentIntent"
             - type: "null"
         setup_intent:
           type: ["string", "null"]
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: setup_intent
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         mode:
           type: string
           enum: [payment, subscription, off_session, setup]
         subscription:
           type: ["string", "null"]
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         subscription_data:
           anyOf:
@@ -1110,11 +1110,11 @@ components:
           enum: [open, paid, complete, canceled, expired]
         redirect_url:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: url
         url:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: url
         success_url:
           type: string
@@ -1144,11 +1144,11 @@ components:
           type: boolean
         created_at:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         expires_at:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
     CheckoutSessionEnvelope:
       type: object
@@ -1176,7 +1176,7 @@ components:
           properties:
             product:
               type: string
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: id
             unit_amount:
               type: integer
@@ -1190,10 +1190,10 @@ components:
       properties:
         subscription_id:
           type: string
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: subscription
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         status:
           type: string
@@ -1212,21 +1212,21 @@ components:
             $ref: "#/components/schemas/SubscriptionItem"
         customer:
           type: ["string", "null"]
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         default_payment_method:
           type: ["string", "null"]
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         cancel_at_period_end:
           type: boolean
         current_period_start:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         current_period_end:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         canceled_at:
           type: ["string", "null"]
@@ -1238,7 +1238,7 @@ components:
           type: boolean
         created_at:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
     SubscriptionEnvelope:
       type: object

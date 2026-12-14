@@ -29,7 +29,7 @@ const build = Bun.spawn(
     "src/wire/cli.ts",
     "src/server.ts",
     "--bundle",
-    `--define:MOCKINGBIRD_POSTGRES_VERSION=${JSON.stringify(version)}`,
+    `--define:EMULATES_POSTGRES_VERSION=${JSON.stringify(version)}`,
     ...brand,
     "--format=esm",
     "--outdir=dist",
@@ -74,7 +74,7 @@ if (rewritten === 0) {
 // consumers need only the published Postgres package, as they do for /admin.
 const fleetTypes = await rollup({
   input: "dist/wire/fleet.d.ts",
-  external: (id) => !id.startsWith(".") && !id.startsWith("/") && !id.startsWith("@crvouga/mockingbird"),
+  external: (id) => !id.startsWith(".") && !id.startsWith("/") && !id.startsWith("@crvouga/emulates"),
   plugins: [dts({ respectExternal: true, tsconfig: "tsconfig.build.wire.json" })],
   onwarn: (warning) => {
     throw new Error(warning.message);

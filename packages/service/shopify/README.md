@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-shopify
+# @crvouga/emulates-service-shopify
 
-> **Shopify emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/shopify).
+> **Shopify emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/shopify).
 
 Stateful emulator of the Shopify Admin GraphQL API for a backend that fulfils orders through
 Shopify: it creates orders (directly or through draft orders), reads their fulfilment status and
@@ -12,10 +12,10 @@ Status: **wip**.
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-shopify
+npm install -D @crvouga/emulates-service-shopify
 ```
 
-ESM only. Node >= 22 or Bun >= 1.2. Serve with `npx mockingbird-shopify serve`, `createServer`
+ESM only. Node >= 22 or Bun >= 1.2. Serve with `npx emulates-shopify serve`, `createServer`
 from `./server`, or mount `createRuntime()` in any Fetch-compatible process.
 
 ## Usage
@@ -27,10 +27,10 @@ restricts it.
 
 ```ts
 import { createAdminApiClient } from "@shopify/admin-api-client"
-import { createServer } from "@crvouga/mockingbird-service-shopify/server"
+import { createServer } from "@crvouga/emulates-service-shopify/server"
 
 const server = await createServer()
-const storeDomain = "mockingbird-test.myshopify.com"
+const storeDomain = "emulates-test.myshopify.com"
 
 // The application's own client. Only the transport changes: requests to the store go to the
 // emulator instead of Shopify.
@@ -90,8 +90,8 @@ real API. `version` is a quarterly version (`2026-10`) or `unstable`.
 | `orderByIdentifier(identifier)` | Looks up an order by gid or by an exact `customId: { namespace, key, value }` match on an `id` metafield. An omitted namespace uses the app namespace. A miss returns `null`. |
 | `metafieldDefinitionCreate(definition)` / `metafieldDefinitions(ownerType, namespace, key, …)` | Creates and lists `ORDER` definitions of type `id` with `capabilities.uniqueValues.enabled: true`. The connection filters by owner type and optional namespace and key. A duplicate definition returns `TAKEN`. |
 | `Order.requiresShipping` / `Order.fulfillmentOrders(…)` | An order requires shipping if any line does. Both order lookups expose a single read-only fulfillment order for shippable orders and an empty connection otherwise. The synthetic fulfillment order uses the shop name for its location and reports `UNSUBMITTED`. Its status starts at `OPEN` and follows the fulfill/cancel controls to `CLOSED` or `CANCELLED`. |
-| `products(first/last, after/before, query, sortKey, reverse)` / `product(id)` | Products (`id title handle status vendor`) with a nested `variants(first/last, after/before, reverse)` connection. `sortKey` takes `ID` (default), `TITLE` and `VENDOR`; any other `ProductSortKeys` value is an explicit `MOCKINGBIRD_UNSUPPORTED` error. `query` supports a subset of Shopify search syntax, described below. |
-| `productVariants(first/last, after/before, query, reverse)` / `productVariant(id)` | The seeded catalogue. `query` takes `sku:`, `product_id:`, `title:`, `barcode:`, `id:` and free text; another search field is an explicit `MOCKINGBIRD_UNSUPPORTED` GraphQL error. |
+| `products(first/last, after/before, query, sortKey, reverse)` / `product(id)` | Products (`id title handle status vendor`) with a nested `variants(first/last, after/before, reverse)` connection. `sortKey` takes `ID` (default), `TITLE` and `VENDOR`; any other `ProductSortKeys` value is an explicit `EMULATES_UNSUPPORTED` error. `query` supports a subset of Shopify search syntax, described below. |
+| `productVariants(first/last, after/before, query, reverse)` / `productVariant(id)` | The seeded catalogue. `query` takes `sku:`, `product_id:`, `title:`, `barcode:`, `id:` and free text; another search field is an explicit `EMULATES_UNSUPPORTED` GraphQL error. |
 | `metafieldsSet(metafields)` | Upserts by owner + namespace + key on orders, draft orders, products and variants. At most 25 per call. Validates `single_line_text_field`, `multi_line_text_field`, `number_integer`, `number_decimal`, `boolean`, `date`, `date_time`, `url` `json` and nonblank `id` values; any error (with `elementIndex`) rejects the whole call. A missing namespace is the app-reserved `app--<appId>`. |
 | `webhookSubscriptionCreate(topic, webhookSubscription)` / `webhookSubscriptionDelete(id)` / `webhookSubscriptions(…)` / `webhookSubscription(id)` | Topics `ORDERS_CREATE`, `ORDERS_FULFILLED`, `ORDERS_CANCELLED`, `FULFILLMENTS_CREATE`, `FULFILLMENTS_UPDATE`. `callbackUrl` (or `uri`) must be an http(s) URL; the same topic and address twice answers `Address for this topic has already been taken`. `includeFields` trims the delivered body. Filters `topics` and `callbackUrl`. |
 
@@ -116,7 +116,7 @@ it, ignoring case. `title:` is a case-insensitive substring match, and a trailin
 `status:` takes a comma-separated list (`status:active,draft`). `vendor:`, `sku:` and
 `variant_title:` are exact matches that ignore case. `id:` and `variant_id:` take numeric ids.
 Values can be quoted with `"…"` or `'…'`. Everything else is rejected with an explicit
-`MOCKINGBIRD_UNSUPPORTED` GraphQL error rather than ignored: `OR`, `NOT`, `-term`, parentheses,
+`EMULATES_UNSUPPORTED` GraphQL error rather than ignored: `OR`, `NOT`, `-term`, parentheses,
 comparisons (`updated_at:>…`) and other fields (`tag:`, `product_type:`, …). Without `status:`,
 every status is returned. The `products` connection and its search subset are a **best guess from
 the Shopify Admin GraphQL `products` reference (2026-01), not live-verified**:
@@ -139,9 +139,9 @@ seeds every namespace and seeds it again on reset, or through `POST /__admin/pro
 Ids are allocated after the fixtures (`7000000003…`, `41000000004…`). A product without variants
 gets one `Default Title` variant.
 
-Seed fixtures: products `gid://shopify/Product/7000000001` (Mockingbird Tee; variants
+Seed fixtures: products `gid://shopify/Product/7000000001` (Emulates Tee; variants
 `…/ProductVariant/41000000001` `MB-TEE-S` and `…/41000000002` `MB-TEE-M`, 25.00) and
-`…/Product/7000000002` (Mockingbird Mug; variant `…/41000000003` `MB-MUG`, 12.50).
+`…/Product/7000000002` (Emulates Mug; variant `…/41000000003` `MB-MUG`, 12.50).
 
 ### Client credentials grant
 
@@ -178,7 +178,7 @@ Webhooks are delivered to the subscriptions the application creates with
 `webhookSubscriptionCreate`, as Shopify's REST JSON (`snake_case` order or fulfilment bodies with
 `admin_graphql_api_id`). Each delivery carries `X-Shopify-Topic`, `X-Shopify-Hmac-Sha256` (base64
 HMAC-SHA256 of the raw body under the app's client secret, setting `apiSecret`, default
-`mockingbird_shopify_api_secret`), `X-Shopify-Shop-Domain`, `X-Shopify-API-Version` (the version
+`emulates_shopify_api_secret`), `X-Shopify-Shop-Domain`, `X-Shopify-API-Version` (the version
 the subscription was created with), `X-Shopify-Webhook-Id`, `X-Shopify-Event-Id` and
 `X-Shopify-Triggered-At`.
 
@@ -210,7 +210,7 @@ Presets (`POST /__admin/faults {"preset": "<name>", "count"?: n}`): `throttled` 
 `invalid_access_token` (401), `server_error` (500), `webhook_duplicate`, `webhook_reorder` and
 `webhook_drop`, plus the standard ones.
 
-Namespaces use `x-mockingbird-namespace`, `/__admin/ns/<name>/admin/api/…`, or the access token
+Namespaces use `x-emulates-namespace`, `/__admin/ns/<name>/admin/api/…`, or the access token
 through `PUT /__admin/credentials {"credentials": {"<token>": "<namespace>"}}`.
 
 ## API
@@ -221,7 +221,7 @@ The main entry exports `ShopifyAPI`, `ShopifyState`, `createRuntime`, `SHOPIFY_N
 `THROTTLE_STATUS`, `accessTokenOf`, `shopifyTimestamp`, `signWebhook`, `gid`, `parseGid`,
 `restOrder`, `restFulfillment`, `restTopic`, the generated `document`, `operationIds` and
 `supportedOperationIds`, and the record, settings and option types.
-`@crvouga/mockingbird-service-shopify/server` exports `createServer`, `serveTarget`,
+`@crvouga/emulates-service-shopify/server` exports `createServer`, `serveTarget`,
 `DEFAULT_PORT`, and the server option/result types.
 
 ## Deliberately not modelled
@@ -235,7 +235,7 @@ The main entry exports `ShopifyAPI`, `ShopifyState`, `createRuntime`, `SHOPIFY_N
 - Payments, transactions, refunds, inventory reservation, taxes, discounts, shipping lines,
   customers, fulfilment order routing and fulfilment services; fulfilments are created only through
   the admin control, never by a mutation.
-- Webhook topics other than the five above, XML webhooks (an explicit `MOCKINGBIRD_UNSUPPORTED`
+- Webhook topics other than the five above, XML webhooks (an explicit `EMULATES_UNSUPPORTED`
   error), Pub/Sub and EventBridge endpoints, and HMAC verification of the app's own OAuth flow.
   Shopify requires `https` callback addresses; the emulator also accepts `http` so a local
   receiver works.

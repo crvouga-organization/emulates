@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test"
-import { type JsonValue, listOperations } from "@crvouga/mockingbird-openapi"
-import { operationMetadata } from "@crvouga/mockingbird-openapi-metadata"
-import { ParityError, parity } from "@crvouga/mockingbird-parity"
-import { fcParameters } from "@crvouga/mockingbird-testing"
+import { type JsonValue, listOperations } from "@crvouga/emulates-openapi"
+import { operationMetadata } from "@crvouga/emulates-openapi-metadata"
+import { ParityError, parity } from "@crvouga/emulates-parity"
+import { fcParameters } from "@crvouga/emulates-testing"
 import { DEFAULT_TOKEN, document, GoogleAdsAPI } from "./src/index.js"
 
 const headers = () => ({ authorization: `Bearer ${DEFAULT_TOKEN}` })

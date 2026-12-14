@@ -8,7 +8,7 @@
 .superset
 .super.engineering
 .worktree
-.mockingbird
+.emulates
 .parity-artifacts
 coverage
 *.log

@@ -3,7 +3,7 @@ import {
   type RuntimeOptions,
   type ServiceRuntime,
   createRuntime as serviceRuntime,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 import { document, GOOGLE_NAMESPACE, GoogleAPI, type GoogleAPIOptions } from "./index.js"
 export type GoogleRuntimeOptions = Pick<
   RuntimeOptions<GoogleAPI>,
@@ -35,14 +35,14 @@ export function createRuntime(options: GoogleRuntimeOptions = {}): GoogleRuntime
           !("auth_time" in body)
         )
           return jsonRes(400, {
-            code: "mockingbird_control_invalid",
+            code: "emulates_control_invalid",
             message: "Expected email and auth_time",
           })
         const { store } = runtime.instance(namespace)
         const authTime = body.auth_time === "now" ? Math.floor(store.now() / 1000) : body.auth_time
         if (authTime !== null && (typeof authTime !== "number" || !Number.isSafeInteger(authTime)))
           return jsonRes(400, {
-            code: "mockingbird_control_invalid",
+            code: "emulates_control_invalid",
             message: "Expected integer epoch seconds, now or null",
           })
         store.meta.insert(`google.oauth.session:${body.email}`, { authTime })

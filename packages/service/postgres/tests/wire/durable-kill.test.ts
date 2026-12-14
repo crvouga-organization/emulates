@@ -31,7 +31,7 @@ afterEach(async () => {
 });
 
 const newRoot = async (): Promise<string> => {
-  const root = await mkdtemp(join(tmpdir(), "mockingbird-postgres-kill-"));
+  const root = await mkdtemp(join(tmpdir(), "emulates-postgres-kill-"));
   roots.push(root);
   return root;
 };

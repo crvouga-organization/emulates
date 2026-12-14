@@ -1,4 +1,4 @@
-# Polar AccessLink API v3 (Mockingbird subset) — operation support
+# Polar AccessLink API v3 (Emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

@@ -2,10 +2,10 @@ import { expect, test } from "bun:test"
 import { mkdtemp, readFile, rm, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { Collection, createRuntime } from "@crvouga/mockingbird-service"
+import { Collection, createRuntime } from "@crvouga/emulates-service"
 import { Redis } from "ioredis"
 import { Client } from "pg"
-import type { MockingbirdConfig, ServeTarget } from "./src/cli.js"
+import type { EmulatesConfig, ServeTarget } from "./src/cli.js"
 import { type Fleet, type FleetOptions, type FleetTarget, startFleet } from "./src/fleet.js"
 import { diffArchives, sealArchive, validateArchive } from "./src/fleet-archive.js"
 import { FleetClient, renderConnections, writeConnections } from "./src/fleet-client.js"
@@ -48,7 +48,7 @@ const load = async (name: string): Promise<FleetTarget> =>
     ? fixture()
     : ((await import(`../../service/${name}/src/server.ts`)) as { serveTarget: FleetTarget })
         .serveTarget
-const config: MockingbirdConfig = {
+const config: EmulatesConfig = {
   services: {
     fixture: { port: 0, seed: "synthetic" },
     postgres: { protocol: "postgres", port: 0 },
@@ -98,7 +98,7 @@ const http = (
 ) =>
   fetch(`${fleet.manifest.services.fixture?.url}/things`, {
     method: body === undefined ? "GET" : "POST",
-    headers: { "x-mockingbird-namespace": namespace, ...headers },
+    headers: { "x-emulates-namespace": namespace, ...headers },
     ...(body !== undefined ? { body } : {}),
   })
 
@@ -144,7 +144,7 @@ test("portable archive restores mixed state, delayed jobs and next RNG into a fr
       await http(first, ns, ns)
     }
     const archive = await (await call(first, "/archives/export", { allNamespaces: true })).json()
-    expect(validateArchive(archive).format).toBe("mockingbird.fleet/v1")
+    expect(validateArchive(archive).format).toBe("emulates.fleet/v1")
     const next = await (await http(first, "alpha", "next")).json()
     await first.close()
     second = await start()
@@ -183,7 +183,7 @@ test("selection ignores unselected namespaces; unknown selected protocol scopes 
       const response = await call(fleet, path, body)
       expect(response.status).toBe(404)
       expect(await response.json()).toMatchObject({
-        error: { type: "mockingbird_admin" },
+        error: { type: "emulates_admin" },
         services: ["postgres", "redis"],
       })
     }
@@ -256,7 +256,7 @@ test("discovery, console and errors share authentication and accurate capabiliti
   try {
     expect((await call(fleet, "")).status).toBe(401)
     const data = await (
-      await call(fleet, "", undefined, "GET", { "x-mockingbird-admin-key": "synthetic-admin-only" })
+      await call(fleet, "", undefined, "GET", { "x-emulates-admin-key": "synthetic-admin-only" })
     ).json()
     expect(data).toMatchObject({
       version: 1,
@@ -268,7 +268,7 @@ test("discovery, console and errors share authentication and accurate capabiliti
     expect(
       await (
         await fleet.fetch(
-          new Request(ui, { headers: { "x-mockingbird-admin-key": "synthetic-admin-only" } }),
+          new Request(ui, { headers: { "x-emulates-admin-key": "synthetic-admin-only" } }),
         )
       ).text(),
     ).toContain("Fleet console")
@@ -279,7 +279,7 @@ test("discovery, console and errors share authentication and accurate capabiliti
 
 test("scoped credentials cannot enumerate, affect other namespaces, or survive revocation (#392)", async () => {
   const fleet = await start({}, { ...config, adminKey: "synthetic-admin-only" })
-  const root = { "x-mockingbird-admin-key": "synthetic-admin-only" }
+  const root = { "x-emulates-admin-key": "synthetic-admin-only" }
   try {
     await call(fleet, "/namespaces/alpha", {}, "POST", root)
     const token = await (
@@ -291,7 +291,7 @@ test("scoped credentials cannot enumerate, affect other namespaces, or survive r
         root,
       )
     ).json()
-    const headers = { "x-mockingbird-admin-key": token.credential }
+    const headers = { "x-emulates-admin-key": token.credential }
     expect((await call(fleet, "/metrics?namespace=alpha", undefined, "GET", headers)).status).toBe(
       200,
     )
@@ -321,8 +321,8 @@ test("idempotency handles simultaneous and lost-response retries without repeati
       call(fleet, "/namespaces/default/reset", {}, "POST", headers),
     ])
     expect(await first.json()).toEqual(await retry.json())
-    expect(first.headers.get("x-mockingbird-operation-id")).toBe(
-      retry.headers.get("x-mockingbird-operation-id"),
+    expect(first.headers.get("x-emulates-operation-id")).toBe(
+      retry.headers.get("x-emulates-operation-id"),
     )
     await http(fleet, "default", "after")
     expect((await call(fleet, "/namespaces/default/reset", {}, "POST", headers)).ok).toBe(true)
@@ -340,15 +340,15 @@ test("successful reset/restore generations reject queued stale writes and never 
   const fleet = await start()
   try {
     const first = await http(fleet, "default", "before"),
-      old = first.headers.get("x-mockingbird-generation") as string
+      old = first.headers.get("x-emulates-generation") as string
     const point = await (await call(fleet, "/namespaces/default/snapshots", {})).json()
     await call(fleet, `/namespaces/default/snapshots/${point.id}/restore`, {})
     expect(
-      (await http(fleet, "default", "stale", { "x-mockingbird-generation": old })).status,
+      (await http(fleet, "default", "stale", { "x-emulates-generation": old })).status,
     ).toBe(409)
-    const after = (await http(fleet, "default")).headers.get("x-mockingbird-generation")
+    const after = (await http(fleet, "default")).headers.get("x-emulates-generation")
     await call(fleet, `/namespaces/default/snapshots/${point.id}/restore`, {})
-    expect((await http(fleet, "default")).headers.get("x-mockingbird-generation")).not.toBe(after)
+    expect((await http(fleet, "default")).headers.get("x-emulates-generation")).not.toBe(after)
   } finally {
     await fleet.close()
   }
@@ -404,7 +404,7 @@ test("reusable scenarios seed two isolated customers and refuse incompatible bun
   const fleet = await start({
     scenarios: {
       baseline: {
-        format: "mockingbird.scenario/v1",
+        format: "emulates.scenario/v1",
         version: 1,
         seed: "synthetic",
         services: {
@@ -415,7 +415,7 @@ test("reusable scenarios seed two isolated customers and refuse incompatible bun
         },
       },
       incompatible: {
-        format: "mockingbird.scenario/v1",
+        format: "emulates.scenario/v1",
         version: 1,
         services: { absent: { protocol: "http" } },
       },
@@ -449,7 +449,7 @@ test("default diagnostics are bounded metadata and exclude configured secrets an
     await http(fleet, "default", "synthetic-private-record")
     const text = await (
       await call(fleet, "/diagnostics", undefined, "GET", {
-        "x-mockingbird-admin-key": "synthetic-admin-only",
+        "x-emulates-admin-key": "synthetic-admin-only",
       })
     ).text()
     for (const excluded of [
@@ -459,7 +459,7 @@ test("default diagnostics are bounded metadata and exclude configured secrets an
     ])
       expect(text).not.toContain(excluded)
     expect(JSON.parse(text)).toMatchObject({
-      format: "mockingbird.diagnostics/v1",
+      format: "emulates.diagnostics/v1",
       truncated: false,
     })
   } finally {
@@ -710,7 +710,7 @@ test("SSE replays selected namespace operations and signals a gap with resync (#
   const fleet = await start()
   try {
     const mutation = await call(fleet, "/namespaces/default/reset", {})
-    expect(mutation.headers.get("x-mockingbird-operation-id")).toBeString()
+    expect(mutation.headers.get("x-emulates-operation-id")).toBeString()
     const response = await call(fleet, "/events", undefined, "GET", {
       "last-event-id": "old-process:1",
     })
@@ -728,7 +728,7 @@ test("SSE replays selected namespace operations and signals a gap with resync (#
 
 test("semantic archive diff is bounded and read-only (#389)", () => {
   const base = {
-    format: "mockingbird.fleet/v1" as const,
+    format: "emulates.fleet/v1" as const,
     createdAt: new Date().toISOString(),
     sourceId: "synthetic",
     namespaces: {
@@ -849,11 +849,11 @@ test("doctor is read-only with actionable load errors and reachability failures 
     { services: { absent: {} } },
     {
       load: async () => {
-        throw new Error("install @crvouga/mockingbird-service-absent")
+        throw new Error("install @crvouga/emulates-service-absent")
       },
     },
   )
-  expect(missing.findings[0]?.message).toContain("install @crvouga/mockingbird-service-absent")
+  expect(missing.findings[0]?.message).toContain("install @crvouga/emulates-service-absent")
 })
 
 test("restore rehearsal uses a distinct fleet and preserves source data and recovery pointer (#396)", async () => {
@@ -979,7 +979,7 @@ test("scenario application hooks seed the actual fenced engines using private ac
   const fleet = await start({
     scenarios: {
       mixed: {
-        format: "mockingbird.scenario/v1",
+        format: "emulates.scenario/v1",
         version: 1,
         seed: "synthetic",
         services: {
@@ -1084,7 +1084,7 @@ test("run fixtures isolate concurrent callbacks and preserve both callback and c
       (
         await (
           await call(fleet, "/namespaces", undefined, "GET", {
-            "x-mockingbird-admin-key": "synthetic-admin-only",
+            "x-emulates-admin-key": "synthetic-admin-only",
           })
         ).json()
       ).namespaces,
@@ -1106,7 +1106,7 @@ test("run fixtures isolate concurrent callbacks and preserve both callback and c
       "synthetic cleanup failure",
     ])
     expect((failed as InstanceType<typeof FleetRunError>).evidence).toMatchObject({
-      format: "mockingbird.diagnostics/v1",
+      format: "emulates.diagnostics/v1",
     })
   } finally {
     await fleet.close()
@@ -1191,12 +1191,12 @@ test("redacted audit entries attribute denied and completed operations and survi
     },
     { ...config, adminKey: "synthetic-admin-only" },
   )
-  const root = { "x-mockingbird-admin-key": "synthetic-admin-only" }
+  const root = { "x-emulates-admin-key": "synthetic-admin-only" }
   try {
     expect(
       (
         await call(fleet, "/namespaces/default/reset", {}, "POST", {
-          "x-mockingbird-admin-key": "synthetic-invalid-presented-key",
+          "x-emulates-admin-key": "synthetic-invalid-presented-key",
         })
       ).status,
     ).toBe(401)
@@ -1256,7 +1256,7 @@ test("telemetry correlates lifecycle events using host elapsed time without name
   try {
     const response = await call(fleet, "/namespaces/default/reset", {})
     expect(response.ok).toBe(true)
-    const id = response.headers.get("x-mockingbird-operation-id")
+    const id = response.headers.get("x-emulates-operation-id")
     expect(events.every((event) => (event as { operationId: string }).operationId === id)).toBe(
       true,
     )
@@ -1275,14 +1275,14 @@ test("run assertion controls observe real unmatched vendor traffic after a names
   try {
     const url = fleet.manifest.services.stripe?.url
     await fetch(`${url}/synthetic-missing`, {
-      headers: { "x-mockingbird-namespace": "alpha", authorization: "Bearer sk_test_mockingbird" },
+      headers: { "x-emulates-namespace": "alpha", authorization: "Bearer sk_test_emulates" },
     })
     const baseline = await (await call(fleet, "/assertions/baseline?namespace=alpha", {})).json()
     expect((await call(fleet, `/assertions/${baseline.id}/check?namespace=alpha`, {})).status).toBe(
       200,
     )
     await fetch(`${url}/synthetic-missing`, {
-      headers: { "x-mockingbird-namespace": "alpha", authorization: "Bearer sk_test_mockingbird" },
+      headers: { "x-emulates-namespace": "alpha", authorization: "Bearer sk_test_emulates" },
     })
     const failed = await (
       await call(fleet, `/assertions/${baseline.id}/check?namespace=alpha`, {})
@@ -1392,7 +1392,7 @@ test("event stepping advances the earliest Redis deadline and bounds workerless 
 
 test("privileged traces cannot turn a control-only scoped credential into a snapshot reader (#392, #422)", async () => {
   const fleet = await start({ trace: true }, { ...config, adminKey: "synthetic-admin-only" })
-  const root = { "x-mockingbird-admin-key": "synthetic-admin-only" }
+  const root = { "x-emulates-admin-key": "synthetic-admin-only" }
   try {
     await call(fleet, "/namespaces/alpha", {}, "POST", root)
     const token = await (
@@ -1404,7 +1404,7 @@ test("privileged traces cannot turn a control-only scoped credential into a snap
         root,
       )
     ).json()
-    const scoped = { "x-mockingbird-admin-key": token.credential }
+    const scoped = { "x-emulates-admin-key": token.credential }
     expect((await call(fleet, "/trace/start?namespace=alpha", {}, "POST", scoped)).status).toBe(403)
     expect((await call(fleet, "/trace?namespace=alpha", undefined, "GET", scoped)).status).toBe(403)
     expect((await call(fleet, "/trace/start?namespace=alpha", {}, "POST", root)).status).toBe(200)
@@ -1434,7 +1434,7 @@ test("environment-wide operations preserve one correlation id through every name
     const result = await call(fleet, "/backups", { allNamespaces: true })
     expect(result.status).toBe(200)
     expect(prepared.map((entry) => entry.namespace).sort()).toEqual(["alpha", "default"])
-    const operationId = result.headers.get("x-mockingbird-operation-id")
+    const operationId = result.headers.get("x-emulates-operation-id")
     if (!operationId) throw new Error("operation response omitted its correlation id")
     expect([...new Set(prepared.map((entry) => entry.operationId))]).toEqual([operationId])
   } finally {

@@ -7,8 +7,8 @@ import {
   type RequestLog,
   type ServiceRuntime,
   type UpstreamOptions,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { rpcBody } from "./errors.js"
 import { document, FCM_NAMESPACE, FcmAPI, type FcmAPIOptions, type OutboxQuery } from "./index.js"
 import {
@@ -107,7 +107,7 @@ const json = (status: number, body: unknown) =>
   })
 
 const adminError = (status: number, message: string) =>
-  json(status, { error: { type: "mockingbird_admin", message } })
+  json(status, { error: { type: "emulates_admin", message } })
 
 const outboxQuery = (url: URL): OutboxQuery => {
   const since = url.searchParams.get("since")

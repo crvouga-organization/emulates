@@ -1,4 +1,4 @@
-import { PageHeader, StatusChip } from "@crvouga/mockingbird-ui/react"
+import { PageHeader, StatusChip } from "@crvouga/emulates-ui/react"
 import { Alert, buttonVariants, Card, Meter, Table } from "@heroui/react"
 import { Fragment, type ReactNode } from "react"
 import { CATEGORIES, type CategorySlug } from "../../lib/categories.ts"
@@ -61,7 +61,7 @@ export function ServiceHeader({
       />
       <div className="flex items-start gap-4">
         <Monogram name={s.displayName} logo={s.brand.logo} size="lg" />
-        <div className="min-w-0 flex-1 [&_[data-mockingbird-page-header]]:mb-0">
+        <div className="min-w-0 flex-1 [&_[data-emulates-page-header]]:mb-0">
           <PageHeader
             title={`${s.displayName} emulator`}
             eyebrow={<code className="font-mono text-xs">{s.packageName}</code>}
@@ -370,7 +370,7 @@ export function Related({
             {s.surfaces.server ? (
               <li>
                 With other emulators as a fleet: several emulators started from one{" "}
-                <code>mockingbird.json</code>, each on its own port.{" "}
+                <code>emulates.json</code>, each on its own port.{" "}
                 <TextLink href="/docs/fleets">Fleets guide</TextLink>
               </li>
             ) : null}

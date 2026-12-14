@@ -1,7 +1,7 @@
 /**
  * A PgBouncer-style transaction-pooling proxy (`pool_mode = transaction`,
  * `server_reset_query_always = 0`) listening on TCP in front of an upstream PostgreSQL server,
- * real or `@crvouga/mockingbird-service-postgres`. Node and Bun only (`node:net`).
+ * real or `@crvouga/emulates-service-postgres`. Node and Bun only (`node:net`).
  *
  * A client authenticates against the proxy's own `users` map. It is given an upstream backend
  * from the pool for `(user, database)` when it sends its first query frame, keeps it until the

@@ -1,5 +1,5 @@
-import type { UpstreamOptions } from "@crvouga/mockingbird-service"
-import { createRuntime } from "@crvouga/mockingbird-service-fcm"
+import type { UpstreamOptions } from "@crvouga/emulates-service"
+import { createRuntime } from "@crvouga/emulates-service-fcm"
 import type { OutboundPush } from "../../app/ports/notifier.js"
 import type { MockAdmin } from "../admin.js"
 
@@ -9,7 +9,7 @@ const ACCESS_TOKEN = "cove-demo-access-token"
 const BASE_URL = "https://fcm.googleapis.com"
 
 /**
- * Pushes through Mockingbird's in-process FCM emulator with the HTTP v1 call
+ * Pushes through Emulates's in-process FCM emulator with the HTTP v1 call
  * `firebase-admin` makes: `POST /v1/projects/{project}/messages:send`.
  *
  * FCM only delivers to registration tokens a device obtained. Here the

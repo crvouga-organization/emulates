@@ -1,4 +1,4 @@
-import { mount } from "@crvouga/mockingbird-ui/react/client"
+import { mount } from "@crvouga/emulates-ui/react/client"
 import type { Meta, StoryObj } from "@storybook/html-vite"
 import { createElement } from "react"
 import { expect, userEvent } from "storybook/test"
@@ -35,10 +35,10 @@ const BASE = `${ORIGIN}/__admin/fleet`
 const fleet: Emulator = {
   async fetch(request) {
     const url = new URL(request.url)
-    if (request.headers.get("x-mockingbird-admin-key") !== KEY)
+    if (request.headers.get("x-emulates-admin-key") !== KEY)
       return Response.json(
         {
-          error: { type: "mockingbird_admin", code: "unauthorized", message: "admin key required" },
+          error: { type: "emulates_admin", code: "unauthorized", message: "admin key required" },
         },
         { status: 401 },
       )
@@ -46,7 +46,7 @@ const fleet: Emulator = {
     if (route === "" && request.method === "GET")
       return Response.json({
         version: 1,
-        archiveFormat: "mockingbird.fleet/v1",
+        archiveFormat: "emulates.fleet/v1",
         manifest: {
           version: 1,
           services: {
@@ -88,7 +88,7 @@ const fleet: Emulator = {
           : { id: "cp_01", namespace: action[1], services: ["stripe", "resend", "postgres"] },
       )
     return Response.json(
-      { error: { type: "mockingbird_admin", code: "not_found", message: "not found" } },
+      { error: { type: "emulates_admin", code: "not_found", message: "not found" } },
       { status: 404 },
     )
   },

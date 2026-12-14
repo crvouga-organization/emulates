@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { createRuntime } from "@crvouga/mockingbird-service"
+import { createRuntime } from "@crvouga/emulates-service"
 import { type FleetTarget, startFleet } from "./src/fleet.js"
 
 test("bounded settlement rechecks cross-participant due events with deterministic order (#414)", async () => {

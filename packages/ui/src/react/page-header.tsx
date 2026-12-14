@@ -17,7 +17,7 @@ export function PageHeader({ title, description, actions, eyebrow, level = 1 }: 
   return (
     <div
       className="mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-3"
-      data-mockingbird-page-header
+      data-emulates-page-header
     >
       <div className="min-w-0 flex-1 basis-80">
         {eyebrow ? <div className="mb-1 text-sm text-muted">{eyebrow}</div> : null}

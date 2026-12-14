@@ -52,12 +52,12 @@ export async function runRepositoryHealth() {
     routes?: Array<{ pattern?: string; custom_domain?: boolean }>
   }
   const publishing =
-    wrangler.name === "mockingbird" &&
+    wrangler.name === "emulates" &&
     wrangler.main === "../fleet/dist/index.js" &&
     wrangler.assets?.directory === "./dist" &&
     wrangler.assets.binding === "ASSETS" &&
     wrangler.assets.run_worker_first === true &&
-    ["mockingbird.codes", "www.mockingbird.codes", "fleet.mockingbird.codes"].every((host) =>
+    ["emulates.dev", "www.emulates.dev", "fleet.emulates.dev"].every((host) =>
       wrangler.routes?.some((route) => route.pattern === host && route.custom_domain === true),
     ) &&
     [
@@ -77,7 +77,7 @@ export async function runRepositoryHealth() {
     id: "docs-publish-contract",
     status: publishing ? "ok" : "fail",
     message: publishing
-      ? "The mockingbird Worker serves docs and hosts both fleet Durable Objects."
+      ? "The emulates Worker serves docs and hosts both fleet Durable Objects."
       : "Docs publish workflow or sites/docs/wrangler.jsonc differs from the shared Cloudflare Worker configuration.",
     remedy: "Check .github/workflows/publish.yml and sites/docs/wrangler.jsonc.",
   })

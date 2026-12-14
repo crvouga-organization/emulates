@@ -21,13 +21,13 @@ const GROUPS = [
  * still comes from `dist` (`bun run --cwd packages/ui build`).
  */
 const SUBPATHS: Record<string, string> = {
-  "@crvouga/mockingbird-ui/react": "packages/ui/src/react/index.ts",
-  "@crvouga/mockingbird-ui/react/server": "packages/ui/src/react/server.tsx",
-  "@crvouga/mockingbird-ui/react/client": "packages/ui/src/react/client.tsx",
-  "@crvouga/mockingbird-ui/document": "packages/ui/src/document.ts",
+  "@crvouga/emulates-ui/react": "packages/ui/src/react/index.ts",
+  "@crvouga/emulates-ui/react/server": "packages/ui/src/react/server.tsx",
+  "@crvouga/emulates-ui/react/client": "packages/ui/src/react/client.tsx",
+  "@crvouga/emulates-ui/document": "packages/ui/src/document.ts",
 }
 
-/** `@crvouga/mockingbird-…` → its `src/index.ts`, for every package that has one. */
+/** `@crvouga/emulates-…` → its `src/index.ts`, for every package that has one. */
 export function sourceEntries(): Record<string, string> {
   const entries: Record<string, string> = {}
   for (const group of GROUPS) {
@@ -38,7 +38,7 @@ export function sourceEntries(): Record<string, string> {
       const entry = join(dir, "src/index.ts")
       if (!existsSync(manifest) || !existsSync(entry)) continue
       const pkg = JSON.parse(readFileSync(manifest, "utf8")) as { name?: string }
-      if (pkg.name?.startsWith("@crvouga/mockingbird")) entries[pkg.name] = entry
+      if (pkg.name?.startsWith("@crvouga/emulates")) entries[pkg.name] = entry
     }
   }
   for (const [name, path] of Object.entries(SUBPATHS)) entries[name] = join(REPO_ROOT, path)

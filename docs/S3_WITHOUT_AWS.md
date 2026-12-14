@@ -4,10 +4,10 @@ A useful upload test checks what the application can read back. It catches error
 
 ## Connect the application’s storage client
 
-Install the service package and follow its [SDK setup](https://mockingbird.codes/services/s3). Point the SDK endpoint at the local server and enable `forcePathStyle`. Configure the test client explicitly so it cannot fall back to a live bucket.
+Install the service package and follow its [SDK setup](https://emulates.dev/services/s3). Point the SDK endpoint at the local server and enable `forcePathStyle`. Configure the test client explicitly so it cannot fall back to a live bucket.
 
 ```sh
-npm install -D @crvouga/mockingbird-service-s3
+npm install -D @crvouga/emulates-service-s3
 ```
 
 ## Use the same assertion for upload and download
@@ -28,4 +28,4 @@ export async function verifyUpload(
 }
 ```
 
-Give each worker a separate bucket or namespace. Add a missing-object case if your app distinguishes that error from other failures. Validate cloud permissions separately and consult the [service README](https://github.com/crvouga-organization/mockingbird/blob/main/packages/service/s3/README.md) for operation gaps.
+Give each worker a separate bucket or namespace. Add a missing-object case if your app distinguishes that error from other failures. Validate cloud permissions separately and consult the [service README](https://github.com/crvouga-organization/emulates/blob/main/packages/service/s3/README.md) for operation gaps.

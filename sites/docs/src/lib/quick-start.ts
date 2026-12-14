@@ -1,7 +1,7 @@
 /** These three modules are highlighted and executed together during the docs build. */
 export const CHECKOUT = {
-  packages: ["@crvouga/mockingbird-service-postgres", "@crvouga/mockingbird-service-stripe"],
-  /** The vendor SDK the API calls, exactly as the application would. Not a Mockingbird package. */
+  packages: ["@crvouga/emulates-service-postgres", "@crvouga/emulates-service-stripe"],
+  /** The vendor SDK the API calls, exactly as the application would. Not a Emulates package. */
   sdk: "stripe",
   steps: [
     {
@@ -9,7 +9,7 @@ export const CHECKOUT = {
       title: "Data",
       file: "data.ts",
       description: "Seed a product catalog and an orders table in the PostgreSQL emulator.",
-      code: `import { Database } from "@crvouga/mockingbird-service-postgres"
+      code: `import { Database } from "@crvouga/emulates-service-postgres"
 
 export const db = new Database()
 
@@ -31,13 +31,13 @@ console.log(db.query("SELECT name, price FROM products"))
       description:
         "Read a product, charge it with the Stripe SDK, and persist the order. The emulator answers the SDK in this process.",
       code: `import Stripe from "stripe"
-import { createRuntime } from "@crvouga/mockingbird-service-stripe"
+import { createRuntime } from "@crvouga/emulates-service-stripe"
 import { db } from "./data.ts"
 
 // The Stripe SDK your application already uses. Only its HTTP client changes:
 // requests reach the emulator in this process instead of api.stripe.com.
 const emulator = createRuntime()
-export const stripe = new Stripe("sk_test_mockingbird", {
+export const stripe = new Stripe("sk_test_emulates", {
   httpClient: Stripe.createFetchHttpClient((url: string, init: RequestInit) =>
     emulator.fetch(new Request(url, init)),
   ),
@@ -101,21 +101,21 @@ console.log(order.paymentStatus)   // "succeeded"
  */
 export const FIRST_TEST = {
   /** Installed together, as development dependencies. */
-  packages: ["@crvouga/mockingbird-service-stripe", "stripe", "vitest"],
-  emulator: "@crvouga/mockingbird-service-stripe",
+  packages: ["@crvouga/emulates-service-stripe", "stripe", "vitest"],
+  emulator: "@crvouga/emulates-service-stripe",
   sdk: "stripe",
   runner: "vitest",
   file: "stripe.test.ts",
   run: "npx vitest run",
   code: `import Stripe from "stripe"
 import { expect, test } from "vitest"
-import { createRuntime } from "@crvouga/mockingbird-service-stripe"
+import { createRuntime } from "@crvouga/emulates-service-stripe"
 
 // The Stripe emulator, inside the test process: no server, no network, no Stripe account.
 const emulator = createRuntime()
 
 // The official Stripe SDK. Only its HTTP client changes: requests go to the emulator.
-const stripe = new Stripe("sk_test_mockingbird", {
+const stripe = new Stripe("sk_test_emulates", {
   httpClient: Stripe.createFetchHttpClient((url: string, init: RequestInit) =>
     emulator.fetch(new Request(url, init)),
   ),

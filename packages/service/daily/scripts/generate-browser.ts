@@ -9,7 +9,7 @@ const result = await build({
   write: false,
   platform: "browser",
   format: "iife",
-  globalName: "MockingbirdDaily",
+  globalName: "EmulatesDaily",
   target: "es2022",
   minify: true,
 })

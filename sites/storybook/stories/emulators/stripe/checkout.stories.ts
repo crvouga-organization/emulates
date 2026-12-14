@@ -54,7 +54,7 @@ export const Subscription: StoryObj = checkout((s) =>
 
 /** A one-time payment for several items, with the customer's email still to be typed. */
 export const OneTimePayment: StoryObj = checkout(async (s) => {
-  const shirt = await s.oneTime("Mockingbird T-shirt", 2500)
+  const shirt = await s.oneTime("Emulates T-shirt", 2500)
   const stickers = await s.oneTime("Sticker pack", 600)
   return s.checkout({
     mode: "payment",
@@ -152,7 +152,7 @@ export const FilledFromTestCard: StoryObj = {
 /** The generic decline card: the emulator refuses it and the page says so. */
 export const Declined: StoryObj = {
   ...checkout(async (s) => {
-    const shirt = await s.oneTime("Mockingbird T-shirt", 2500)
+    const shirt = await s.oneTime("Emulates T-shirt", 2500)
     return s.checkout({ mode: "payment", line_items: [{ price: shirt.id, quantity: 1 }] })
   }),
   play: async ({ canvasElement }) => {

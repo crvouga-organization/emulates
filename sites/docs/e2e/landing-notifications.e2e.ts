@@ -10,7 +10,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test"
 import { type Browser, chromium, type Page } from "@playwright/test"
 import { startStaticDocsServer } from "./static-server.ts"
 
-const ORIGIN = "https://mockingbird.codes"
+const ORIGIN = "https://emulates.dev"
 
 let server: ReturnType<typeof startStaticDocsServer>
 let browser: Browser
@@ -144,7 +144,7 @@ test("the lab ordering example opens from its own page and delivers an emulated 
     ).toBe(true)
     await opened.evaluate(() => document.fonts.ready.then(() => undefined))
     expect(
-      await app.locator("[data-mockingbird-centered]").evaluate((card) => {
+      await app.locator("[data-emulates-centered]").evaluate((card) => {
         const viewport = card.parentElement
         return viewport !== null && viewport.scrollHeight <= viewport.clientHeight + 1
       }),

@@ -1,5 +1,5 @@
 {
-  "name": "@crvouga/mockingbird-service-google",
+  "name": "@crvouga/emulates-service-google",
   "version": "0.0.0-development",
   "description": "Stateful Google public vendor API emulator with native namespaces, checkpoints and test controls.",
   "license": "MIT",
@@ -30,7 +30,7 @@
     }
   },
   "bin": {
-    "mockingbird-google": "./dist/cli.js"
+    "emulates-google": "./dist/cli.js"
   },
   "publishConfig": {
     "access": "public",
@@ -38,12 +38,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/crvouga-organization/mockingbird.git",
+    "url": "git+https://github.com/crvouga-organization/emulates.git",
     "directory": "packages/service/google"
   },
-  "homepage": "https://mockingbird.codes/services/google",
+  "homepage": "https://emulates.dev/services/google",
   "keywords": [
-    "mockingbird",
+    "emulates",
     "service",
     "google",
     "emulator",
@@ -53,7 +53,7 @@
     "typescript",
     "in-memory"
   ],
-  "mockingbird": {
+  "emulates": {
     "runtime": "portable",
     "entries": {
       "server": "node",
@@ -90,7 +90,7 @@
         "GET /__admin/faults/presets",
         "GET /__admin/ui"
       ],
-      "reporting": "https://github.com/crvouga-organization/mockingbird/blob/main/docs/REPORTING_ISSUES.md"
+      "reporting": "https://github.com/crvouga-organization/emulates/blob/main/docs/REPORTING_ISSUES.md"
     }
   },
   "scripts": {
@@ -105,19 +105,19 @@
     "openapi:check": "bun ../../openapi/codegen/dist/cli.js --validate"
   },
   "dependencies": {
-    "@crvouga/mockingbird-runtime": "workspace:*",
-    "@crvouga/mockingbird-service-sqlite": "workspace:*",
+    "@crvouga/emulates-runtime": "workspace:*",
+    "@crvouga/emulates-service-sqlite": "workspace:*",
     "buffer": "6.0.3",
     "@noble/hashes": "2.4.0",
     "jose": "6.2.2",
     "graphql": "17.0.0"
   },
   "devDependencies": {
-    "@crvouga/mockingbird-openapi-codegen": "workspace:*",
-    "@crvouga/mockingbird-service": "workspace:*",
-    "@crvouga/mockingbird-http-provider": "workspace:*",
-    "@crvouga/mockingbird-adapter-node": "workspace:*",
-    "@crvouga/mockingbird-openapi": "workspace:*",
-    "@crvouga/mockingbird-sqlite": "workspace:*"
+    "@crvouga/emulates-openapi-codegen": "workspace:*",
+    "@crvouga/emulates-service": "workspace:*",
+    "@crvouga/emulates-http-provider": "workspace:*",
+    "@crvouga/emulates-adapter-node": "workspace:*",
+    "@crvouga/emulates-openapi": "workspace:*",
+    "@crvouga/emulates-sqlite": "workspace:*"
   }
 }

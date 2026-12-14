@@ -37,7 +37,7 @@ export function CenteredCard({
   return (
     <div
       className="flex min-h-[var(--mb-app-height,100dvh)] flex-col items-center justify-center gap-6 bg-background px-4 py-10 text-foreground"
-      data-mockingbird-centered
+      data-emulates-centered
     >
       <Brand product={product} />
       <Card className={`w-full ${WIDTH[size]}`}>

@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-scheduler
+# @crvouga/emulates-service-scheduler
 
-> **Amazon EventBridge Scheduler emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/scheduler).
+> **Amazon EventBridge Scheduler emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/scheduler).
 
 Stateful local emulator of Amazon EventBridge Scheduler. ESM; Node 22+ or Bun 1.2+.
 
@@ -12,7 +12,7 @@ import {
   GetScheduleCommand,
   SchedulerClient,
 } from "@aws-sdk/client-scheduler"
-import { createServer } from "@crvouga/mockingbird-service-scheduler/server"
+import { createServer } from "@crvouga/emulates-service-scheduler/server"
 
 // Test setup: start the emulator and point the SDK's endpoint at it.
 const server = await createServer()
@@ -55,7 +55,7 @@ No LocalStack run is recorded for this integration. The parity command is a boun
 ## Install
 
 ```sh
-bun add @crvouga/mockingbird-service-scheduler
+bun add @crvouga/emulates-service-scheduler
 ```
 
 ## API

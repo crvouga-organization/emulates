@@ -1,20 +1,20 @@
-# @crvouga/mockingbird-service-brevo
+# @crvouga/emulates-service-brevo
 
-> **Brevo emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/brevo).
+> **Brevo emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/brevo).
 
 WIP Brevo v3 contact lifecycle, based on the official contact reference. No messages are sent.
 
 ## Install
 
 ```sh
-bun add @crvouga/mockingbird-service-brevo
+bun add @crvouga/emulates-service-brevo
 ```
 
 ## Usage
 
 ```ts
 import { BrevoClient } from "@getbrevo/brevo"
-import { createRuntime } from "@crvouga/mockingbird-service-brevo"
+import { createRuntime } from "@crvouga/emulates-service-brevo"
 
 // The Brevo SDK your application already uses. Only its fetch changes: requests reach the
 // emulator in this process instead of api.brevo.com.
@@ -34,7 +34,7 @@ const created = await brevo.contacts.createContact({
 console.log(created) // { id: 1 }
 ```
 
-Run `mockingbird-brevo serve --port 12124` for a separate application process and set the
+Run `emulates-brevo serve --port 12124` for a separate application process and set the
 SDK's `baseUrl` to `http://localhost:12124/v3` (`@getbrevo/brevo`; a raw HTTP client replaces
 its `https://api.brevo.com` origin). The consumer must make that base URL injectable (the
 vendor does not define a standard environment variable).
@@ -63,7 +63,7 @@ routes include `/__admin/state/contacts` for inspection/seeding, `/__admin/reset
 checkpoints, `/__admin/clock`, `/__admin/requests` and `/__admin/faults`. Requests are journaled
 as metadata, never contact bodies or API keys. Set `adminPrefix` to relocate this tree.
 
-Namespace carriers are `x-mockingbird-namespace`, `/__admin/ns/{namespace}`, or API keys
+Namespace carriers are `x-emulates-namespace`, `/__admin/ns/{namespace}`, or API keys
 mapped through `PUT /__admin/credentials`. Each namespace has independent contacts and ids.
 Fault presets: `unauthorized`, `rate_limited` (429 with Retry-After), `server_error` (503),
 and `connection_drop`. Generic fault rules also support deterministic latency.

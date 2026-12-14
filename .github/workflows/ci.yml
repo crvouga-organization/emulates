@@ -233,7 +233,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup
       - name: Build pinned reference image
-        run: docker build --platform linux/${{ matrix.arch }} -f packages/examples/fleet-reference/Dockerfile -t mockingbird-fleet:smoke .
+        run: docker build --platform linux/${{ matrix.arch }} -f packages/examples/fleet-reference/Dockerfile -t emulates-fleet:smoke .
       - name: Verify non-root mixed-protocol fresh-process recovery
         run: bun run --cwd packages/examples/fleet-reference smoke
 
@@ -332,7 +332,7 @@ jobs:
 
       - name: Verify rollback before publishing any package
         run: |
-          bunx turbo run build --filter=@crvouga/mockingbird-hosted --concurrency=2
+          bunx turbo run build --filter=@crvouga/emulates-hosted --concurrency=2
           bash sites/fleet/test/rollback.sh
 
       - name: Plan

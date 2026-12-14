@@ -37,7 +37,7 @@ import type { ComponentType, SVGProps } from "react"
 
 /**
  * The docs site's icons by the names its copy uses (`lib/content.ts` names a feature's icon
- * "plug", "layers", …), drawn from @gravity-ui/icons, the set HeroUI and every other Mockingbird
+ * "plug", "layers", …), drawn from @gravity-ui/icons, the set HeroUI and every other Emulates
  * surface use.
  */
 const ICONS = {

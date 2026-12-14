@@ -26,7 +26,7 @@ The runner never posts, commits or deploys anything.
 
 ## Evidence and privacy
 
-Keep private files in `~/.local/state/mockingbird-awareness/`. The scheduled operator
+Keep private files in `~/.local/state/emulates-awareness/`. The scheduled operator
 maintains these files. A fresh checkout can run without them.
 
 - `drafts.json` is an optional array of local drafts matching the Draft type in

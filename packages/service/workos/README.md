@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-workos
+# @crvouga/emulates-service-workos
 
-> **WorkOS emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/workos).
+> **WorkOS emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/workos).
 
 WIP WorkOS AuthKit emulator: authorization redirects, single-use codes, signed JWT sessions,
 rotating refresh tokens, user metadata and pagination. Synthetic fixtures only.
@@ -8,14 +8,14 @@ rotating refresh tokens, user metadata and pagination. Synthetic fixtures only.
 ## Install
 
 ```sh
-bun add -d @crvouga/mockingbird-service-workos
+bun add -d @crvouga/emulates-service-workos
 ```
 
 ## Usage
 
 ```ts
 import { WorkOS } from "@workos-inc/node"
-import { createServer } from "@crvouga/mockingbird-service-workos/server"
+import { createServer } from "@crvouga/emulates-service-workos/server"
 
 const server = await createServer()
 const url = new URL(server.url)
@@ -71,7 +71,7 @@ tokens, but offline JWT verification has no revocation lookup, just like the SDK
 
 Standard `/__admin` reset, Timeline snapshots/branches, clock, faults and request journal
 are available. Journals store metadata, not client secrets or token request bodies.
-Header (`x-mockingbird-namespace`), path (`/__admin/ns/<name>/…`) and bearer credential
+Header (`x-emulates-namespace`), path (`/__admin/ns/<name>/…`) and bearer credential
 namespaces isolate durable state. AuthKit applications should use one dedicated server per
 test namespace so the SDK's JWKS URL and issuer remain consistent. Configure `adminPrefix`
 to relocate the reserved tree. Presets: `auth_failure`, `rate_limited`, `server_error`,

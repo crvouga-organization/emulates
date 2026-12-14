@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { IDENTITY } from "../../sites/docs/src/lib/content.ts"
-import { MOCKINGBIRD } from "./src/brand.ts"
+import { EMULATES } from "./src/brand.ts"
 import { renderDocument, scriptJson } from "./src/document.ts"
 import {
   AppShell,
@@ -19,10 +19,10 @@ import { renderPage, renderToHtml } from "./src/react/server.tsx"
 
 describe("brand", () => {
   test("matches the docs site's identity", () => {
-    expect<string>(MOCKINGBIRD.name).toBe(IDENTITY.name)
-    expect<string>(MOCKINGBIRD.icon).toBe(IDENTITY.icon)
-    expect<string>(MOCKINGBIRD.tagline).toBe(IDENTITY.tagline)
-    expect<string>(MOCKINGBIRD.docs).toBe(IDENTITY.docs)
+    expect<string>(EMULATES.name).toBe(IDENTITY.name)
+    expect<string>(EMULATES.icon).toBe(IDENTITY.icon)
+    expect<string>(EMULATES.tagline).toBe(IDENTITY.tagline)
+    expect<string>(EMULATES.docs).toBe(IDENTITY.docs)
   })
 })
 
@@ -30,9 +30,9 @@ describe("renderDocument", () => {
   test("a complete document with the title, stylesheet and root", () => {
     const html = renderDocument({ title: "Consent <x>", css: "body{}", body: "<p>hi</p>" })
     expect(html.startsWith("<!doctype html>")).toBe(true)
-    expect(html).toContain("<title>Consent &lt;x&gt; · Mockingbird</title>")
+    expect(html).toContain("<title>Consent &lt;x&gt; · Emulates</title>")
     expect(html).toContain("<style>body{}</style>")
-    expect(html).toContain('<div id="root" data-mockingbird-root><p>hi</p></div>')
+    expect(html).toContain('<div id="root" data-emulates-root><p>hi</p></div>')
     expect(html).toContain('content="light dark"')
     expect(html).not.toContain("data-theme")
   })
@@ -86,12 +86,12 @@ describe("server rendering", () => {
         <LoadingState />
       </AppShell>,
     )
-    // A named surface shows its own name, not the Mockingbird lockup.
-    expect(html).not.toContain(">Mockingbird<")
+    // A named surface shows its own name, not the Emulates lockup.
+    expect(html).not.toContain(">Emulates<")
     for (const text of ["Admin", "Customers", "Succeeded", "cus_1", "Nothing yet", "boom"])
       expect(html).toContain(text)
     expect(html).toContain('aria-current="page"')
-    expect(html).toContain("data-mockingbird")
+    expect(html).toContain("data-emulates")
     // The copy button needs JavaScript, so the server leaves it out.
     expect(html).not.toContain('aria-label="Copy"')
   })

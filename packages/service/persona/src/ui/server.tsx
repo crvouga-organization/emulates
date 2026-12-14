@@ -6,19 +6,19 @@
  * (see packages/ui/README.md, "Pages served as strings"), which `src/index.ts` imports lazily
  * through `#ui/server`, so React never loads on the inquiry API's path.
  */
-import { CenteredCard, type Status, StatusChip } from "@crvouga/mockingbird-ui/react"
-import { renderPage } from "@crvouga/mockingbird-ui/react/server"
-import { MOCKINGBIRD_CSS } from "@crvouga/mockingbird-ui/styles"
+import { CenteredCard, type Status, StatusChip } from "@crvouga/emulates-ui/react"
+import { renderPage } from "@crvouga/emulates-ui/react/server"
+import { EMULATES_CSS } from "@crvouga/emulates-ui/styles"
 import { Alert, buttonVariants } from "@heroui/react"
 import type { ReactNode } from "react"
 
 const PRODUCT = "Persona"
-const NOTICE = "A Mockingbird emulator: no real account is used."
+const NOTICE = "A Emulates emulator: no real account is used."
 
 const document = (title: string, element: ReactNode): string =>
   renderPage(element, {
     title: `${title} · ${PRODUCT}`,
-    css: MOCKINGBIRD_CSS,
+    css: EMULATES_CSS,
     rememberTheme: true,
   })
 

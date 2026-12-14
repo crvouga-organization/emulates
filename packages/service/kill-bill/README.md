@@ -1,13 +1,13 @@
-# @crvouga/mockingbird-service-kill-bill
+# @crvouga/emulates-service-kill-bill
 
-> **Kill Bill emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/kill-bill).
+> **Kill Bill emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/kill-bill).
 
 Stateful Kill Bill REST emulator for billing integration tests. It models tenant-scoped accounts, payment methods, subscriptions, bundles, invoices, payments, credits, refunds, retries, catalogs, audit metadata, a test clock, account overdue state, and secret-protected lifecycle webhooks.
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-kill-bill
+npm install -D @crvouga/emulates-service-kill-bill
 ```
 
 ESM only. Node 22+ or Bun 1.2+.
@@ -16,7 +16,7 @@ ESM only. Node 22+ or Bun 1.2+.
 
 ```ts
 import { AccountApi, Configuration, apiKey } from "killbill"
-import { createServer } from "@crvouga/mockingbird-service-kill-bill/server"
+import { createServer } from "@crvouga/emulates-service-kill-bill/server"
 
 const emulator = await createServer()
 

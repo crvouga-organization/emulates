@@ -1,5 +1,5 @@
-import { Collection, hmac, opaqueToken } from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+import { Collection, hmac, opaqueToken } from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import type { SlackMessage, SlackState } from "./state.js"
 
 export type InteractionOptions = {

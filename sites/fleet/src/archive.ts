@@ -26,7 +26,7 @@ export class Archive {
   async permit(action: "archive" | "activate") {
     const shard = shardFor(this.key.slice(this.key.lastIndexOf("/") + 1))
     return this.env.BUDGET.getByName(shard).fetch(
-      new Request(`https://fleet.mockingbird.codes/${action}`),
+      new Request(`https://fleet.emulates.dev/${action}`),
     )
   }
   private async read(state: FleetState, digest: string) {
@@ -106,7 +106,7 @@ export class Archive {
       delete state.backing
       state.cold = digest
       this.save(state)
-      this.storage.sql.exec("DROP TABLE mockingbird_fleet")
+      this.storage.sql.exec("DROP TABLE emulates_fleet")
     })
   }
   // Read through the verified image without reproducing it in SQLite.

@@ -1,4 +1,4 @@
-import type { RuntimeOptions, ServiceInstance, ServiceRuntime } from "@crvouga/mockingbird-service"
+import type { RuntimeOptions, ServiceInstance, ServiceRuntime } from "@crvouga/emulates-service"
 export type ServiceName =
   | "vercel"
   | "github"

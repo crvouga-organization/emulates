@@ -1,4 +1,4 @@
-import { jsonResponse, type OperationHandler } from "@crvouga/mockingbird-service"
+import { jsonResponse, type OperationHandler } from "@crvouga/emulates-service"
 import { previousAttributes } from "./disputes.js"
 import { invalidRequest } from "./errors.js"
 import { applyExpand, type ExpandResolvers } from "./expand.js"

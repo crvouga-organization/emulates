@@ -16,7 +16,7 @@ export type ComposedAdminRoutes = {
 /**
  * The routing half of `composeAdminApis`: the UI config and the forwarding fetch, without the
  * HTML document. This module never imports the prebuilt browser bundle, so a page that mounts
- * the UI from `@crvouga/mockingbird-admin-ui/browser` does not also carry it as a string.
+ * the UI from `@crvouga/emulates-admin-ui/browser` does not also carry it as a string.
  */
 export const composeAdminRoutes = (
   apis: readonly ComposableAdminApi[],

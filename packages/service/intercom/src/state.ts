@@ -1,5 +1,5 @@
-import { Collection, type OutboxItem, OutboxStore, opaqueToken } from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+import { Collection, type OutboxItem, OutboxStore, opaqueToken } from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 
 export type ContactRecord = {
   id: string

@@ -40,7 +40,7 @@ const harness = () => {
         headers: {
           authorization: "Bearer pdl_sdbx_apikey_test",
           "content-type": "application/json",
-          ...(namespace ? { "x-mockingbird-namespace": namespace } : {}),
+          ...(namespace ? { "x-emulates-namespace": namespace } : {}),
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       }),

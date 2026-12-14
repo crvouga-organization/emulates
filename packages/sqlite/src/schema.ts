@@ -2,7 +2,7 @@ import type { SqliteClient } from "./client.js"
 import { type Migration, migrate } from "./migrate.js"
 
 /**
- * Core Mockingbird service schema: namespaced JSON records and counters.
+ * Core Emulates service schema: namespaced JSON records and counters.
  *
  * Applied on every service boot via {@link migrateCore}.
  */
@@ -10,7 +10,7 @@ export const CORE_MIGRATIONS: readonly Migration[] = [
   {
     id: "20260322_core_records_sequences",
     sql: `
-      CREATE TABLE IF NOT EXISTS mockingbird_records (
+      CREATE TABLE IF NOT EXISTS emulates_records (
         namespace TEXT NOT NULL,
         collection TEXT NOT NULL,
         id TEXT NOT NULL,
@@ -18,9 +18,9 @@ export const CORE_MIGRATIONS: readonly Migration[] = [
         value TEXT NOT NULL,
         PRIMARY KEY (namespace, collection, id)
       );
-      CREATE INDEX IF NOT EXISTS mockingbird_records_seq
-        ON mockingbird_records (namespace, collection, seq);
-      CREATE TABLE IF NOT EXISTS mockingbird_sequences (
+      CREATE INDEX IF NOT EXISTS emulates_records_seq
+        ON emulates_records (namespace, collection, seq);
+      CREATE TABLE IF NOT EXISTS emulates_sequences (
         namespace TEXT NOT NULL,
         name TEXT NOT NULL,
         kind TEXT NOT NULL,
@@ -36,14 +36,14 @@ export const CORE_MIGRATIONS: readonly Migration[] = [
  * Renamed in place so a database created under those names keeps its rows.
  */
 const LEGACY_TABLES = [
-  ["emulates_records", "mockingbird_records"],
-  ["emulators_records", "mockingbird_records"],
-  ["emulates_sequences", "mockingbird_sequences"],
-  ["emulators_sequences", "mockingbird_sequences"],
+  ["emulates_records", "emulates_records"],
+  ["emulators_records", "emulates_records"],
+  ["emulates_sequences", "emulates_sequences"],
+  ["emulators_sequences", "emulates_sequences"],
 ] as const
 const LEGACY_INDEXES = [
-  ["emulates_records_seq", "mockingbird_records_seq"],
-  ["emulators_records_seq", "mockingbird_records_seq"],
+  ["emulates_records_seq", "emulates_records_seq"],
+  ["emulators_records_seq", "emulates_records_seq"],
 ] as const
 
 const namesOf = (sqlite: SqliteClient, type: "table" | "index"): Set<string> =>
@@ -70,7 +70,7 @@ export const migrateCore = (sqlite: SqliteClient): void => {
       if (!indexes.has(from) || indexes.has(to)) continue
       // The sqlite port accepts ALTER TABLE, not ALTER INDEX.
       sqlite.exec(`DROP INDEX ${from}`)
-      sqlite.exec(`CREATE INDEX ${to} ON mockingbird_records (namespace, collection, seq)`)
+      sqlite.exec(`CREATE INDEX ${to} ON emulates_records (namespace, collection, seq)`)
       indexes.delete(from)
       indexes.add(to)
     }
@@ -80,7 +80,7 @@ export const migrateCore = (sqlite: SqliteClient): void => {
 /** Delete every record and sequence belonging to `namespace`. */
 export const clearNamespace = (sqlite: SqliteClient, namespace: string): void => {
   sqlite.transaction(() => {
-    sqlite.prepare("DELETE FROM mockingbird_records WHERE namespace = ?").run(namespace)
-    sqlite.prepare("DELETE FROM mockingbird_sequences WHERE namespace = ?").run(namespace)
+    sqlite.prepare("DELETE FROM emulates_records WHERE namespace = ?").run(namespace)
+    sqlite.prepare("DELETE FROM emulates_sequences WHERE namespace = ?").run(namespace)
   })
 }

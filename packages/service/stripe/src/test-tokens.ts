@@ -546,8 +546,8 @@ export const HOSTED_PAGE_TEST_CARDS: Array<{
 // Existing stored tokens retain their original behavior. Named token inputs use Stripe's
 // documented cards, while raw-number inputs retain the existing fixtures.
 const TOKEN_ALIASES: ReadonlyMap<string, string> = new Map([
-  ["tok_mockingbird_card_3155", "tok_threeDSecure2Required"],
-  ["tok_mockingbird_card_3220", "tok_authenticationRequired"],
+  ["tok_emulates_card_3155", "tok_threeDSecure2Required"],
+  ["tok_emulates_card_3220", "tok_authenticationRequired"],
   ["tok_threeDSecure2Required", "stripeThreeDSecure2Required"],
   ["tok_authenticationRequired", "tok_threeDSecureRequired"],
   ["tok_visa_chargeDeclinedIncorrectCvc", "tok_chargeDeclinedIncorrectCvc"],

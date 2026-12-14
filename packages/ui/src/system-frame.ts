@@ -33,7 +33,7 @@ export type SystemFrame = {
 }
 
 /** Where the harness keeps each frame surface's last inner path: `{ [id]: path }` as JSON. */
-export const FRAME_PATHS_KEY = "mockingbird.system-harness.frame-paths"
+export const FRAME_PATHS_KEY = "emulates.system-harness.frame-paths"
 
 /** How long a frame surface may take to become ready before its panel shows an error. */
 export const DEFAULT_FRAME_READY_TIMEOUT_MS = 30_000

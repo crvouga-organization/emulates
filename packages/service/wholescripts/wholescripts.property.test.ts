@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import { ParityError, parity } from "@crvouga/mockingbird-parity"
-import { fcParameters } from "@crvouga/mockingbird-testing"
+import { ParityError, parity } from "@crvouga/emulates-parity"
+import { fcParameters } from "@crvouga/emulates-testing"
 import fc from "fast-check"
 import { document, supportedOperationIds, WholescriptsAPI } from "./src/index.js"
 

@@ -9,7 +9,7 @@ import {
   fromBase64,
   type RuntimeOptions,
   type ServiceRuntime,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 import { MosaicAPI, SERVER_ERROR_EFFECT } from "./api.js"
 import { CANCEL_REASONS, LINE_STATUSES, type TestType } from "./catalog.js"
 import { document } from "./generated/openapi.js"
@@ -58,7 +58,7 @@ const PRESETS: Record<string, FaultPreset> = {
 }
 
 const adminError = (status: number, message: string) =>
-  Response.json({ error: { type: "mockingbird_admin", message } }, { status })
+  Response.json({ error: { type: "emulates_admin", message } }, { status })
 
 const stringFields = ["trackingNumber", "courier", "resultFileName", "fileName"] as const
 const dateFields = ["shippedDate", "receivedDate", "estimatedCompletion", "completedDate"] as const

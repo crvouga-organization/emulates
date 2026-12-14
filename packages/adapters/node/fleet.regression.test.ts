@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { mkdtemp, rm, symlink } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { createRuntime } from "@crvouga/mockingbird-service"
+import { createRuntime } from "@crvouga/emulates-service"
 import type { ServeTarget } from "./src/cli.js"
 import { type Fleet, type FleetTarget, startFleet } from "./src/fleet.js"
 
@@ -47,12 +47,12 @@ test("invalid later controls and target resolution fail before any listener (#37
       { services: { first: { port: 0 }, missing: {} } },
       {
         load: async (name) => {
-          if (name === "missing") throw new Error("install @crvouga/mockingbird-service-missing")
+          if (name === "missing") throw new Error("install @crvouga/emulates-service-missing")
           return load(name)
         },
       },
     ),
-  ).rejects.toThrow("install @crvouga/mockingbird-service-missing")
+  ).rejects.toThrow("install @crvouga/emulates-service-missing")
   expect(listens).toBe(0)
 })
 
@@ -94,7 +94,7 @@ test("malformed paths and strict route documents are rejected without mutation (
     ] as const) {
       const response = await call(fleet, path, body)
       expect(response.status).toBe(400)
-      expect(await response.json()).toMatchObject({ error: { type: "mockingbird_admin" } })
+      expect(await response.json()).toMatchObject({ error: { type: "emulates_admin" } })
     }
     const point = await (await call(fleet, "/namespaces/default/snapshots", {})).json()
     expect(
@@ -192,10 +192,10 @@ test("incomplete rollback keeps only the affected namespace fenced (#370)", asyn
     })
     const url = fleet.manifest.services.fixture?.url
     expect(
-      (await fetch(`${url}/`, { headers: { "x-mockingbird-namespace": "alpha" } })).status,
+      (await fetch(`${url}/`, { headers: { "x-emulates-namespace": "alpha" } })).status,
     ).toBe(409)
     expect(
-      (await fetch(`${url}/`, { headers: { "x-mockingbird-namespace": "beta" } })).status,
+      (await fetch(`${url}/`, { headers: { "x-emulates-namespace": "beta" } })).status,
     ).toBe(200)
   } finally {
     await fleet.close()
@@ -212,7 +212,7 @@ test("shutdown attempts every child, rejects failures, and preserves repeated re
         protocol: "redis",
         defaultPort: 0,
         async start() {
-          const clock = (await import("@crvouga/mockingbird-service")).createClock()
+          const clock = (await import("@crvouga/emulates-service")).createClock()
           return {
             protocol: "redis",
             url: "redis://127.0.0.1:1",

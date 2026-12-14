@@ -19,7 +19,7 @@
   },
   "results": [
     {
-      "name": "Mockingbird PostgreSQL",
+      "name": "Emulates PostgreSQL",
       "startupMs": 0.2606790000008914,
       "workloadMs": 4.128466999999546,
       "trials": [

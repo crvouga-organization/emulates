@@ -15,7 +15,7 @@
       "delete": {
         "operationId": "DELETE /calendar/v3/calendars/:calendarId/events/:eventId",
         "summary": "DELETE /calendar/v3/calendars/:calendarId/events/:eventId",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -52,7 +52,7 @@
       "delete": {
         "operationId": "DELETE /gmail/v1/users/:userId/drafts/:id",
         "summary": "DELETE /gmail/v1/users/:userId/drafts/:id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -87,7 +87,7 @@
       "get": {
         "operationId": "GET /gmail/v1/users/:userId/drafts/:id",
         "summary": "GET /gmail/v1/users/:userId/drafts/:id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -122,7 +122,7 @@
       "put": {
         "operationId": "PUT /gmail/v1/users/:userId/drafts/:id",
         "summary": "PUT /gmail/v1/users/:userId/drafts/:id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -159,7 +159,7 @@
       "delete": {
         "operationId": "DELETE /gmail/v1/users/:userId/labels/:id",
         "summary": "DELETE /gmail/v1/users/:userId/labels/:id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -194,7 +194,7 @@
       "get": {
         "operationId": "GET /gmail/v1/users/:userId/labels/:id",
         "summary": "GET /gmail/v1/users/:userId/labels/:id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -229,7 +229,7 @@
       "patch": {
         "operationId": "PATCH /gmail/v1/users/:userId/labels/:id",
         "summary": "PATCH /gmail/v1/users/:userId/labels/:id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -264,7 +264,7 @@
       "put": {
         "operationId": "PUT /gmail/v1/users/:userId/labels/:id",
         "summary": "PUT /gmail/v1/users/:userId/labels/:id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -301,7 +301,7 @@
       "delete": {
         "operationId": "DELETE /gmail/v1/users/:userId/messages/:id",
         "summary": "DELETE /gmail/v1/users/:userId/messages/:id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -336,7 +336,7 @@
       "get": {
         "operationId": "GET /gmail/v1/users/:userId/messages/:id",
         "summary": "GET /gmail/v1/users/:userId/messages/:id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -373,7 +373,7 @@
       "delete": {
         "operationId": "DELETE /gmail/v1/users/:userId/settings/filters/:id",
         "summary": "DELETE /gmail/v1/users/:userId/settings/filters/:id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -410,7 +410,7 @@
       "delete": {
         "operationId": "DELETE /gmail/v1/users/:userId/threads/:id",
         "summary": "DELETE /gmail/v1/users/:userId/threads/:id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -445,7 +445,7 @@
       "get": {
         "operationId": "GET /gmail/v1/users/:userId/threads/:id",
         "summary": "GET /gmail/v1/users/:userId/threads/:id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -482,7 +482,7 @@
       "get": {
         "operationId": "GET /.well-known/openid-configuration",
         "summary": "GET /.well-known/openid-configuration",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -502,7 +502,7 @@
       "get": {
         "operationId": "GET /calendar/v3/calendars/:calendarId/events",
         "summary": "GET /calendar/v3/calendars/:calendarId/events",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -529,7 +529,7 @@
       "post": {
         "operationId": "POST /calendar/v3/calendars/:calendarId/events",
         "summary": "POST /calendar/v3/calendars/:calendarId/events",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -558,7 +558,7 @@
       "get": {
         "operationId": "GET /calendar/v3/users/:userId/calendarList",
         "summary": "GET /calendar/v3/users/:userId/calendarList",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -587,7 +587,7 @@
       "get": {
         "operationId": "GET /discovery/v1/apis/calendar/v3/rest",
         "summary": "GET /discovery/v1/apis/calendar/v3/rest",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -607,7 +607,7 @@
       "get": {
         "operationId": "GET /drive/v3/files",
         "summary": "GET /drive/v3/files",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -625,7 +625,7 @@
       "post": {
         "operationId": "POST /drive/v3/files",
         "summary": "POST /drive/v3/files",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -645,7 +645,7 @@
       "get": {
         "operationId": "GET /drive/v3/files/:fileId",
         "summary": "GET /drive/v3/files/:fileId",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -672,7 +672,7 @@
       "patch": {
         "operationId": "PATCH /drive/v3/files/:fileId",
         "summary": "PATCH /drive/v3/files/:fileId",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -699,7 +699,7 @@
       "put": {
         "operationId": "PUT /drive/v3/files/:fileId",
         "summary": "PUT /drive/v3/files/:fileId",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -728,7 +728,7 @@
       "get": {
         "operationId": "GET /gmail/v1/users/:userId/drafts",
         "summary": "GET /gmail/v1/users/:userId/drafts",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -755,7 +755,7 @@
       "post": {
         "operationId": "POST /gmail/v1/users/:userId/drafts",
         "summary": "POST /gmail/v1/users/:userId/drafts",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -784,7 +784,7 @@
       "get": {
         "operationId": "GET /gmail/v1/users/:userId/history",
         "summary": "GET /gmail/v1/users/:userId/history",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -813,7 +813,7 @@
       "get": {
         "operationId": "GET /gmail/v1/users/:userId/labels",
         "summary": "GET /gmail/v1/users/:userId/labels",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -840,7 +840,7 @@
       "post": {
         "operationId": "POST /gmail/v1/users/:userId/labels",
         "summary": "POST /gmail/v1/users/:userId/labels",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -869,7 +869,7 @@
       "get": {
         "operationId": "GET /gmail/v1/users/:userId/messages",
         "summary": "GET /gmail/v1/users/:userId/messages",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -896,7 +896,7 @@
       "post": {
         "operationId": "POST /gmail/v1/users/:userId/messages",
         "summary": "POST /gmail/v1/users/:userId/messages",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -925,7 +925,7 @@
       "get": {
         "operationId": "GET /gmail/v1/users/:userId/messages/:messageId/attachments/:id",
         "summary": "GET /gmail/v1/users/:userId/messages/:messageId/attachments/:id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -970,7 +970,7 @@
       "get": {
         "operationId": "GET /gmail/v1/users/:userId/settings/filters",
         "summary": "GET /gmail/v1/users/:userId/settings/filters",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -997,7 +997,7 @@
       "post": {
         "operationId": "POST /gmail/v1/users/:userId/settings/filters",
         "summary": "POST /gmail/v1/users/:userId/settings/filters",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1026,7 +1026,7 @@
       "get": {
         "operationId": "GET /gmail/v1/users/:userId/settings/forwardingAddresses",
         "summary": "GET /gmail/v1/users/:userId/settings/forwardingAddresses",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1055,7 +1055,7 @@
       "get": {
         "operationId": "GET /gmail/v1/users/:userId/settings/sendAs",
         "summary": "GET /gmail/v1/users/:userId/settings/sendAs",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1084,7 +1084,7 @@
       "get": {
         "operationId": "GET /gmail/v1/users/:userId/threads",
         "summary": "GET /gmail/v1/users/:userId/threads",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1113,7 +1113,7 @@
       "get": {
         "operationId": "GET /o/oauth2/v2/auth",
         "summary": "GET /o/oauth2/v2/auth",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1133,7 +1133,7 @@
       "get": {
         "operationId": "GET /oauth2/v2/userinfo",
         "summary": "GET /oauth2/v2/userinfo",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1153,7 +1153,7 @@
       "get": {
         "operationId": "GET /oauth2/v3/certs",
         "summary": "GET /oauth2/v3/certs",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1173,7 +1173,7 @@
       "post": {
         "operationId": "POST /calendar/v3/freeBusy",
         "summary": "POST /calendar/v3/freeBusy",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1193,7 +1193,7 @@
       "post": {
         "operationId": "POST /gmail/v1/users/:userId/drafts/send",
         "summary": "POST /gmail/v1/users/:userId/drafts/send",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1222,7 +1222,7 @@
       "post": {
         "operationId": "POST /gmail/v1/users/:userId/messages/:id/modify",
         "summary": "POST /gmail/v1/users/:userId/messages/:id/modify",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1259,7 +1259,7 @@
       "post": {
         "operationId": "POST /gmail/v1/users/:userId/messages/:id/trash",
         "summary": "POST /gmail/v1/users/:userId/messages/:id/trash",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1296,7 +1296,7 @@
       "post": {
         "operationId": "POST /gmail/v1/users/:userId/messages/:id/untrash",
         "summary": "POST /gmail/v1/users/:userId/messages/:id/untrash",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1333,7 +1333,7 @@
       "post": {
         "operationId": "POST /gmail/v1/users/:userId/messages/batchDelete",
         "summary": "POST /gmail/v1/users/:userId/messages/batchDelete",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1362,7 +1362,7 @@
       "post": {
         "operationId": "POST /gmail/v1/users/:userId/messages/batchModify",
         "summary": "POST /gmail/v1/users/:userId/messages/batchModify",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1391,7 +1391,7 @@
       "post": {
         "operationId": "POST /gmail/v1/users/:userId/messages/import",
         "summary": "POST /gmail/v1/users/:userId/messages/import",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1420,7 +1420,7 @@
       "post": {
         "operationId": "POST /gmail/v1/users/:userId/messages/send",
         "summary": "POST /gmail/v1/users/:userId/messages/send",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1449,7 +1449,7 @@
       "post": {
         "operationId": "POST /gmail/v1/users/:userId/stop",
         "summary": "POST /gmail/v1/users/:userId/stop",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1478,7 +1478,7 @@
       "post": {
         "operationId": "POST /gmail/v1/users/:userId/threads/:id/modify",
         "summary": "POST /gmail/v1/users/:userId/threads/:id/modify",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1515,7 +1515,7 @@
       "post": {
         "operationId": "POST /gmail/v1/users/:userId/threads/:id/trash",
         "summary": "POST /gmail/v1/users/:userId/threads/:id/trash",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1552,7 +1552,7 @@
       "post": {
         "operationId": "POST /gmail/v1/users/:userId/threads/:id/untrash",
         "summary": "POST /gmail/v1/users/:userId/threads/:id/untrash",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1589,7 +1589,7 @@
       "post": {
         "operationId": "POST /gmail/v1/users/:userId/watch",
         "summary": "POST /gmail/v1/users/:userId/watch",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1618,7 +1618,7 @@
       "post": {
         "operationId": "POST /o/oauth2/v2/auth/callback",
         "summary": "POST /o/oauth2/v2/auth/callback",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1638,7 +1638,7 @@
       "post": {
         "operationId": "POST /oauth2/revoke",
         "summary": "POST /oauth2/revoke",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1658,7 +1658,7 @@
       "post": {
         "operationId": "POST /oauth2/token",
         "summary": "POST /oauth2/token",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1678,7 +1678,7 @@
       "post": {
         "operationId": "POST /upload/drive/v3/files",
         "summary": "POST /upload/drive/v3/files",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1698,7 +1698,7 @@
       "post": {
         "operationId": "POST /upload/gmail/v1/users/:userId/drafts",
         "summary": "POST /upload/gmail/v1/users/:userId/drafts",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1727,7 +1727,7 @@
       "post": {
         "operationId": "POST /upload/gmail/v1/users/:userId/drafts/send",
         "summary": "POST /upload/gmail/v1/users/:userId/drafts/send",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1756,7 +1756,7 @@
       "post": {
         "operationId": "POST /upload/gmail/v1/users/:userId/messages",
         "summary": "POST /upload/gmail/v1/users/:userId/messages",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1785,7 +1785,7 @@
       "post": {
         "operationId": "POST /upload/gmail/v1/users/:userId/messages/import",
         "summary": "POST /upload/gmail/v1/users/:userId/messages/import",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1814,7 +1814,7 @@
       "post": {
         "operationId": "POST /upload/gmail/v1/users/:userId/messages/send",
         "summary": "POST /upload/gmail/v1/users/:userId/messages/send",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1843,7 +1843,7 @@
       "post": {
         "operationId": "POST /token",
         "summary": "POST /token",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,

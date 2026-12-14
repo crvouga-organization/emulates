@@ -29,7 +29,7 @@ let frames = 0
 
 /** The routes each iframe's fetch shim reaches, keyed by frame. */
 const shims = new Map<string, Shim>()
-Object.assign(globalThis, { __mockingbirdFetch: shims })
+Object.assign(globalThis, { __emulatesFetch: shims })
 
 /**
  * Prepended to every document: routes the page's `fetch` to the emulator when it targets the
@@ -42,7 +42,7 @@ window.fetch=function(input,init){
   if(request.url.indexOf(ORIGIN)!==0)return real(input,init);
   return request.text().then(function(body){
     var headers=[];request.headers.forEach(function(v,k){headers.push([k,v])});
-    return window.parent.__mockingbirdFetch.get(ID)({url:request.url,method:request.method,headers:headers,body:request.method==="GET"||request.method==="HEAD"?null:body});
+    return window.parent.__emulatesFetch.get(ID)({url:request.url,method:request.method,headers:headers,body:request.method==="GET"||request.method==="HEAD"?null:body});
   });
 };})();</script>`
 

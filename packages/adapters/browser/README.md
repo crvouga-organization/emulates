@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-adapter-browser
+# @crvouga/emulates-adapter-browser
 
-> Local emulators. Real API contracts. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on, written in isomorphic TypeScript.
+> Local emulators. Real API contracts. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on, written in isomorphic TypeScript.
 
 Run server-oriented JavaScript in static, browser-local system previews. This adapter supplies a
 shared virtual filesystem and network plus a bundler configuration for Node standard-library
@@ -10,7 +10,7 @@ Native executables and arbitrary server packages cannot all run through JavaScri
 ## Install
 
 ```sh
-npm install @crvouga/mockingbird-adapter-browser esbuild
+npm install @crvouga/emulates-adapter-browser esbuild
 ```
 
 The package ships built JavaScript and TypeScript declarations; no workspace source paths or
@@ -24,7 +24,7 @@ Use its configuration in your esbuild task:
 
 ```ts
 import { build } from "esbuild"
-import { browserRuntimeBuildOptions } from "@crvouga/mockingbird-adapter-browser/build"
+import { browserRuntimeBuildOptions } from "@crvouga/emulates-adapter-browser/build"
 
 await build({
   ...browserRuntimeBuildOptions(),
@@ -39,7 +39,7 @@ await build({
 Your preview entry installs the runtime **before** importing server entrypoints:
 
 ```ts
-import { installBrowserRuntime } from "@crvouga/mockingbird-adapter-browser"
+import { installBrowserRuntime } from "@crvouga/emulates-adapter-browser"
 
 const dispose = installBrowserRuntime()
 const entrypoint = "./system.js"

@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-infisical
+# @crvouga/emulates-service-infisical
 
-> **Infisical emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/infisical).
+> **Infisical emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/infisical).
 
 A **wip** portable Infisical emulator for Universal Auth and the raw-secret surface used by
 `@infisical/sdk` **3.0.91**. Organizations, project environments, folders, permissions, tokens,
@@ -10,14 +10,14 @@ Use synthetic fixtures only.
 ## Install
 
 ```sh
-bun add @crvouga/mockingbird-service-infisical
+bun add @crvouga/emulates-service-infisical
 ```
 
 ## Usage
 
 ```ts
 import { InfisicalSDK } from "@infisical/sdk"
-import { createServer } from "@crvouga/mockingbird-service-infisical/server"
+import { createServer } from "@crvouga/emulates-service-infisical/server"
 
 const emulator = await createServer()
 
@@ -40,7 +40,7 @@ emulator's runtime does not depend on it. A machine identity logs in with Univer
 
 ```ts
 import { InfisicalSDK } from "@infisical/sdk"
-import { createServer } from "@crvouga/mockingbird-service-infisical/server"
+import { createServer } from "@crvouga/emulates-service-infisical/server"
 
 const emulator = await createServer({ adminKey: "fixture-infisical-admin" })
 
@@ -104,7 +104,7 @@ work for seeded sources; import management uses the admin tree control.
 
 ## Admin controls and privacy
 
-Every admin data read/write requires `x-mockingbird-admin-key`. The default is the explicitly
+Every admin data read/write requires `x-emulates-admin-key`. The default is the explicitly
 synthetic `fixture-infisical-admin`; provide your own `adminKey` when sharing a server. An empty
 key is rejected. Standard health, state, Timeline, reset, metrics, requests, faults and namespace
 routes live under `/__admin`; `adminPrefix` relocates the complete reserved tree.
@@ -135,7 +135,7 @@ keep that key outside serialized state. Authentication failure/tampering does no
 contents. Constructor fixtures are sealed synchronously so the initial Timeline checkpoint and
 reset include the whole tree.
 
-Namespaces use `x-mockingbird-namespace`, `/__admin/ns/<name>/…`, or credential mappings set with
+Namespaces use `x-emulates-namespace`, `/__admin/ns/<name>/…`, or credential mappings set with
 `PUT /__admin/credentials`. Machine tokens issued in one namespace cannot authorize another.
 Presets: `rate_limited` (429, Retry-After 1), `missing_version` (404 lookup), `server_error` (500)
 and `network_reset` (connection drop before a write). Pass `count: 1` for a one-shot fault.
@@ -167,7 +167,7 @@ exposes its Collections through `state` plus `sqlite` and `app`. `createRuntime`
 MockSurface and admin controls. Public types include `InfisicalAPIOptions`, `InfisicalRuntime`,
 `InfisicalRuntimeOptions`, `ProjectTree`, `Grant`, `SecretFixture`, `SecretRecord` and `Token`.
 The `/server` entry exports `createServer`, `DEFAULT_PORT` (8811) and `serveTarget`, plus
-`InfisicalServer`, `InfisicalServerOptions`. CLI: `mockingbird-infisical serve --port 8811`.
+`InfisicalServer`, `InfisicalServerOptions`. CLI: `emulates-infisical serve --port 8811`.
 
 ## Deliberately not modelled
 

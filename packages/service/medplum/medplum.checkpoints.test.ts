@@ -3,7 +3,7 @@
  * checkpoint, and everything it wrote reads back as usual.
  */
 import { expect, test } from "bun:test"
-import { CHECKPOINT_HEADER } from "@crvouga/mockingbird-service"
+import { CHECKPOINT_HEADER } from "@crvouga/emulates-service"
 import { createRuntime, DEFAULT_CLIENT_ID, DEFAULT_CLIENT_SECRET } from "./src/index.js"
 
 const BASE = "http://localhost:8103"

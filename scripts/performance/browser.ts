@@ -113,7 +113,7 @@ try {
   }
   const existing = tabs.response.tabs.find(
     (tab) =>
-      tab.title === "Mockingbird browser durability benchmark" &&
+      tab.title === "Emulates browser durability benchmark" &&
       /^http:\/\/127\.0\.0\.1:\d+\/$/.test(tab.url),
   )
   await sc(["browser", "open", url, ...(existing ? ["--tab", existing.id] : []), "--json"])

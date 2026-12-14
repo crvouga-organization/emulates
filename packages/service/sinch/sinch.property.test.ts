@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { ParityError, parity } from "@crvouga/mockingbird-parity"
-import { fcParameters } from "@crvouga/mockingbird-testing"
+import { ParityError, parity } from "@crvouga/emulates-parity"
+import { fcParameters } from "@crvouga/emulates-testing"
 import { document, SinchAPI, supportedOperationIds } from "./src/index.js"
 import { basic, NOW, START, signedHeaders, TOKEN } from "./test/consumer.js"
 

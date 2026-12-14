@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
-import { STANDARD_ADMIN_ROUTES } from "@crvouga/mockingbird-service"
+import { STANDARD_ADMIN_ROUTES } from "@crvouga/emulates-service"
 
 const servicesRoot = join(import.meta.dir, "..")
 const skip = new Set(["core", "sqlite", "postgres", "conformance"])
@@ -22,7 +22,7 @@ const surface = readFileSync(join(import.meta.dir, "src", "surface.ts"), "utf8")
 describe("surface", () => {
   test("every HTTP mock is named in the type proof", () => {
     const missing = httpMocks().filter(
-      (name) => !surface.includes(`@crvouga/mockingbird-service-${name}`),
+      (name) => !surface.includes(`@crvouga/emulates-service-${name}`),
     )
     expect(missing).toEqual([])
   })
@@ -39,7 +39,7 @@ const call = async (
       method,
       headers: {
         "content-type": "application/json",
-        "x-mockingbird-admin-key": "conformance-fixture-admin",
+        "x-emulates-admin-key": "conformance-fixture-admin",
       },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     }),
@@ -79,7 +79,7 @@ for (const adminPrefix of ["/__admin", "/_control/mock"])
 
           const ui = await call(runtime, "GET", `${adminPrefix}/ui`)
           const html = await ui.text()
-          if (ui.status !== 200 || !html.includes("data-mockingbird-admin")) {
+          if (ui.status !== 200 || !html.includes("data-emulates-admin")) {
             failures.push(`${name}: admin ui`)
           }
 
@@ -151,7 +151,7 @@ const sendTo = (
   runtime.fetch(
     new Request(`http://mock.local${path}`, {
       method,
-      headers: { "content-type": "application/json", "x-mockingbird-admin-key": KEY, ...headers },
+      headers: { "content-type": "application/json", "x-emulates-admin-key": KEY, ...headers },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     }),
   )
@@ -186,14 +186,14 @@ test(
         const faulted = await sendTo(runtime, "GET", "/conformance-fault-probe/x")
         expectThat(
           `boot fault fires (${faulted.status})`,
-          faulted.status === 503 && faulted.headers.get("x-mockingbird-fault") === "probe",
+          faulted.status === 503 && faulted.headers.get("x-emulates-fault") === "probe",
         )
 
         // Request headers, in a namespace of their own.
         const scripted = await sendTo(runtime, "GET", "/conformance-header-probe", {
-          "x-mockingbird-namespace": "conformance",
-          "x-mockingbird-time": "2031-06-01T00:00:00Z",
-          "x-mockingbird-fault": "418",
+          "x-emulates-namespace": "conformance",
+          "x-emulates-time": "2031-06-01T00:00:00Z",
+          "x-emulates-fault": "418",
         })
         expectThat(`header fault (${scripted.status})`, scripted.status === 418)
         expectThat(
@@ -204,12 +204,12 @@ test(
         )
         const unkeyed = await runtime.fetch(
           new Request("http://mock.local/conformance-header-probe", {
-            headers: { "x-mockingbird-fault": "418" },
+            headers: { "x-emulates-fault": "418" },
           }),
         )
         expectThat(`control headers need the admin key (${unkeyed.status})`, unkeyed.status === 401)
         const malformed = await sendTo(runtime, "GET", "/conformance-header-probe", {
-          "x-mockingbird-delay": "soon",
+          "x-emulates-delay": "soon",
         })
         expectThat(`a bad control header is a 400 (${malformed.status})`, malformed.status === 400)
 
@@ -222,7 +222,7 @@ test(
         const exported = (await (
           await sendTo(runtime, "GET", "/__admin/snapshots/taken")
         ).json()) as { format?: string; service?: string }
-        expectThat("snapshot exports", exported.format === "mockingbird.snapshot/v1")
+        expectThat("snapshot exports", exported.format === "emulates.snapshot/v1")
         const changed = await controls()
         await sendTo(runtime, "DELETE", "/__admin/controls")
         expectThat("DELETE /controls returns to boot", (await controls()).latency?.delayMs === 5)

@@ -19,7 +19,7 @@
     "/order": {
       "post": {
         "operationId": "CreateOrder",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -185,7 +185,7 @@
     "/order/{id}/status": {
       "put": {
         "operationId": "UpdateOrderStatus",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -229,7 +229,7 @@
             "required": true,
             "schema": {
               "type": "string",
-              "x-mockingbird-resource-ref": {
+              "x-emulates-resource-ref": {
                 "type": "order",
                 "missing": "missing"
               }
@@ -336,7 +336,7 @@
             "properties": {
               "orderId": {
                 "type": "string",
-                "x-mockingbird-resource": {
+                "x-emulates-resource": {
                   "type": "order",
                   "identity": true
                 }

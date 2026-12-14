@@ -15,7 +15,7 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { formatDifference, structuralDiff } from "@crvouga/mockingbird-canonicalize"
+import { formatDifference, structuralDiff } from "@crvouga/emulates-canonicalize"
 import { createServer } from "../src/server.js"
 import { normalize, runScenario, SCENARIO_NAMES, type Transcript } from "./scenarios.js"
 

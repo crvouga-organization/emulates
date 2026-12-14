@@ -1,4 +1,4 @@
-import type { FetchAPI } from "@crvouga/mockingbird-core"
+import type { FetchAPI } from "@crvouga/emulates-core"
 import {
   ADMIN_PREFIX,
   type APIOptions,
@@ -17,8 +17,8 @@ import {
   requestFingerprint,
   type Service,
   toBase64,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import type { Hono } from "hono"
 import { document, type SupportedOperationId } from "./generated/openapi.js"
 import {
@@ -45,8 +45,8 @@ import {
   type TeamRecord,
 } from "./state.js"
 
-export type { FetchAPI } from "@crvouga/mockingbird-core"
-export type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+export type { FetchAPI } from "@crvouga/emulates-core"
+export type { SqliteClient } from "@crvouga/emulates-sqlite"
 export type { OperationId, SupportedOperationId } from "./generated/openapi.js"
 export { document, operationIds, supportedOperationIds } from "./generated/openapi.js"
 export type { Query } from "./query.js"
@@ -340,7 +340,7 @@ export class IntercomAPI implements FetchAPI {
         jsonRes(200, {
           type: "admin",
           id: "1000000",
-          name: "Mockingbird API",
+          name: "Emulates API",
           email: "api@mock.intercom.local",
           email_verified: true,
           has_inbox_seat: false,
@@ -348,7 +348,7 @@ export class IntercomAPI implements FetchAPI {
           app: {
             type: "app",
             id_code: this.state.workspaceId,
-            name: "Mockingbird",
+            name: "Emulates",
             created_at: 1_600_000_000,
             secure: false,
             identity_verification: false,

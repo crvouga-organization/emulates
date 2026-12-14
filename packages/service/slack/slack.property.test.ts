@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import { ParityError, parity } from "@crvouga/mockingbird-parity"
-import { fcParameters } from "@crvouga/mockingbird-testing"
+import { ParityError, parity } from "@crvouga/emulates-parity"
+import { fcParameters } from "@crvouga/emulates-testing"
 import fc from "fast-check"
 import { document, SlackAPI } from "./src/index.js"
 import { nativeOperationIds as supportedOperationIds } from "./src/native-operations.js"

@@ -11,8 +11,8 @@ import {
   type ServiceRuntime,
   signers,
   type WebhookHub,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { document } from "./generated/openapi.js"
 import {
   apiKeyCredential,
@@ -108,7 +108,7 @@ export type OdxRuntime = ServiceRuntime<OdxAPI> & { readonly webhooks: WebhookHu
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
 const adminError = (status: number, message: string) =>
-  json(status, { error: { type: "mockingbird_admin", message } })
+  json(status, { error: { type: "emulates_admin", message } })
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
@@ -153,7 +153,7 @@ const adminRoutes = (runtime: ServiceRuntime<OdxAPI>): AdminRoutes => ({
 })
 
 /**
- * The ODX mock with Mockingbird's full service contract: `/__admin/health`, `/__admin/*`, namespaces
+ * The ODX mock with Emulates's full service contract: `/__admin/health`, `/__admin/*`, namespaces
  * by header, by `/__admin/ns/<name>` path prefix, or by `ApiKey`
  * (`PUT /__admin/credentials {"credentials": {"<OPTIMAL_API_KEY>": "<namespace>"}}`), clock
  * control, fault presets, signed PatientTest webhooks and a request journal.

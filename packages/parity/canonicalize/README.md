@@ -1,16 +1,16 @@
-# @crvouga/mockingbird-canonicalize
+# @crvouga/emulates-canonicalize
 
-> **Internal package — not published to npm.** Mockingbird publishes only its emulator services (`@crvouga/mockingbird-service-*`), which bundle this code. It is documented here for contributors to this repo.
+> **Internal package — not published to npm.** Emulates publishes only its emulator services (`@crvouga/emulates-service-*`), which bundle this code. It is documented here for contributors to this repo.
 
-Strict, provider-neutral canonicalization of HTTP exchanges for differential comparison. It rewrites resource ids to symbolic tokens (`resource:customer:1`), collapses fields the spec marks volatile (`volatile:timestamp:integer`), keeps only declared parity headers, and reports a strict structural diff. You only need this directly if you are building your own differential runner — [`@crvouga/mockingbird-parity`](https://www.npmjs.com/package/@crvouga/mockingbird-parity) uses it for you.
+Strict, provider-neutral canonicalization of HTTP exchanges for differential comparison. It rewrites resource ids to symbolic tokens (`resource:customer:1`), collapses fields the spec marks volatile (`volatile:timestamp:integer`), keeps only declared parity headers, and reports a strict structural diff. You only need this directly if you are building your own differential runner — [`@crvouga/emulates-parity`](https://www.npmjs.com/package/@crvouga/emulates-parity) uses it for you.
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-canonicalize
+npm install -D @crvouga/emulates-canonicalize
 ```
 
-ESM only, Node >= 22 or Bun >= 1.2. Exchanges carry bodies decoded by `readBody` from [`@crvouga/mockingbird-http-codec`](https://www.npmjs.com/package/@crvouga/mockingbird-http-codec).
+ESM only, Node >= 22 or Bun >= 1.2. Exchanges carry bodies decoded by `readBody` from [`@crvouga/emulates-http-codec`](https://www.npmjs.com/package/@crvouga/emulates-http-codec).
 
 ## Usage
 
@@ -21,16 +21,16 @@ import {
   type Exchange,
   formatDifference,
   structuralDiff,
-} from "@crvouga/mockingbird-canonicalize"
-import { ResourceTable, type Side } from "@crvouga/mockingbird-model"
-import { parseOpenAPIDocument, type SchemaObject } from "@crvouga/mockingbird-openapi"
+} from "@crvouga/emulates-canonicalize"
+import { ResourceTable, type Side } from "@crvouga/emulates-model"
+import { parseOpenAPIDocument, type SchemaObject } from "@crvouga/emulates-openapi"
 
 const document = parseOpenAPIDocument({ openapi: "3.1.0", info: { title: "t", version: "1" }, paths: {} })
 const schema: SchemaObject = {
   type: "object",
   properties: {
-    id: { type: "string", "x-mockingbird-resource": { type: "customer", identity: true } },
-    created: { type: "integer", "x-mockingbird-volatile": { kind: "timestamp" } },
+    id: { type: "string", "x-emulates-resource": { type: "customer", identity: true } },
+    created: { type: "integer", "x-emulates-volatile": { kind: "timestamp" } },
     url: { type: "string" },
     balance: { type: "integer" },
   },
@@ -75,14 +75,14 @@ for (const difference of differences) console.log(formatDifference(difference))
 | `formatDifference` | `(difference, labels = ["real", "mock"]) => string` | One line such as `$.body.value.balance: real=0 mock=1`. |
 | `formatPath` | `(path: JsonPath) => string` | `$`, `$.a[0].b`. |
 
-`CanonicalizeOptions`: `document`, `schema` (response schema for this status/media type; without one every value is compared strictly), `parityHeaders` (lower-cased header names that take part — see `x-mockingbird-parity-header` / `parityHeaders()` in `@crvouga/mockingbird-openapi-metadata`), `side` (`"real" | "mock"`), `table` (`ResourceTable`).
+`CanonicalizeOptions`: `document`, `schema` (response schema for this status/media type; without one every value is compared strictly), `parityHeaders` (lower-cased header names that take part — see `x-emulates-parity-header` / `parityHeaders()` in `@crvouga/emulates-openapi-metadata`), `side` (`"real" | "mock"`), `table` (`ResourceTable`).
 
 Exported types: `Exchange` (`{ status; headers (lower-cased); body: DecodedBody }`), `CanonicalExchange`, `CanonicalBody` (`empty | json | form | text | bytes | invalid`), `CanonicalizeOptions`, `DiscoveredIdentity` (`{ path; type; real; mock }`), `Difference` (`type | value | length | missing-left | missing-right`, each with a `path`).
 
 ## Related
 
-- [`@crvouga/mockingbird-model`](https://www.npmjs.com/package/@crvouga/mockingbird-model) — `ResourceTable`.
-- [`@crvouga/mockingbird-openapi-metadata`](https://www.npmjs.com/package/@crvouga/mockingbird-openapi-metadata) — the `x-mockingbird-resource` / `x-mockingbird-volatile` annotations this reads.
-- [`@crvouga/mockingbird-parity`](https://www.npmjs.com/package/@crvouga/mockingbird-parity) — the runner.
+- [`@crvouga/emulates-model`](https://www.npmjs.com/package/@crvouga/emulates-model) — `ResourceTable`.
+- [`@crvouga/emulates-openapi-metadata`](https://www.npmjs.com/package/@crvouga/emulates-openapi-metadata) — the `x-emulates-resource` / `x-emulates-volatile` annotations this reads.
+- [`@crvouga/emulates-parity`](https://www.npmjs.com/package/@crvouga/emulates-parity) — the runner.
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga/emulates).

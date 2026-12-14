@@ -2,7 +2,7 @@
  * A Cognito user pool in the browser, and the admin calls the hosted-UI stories make to put it in
  * the state a page shows: an app client with its callback URL, and the pool's users.
  */
-import { createRuntime } from "@crvouga/mockingbird-service-cognito"
+import { createRuntime } from "@crvouga/emulates-service-cognito"
 import { CALLBACK, query } from "../oauth/browser.js"
 
 /** The origin the emulator believes it is served from (the pool's hosted-UI domain). */

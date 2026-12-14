@@ -113,7 +113,7 @@ export function graphqlRoutes({ app, store }: RouteContext) {
             return {
               reviewThreads: connection(gh.reviewThreads.findBy("repo_id", repo.id).filter((row) => row.pull_number === number).map(thread)),
               commits({ last }: { last: number }) {
-                if (last !== 1) throw new Error("Mockingbird supports only commits(last: 1)");
+                if (last !== 1) throw new Error("Emulates supports only commits(last: 1)");
                 return { nodes: [{ commit: commit(pull.head_sha) }] };
               },
             };

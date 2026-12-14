@@ -1,4 +1,4 @@
-import { jsonResponse, type OperationHandler } from "@crvouga/mockingbird-service"
+import { jsonResponse, type OperationHandler } from "@crvouga/emulates-service"
 import { invalidRequest, resourceMissing } from "./errors.js"
 import { requestScope, type Services } from "./internal.js"
 import { listLimit, matchesCreated } from "./list.js"

@@ -20,7 +20,7 @@ test.each(["default", "branch"])(
       headers: {
         "X-Open-Wearables-API-Key": "open_wearables_test",
         "content-type": "application/json",
-        "x-mockingbird-namespace": namespace,
+        "x-emulates-namespace": namespace,
       },
       body: JSON.stringify({ external_user_id: "browser-fixture" }),
     })

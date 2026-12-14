@@ -1,7 +1,7 @@
 import { homedir } from "node:os"
 import { join } from "node:path"
 
-export const state = join(homedir(), ".local/state/mockingbird-awareness")
+export const state = join(homedir(), ".local/state/emulates-awareness")
 
 type Observation = {
   repo: string

@@ -1,19 +1,19 @@
-# @crvouga/mockingbird-service-clerk
+# @crvouga/emulates-service-clerk
 
-> **Clerk emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/clerk).
+> **Clerk emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/clerk).
 
-OIDC discovery, JWKS, OAuth authorize/token/userinfo, users, email addresses, organizations, memberships, invitations, sessions. Runs through Mockingbird's portable Fetch runtime with SQLite persistence, namespaces, checkpoints, faults and admin controls.
+OIDC discovery, JWKS, OAuth authorize/token/userinfo, users, email addresses, organizations, memberships, invitations, sessions. Runs through Emulates's portable Fetch runtime with SQLite persistence, namespaces, checkpoints, faults and admin controls.
 
 ## Install
 
 ```sh
-npm install @crvouga/mockingbird-service-clerk
+npm install @crvouga/emulates-service-clerk
 ```
 
 ## Usage
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-clerk/server"
+import { createServer } from "@crvouga/emulates-service-clerk/server"
 
 const server = await createServer({ seed: 1 })
 

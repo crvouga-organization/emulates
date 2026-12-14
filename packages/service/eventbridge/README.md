@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-eventbridge
+# @crvouga/emulates-service-eventbridge
 
-> **AWS EventBridge emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/eventbridge).
+> **AWS EventBridge emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/eventbridge).
 
 WIP AWS EventBridge control-plane discovery. Seeded rule and target reads use AWS JSON 1.1;
 no containers or infrastructure are executed. Follows the official
@@ -10,13 +10,13 @@ and [common errors](https://docs.aws.amazon.com/eventbridge/latest/APIReference/
 
 ## Install
 
-`bun add @crvouga/mockingbird-service-eventbridge`
+`bun add @crvouga/emulates-service-eventbridge`
 
 ## Usage
 
 ```ts
 import { EventBridgeClient, ListRulesCommand } from "@aws-sdk/client-eventbridge"
-import { createServer } from "@crvouga/mockingbird-service-eventbridge/server"
+import { createServer } from "@crvouga/emulates-service-eventbridge/server"
 
 // Test setup: seed a rule, then point the EventBridge client your application already uses
 // at the emulator.
@@ -36,7 +36,7 @@ const { Rules } = await eventBridge.send(new ListRulesCommand({ NamePrefix: "nig
 await server.close()
 ```
 
-CLI: `mockingbird-eventbridge serve --port 12128`. Set your client factory's endpoint_url
+CLI: `emulates-eventbridge serve --port 12128`. Set your client factory's endpoint_url
 or AWS_ENDPOINT_URL_EVENTBRIDGE to that URL. The default instance has no rules.
 POST / dispatches X-Amz-Target AWSEvents.ListRules and AWSEvents.ListTargetsByRule.
 NamePrefix filters names; Limit (1–100) and NextToken paginate rules and targets.
@@ -51,7 +51,7 @@ The default bus always exists. Rule.EventBusName defaults to default.
 Target objects, including TaskDefinitionArn and awsvpcConfiguration, round-trip without execution.
 State collections: rules, buses, cursors and initialization marker.
 Shared /__admin provides health, state, reset, Timeline checkpoints, clock, journal, metrics and UI.
-Namespaces work via x-mockingbird-namespace, /__admin/ns/name and SigV4 access-key mappings
+Namespaces work via x-emulates-namespace, /__admin/ns/name and SigV4 access-key mappings
 set with PUT /__admin/credentials. No cryptographic signature or IAM evaluation is performed.
 The journal records metadata, not request bodies or credentials.
 

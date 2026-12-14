@@ -7,7 +7,7 @@ import {
   type MockControls,
   type RequestLog,
   type ServiceRuntime,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 import { document } from "./generated/openapi.js"
 import {
   type ConsentMode,
@@ -80,7 +80,7 @@ export type PolarRuntime = ServiceRuntime<PolarAPI>
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
 const adminError = (status: number, message: string) =>
-  json(status, { error: { type: "mockingbird_admin", message } })
+  json(status, { error: { type: "emulates_admin", message } })
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 const CONSENT_MODES: readonly ConsentMode[] = ["approve", "deny", "error"]
@@ -153,7 +153,7 @@ const adminRoutes = (runtime: ServiceRuntime<PolarAPI>): AdminRoutes => ({
 })
 
 /**
- * The Polar AccessLink mock with Mockingbird's full service contract: `/__admin/health`,
+ * The Polar AccessLink mock with Emulates's full service contract: `/__admin/health`,
  * `/__admin/*`, namespaces by header, by `/__admin/ns/<name>` path prefix or by bearer token,
  * clock control (the 30-day exercise window follows it), fault presets and a request journal.
  */

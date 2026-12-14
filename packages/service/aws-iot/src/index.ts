@@ -1,4 +1,4 @@
-import type { FetchAPI } from "@crvouga/mockingbird-core"
+import type { FetchAPI } from "@crvouga/emulates-core"
 import {
   type AuthorizeRequest,
   Broker,
@@ -10,7 +10,7 @@ import {
   type Properties,
   ReasonCode,
   utf8Length,
-} from "@crvouga/mockingbird-mqtt-broker"
+} from "@crvouga/emulates-mqtt-broker"
 import {
   type APIOptions,
   bootSqlite,
@@ -22,8 +22,8 @@ import {
   type Service,
   sigV4AccessKeyId,
   toBase64,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { document, type SupportedOperationId } from "./generated/openapi.js"
 import {
   type IotAction,
@@ -35,7 +35,7 @@ import {
 import { parseAuthorization, verifySigV4 } from "./sigv4.js"
 import { AwsIotState, type SettingsPatch } from "./state.js"
 
-export type { FetchAPI } from "@crvouga/mockingbird-core"
+export type { FetchAPI } from "@crvouga/emulates-core"
 export type {
   Broker,
   ClientInfo,
@@ -44,9 +44,9 @@ export type {
   SubscriptionRecord,
   Transport,
   TransportInfo,
-} from "@crvouga/mockingbird-mqtt-broker"
-export { ReasonCode } from "@crvouga/mockingbird-mqtt-broker"
-export type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-mqtt-broker"
+export { ReasonCode } from "@crvouga/emulates-mqtt-broker"
+export type { SqliteClient } from "@crvouga/emulates-sqlite"
 export type { OperationId, SupportedOperationId } from "./generated/openapi.js"
 export { document, operationIds, supportedOperationIds } from "./generated/openapi.js"
 export type { IotAction, PolicyContext, PolicyDocument, PolicyStatement } from "./policy.js"
@@ -312,7 +312,7 @@ export class AwsIotAPI implements FetchAPI {
               clientId: request.clientId,
             },
           },
-          connectionMetadata: { id: `mockingbird-connection-${this.connections}` },
+          connectionMetadata: { id: `emulates-connection-${this.connections}` },
         })
       } catch {
         // "If failures occur during custom authentication, AWS IoT Core terminates the connection."
@@ -388,7 +388,7 @@ export class AwsIotAPI implements FetchAPI {
         "x-amzn-errortype": type,
         "x-amzn-requestid": traceId,
         // Why the emulator refused, for a suite's diagnostics. AWS sends no such header.
-        ...(reason !== undefined ? { "x-mockingbird-reason": reason } : {}),
+        ...(reason !== undefined ? { "x-emulates-reason": reason } : {}),
       },
     })
   }

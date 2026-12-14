@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http"
 import { Readable } from "node:stream"
-import type { FetchAPI } from "@crvouga/mockingbird-core"
+import type { FetchAPI } from "@crvouga/emulates-core"
 
 /** Limits apply incrementally, including chunked uploads. Bodies reach fetch as a stream. */
 export type NodeServeOptions = {
@@ -32,7 +32,7 @@ export const serve = async (api: FetchAPI, options: NodeServeOptions = {}): Prom
     const fail = (status: number, message: string) => {
       if (!res.headersSent && !res.destroyed) {
         res.writeHead(status, { "content-type": "application/json", connection: "close" })
-        res.end(JSON.stringify({ error: { type: "mockingbird_transport", message } }))
+        res.end(JSON.stringify({ error: { type: "emulates_transport", message } }))
       }
       abort()
     }
@@ -113,7 +113,7 @@ export const serve = async (api: FetchAPI, options: NodeServeOptions = {}): Prom
       }
       if (!aborted.signal.aborted) res.end()
     } catch (error) {
-      if ((error as { code?: string }).code === "MOCKINGBIRD_DROP") req.socket.destroy()
+      if ((error as { code?: string }).code === "EMULATES_DROP") req.socket.destroy()
       else if (!aborted.signal.aborted && !res.destroyed) {
         if (res.headersSent) res.destroy()
         else {
@@ -121,7 +121,7 @@ export const serve = async (api: FetchAPI, options: NodeServeOptions = {}): Prom
           res.end(
             JSON.stringify({
               error: {
-                type: "mockingbird_internal",
+                type: "emulates_internal",
                 message: error instanceof Error ? error.message : String(error),
               },
             }),

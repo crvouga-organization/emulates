@@ -8,7 +8,7 @@ paths:
   /fal-ai/nano-banana-pro:
     post:
       operationId: Nano
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -54,7 +54,7 @@ paths:
   /fal-ai/flux-2-pro:
     post:
       operationId: Flux
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -100,7 +100,7 @@ paths:
   /fal-ai/kling-video/v3/pro/text-to-video:
     post:
       operationId: Kling
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -151,7 +151,7 @@ paths:
   "/fal-ai/{model}/requests/{id}/status":
     get:
       operationId: Status
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -191,7 +191,7 @@ paths:
   "/fal-ai/{model}/requests/{id}":
     get:
       operationId: Result
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -231,7 +231,7 @@ paths:
   "/assets/{id}":
     get:
       operationId: Asset
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false

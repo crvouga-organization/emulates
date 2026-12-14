@@ -1,5 +1,5 @@
 /**
- * The `mockingbird-preview` commands for the asset preflight (`check`) and for previews hosted
+ * The `emulates-preview` commands for the asset preflight (`check`) and for previews hosted
  * somewhere other than a Cloudflare Worker (`host-deploy`, `host-status`, `host-exists`,
  * `host-remove` with `--hosting vercel`). Bun / Node only.
  */
@@ -216,10 +216,10 @@ export const HOSTING_COMMANDS: Record<
   "host-remove": hostRemove,
 }
 
-export const HOSTING_COMMANDS_USAGE = `  mockingbird-preview check --outdir <dir> [--hosting cloudflare|vercel] [--max-file-mib <n>]
+export const HOSTING_COMMANDS_USAGE = `  emulates-preview check --outdir <dir> [--hosting cloudflare|vercel] [--max-file-mib <n>]
     [--max-files <n>] [--split]
-  mockingbird-preview host-deploy --hosting vercel --name <preview> --outdir <dir> [--domain <d>]
+  emulates-preview host-deploy --hosting vercel --name <preview> --outdir <dir> [--domain <d>]
     [--version <sha>] [--pr <n> --pr-url <url>] [--max-file-mib <n>] [--max-files <n>]
-  mockingbird-preview host-status --hosting vercel --name <preview> --values <json> [--domain <d>]
-  mockingbird-preview host-exists --hosting vercel --name <preview> [--domain <d>]
-  mockingbird-preview host-remove --hosting vercel --name <preview> [--domain <d>]`
+  emulates-preview host-status --hosting vercel --name <preview> --values <json> [--domain <d>]
+  emulates-preview host-exists --hosting vercel --name <preview> [--domain <d>]
+  emulates-preview host-remove --hosting vercel --name <preview> [--domain <d>]`

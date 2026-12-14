@@ -10,13 +10,13 @@ function arg(name) {
   const index = args.indexOf(name)
   return index < 0 ? undefined : args[index + 1]
 }
-const directory = process.env.MOCKINGBIRD_AGY_DIR
+const directory = process.env.EMULATES_AGY_DIR
 if (
   !directory ||
   arg("--input-format") !== "stream-json" ||
   arg("--output-format") !== "stream-json"
 ) {
-  throw new Error("Expected MOCKINGBIRD_AGY_DIR and stream-json input and output")
+  throw new Error("Expected EMULATES_AGY_DIR and stream-json input and output")
 }
 const config = JSON.parse(readFileSync(join(directory, "fixture.json"), "utf8"))
 const model = arg("--model") ?? "default"

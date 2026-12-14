@@ -9,7 +9,7 @@
  *   2. typechecks an import of every subpath with `moduleResolution: nodenext`,
  *   3. typechecks every ```ts example in every shipped README.md (the docs agents copy from),
  *   4. runs every `bin` with `--help`,
- *   5. boots every service that ships `./server` from one `mockingbird.json` through a
+ *   5. boots every service that ships `./server` from one `emulates.json` through a
  *      single service's CLI (`serve --config`), and probes each one's `/__admin/health`.
  * Catches what per-package checks cannot: a published package depending on an unpublished
  * one, a runtime import missing from `dependencies`, a private helper left out of a
@@ -173,11 +173,11 @@ type Manifest = {
   exports?: Record<string, unknown>
   version?: string
   bin?: string | Record<string, string>
-  mockingbird?: { layer?: string }
+  emulates?: { layer?: string }
 }
 
 const pkgs = discoverPackages().filter((p) => p.isPublic)
-const work = mkdtempSync(join(tmpdir(), "mockingbird-consumer-"))
+const work = mkdtempSync(join(tmpdir(), "emulates-consumer-"))
 const tarballs = join(work, "tarballs")
 const app = join(work, "app")
 const originals = new Map<string, string>()
@@ -224,7 +224,7 @@ try {
     "@types/bun": "1.4.0",
     ...README_SDKS,
   }
-  // An entry point that imports a peer (e.g. `@crvouga/mockingbird-ui/react` → `@heroui/react`)
+  // An entry point that imports a peer (e.g. `@crvouga/emulates-ui/react` → `@heroui/react`)
   // only works in a project that installs it, so install every declared peer, as its user would.
   const peers = consumerPeerDependencies(
     packedManifests,
@@ -237,7 +237,7 @@ try {
     join(app, "package.json"),
     JSON.stringify(
       {
-        name: "mockingbird-consumer-smoke",
+        name: "emulates-consumer-smoke",
         private: true,
         type: "module",
         dependencies: { ...peers, ...overrides },
@@ -374,9 +374,9 @@ async function serveConfigSmoke(app: string, names: string[]): Promise<void> {
   // Emulator services only: tools such as the notification harness also export `./server`.
   const servers = names.filter((name) => {
     const manifest = manifests.get(name)
-    return manifest?.mockingbird?.layer === "service" && "./server" in (manifest.exports ?? {})
+    return manifest?.emulates?.layer === "service" && "./server" in (manifest.exports ?? {})
   })
-  const services = servers.map((name) => name.replace("@crvouga/mockingbird-service-", ""))
+  const services = servers.map((name) => name.replace("@crvouga/emulates-service-", ""))
   const [launcher] = servers
   if (launcher === undefined) return
   // Run the bin's entry with node directly: `npx` would spawn it as a grandchild, which
@@ -385,7 +385,7 @@ async function serveConfigSmoke(app: string, names: string[]): Promise<void> {
   const entry = typeof bin === "string" ? bin : Object.values(bin ?? {})[0]
   if (entry === undefined) throw new Error(`${launcher} declares no bin to serve with`)
   writeFileSync(
-    join(app, "mockingbird.json"),
+    join(app, "emulates.json"),
     JSON.stringify({
       log: "off",
       services: Object.fromEntries(services.map((s) => [s, { port: 0 }])),
@@ -398,7 +398,7 @@ async function serveConfigSmoke(app: string, names: string[]): Promise<void> {
       join(app, "node_modules", launcher, entry),
       "serve",
       "--config",
-      "mockingbird.json",
+      "emulates.json",
       "--ready-json",
     ],
     { cwd: app, stdout: "pipe", stderr: "pipe", stdin: "ignore" },

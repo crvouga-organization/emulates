@@ -2,7 +2,7 @@
 import { createServer } from "../src/server.js"
 import type { Target } from "./client.js"
 
-export const ORACLE_CREDENTIALS = { accessKey: "mockingbird", secretKey: "mockingbird-secret" }
+export const ORACLE_CREDENTIALS = { accessKey: "emulates", secretKey: "emulates-secret" }
 export const ORACLE_REGION = "us-east-1"
 
 export const startEmulator = async () => {

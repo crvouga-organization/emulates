@@ -253,7 +253,7 @@ describe("the admin controls guide is easy to find a control in", () => {
       expect([route, routes.has(route)]).toEqual([route, true])
     }
     const headers = new Set<string>(Object.values(CONTROL_HEADERS))
-    for (const [header] of section.matchAll(/x-mockingbird-[a-z-]+/g))
+    for (const [header] of section.matchAll(/x-emulates-[a-z-]+/g))
       expect([header, headers.has(header)]).toEqual([header, true])
     expect(read("README.md")).toContain("## Admin controls")
   })
@@ -429,7 +429,7 @@ describe("the examples in the guide and on the landing page run as written", () 
     })
     const runtime = mock()
     const answer = await send(runtime, "POST", "/v1/notes", { body: { text: "a" }, headers })
-    expect([answer.status, answer.headers.get("x-mockingbird")]).toEqual([
+    expect([answer.status, answer.headers.get("x-emulates")]).toEqual([
       503,
       expect.stringContaining("ns=worker-3"),
     ])

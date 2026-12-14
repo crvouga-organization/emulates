@@ -3,9 +3,9 @@ import {
   type Fleet,
   type FleetDashboardStarter,
   type FleetOptions,
-  type MockingbirdConfig,
+  type EmulatesConfig,
   startFleet as start,
-} from "@crvouga/mockingbird-adapter-node"
+} from "@crvouga/emulates-adapter-node"
 import { dashboardOptions, type FleetDashboardOptions, fleetDashboard } from "./dashboard.js"
 
 export type FleetStartOptions = Omit<FleetOptions, "dashboard"> & {
@@ -21,7 +21,7 @@ export type FleetStartOptions = Omit<FleetOptions, "dashboard"> & {
  * dashboard too when one is asked for (`dashboard`, here or in the configuration).
  */
 export async function startFleet(
-  config: MockingbirdConfig,
+  config: EmulatesConfig,
   options: FleetStartOptions,
 ): Promise<Fleet> {
   const { dashboard, ...rest } = options

@@ -65,17 +65,17 @@ describe("externally driven runtime clocks (#1018)", () => {
     runtime.snapshots.create({ name: "kept" })
     const snapshots = runtime.snapshots.list()
     for (const [header, value] of [
-      ["x-mockingbird-time", "2031-01-01T00:00:00Z"],
-      ["x-mockingbird-advance", "1h"],
-      ["x-mockingbird-virtual-time", "true"],
+      ["x-emulates-time", "2031-01-01T00:00:00Z"],
+      ["x-emulates-advance", "1h"],
+      ["x-emulates-virtual-time", "true"],
     ] as const) {
       for (const reset of [false, true]) {
         const response = await send(runtime, "GET", "/v1/notes", {
           headers: {
             [header]: value,
-            "x-mockingbird-seed": "99",
-            "x-mockingbird-snapshot": "changed",
-            ...(reset ? { "x-mockingbird-reset": "true" } : {}),
+            "x-emulates-seed": "99",
+            "x-emulates-snapshot": "changed",
+            ...(reset ? { "x-emulates-reset": "true" } : {}),
           },
         })
         expect(response.status).toBe(400)
@@ -95,7 +95,7 @@ describe("externally driven runtime clocks (#1018)", () => {
     await create(runtime, "kept")
     const snapshot = runtime.snapshots.import(document)
     const response = await send(runtime, "GET", "/v1/notes", {
-      headers: { "x-mockingbird-restore": snapshot.id, "x-mockingbird-seed": "99" },
+      headers: { "x-emulates-restore": snapshot.id, "x-emulates-seed": "99" },
     })
     expect(response.status).toBe(400)
     expect(await response.text()).toContain("clock is externally driven")

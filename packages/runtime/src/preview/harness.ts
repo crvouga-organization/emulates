@@ -1,4 +1,4 @@
-import { listenPreview } from "@crvouga/mockingbird-preview/node"
+import { listenPreview } from "@crvouga/emulates-preview/node"
 import type { WebFetch } from "./types.js"
 
 /** Keep the original logical-origin routing while using the shared HTTP adapter. */

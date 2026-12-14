@@ -19,7 +19,7 @@ function setup() {
       method,
       headers: {
         "content-type": "application/json",
-        ...(namespace ? { "x-mockingbird-namespace": namespace } : {}),
+        ...(namespace ? { "x-emulates-namespace": namespace } : {}),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
@@ -30,7 +30,7 @@ function setup() {
         "content-type": "application/x-amz-json-1.1",
         "x-amz-target": `AWSCognitoIdentityProviderService.${target}`,
         authorization: "AWS4-HMAC-SHA256 Credential=fixture/x",
-        ...(namespace ? { "x-mockingbird-namespace": namespace } : {}),
+        ...(namespace ? { "x-emulates-namespace": namespace } : {}),
       },
       body: JSON.stringify(body),
     })

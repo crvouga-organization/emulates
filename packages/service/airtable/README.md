@@ -1,17 +1,17 @@
-# @crvouga/mockingbird-service-airtable
+# @crvouga/emulates-service-airtable
 
-> **Airtable emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/airtable).
+> **Airtable emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/airtable).
 
 WIP Airtable OAuth and forms-integration emulator. Only synthetic fixtures belong here.
 
 ## Install
 
-`bun add @crvouga/mockingbird-service-airtable`
+`bun add @crvouga/emulates-service-airtable`
 
 ## Usage
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-airtable/server"
+import { createServer } from "@crvouga/emulates-service-airtable/server"
 
 const server = await createServer()
 
@@ -25,7 +25,7 @@ console.log(bases.map((base) => base.id)) // ["appMockBase"]
 await server.close()
 ```
 
-Run `mockingbird-airtable serve --port 12130`. Inject its origin for both the API and OAuth origin in the optional integration; consumer endpoint wiring is separate.
+Run `emulates-airtable serve --port 12130`. Inject its origin for both the API and OAuth origin in the optional integration; consumer endpoint wiring is separate.
 
 ## Surface and state
 

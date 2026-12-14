@@ -53,7 +53,7 @@ describe("Cognito namespace identity and portable signing state", () => {
     const runtime = createRuntime({ users: [user], poolId, clientId })
     for (const carrier of ["path", "header"]) {
       const prefix = carrier === "path" ? "/__admin/ns/beta" : ""
-      const headers = carrier === "header" ? { "x-mockingbird-namespace": "beta" } : {}
+      const headers = carrier === "header" ? { "x-emulates-namespace": "beta" } : {}
       const token = await auth(runtime, prefix, headers)
       const claims = decode(token.split(".")[1] as string)
       const discovery = await (
@@ -117,7 +117,7 @@ describe("Cognito namespace identity and portable signing state", () => {
 
   test("admin POST and GET users redact credentials, codes and unknown nested identity fields", async () => {
     const runtime = createRuntime({ poolId, clientId, adminKey: "fixture-admin" })
-    const headers = { "x-mockingbird-admin-key": "fixture-admin" }
+    const headers = { "x-emulates-admin-key": "fixture-admin" }
     const created = await runtime.fetch(
       request(
         "/__admin/users",

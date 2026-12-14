@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-genebygene
+# @crvouga/emulates-service-genebygene
 
-> **Gene by Gene emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/genebygene).
+> **Gene by Gene emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/genebygene).
 
 Stateful emulator of **Gene by Gene's Nucleus API v2** (and its OAuth auth host) for test suites:
 client-credentials tokens with the credential-blocking failures, synthetic production and staging catalogs,
@@ -12,13 +12,13 @@ notifications. Kits move along the lab's status ladder only when a test says so 
 happy-path scenario runs on the emulator clock), so genomics suites that serialised on one staging
 slot with 15 s sleeps and 300 s waits resolve in milliseconds.
 
-> The catalog calls this package `@crvouga/mockingbird-service-gene-by-gene`; it is published as
-> `@crvouga/mockingbird-service-genebygene` (bin `mockingbird-genebygene`).
+> The catalog calls this package `@crvouga/emulates-service-gene-by-gene`; it is published as
+> `@crvouga/emulates-service-genebygene` (bin `emulates-genebygene`).
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/genebygene/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga/emulates/blob/main/packages/service/genebygene/SUPPORT.md)
   (30 of the 51 operations; every one our consumer calls).
 - Contract: `openapi.yaml` is the public Nucleus v2 Swagger document from `demo-api.genebygene.com/swagger/v2/swagger.json`, vendored by
-  `scripts/vendor-openapi.ts`. The script adds operationIds and Mockingbird annotations, the fields
+  `scripts/vendor-openapi.ts`. The script adds operationIds and Emulates annotations, the fields
   the live API returns but Swagger omits (`ProductDto.preassembly`,
   `OrderLineDto.placerOrderNumber`/`kitNumbers`, `CreateOrder_Item.placerOrderNumber`, `null`
   courier objects), schemas for the bodies Swagger leaves out (`eventTypes`,
@@ -56,11 +56,11 @@ Without overrides, the synthetic shipping prices and address examples stay uncha
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-genebygene
+npm install -D @crvouga/emulates-service-genebygene
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-genebygene serve` (default port 8788), `createServer` from `./server` (Node), or
+`npx emulates-genebygene serve` (default port 8788), `createServer` from `./server` (Node), or
 `createRuntime` with any Fetch server.
 
 ## Usage
@@ -78,13 +78,13 @@ changes:
 (Our backend's non-prod safety gate must allow loopback first: catalog item G-X1.)
 
 ```bash
-npx mockingbird-genebygene serve --port 8788 \
+npx emulates-genebygene serve --port 8788 \
   --webhook-url http://127.0.0.1:3000/webhooks/gene-by-gene --webhook-secret "$GXG_KV_SECRET" \
   --results-s3-endpoint http://127.0.0.1:4569 --results-s3-bucket acme-gxg-results-dev
 ```
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-genebygene/server"
+import { createServer } from "@crvouga/emulates-service-genebygene/server"
 
 // Test setup: the emulator (API and auth host on one port) and its admin controls.
 const server = await createServer({
@@ -291,7 +291,7 @@ shipped place answers Address Not Found even for a good street), `slow_orders` (
 
 ### Namespaces
 
-`x-mockingbird-namespace`, a `/__admin/ns/<name>` prefix on both `GENE_BY_GENE_API_URL` and the token
+`x-emulates-namespace`, a `/__admin/ns/<name>` prefix on both `GENE_BY_GENE_API_URL` and the token
 URL, or by client id: `PUT /__admin/credentials {"credentials": {"<client_id>": "<namespace>"}}`
 (tokens carry the client id they were issued to). Kit numbers and result keys are salted per
 namespace, so parallel workers never collide in the shared results bucket.
@@ -355,4 +355,4 @@ bun run parity                     # live parity against GxG staging; exits 2 wi
                                    # GENEBYGENE_UNSAFE=1 also places and cancels a real staging order
 ```
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga/emulates).

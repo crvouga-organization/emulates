@@ -1,18 +1,18 @@
-# @crvouga/mockingbird-service-fal
+# @crvouga/emulates-service-fal
 
-> **fal.ai emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/fal).
+> **fal.ai emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/fal).
 
 Queued image and video requests, status and synthetic assets. This WIP follows the [vendor documentation](https://docs.fal.ai/model-apis/model-endpoints/queue) and synthetic consumer examples.
 Script timing, faults and response details are a **best guess, not oracle-verified**.
 
 ## Install
 
-`bun add @crvouga/mockingbird-service-fal`
+`bun add @crvouga/emulates-service-fal`
 
 ## Usage
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-fal/server"
+import { createServer } from "@crvouga/emulates-service-fal/server"
 
 const server = await createServer()
 try {
@@ -23,8 +23,8 @@ try {
 }
 ```
 
-Use `mockingbird-fal serve --port 12234` and set your client's base URL to the listener.
-Use synthetic data only. The standard `x-mockingbird-namespace` header selects isolated state.
+Use `emulates-fal serve --port 12234` and set your client's base URL to the listener.
+Use synthetic data only. The standard `x-emulates-namespace` header selects isolated state.
 Use `/__admin/state` for inspection, `/__admin/clock` for time and `/__admin/reset` for a fresh scenario.
 
 ## Fixture controls

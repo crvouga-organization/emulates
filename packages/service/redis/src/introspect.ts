@@ -29,7 +29,7 @@ const unknownSubcommand = (name: string, sub: Uint8Array | undefined): Reply =>
   err(`ERR unknown subcommand '${text(sub)}'. Try ${name.toUpperCase()} HELP.`)
 
 const unsupported = (what: string): Reply =>
-  err(`ERR ${what} is not supported by the Mockingbird Redis emulator`)
+  err(`ERR ${what} is not supported by the Emulates Redis emulator`)
 
 // ---------------------------------------------------------------------------------------------
 // Encodings and sizes

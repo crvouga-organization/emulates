@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { NotificationClient } from "@crvouga/mockingbird-notifications"
+import { NotificationClient } from "@crvouga/emulates-notifications"
 import { signInLink } from "./src/app/http/routes/emailAuth.js"
 import { orderRef } from "./src/app/notifications/patientNotifications.js"
 import { ApiError, api, setFetcher } from "./src/client/api.js"

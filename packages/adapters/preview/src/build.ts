@@ -31,7 +31,7 @@ export type BuildPreviewOptions = {
   base?: string
   /**
    * Extra esbuild options merged into the app build (plugins, inject, define, platform, target,
-   * …), e.g. `browserRuntimeBuildOptions()` from `@crvouga/mockingbird-adapter-browser/build`.
+   * …), e.g. `browserRuntimeBuildOptions()` from `@crvouga/emulates-adapter-browser/build`.
    * The entry, output, format, splitting, naming and metafile stay as `buildPreview` sets them.
    */
   esbuild?: Record<string, unknown>

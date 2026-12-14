@@ -103,7 +103,7 @@ test("attach uses shared namespace, branch, faults and read-only history", async
       server,
       request().replace(
         "Host: docker.mock",
-        "Host: docker.mock\r\nx-mockingbird-branch: alternate",
+        "Host: docker.mock\r\nx-emulates-branch: alternate",
       ),
     )
     expect(response.header).toContain("101 UPGRADED")

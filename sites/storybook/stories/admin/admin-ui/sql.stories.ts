@@ -1,4 +1,4 @@
-import { createAdmin } from "@crvouga/mockingbird-service-sqlite/admin"
+import { createAdmin } from "@crvouga/emulates-service-sqlite/admin"
 import type { Meta, StoryObj } from "@storybook/html-vite"
 import { userEvent, within } from "storybook/test"
 import { type AdminVisit, admin, choose, SHELL_SOURCES, shows } from "./admin.js"
@@ -6,7 +6,7 @@ import { control } from "./store.js"
 
 /**
  * The SQL explorer a database engine's admin adds (`kind: "sql"` extension), on the SQLite
- * engine's admin (`createAdmin` from `@crvouga/mockingbird-service-sqlite/admin`). Its tables are
+ * engine's admin (`createAdmin` from `@crvouga/emulates-service-sqlite/admin`). Its tables are
  * made through that admin's own `POST /sql/query`.
  */
 export default {

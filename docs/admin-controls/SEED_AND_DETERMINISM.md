@@ -9,12 +9,12 @@ Given the same boot controls and the same requests in the same order, an emulato
 | Carrier | How |
 | --- | --- |
 | Admin API | `PUT /__admin/controls {"seed": …}` · `GET /__admin/controls` |
-| Request header | `x-mockingbird-seed: <seed>` |
-| At boot | `seed` · `adminControls.seed` · `--seed <seed>` · `MOCKINGBIRD_SEED` |
+| Request header | `x-emulates-seed: <seed>` |
+| At boot | `seed` · `adminControls.seed` · `--seed <seed>` · `EMULATES_SEED` |
 | In process | `runtime.configure({ seed })` · `runtime.controls().seed` |
 | Admin page | **Overview** shows the seed. No screen edits it |
 
-A seed is a number or a string. A string of digits is that number, so `--seed 7`, `{"seed": 7}` and `x-mockingbird-seed: 7` are the same seed. The default is `0`.
+A seed is a number or a string. A string of digits is that number, so `--seed 7`, `{"seed": 7}` and `x-emulates-seed: 7` are the same seed. The default is `0`.
 
 ## Admin page
 
@@ -35,7 +35,7 @@ Three controls make a run replay exactly:
 | [`virtualTime`](LATENCY_AND_TIMEOUTS.md#virtual-time) | Takes the wall clock out of latency, delays, timeouts and the journal's `durationMs` |
 
 ```bash
-npx mockingbird-stripe serve --seed 7 --clock 2030-01-01T00:00:00Z --freeze --auto-advance 1s --virtual-time
+npx emulates-stripe serve --seed 7 --clock 2030-01-01T00:00:00Z --freeze --auto-advance 1s --virtual-time
 ```
 
 ## Admin API
@@ -68,11 +68,11 @@ curl localhost:8787/__admin/controls
 
 ## Request header
 
-`x-mockingbird-seed: <seed>` restarts the namespace's random streams from this seed before the request is handled, and persists.
+`x-emulates-seed: <seed>` restarts the namespace's random streams from this seed before the request is handled, and persists.
 
 ```bash
-curl -X POST localhost:8787/v1/customers -H 'x-mockingbird-seed: 7' \
-  -H 'authorization: Bearer sk_test_mockingbird' -d email=ada@example.com
+curl -X POST localhost:8787/v1/customers -H 'x-emulates-seed: 7' \
+  -H 'authorization: Bearer sk_test_emulates' -d email=ada@example.com
 ```
 
 ## At boot
@@ -83,8 +83,8 @@ const same = createRuntime({ adminControls: { seed: 7 } })
 ```
 
 ```bash
-npx mockingbird-stripe serve --seed 7
-MOCKINGBIRD_SEED=7 npx mockingbird-stripe serve
+npx emulates-stripe serve --seed 7
+EMULATES_SEED=7 npx emulates-stripe serve
 ```
 
 The `seed` option wins over `adminControls.seed` when both are given.
@@ -95,7 +95,7 @@ The `seed` option wins over `adminControls.seed` when both are given.
 runtime.configure({ seed: 7 })              // reseed "default"
 runtime.configure({ seed: 7 }, "worker-3")
 runtime.controls("worker-3").seed
-runtime.headers({ seed: 7 })                // { "x-mockingbird-seed": "7" }
+runtime.headers({ seed: 7 })                // { "x-emulates-seed": "7" }
 ```
 
 ## What the seed covers
@@ -120,12 +120,12 @@ Id counters restart at 0 on every boot, so by default every boot issues the prev
 | Carrier | How |
 | --- | --- |
 | In code | `createRuntime({ idBase: 7 })` · `runtime.setIdBase(7)` |
-| Command line | `serve --id-base <n\|boot>` · `MOCKINGBIRD_ID_BASE` |
-| Fleet | `idBase` at the top level of `mockingbird.json`, or on one service (which replaces the fleet's) |
+| Command line | `serve --id-base <n\|boot>` · `EMULATES_ID_BASE` |
+| Fleet | `idBase` at the top level of `emulates.json`, or on one service (which replaces the fleet's) |
 
 ```bash
-npx mockingbird-twilio serve --id-base 7
-npx mockingbird-twilio serve --id-base boot
+npx emulates-twilio serve --id-base 7
+npx emulates-twilio serve --id-base boot
 ```
 
 - A base is a non-negative integer. The same base issues the same ids, a different base issues none of them, and the default `0` is today's ids, so nothing changes until you ask.

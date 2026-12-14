@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-otel
+# @crvouga/emulates-service-otel
 
-> **OpenTelemetry emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/otel).
+> **OpenTelemetry emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/otel).
 
 Stateful emulator of an **OTLP/HTTP collector** in front of the **OpenObserve (O2) search API**,
 over one store. Local and E2E runs stop exporting to production telemetry infrastructure, and a
@@ -8,18 +8,18 @@ test can assert on structured events: emit through the real OpenTelemetry SDK, t
 log back with the same SQL our ops feed and investigation agent send ("the reconcile cron
 emitted `initial_credit_reconcile_completed` with `granted=1`").
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/otel/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga/emulates/blob/main/packages/service/otel/SUPPORT.md)
 - OTLP/HTTP follows opentelemetry-proto v1; the O2 routes follow OpenObserve's API, trimmed to
   what our clients call.
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-otel
+npm install -D @crvouga/emulates-service-otel
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies, no protobuf library (a minimal
-wire-format decoder is built in). Serve it with `npx mockingbird-otel serve`, `createServer`
+wire-format decoder is built in). Serve it with `npx emulates-otel serve`, `createServer`
 from `./server` (Node), or `createRuntime` with any Fetch server.
 
 ## Usage
@@ -29,11 +29,11 @@ samples 10% of root spans otherwise). Point `O2_BASE_URL` at the same emulator; 
 any base64 `user:password` unless `--search-auth` is set.
 
 ```bash
-npx mockingbird-otel serve --port 8809 --ingest-token "$OTEL_AUTH_TOKEN"
+npx emulates-otel serve --port 8809 --ingest-token "$OTEL_AUTH_TOKEN"
 # a local collector that takes no credentials, with a browser exporter allowed in
-npx mockingbird-otel serve --ingest-auth none --cors-origins http://localhost:5173
+npx emulates-otel serve --ingest-auth none --cors-origins http://localhost:5173
 # a hosted OTLP gateway: Authorization: Basic base64(instanceId:token)
-npx mockingbird-otel serve --ingest-basic-auth "$OTLP_INSTANCE_ID:$OTLP_TOKEN"
+npx emulates-otel serve --ingest-basic-auth "$OTLP_INSTANCE_ID:$OTLP_TOKEN"
 ```
 
 ```ts
@@ -41,7 +41,7 @@ import { SeverityNumber } from "@opentelemetry/api-logs"
 import { OTLPLogExporter } from "@opentelemetry/exporter-logs-otlp-http"
 import { resourceFromAttributes } from "@opentelemetry/resources"
 import { LoggerProvider, SimpleLogRecordProcessor } from "@opentelemetry/sdk-logs"
-import { createServer } from "@crvouga/mockingbird-service-otel/server"
+import { createServer } from "@crvouga/emulates-service-otel/server"
 
 const server = await createServer()
 
@@ -118,7 +118,7 @@ Set `cors` (same three places; `--cors-origins`, `--cors-headers`) to answer a b
 the OpenTelemetry Collector's `cors:` block does:
 
 ```ts
-import { createRuntime } from "@crvouga/mockingbird-service-otel"
+import { createRuntime } from "@crvouga/emulates-service-otel"
 
 createRuntime({
   settings: {
@@ -213,7 +213,7 @@ bodies are JSON whatever the request's encoding.
 
 ### Namespaces
 
-`x-mockingbird-namespace`, a `/__admin/ns/<name>` prefix on the endpoint and base URL, or by credential:
+`x-emulates-namespace`, a `/__admin/ns/<name>` prefix on the endpoint and base URL, or by credential:
 `PUT /__admin/credentials {"credentials": {"<OTEL_AUTH_TOKEN>": "w1", "<O2 username>": "w1"}}`
 (map both so a worker's exports and searches meet). In `basic` mode the credential is the Basic
 username (the instance id); in `none` mode there is none, so use the header or the path prefix.
@@ -254,4 +254,4 @@ username (the instance id); in `none` mode there is none, so use the header or t
 | `document`, `operationIds`, `supportedOperationIds` | values | The OpenAPI contract and its operation ids. |
 | `createServer`, `serveTarget`, `DEFAULT_PORT` (`./server`) | Node | Serve over `node:http`; the `serve` CLI target; port 8809. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga/emulates).

@@ -1,1 +1,1 @@
-export * from "@crvouga/mockingbird-openapi-metadata"
+export * from "@crvouga/emulates-openapi-metadata"

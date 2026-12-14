@@ -2,7 +2,7 @@
  * A Flex emulator in the browser, and the API calls the stories make to put a hosted checkout in
  * the state a page shows: products, sessions in each mode, and the admin's next actions.
  */
-import { createRuntime } from "@crvouga/mockingbird-service-flex"
+import { createRuntime } from "@crvouga/emulates-service-flex"
 
 /** The origin the emulator believes it is served from. */
 export const ORIGIN = "https://api.withflex.com"

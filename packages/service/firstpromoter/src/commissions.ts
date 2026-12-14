@@ -1,4 +1,4 @@
-import { jsonRes } from "@crvouga/mockingbird-service"
+import { jsonRes } from "@crvouga/emulates-service"
 import { restorePromoter } from "./promoters.js"
 import { sortRows } from "./sorting.js"
 import type {

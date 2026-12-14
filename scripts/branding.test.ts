@@ -12,7 +12,7 @@ type Manifest = {
   devDependencies?: Record<string, string>
   peerDependencies?: Record<string, string>
   repository?: { url?: string }
-  mockingbird?: { layer?: string }
+  emulates?: { layer?: string }
 }
 
 const manifests = (): Array<{ path: string; manifest: Manifest }> => {
@@ -33,20 +33,20 @@ const manifests = (): Array<{ path: string; manifest: Manifest }> => {
   return out
 }
 
-test("workspace packages use Mockingbird names, bins, and repository URLs", () => {
+test("workspace packages use Emulates names, bins, and repository URLs", () => {
   const packages = manifests()
   const rootManifest = packages.find((pkg) => pkg.path === join(root, "package.json"))
-  expect(rootManifest?.manifest.name).toBe("mockingbird-monorepo")
+  expect(rootManifest?.manifest.name).toBe("emulates-monorepo")
 
   const names = packages.flatMap((pkg) => (pkg.manifest.name ? [pkg.manifest.name] : []))
-  expect(names).toContain("@crvouga/mockingbird-docs")
-  expect(names).toContain("@crvouga/mockingbird-sqlite")
-  expect(names).toContain("@crvouga/mockingbird-service")
-  expect(names).toContain("@crvouga/mockingbird-service-stripe")
+  expect(names).toContain("@crvouga/emulates-docs")
+  expect(names).toContain("@crvouga/emulates-sqlite")
+  expect(names).toContain("@crvouga/emulates-service")
+  expect(names).toContain("@crvouga/emulates-service-stripe")
 
   for (const { path, manifest } of packages) {
     if (path === join(root, "package.json")) continue
-    expect(manifest.name ?? "").toMatch(/^@crvouga\/mockingbird(?:-[a-z0-9]+)*$/)
+    expect(manifest.name ?? "").toMatch(/^@crvouga\/emulates(?:-[a-z0-9]+)*$/)
     const deps = {
       ...manifest.dependencies,
       ...manifest.devDependencies,
@@ -57,15 +57,15 @@ test("workspace packages use Mockingbird names, bins, and repository URLs", () =
       for (const scope of bannedScopes) expect(dep.startsWith(scope)).toBe(false)
     }
     for (const bin of Object.keys(manifest.bin ?? {})) {
-      if (bin === "mockingbird") {
-        expect(manifest.name).toBe("@crvouga/mockingbird-fleet")
-        expect(manifest.bin?.mockingbird).toBe(manifest.bin?.["mockingbird-fleet"])
+      if (bin === "emulates") {
+        expect(manifest.name).toBe("@crvouga/emulates-fleet")
+        expect(manifest.bin?.emulates).toBe(manifest.bin?.["emulates-fleet"])
         continue
       }
-      expect(bin.startsWith("mockingbird-")).toBe(true)
+      expect(bin.startsWith("emulates-")).toBe(true)
     }
     const repo = manifest.repository?.url
-    if (repo) expect(repo).toContain("github.com/crvouga-organization/mockingbird")
+    if (repo) expect(repo).toContain("github.com/crvouga-organization/emulates")
   }
 
   for (const entry of readdirSync(join(root, "packages/service"))) {
@@ -77,54 +77,54 @@ test("workspace packages use Mockingbird names, bins, and repository URLs", () =
     }
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as Manifest
     const expected =
-      entry === "core" ? "@crvouga/mockingbird-service" : `@crvouga/mockingbird-service-${entry}`
+      entry === "core" ? "@crvouga/emulates-service" : `@crvouga/emulates-service-${entry}`
     expect(manifest.name).toBe(expected)
   }
 })
 
 const source = (path: string) => readFileSync(join(root, path), "utf8")
 
-test("shipped headers, admin errors, config, env, and docker names are Mockingbird", () => {
+test("shipped headers, admin errors, config, env, and docker names are Emulates", () => {
   // Every control header is named once, in CONTROL_HEADERS; the constants point at it.
   const headers = source("packages/service/core/src/controls.ts")
-  expect(headers).toContain('namespace: "x-mockingbird-namespace"')
-  expect(headers).toContain('adminKey: "x-mockingbird-admin-key"')
+  expect(headers).toContain('namespace: "x-emulates-namespace"')
+  expect(headers).toContain('adminKey: "x-emulates-admin-key"')
   expect(
     [...headers.matchAll(/: "(x-[a-z-]+)",/g)].every(([, name]) =>
-      name?.startsWith("x-mockingbird-"),
+      name?.startsWith("x-emulates-"),
     ),
   ).toBe(true)
   const control = source("packages/service/core/src/control.ts")
   expect(control).toContain("export const NAMESPACE_HEADER = CONTROL_HEADERS.namespace")
   expect(control).toContain("export const ADMIN_KEY_HEADER = CONTROL_HEADERS.adminKey")
-  expect(control).toContain('type: "mockingbird_admin"')
+  expect(control).toContain('type: "emulates_admin"')
   expect(control).toContain("expected a JSON object")
 
   const runtime = source("packages/service/core/src/runtime.ts")
-  expect(runtime).toContain('export const MOCKINGBIRD_HEADER = "x-mockingbird"')
+  expect(runtime).toContain('export const EMULATES_HEADER = "x-emulates"')
 
   const cli = source("packages/adapters/node/src/cli.ts")
-  expect(cli).toContain("mockingbird.json")
-  expect(cli).toContain("MOCKINGBIRD_ADMIN_PREFIX")
-  expect(cli).toContain("MOCKINGBIRD_ADMIN_KEY")
+  expect(cli).toContain("emulates.json")
+  expect(cli).toContain("EMULATES_ADMIN_PREFIX")
+  expect(cli).toContain("EMULATES_ADMIN_KEY")
   const fleet =
     source("packages/adapters/node/src/fleet.ts") +
     source("packages/adapters/node/src/fleet-management.ts")
-  expect(fleet).toContain("process.env.MOCKINGBIRD_ADMIN_KEY")
-  expect(fleet).toContain("x-mockingbird-admin-key")
+  expect(fleet).toContain("process.env.EMULATES_ADMIN_KEY")
+  expect(fleet).toContain("x-emulates-admin-key")
   const stateDir = source("packages/service/github/oracle/run.mjs")
-  expect(stateDir).toContain(".mockingbird/github-oracle")
+  expect(stateDir).toContain(".emulates/github-oracle")
 
   const creation = source("packages/service/docker/src/creation.ts")
-  expect(creation).toContain(["`mockingbird_", "{id.slice(0, 12)}`"].join("$"))
+  expect(creation).toContain(["`emulates_", "{id.slice(0, 12)}`"].join("$"))
 })
 
-test("core sqlite tables are mockingbird_* and legacy names rename back", () => {
+test("core sqlite tables are emulates_* and legacy names rename back", () => {
   const schema = source("packages/sqlite/src/schema.ts")
-  expect(schema).toContain("CREATE TABLE IF NOT EXISTS mockingbird_records")
-  expect(schema).toContain("CREATE TABLE IF NOT EXISTS mockingbird_sequences")
+  expect(schema).toContain("CREATE TABLE IF NOT EXISTS emulates_records")
+  expect(schema).toContain("CREATE TABLE IF NOT EXISTS emulates_sequences")
   for (const prefix of ["emulates", "emulators"] as const) {
-    expect(schema).toContain(`["${prefix}_records", "mockingbird_records"]`)
-    expect(schema).toContain(`["${prefix}_sequences", "mockingbird_sequences"]`)
+    expect(schema).toContain(`["${prefix}_records", "emulates_records"]`)
+    expect(schema).toContain(`["${prefix}_sequences", "emulates_sequences"]`)
   }
 })

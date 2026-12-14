@@ -1,4 +1,4 @@
-/*! Adapted from vercel-labs/emulate (Apache-2.0), modified to exercise Mockingbird native services. See LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
+/*! Adapted from vercel-labs/emulate (Apache-2.0), modified to exercise Emulates native services. See LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { Hono, Store, WebhookDispatcher } from "../core.js";
 import { slackPlugin, seedFromConfig, getSlackStore } from "../../../../http/provider/src/vendor/slack/index.js";
@@ -2492,7 +2492,7 @@ describe("Slack plugin - OAuth flow", () => {
     const html = await res.text();
     expect(html).toContain("Sign in to Slack");
     expect(html).toContain("Test App");
-    expect(html).toContain("Mockingbird"); // The shared page header: "Mockingbird / Slack".
+    expect(html).toContain("Emulates"); // The shared page header: "Emulates / Slack".
   });
 
   it("rejects unknown client_id", async () => {
@@ -4592,7 +4592,7 @@ describe("Slack plugin - Message Inspector", () => {
     expect(html).toContain("Message Inspector");
     expect(html).toContain("general");
     expect(html).toContain("random");
-    expect(html).toContain("Mockingbird"); // The shared page header: "Mockingbird / Slack".
+    expect(html).toContain("Emulates"); // The shared page header: "Emulates / Slack".
   });
 
   it("shows posted messages in the inspector", async () => {
@@ -4729,7 +4729,7 @@ describe("Slack plugin - Message Inspector", () => {
     expect(res.status).toBe(200);
     const html = await res.text();
     expect(html).toContain("Inspector rich block");
-    // The "rich" status chip (Mockingbird's StatusChip, in place of the competitor's badge class).
+    // The "rich" status chip (Emulates's StatusChip, in place of the competitor's badge class).
     expect(html).toMatch(/data-status="ok"[^>]*>(?:<[^>]*>)*rich</);
   });
 

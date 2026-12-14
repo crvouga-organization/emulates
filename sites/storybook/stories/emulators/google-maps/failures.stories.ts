@@ -1,4 +1,4 @@
-import { createRuntime } from "@crvouga/mockingbird-service-google-maps"
+import { createRuntime } from "@crvouga/emulates-service-google-maps"
 import type { Meta, StoryObj } from "@storybook/html-vite"
 import { page } from "../../../src/story.js"
 

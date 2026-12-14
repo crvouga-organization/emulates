@@ -5,15 +5,15 @@ import {
   type FleetArchive,
   inspectArchive,
   sealArchive,
-} from "@crvouga/mockingbird-core"
-import type { NotificationHarness } from "@crvouga/mockingbird-notifications"
+} from "@crvouga/emulates-core"
+import type { NotificationHarness } from "@crvouga/emulates-notifications"
 import {
   type Clock,
   createClock,
   parseDuration,
   restoreClock,
   type UpstreamOptions,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 import { createAdmission, FleetAdmissionTimeout } from "./admission.js"
 import type { FleetConnection } from "./connection.js"
 import {
@@ -95,7 +95,7 @@ export type InProcessService = {
   dispose?(runtime: InProcessRuntime): void | Promise<void>
 }
 export type InProcessArchive = {
-  format: "mockingbird.in-process/v1"
+  format: "emulates.in-process/v1"
   services: Record<string, { version: string; state: Record<string, unknown> | null }>
 }
 export type InProcessFleetOptions<
@@ -137,7 +137,7 @@ type Checkpoint = {
 }
 /** What a persistent fleet saves of its own, beside its services. */
 type FleetRecord = {
-  format: "mockingbird.fleet-state/v1"
+  format: "emulates.fleet-state/v1"
   namespaces: [string, NamespaceRecord][]
   clocks: [string, unknown][]
   checkpoints: [string, Omit<Checkpoint, "values"> & { values: [string, unknown][] }][]
@@ -179,7 +179,7 @@ const isReset = (definition: InProcessService, request: Request) =>
 const unsupported = () =>
   json(501, {
     error: {
-      type: "mockingbird_unsupported",
+      type: "emulates_unsupported",
       message: "This control is not supported by the in-process fleet host",
     },
   })
@@ -233,7 +233,7 @@ export function createFleet<S extends Record<string, InProcessService>>(
           url: `http://${name}.fleet.internal`,
           healthUrl: `http://${name}.fleet.internal${definition.adminPrefix ?? "/__admin"}/health`,
           adminUrl: `http://${name}.fleet.internal${definition.adminPrefix ?? "/__admin"}`,
-          namespaces: { mode: "header", header: "x-mockingbird-namespace", default: "default" },
+          namespaces: { mode: "header", header: "x-emulates-namespace", default: "default" },
           processReady: !failures.has(name),
           protocolReady: !failures.has(name),
         },
@@ -277,8 +277,8 @@ export function createFleet<S extends Record<string, InProcessService>>(
         method: body ? "POST" : "GET",
         headers: {
           "content-type": "application/json",
-          "x-mockingbird-namespace": namespace,
-          ...(definition.adminKey ? { "x-mockingbird-admin-key": definition.adminKey } : {}),
+          "x-emulates-namespace": namespace,
+          ...(definition.adminKey ? { "x-emulates-admin-key": definition.adminKey } : {}),
         },
         ...(body ? { body: JSON.stringify(body) } : {}),
       }),
@@ -319,7 +319,7 @@ export function createFleet<S extends Record<string, InProcessService>>(
         adminKey: (name) => definitions.get(name)?.adminKey,
         admit: () => admission.read(),
         captureFleet: (): FleetRecord => ({
-          format: "mockingbird.fleet-state/v1",
+          format: "emulates.fleet-state/v1",
           namespaces: [...namespaces],
           clocks: [...clocks].map(([namespace, clock]) => [
             namespace,
@@ -333,7 +333,7 @@ export function createFleet<S extends Record<string, InProcessService>>(
         restoreFleet: (document) => {
           const state = document as FleetRecord
           if (
-            state?.format !== "mockingbird.fleet-state/v1" ||
+            state?.format !== "emulates.fleet-state/v1" ||
             Object.keys(state).some(
               (key) => !["format", "namespaces", "clocks", "checkpoints"].includes(key),
             )
@@ -501,13 +501,13 @@ export function createFleet<S extends Record<string, InProcessService>>(
       }
       services[name] = { version: definition.version, state }
     }
-    return structuredClone({ format: "mockingbird.in-process/v1", services })
+    return structuredClone({ format: "emulates.in-process/v1", services })
   }
   function validate(input: unknown): InProcessArchive {
     if (!input || typeof input !== "object") throw new Error("invalid in-process archive")
     const archive = input as InProcessArchive
     if (
-      archive.format !== "mockingbird.in-process/v1" ||
+      archive.format !== "emulates.in-process/v1" ||
       !archive.services ||
       typeof archive.services !== "object"
     )
@@ -533,7 +533,7 @@ export function createFleet<S extends Record<string, InProcessService>>(
       input &&
       typeof input === "object" &&
       "format" in input &&
-      input.format === "mockingbird.fleet/v1"
+      input.format === "emulates.fleet/v1"
     ) {
       const incoming = fromArchive(input)
       const current = await capture()
@@ -581,7 +581,7 @@ export function createFleet<S extends Record<string, InProcessService>>(
             document &&
             typeof document === "object" &&
             "format" in document &&
-            document.format === "mockingbird.boot/v1"
+            document.format === "emulates.boot/v1"
               ? undefined
               : instance.fleetImport(namespace, document),
         }))
@@ -619,7 +619,7 @@ export function createFleet<S extends Record<string, InProcessService>>(
       input &&
       typeof input === "object" &&
       "format" in input &&
-      input.format === "mockingbird.fleet/v1"
+      input.format === "emulates.fleet/v1"
     ) {
       const document = input as FleetArchive
       for (const [namespace, saved] of Object.entries(document.namespaces)) {
@@ -643,7 +643,7 @@ export function createFleet<S extends Record<string, InProcessService>>(
     const definition = definitions.get(name)
     if (!definition) return json(404, { error: "unknown service" })
     const unlock = await admission.read()
-    let activeKey = `${name}\0${request.headers.get("x-mockingbird-namespace") ?? "default"}`
+    let activeKey = `${name}\0${request.headers.get("x-emulates-namespace") ?? "default"}`
     active.set(activeKey, (active.get(activeKey) ?? 0) + 1)
     let released = false
     const release = () => {
@@ -665,7 +665,7 @@ export function createFleet<S extends Record<string, InProcessService>>(
       }
       const namespace =
         instance.namespaceOf?.(request) ??
-        request.headers.get("x-mockingbird-namespace") ??
+        request.headers.get("x-emulates-namespace") ??
         "default"
       const key = `${name}\0${namespace}`
       if (key !== activeKey) {
@@ -678,7 +678,7 @@ export function createFleet<S extends Record<string, InProcessService>>(
         release()
         return json(507, {
           error: {
-            type: "mockingbird_state_limit",
+            type: "emulates_state_limit",
             service: name,
             message: `${name} holds more than ${store.limit} bytes of compressed state; reset it to go on`,
           },
@@ -688,7 +688,7 @@ export function createFleet<S extends Record<string, InProcessService>>(
         store &&
         ((await adminChange(request, adminPrefix(definition), namespace)) ??
           // Controls may come as headers of any request.
-          ([...request.headers.keys()].some((key) => key.startsWith("x-mockingbird-"))
+          ([...request.headers.keys()].some((key) => key.startsWith("x-emulates-"))
             ? {}
             : undefined))
       const response = await instance.fetch(request)
@@ -754,7 +754,7 @@ export function createFleet<S extends Record<string, InProcessService>>(
           !(namespace in saved.state)
         )
           continue
-        const state = saved.state?.[namespace] ?? { format: "mockingbird.boot/v1" }
+        const state = saved.state?.[namespace] ?? { format: "emulates.boot/v1" }
         if (
           state &&
           typeof state === "object" &&
@@ -781,7 +781,7 @@ export function createFleet<S extends Record<string, InProcessService>>(
       }
     }
     return sealArchive({
-      format: "mockingbird.fleet/v1",
+      format: "emulates.fleet/v1",
       sourceId,
       createdAt: new Date().toISOString(),
       namespaces: result,
@@ -806,7 +806,7 @@ export function createFleet<S extends Record<string, InProcessService>>(
         services[name] = { version: definition.version, state }
       }
     }
-    return { format: "mockingbird.in-process/v1", services }
+    return { format: "emulates.in-process/v1", services }
   }
   /** Serve one client of a wire protocol (Postgres, Redis). Resolves when it disconnects. */
   async function connect(
@@ -873,7 +873,7 @@ export function createFleet<S extends Record<string, InProcessService>>(
           throw new Error("invalid services selection")
         const namespace =
           new URL(request.url).searchParams.get("namespace") ??
-          request.headers.get("x-mockingbird-namespace") ??
+          request.headers.get("x-emulates-namespace") ??
           "default"
         if (!/^[A-Za-z0-9_.-]{1,64}$/.test(namespace)) throw new Error("invalid namespace")
         return json(
@@ -958,11 +958,11 @@ export function createFleet<S extends Record<string, InProcessService>>(
             method: request.method,
             headers: {
               "content-type": "application/json",
-              "x-mockingbird-namespace":
+              "x-emulates-namespace":
                 new URL(request.url).searchParams.get("namespace") ??
-                request.headers.get("x-mockingbird-namespace") ??
+                request.headers.get("x-emulates-namespace") ??
                 "default",
-              ...(definition.adminKey ? { "x-mockingbird-admin-key": definition.adminKey } : {}),
+              ...(definition.adminKey ? { "x-emulates-admin-key": definition.adminKey } : {}),
             },
             ...(request.method === "PUT" ? { body: await request.text() } : {}),
           }),
@@ -972,7 +972,7 @@ export function createFleet<S extends Record<string, InProcessService>>(
     if (path === "/__admin/fleet/wait-until-idle" && request.method === "POST") {
       const namespace =
         new URL(request.url).searchParams.get("namespace") ??
-        request.headers.get("x-mockingbird-namespace") ??
+        request.headers.get("x-emulates-namespace") ??
         "default"
       let names: string[]
       try {
@@ -1035,7 +1035,7 @@ export function createFleet<S extends Record<string, InProcessService>>(
         const namespace =
           route?.[1] ??
           url.searchParams.get("namespace") ??
-          request.headers.get("x-mockingbird-namespace") ??
+          request.headers.get("x-emulates-namespace") ??
           "default"
         if (!/^[A-Za-z0-9_.-]{1,64}$/.test(namespace)) throw new Error("invalid namespace")
         const text = request.method === "GET" ? "" : await request.text()
@@ -1371,11 +1371,11 @@ export function createFleet<S extends Record<string, InProcessService>>(
     async dashboard(options: { title?: string } = {}) {
       if (!dashboard) {
         const [{ adminGateway }, { createNotificationHarness }] = await Promise.all([
-          import("@crvouga/mockingbird-notifications/admin-gateway"),
-          import("@crvouga/mockingbird-notifications"),
+          import("@crvouga/emulates-notifications/admin-gateway"),
+          import("@crvouga/emulates-notifications"),
         ])
         dashboard = createNotificationHarness({
-          title: options.title ?? "Mockingbird",
+          title: options.title ?? "Emulates",
           admin: adminGateway(),
           defaultTab: "emulators",
           pollIntervalMs: 0,

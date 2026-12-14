@@ -1,12 +1,12 @@
-# Implementation plan: Mockingbird infrastructure and orchestration emulators
+# Implementation plan: Emulates infrastructure and orchestration emulators
 
 ## Objective and context
 
-- Objective: deliver Mockingbird-only Docker Engine, Hermes peer-run, and GitHub REST emulators, in that order.
+- Objective: deliver Emulates-only Docker Engine, Hermes peer-run, and GitHub REST emulators, in that order.
 - Requirements: [feature PRD](../../prd-infrastructure-orchestration-mocks.md). Each story maps one-to-one to the same PRD ID.
 - Scope: public provider contracts, stateful scenarios, socket transport, independent consumer fixtures, differential verification, package documentation, and justified shared-runtime improvements.
 - Non-goals: Initiative implementation, systemd package assessment, consumer policy, and host enforcement. Those remain in the [separate Initiative handoff](../../avengers-initiative-mock-integration-handoff.md).
-- Owner: Mockingbird for every story. No Initiative story is an execution dependency.
+- Owner: Emulates for every story. No Initiative story is an execution dependency.
 - Working branch: `ralph/infrastructure-orchestration-mocks` (created and checked out with user authorization). Commit the planning baseline before story execution.
 - Mode: standard, subject to the installed shared mode/risk and staged-review contract.
 - Authorization: the user explicitly approved the planning baseline commit and implementation of all 31 stories with one commit per story after required checks and review pass. Installs, restricted configuration changes, provider operations, and publication retain their separate authorization gates.
@@ -64,7 +64,7 @@ required reviewer capability is a blocker, not permission to substitute another 
 #### Acceptance criteria
 
 - [ ] Create docs/INFRASTRUCTURE_EMULATORS.md with provider boundaries and scenario IDs classified as portable, socket, oracle, or external-consumer evidence.
-- [ ] Document targeted code-improvement hypotheses without assuming defects or requiring changes outside Mockingbird.
+- [ ] Document targeted code-improvement hypotheses without assuming defects or requiring changes outside Emulates.
 - [ ] Verify source references and links against the PRD US-001 requirements.
 - [ ] Typecheck passes
 
@@ -249,7 +249,7 @@ required reviewer capability is a blocker, not permission to substitute another 
 #### Acceptance criteria
 
 - [ ] Add eligible self-parity, operation coverage assertions, and deliberate divergence detection.
-- [ ] Add Mockingbird-owned retained-HTTP and attach consumers covering mutation, response loss, and re-inspection.
+- [ ] Add Emulates-owned retained-HTTP and attach consumers covering mutation, response loss, and re-inspection.
 - [ ] Exercise an actual pinned SDK where applicable without replacing raw-socket contract coverage or importing Initiative.
 - [ ] Tests pass
 - [ ] Typecheck passes
@@ -402,7 +402,7 @@ required reviewer capability is a blocker, not permission to substitute another 
 
 - [ ] Add accepted-run/response-loss, timeout, throttle, and scripted provider-error scenarios with pinned envelopes.
 - [ ] Add eligible self-parity, coverage assertions, and deliberate divergence detection.
-- [ ] Exercise submit/poll/stop, replay, and expiry through a Mockingbird-owned HTTP consumer; do not import Initiative or claim credential enforcement.
+- [ ] Exercise submit/poll/stop, replay, and expiry through a Emulates-owned HTTP consumer; do not import Initiative or claim credential enforcement.
 - [ ] Tests pass
 - [ ] Typecheck passes
 
@@ -536,7 +536,7 @@ required reviewer capability is a blocker, not permission to substitute another 
 #### Acceptance criteria
 
 - [ ] Add self-parity operation coverage and deliberate divergent-instance detection.
-- [ ] Add Mockingbird-owned consumer scenarios for lost PR responses, ref movement, duplicates, pagination, and retry-after handling.
+- [ ] Add Emulates-owned consumer scenarios for lost PR responses, ref movement, duplicates, pagination, and retry-after handling.
 - [ ] Verify fixtures do not add fictional compare-and-swap or universal idempotency; no Initiative broker execution is required.
 - [ ] Tests pass
 - [ ] Typecheck passes
@@ -565,7 +565,7 @@ required reviewer capability is a blocker, not permission to substitute another 
 - Depends on: US-030
 - Relevant paths: GitHub README/support/evidence/metadata, `sites/docs/`, canonical README/llms generators.
 - User story: As a consumer, I want an installable REST emulator with honest publication limits.
-- Notes: All deliverables are Mockingbird-local; systemd package reassessment and cross-component Initiative acceptance are in the separate handoff.
+- Notes: All deliverables are Emulates-local; systemd package reassessment and cross-component Initiative acceptance are in the separate handoff.
 
 #### Acceptance criteria
 

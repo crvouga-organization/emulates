@@ -1,4 +1,4 @@
-import { type Listening, listen, type ServeTarget } from "@crvouga/mockingbird-adapter-node"
+import { type Listening, listen, type ServeTarget } from "@crvouga/emulates-adapter-node"
 import { createRuntime, type LangfuseRuntime, type LangfuseRuntimeOptions } from "./index.js"
 export const DEFAULT_PORT = 12232
 export type LangfuseServerOptions = LangfuseRuntimeOptions & { port?: number; host?: string }

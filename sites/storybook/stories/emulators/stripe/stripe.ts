@@ -2,7 +2,7 @@
  * A Stripe emulator in the browser, and the API calls the stories make to put it in the state a
  * page shows: catalog, customers, subscriptions, Checkout and portal sessions.
  */
-import { createRuntime } from "@crvouga/mockingbird-service-stripe"
+import { createRuntime } from "@crvouga/emulates-service-stripe"
 
 /** The origin the emulator believes it is served from. */
 export const ORIGIN = "https://stripe.mock"

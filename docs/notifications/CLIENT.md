@@ -7,7 +7,7 @@ Read what your application sent from a test, with no browser: wait for a text, p
 ## Against a running harness
 
 ```ts
-import { NotificationClient } from "@crvouga/mockingbird-notifications"
+import { NotificationClient } from "@crvouga/emulates-notifications"
 
 const notifications = new NotificationClient("http://127.0.0.1:8790", { namespace: "worker-3" })
 
@@ -38,8 +38,8 @@ A filter takes `channel` (`sms`, `email`, `push`, `chat`), `service`, `source`, 
 Run the harness against in-process runtimes, with no server and no port:
 
 ```ts
-import { createNotificationHarness } from "@crvouga/mockingbird-notifications"
-import { createRuntime as twilio } from "@crvouga/mockingbird-service-twilio"
+import { createNotificationHarness } from "@crvouga/emulates-notifications"
+import { createRuntime as twilio } from "@crvouga/emulates-service-twilio"
 
 const sms = twilio()
 const harness = createNotificationHarness({ services: { twilio: sms }, pollIntervalMs: 0 })

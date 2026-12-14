@@ -15,7 +15,7 @@ import {
   type Service,
   timingSafeEqual,
   toBase64,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 import { signature, signed, tokenPrefix } from "./auth.js"
 import { document, type SupportedOperationId } from "./generated/openapi.js"
 import {

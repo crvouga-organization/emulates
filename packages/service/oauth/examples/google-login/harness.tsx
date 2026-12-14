@@ -4,9 +4,9 @@
  * popup (a real window, or a dialog over the example when popups are blocked) and the request
  * trace. Every page either side serves is the real response HTML, pasted into a shadow tree.
  */
-import { Brand, MockingbirdProvider, type MockingbirdTheme } from "@crvouga/mockingbird-ui/react"
-import { renderPage } from "@crvouga/mockingbird-ui/react/server"
-import { MOCKINGBIRD_CSS } from "@crvouga/mockingbird-ui/styles"
+import { Brand, EmulatesProvider, type EmulatesTheme } from "@crvouga/emulates-ui/react"
+import { renderPage } from "@crvouga/emulates-ui/react/server"
+import { EMULATES_CSS } from "@crvouga/emulates-ui/styles"
 import { Button, Card, CloseButton, Disclosure, Label, ListBox, Select } from "@heroui/react"
 import { type ReactNode, useEffect, useRef, useState } from "react"
 import type { BehaviorInput } from "../../src/index.js"
@@ -16,7 +16,7 @@ import { createBrowser } from "./transport.js"
 
 export type ExampleOptions = {
   flow?: "popup" | "redirect"
-  theme?: MockingbirdTheme
+  theme?: EmulatesTheme
   reuseLastAccount?: boolean
   /** The provider profile to start with. Default "google". */
   provider?: ExampleProvider
@@ -151,7 +151,7 @@ export function Example({ options }: { options: ExampleOptions }) {
   const [profile, setProfile] = useState<ExampleProvider>(options.provider ?? "google")
   const [behavior, setBehavior] = useState("normal")
   const [flow, setFlow] = useState<Flow>(options.flow ?? "popup")
-  const [appearance, setAppearance] = useState<MockingbirdTheme>(options.theme ?? "system")
+  const [appearance, setAppearance] = useState<EmulatesTheme>(options.theme ?? "system")
   const [reuse, setReuse] = useState(options.reuseLastAccount ?? false)
   const [resetCount, setResetCount] = useState(0)
   const [portal, setPortal] = useState<HTMLElement | null>(null)
@@ -199,7 +199,7 @@ export function Example({ options }: { options: ExampleOptions }) {
 
   const shellInert = view.dialog
   return (
-    <MockingbirdProvider theme={appearance} className="relative text-sm">
+    <EmulatesProvider theme={appearance} className="relative text-sm">
       <Card className="overflow-hidden p-0" inert={shellInert}>
         <div className="flex flex-wrap items-end gap-3 p-4">
           <Choice
@@ -353,14 +353,14 @@ export function Example({ options }: { options: ExampleOptions }) {
         </Card>
       </div>
       <div ref={setPortal} />
-    </MockingbirdProvider>
+    </EmulatesProvider>
   )
 }
 
 type ControllerInput = {
   frame: HTMLElement
   dialogFrame: HTMLElement
-  live: { current: { flow: Flow; appearance: MockingbirdTheme; reuse: boolean } }
+  live: { current: { flow: Flow; appearance: EmulatesTheme; reuse: boolean } }
   setView: (update: (view: View) => View) => void
   profile: ExampleProvider
   behavior: string
@@ -483,7 +483,7 @@ function createController(input: ControllerInput) {
         popup.document.write(
           renderPage(<PopupChrome />, {
             title: "Sign in · OAuth",
-            css: MOCKINGBIRD_CSS,
+            css: EMULATES_CSS,
             head: `<meta http-equiv="Content-Security-Policy" content="${POPUP_POLICY}">`,
           }),
         )
@@ -594,7 +594,7 @@ function createController(input: ControllerInput) {
     if (disposed) return
     const doc = target.shadowRoot
     const currentUrl = frameUrls.get(target)
-    if (!doc || !currentUrl || !doc.querySelector("[data-mockingbird-root]")) return
+    if (!doc || !currentUrl || !doc.querySelector("[data-emulates-root]")) return
     // A closed popup's delayed paint must never steal focus or submit another request.
     if (target !== frame && !popup && !dialogOpen) return
     surfaceLoads.get(target)?.abort()

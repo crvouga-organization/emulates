@@ -28,7 +28,7 @@ const result = await build({
         builder.onResolve(
           {
             filter:
-              /mockingbird-notifications|\/system-view|\/admin-ui\.js$|\/mockingbird-admin-logo-|\/server-[A-Z0-9]+\.js$/,
+              /emulates-notifications|\/system-view|\/admin-ui\.js$|\/emulates-admin-logo-|\/server-[A-Z0-9]+\.js$/,
           },
           (args) => {
             if (args.kind === "dynamic-import")

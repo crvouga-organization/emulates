@@ -1,5 +1,5 @@
-import { defineSystem, mountSystem, SYSTEM_ICONS, type SystemBuild } from "@crvouga/mockingbird-ui"
-import { MOCKINGBIRD_CSS } from "@crvouga/mockingbird-ui/styles"
+import { defineSystem, mountSystem, SYSTEM_ICONS, type SystemBuild } from "@crvouga/emulates-ui"
+import { EMULATES_CSS } from "@crvouga/emulates-ui/styles"
 import { setFetcher } from "../client/api.js"
 import { setInboxOpener } from "../client/inbox.js"
 import { mountApp } from "../client/main.js"
@@ -57,15 +57,15 @@ export const mount = async (
 
   // The design system's stylesheet, once per document: the app is React and HeroUI, drawn with
   // the same tokens as the System screen around it.
-  const styleId = "mockingbird-example-styles"
+  const styleId = "emulates-example-styles"
   if (!document.getElementById(styleId)) {
     const style = document.createElement("style")
     style.id = styleId
-    style.textContent = MOCKINGBIRD_CSS
+    style.textContent = EMULATES_CSS
     document.head.appendChild(style)
   }
 
-  let notifications: import("@crvouga/mockingbird-notifications/ui").AppHandle | undefined
+  let notifications: import("@crvouga/emulates-notifications/ui").AppHandle | undefined
   // The app registry: adding an app to this preview is one more entry here.
   const system = defineSystem({
     apps: [
@@ -104,7 +104,7 @@ export const mount = async (
           "Every email, text, push and staff chat message the app sent, on lifelike devices.",
         part: {
           load: async () => {
-            const { mountNotifications } = await import("@crvouga/mockingbird-notifications/ui")
+            const { mountNotifications } = await import("@crvouga/emulates-notifications/ui")
             return {
               mount: (panel) => {
                 notifications = mountNotifications(panel, {

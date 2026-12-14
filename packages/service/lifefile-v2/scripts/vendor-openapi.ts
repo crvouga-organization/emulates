@@ -182,7 +182,7 @@ for (const overlay of OPERATIONS) {
   cleaned.operationId = overlay.id
   cleaned.tags = [overlay.path.split("/")[1] ?? "api"]
   if (overlay.privilege) cleaned["x-lifefile-privilege"] = overlay.privilege
-  if (overlay.unsafe) cleaned["x-mockingbird"] = { parity: { safe: false, reason: overlay.unsafe } }
+  if (overlay.unsafe) cleaned["x-emulates"] = { parity: { safe: false, reason: overlay.unsafe } }
   if (overlay.formExample !== undefined) {
     const content = (cleaned.requestBody as { content?: Record<string, Json> } | undefined)?.content
     const form = content?.["application/x-www-form-urlencoded"]
@@ -233,7 +233,7 @@ created.required = ["orderId"]
 created.properties.orderId = {
   type: "integer",
   format: "int32",
-  "x-mockingbird-volatile": { kind: "id" },
+  "x-emulates-volatile": { kind: "id" },
 }
 
 schemas.OrderStatusFastTrackData = {
@@ -273,7 +273,7 @@ schemas.OrderStatusUpdateResult = {
 const token = schema("OAuthTokenResponse")
 token.properties.access_token = {
   type: "string",
-  "x-mockingbird-volatile": { kind: "token" },
+  "x-emulates-volatile": { kind: "token" },
 }
 
 for (const name of ["OrderListItem"]) {
@@ -281,12 +281,12 @@ for (const name of ["OrderListItem"]) {
   for (const field of ["createdOn", "lastUpdatedOn"]) {
     order.properties[field] = {
       ...(order.properties[field] ?? {}),
-      "x-mockingbird-volatile": { kind: "timestamp" },
+      "x-emulates-volatile": { kind: "timestamp" },
     }
   }
   order.properties.id = {
     ...(order.properties.id ?? {}),
-    "x-mockingbird-volatile": { kind: "id" },
+    "x-emulates-volatile": { kind: "id" },
   }
 }
 
@@ -312,9 +312,9 @@ schemas.RecordedErrorResult = envelopeError
 const document = {
   openapi: "3.1.0",
   info: {
-    title: "LifeFile API v2, vendored for Mockingbird",
+    title: "LifeFile API v2, vendored for Emulates",
     version: (upstream.info as Json).version,
-    "x-mockingbird-upstream": {
+    "x-emulates-upstream": {
       sandbox: "https://apitest.lifefile.net:10165/api/v2",
       tokenUrl: "/api/v2/auth/token",
       note: "Trimmed to the operations the emulator models. Field names, types, limits and statuses come from LifeFile's published v2 contract; prose is left out. Where the recorded sandbox replies differ, the recordings win.",

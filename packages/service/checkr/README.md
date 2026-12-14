@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-checkr
+# @crvouga/emulates-service-checkr
 
-> **Checkr emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/checkr).
+> **Checkr emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/checkr).
 
 WIP Checkr v1 emulator for synthetic candidates, package/hierarchy enumeration, invitations
 and seeded report/ETA reads. No checks run, emails are sent or real personal data is needed.
@@ -8,13 +8,13 @@ and seeded report/ETA reads. No checks run, emails are sent or real personal dat
 ## Install
 
 ```sh
-bun add -d @crvouga/mockingbird-service-checkr
+bun add -d @crvouga/emulates-service-checkr
 ```
 
 ## Usage
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-checkr/server"
+import { createServer } from "@crvouga/emulates-service-checkr/server"
 
 // Test setup: the emulator. The application's Checkr origin becomes server.url.
 const server = await createServer()
@@ -56,7 +56,7 @@ report is reflected in its candidate's report_ids. The admin controls intentiona
 enforce vendor referential integrity; seed coherent fixtures.
 
 Standard admin reset, Timeline snapshots/branches, clocks and journals are available.
-Namespaces use `x-mockingbird-namespace`, `/__admin/ns/<name>/…`, or mapped Basic credentials;
+Namespaces use `x-emulates-namespace`, `/__admin/ns/<name>/…`, or mapped Basic credentials;
 pagination URLs retain the namespace, including relocated `adminPrefix` paths.
 Journals retain request metadata only, not candidate data or credentials.
 Presets: `forbidden`, `hierarchy_denied`, `rate_limited`, `server_error`, `non_json`,

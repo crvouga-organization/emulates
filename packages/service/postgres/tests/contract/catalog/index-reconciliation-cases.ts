@@ -29,7 +29,7 @@ const indexedTable = ["CREATE TABLE t (id int)", "CREATE INDEX t_id_idx ON t (id
 const flush = { sql: "SELECT count(*) AS flushed FROM (SELECT pg_stat_force_next_flush()) AS f", query: true };
 
 export const INDEX_RECONCILIATION_CASES: CatalogCase[] = [
-  // regression: mockingbird-postgres-index-validity (#326)
+  // regression: emulates-postgres-index-validity (#326)
   { id: "CAT-index-valid-01", kind: "parity", sql: invalid },
   {
     id: "CAT-index-valid-02",
@@ -114,7 +114,7 @@ export const INDEX_RECONCILIATION_CASES: CatalogCase[] = [
       expect(db.query(invalid)).toEqual([]);
     },
   },
-  // regression: mockingbird-postgres-index-definitions (#330)
+  // regression: emulates-postgres-index-definitions (#330)
   {
     id: "CAT-index-def-01",
     kind: "parity",
@@ -174,7 +174,7 @@ export const INDEX_RECONCILIATION_CASES: CatalogCase[] = [
         pg_get_indexdef(999999, p, true) AS missing_oid
       FROM pg_class i CROSS JOIN generate_series(-1, 5) AS p WHERE i.relname = 't_idx' ORDER BY p`,
   },
-  // regression: mockingbird-postgres-index-comments (#331)
+  // regression: emulates-postgres-index-comments (#331)
   {
     id: "CAT-index-comment-01",
     kind: "sequence",
@@ -201,7 +201,7 @@ export const INDEX_RECONCILIATION_CASES: CatalogCase[] = [
     sql: "COMMENT ON INDEX missing_idx IS 'managed index'",
     messageTier: "A",
   },
-  // regression: mockingbird-postgres-regnamespace (#329)
+  // regression: emulates-postgres-regnamespace (#329)
   {
     id: "CAT-namespace-01",
     kind: "parity",
@@ -225,7 +225,7 @@ export const INDEX_RECONCILIATION_CASES: CatalogCase[] = [
   },
   { id: "CAT-namespace-06", kind: "error", sql: "SELECT '4294967296'::regnamespace", query: true, messageTier: "A" },
   { id: "CAT-namespace-07", kind: "error", sql: "SELECT 'not.one.name'::regnamespace", query: true, messageTier: "A" },
-  // regression: mockingbird-postgres-table-statistics (#320)
+  // regression: emulates-postgres-table-statistics (#320)
   { id: "CAT-table-stat-01", kind: "parity", sql: tableStats },
   { id: "CAT-table-stat-02", kind: "parity", setup: ["CREATE TABLE t (id int)"], sql: tableStats },
   {
@@ -261,7 +261,7 @@ export const INDEX_RECONCILIATION_CASES: CatalogCase[] = [
       ]);
     },
   },
-  // regression: mockingbird-postgres-index-statistics
+  // regression: emulates-postgres-index-statistics
   {
     id: "CAT-index-stat-01",
     kind: "parity",

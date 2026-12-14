@@ -2,7 +2,7 @@ import {
   jsonResponse,
   type OperationContext,
   type OperationHandler,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 import {
   advanceSchedule,
   applyPhase,

@@ -1,4 +1,4 @@
-/*! Adapted from vercel-labs/emulate (Apache-2.0), modified for Mockingbird. See port.json, LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
+/*! Adapted from vercel-labs/emulate (Apache-2.0), modified for Emulates. See port.json, LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
 import type { Context, ContentfulStatusCode, ErrorHandler, MiddlewareHandler } from "../http.js";
 
 const DEFAULT_DOCS_URL = "https://emulate.dev";

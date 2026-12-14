@@ -2,7 +2,7 @@ import {
   createRuntime,
   DEFAULT_CLIENT_ID,
   DEFAULT_CLIENT_SECRET,
-} from "@crvouga/mockingbird-service-medplum"
+} from "@crvouga/emulates-service-medplum"
 import type { Meta, StoryObj } from "@storybook/html-vite"
 import { page } from "../../../src/story.js"
 

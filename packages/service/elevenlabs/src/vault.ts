@@ -1,4 +1,4 @@
-import { fromBase64, toBase64 } from "@crvouga/mockingbird-service"
+import { fromBase64, toBase64 } from "@crvouga/emulates-service"
 import { gcm } from "@noble/ciphers/aes.js"
 
 /** Scripted audio at rest: AES-256-GCM under a key that never leaves the process. */

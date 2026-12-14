@@ -1,5 +1,5 @@
 export const fixturePdf = () => {
-  const stream = "BT /F1 12 Tf 40 100 Td (Mockingbird synthetic lab result) Tj ET"
+  const stream = "BT /F1 12 Tf 40 100 Td (Emulates synthetic lab result) Tj ET"
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",

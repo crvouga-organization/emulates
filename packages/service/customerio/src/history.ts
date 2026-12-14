@@ -1,4 +1,4 @@
-import { jsonRes, type OperationContext } from "@crvouga/mockingbird-service"
+import { jsonRes, type OperationContext } from "@crvouga/emulates-service"
 import { type CustomerIoState, type Delivery, FAILURE_STATES, type Profile } from "./state.js"
 
 const error = (status: number, message: string) => jsonRes(status, { meta: { error: message } })

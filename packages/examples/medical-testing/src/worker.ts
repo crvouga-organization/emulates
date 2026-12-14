@@ -1,4 +1,4 @@
-import { createPreviewWorker } from "@crvouga/mockingbird-preview/worker"
+import { createPreviewWorker } from "@crvouga/emulates-preview/worker"
 import { DEV_PROXY_BASE_PATH, devProxy } from "./devProxy.js"
 
 /**

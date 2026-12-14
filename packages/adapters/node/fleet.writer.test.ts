@@ -13,7 +13,7 @@ import {
 
 const archive = (now: number) =>
   sealArchive({
-    format: "mockingbird.fleet/v1",
+    format: "emulates.fleet/v1",
     createdAt: new Date(now).toISOString(),
     sourceId: "synthetic",
     namespaces: {

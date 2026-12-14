@@ -86,7 +86,7 @@ See [raw browser results](results/durability-browser.json). WebKit 605.1.15, Saf
 agent, macOS. The pane ran in the background alongside repository validation, so timing
 outliers are substantial; these are workload observations, not latency budgets.
 
-| Workload | Mockingbird SQLite | sql.js |
+| Workload | Emulates SQLite | sql.js |
 | --- | ---: | ---: |
 | Prepared point read, 1,000 rows (median per operation) | 2.8 µs | 10.6 µs |
 | Prepared point read, 10,000 rows (median per operation) | 1.0 µs | 11.0 µs |
@@ -339,7 +339,7 @@ The new factory's owned IndexedDB adapter uses relaxed durability. The existing
 `openDurableDatabase` and adapter constructor retain their strict defaults.
 
 ```ts
-import { openBufferedDurableDatabase } from "@crvouga/mockingbird-service-sqlite";
+import { openBufferedDurableDatabase } from "@crvouga/emulates-service-sqlite";
 
 const durable = await openBufferedDurableDatabase({
   key: "main",

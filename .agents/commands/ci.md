@@ -5,7 +5,7 @@ description: Run every check (format, lint, typecheck, build, test, pack, portab
 
 # Check Loop
 
-You are making the mockingbird repo fully green: **all checks** (lint, typecheck, build, tests,
+You are making the emulates repo fully green: **all checks** (lint, typecheck, build, tests,
 portability, pack, boundaries) **and live parity** (differential property tests against each
 provider's real sandbox). Run the checks, fix every failure at its root cause, repeat until
 everything passes, then commit. Never stop on a green-ish subset and never disable, skip,
@@ -35,13 +35,13 @@ comment out, or loosen a check to make it pass.
    bun run parity:junction         # junction
    bun run parity:stripe           # stripe
    bun run parity:genebygene       # genebygene
-   bun run parity --filter=@crvouga/mockingbird-service-junction --concurrency=1
+   bun run parity --filter=@crvouga/emulates-service-junction --concurrency=1
    ```
    Replay a specific failing walk with the seed printed in the error:
    ```bash
    FC_SEED=2032472120 bun run parity:junction
    FC_SEED=2032472120 bun run parity:junction -- --runs 10 --steps 12   # shorter run, faster
-   MOCKINGBIRD_TRACE=1 bun run parity:junction                              # trace each step
+   EMULATES_TRACE=1 bun run parity:junction                              # trace each step
    ```
    The self-parity property suite (two independent emulators) needs **no** credentials and is great
    for fast local iteration:

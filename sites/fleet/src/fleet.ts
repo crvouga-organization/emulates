@@ -1,5 +1,5 @@
 import type { DurableObjectState, WebSocket as Socket } from "@cloudflare/workers-types"
-import { createDurableFleet } from "@crvouga/mockingbird-fleet/cloudflare"
+import { createDurableFleet } from "@crvouga/emulates-fleet/cloudflare"
 import { Archive, type ArchiveEnv, COLD_AFTER } from "./archive.js"
 import { readBounded } from "./body.js"
 import { ALLOCATION_ROWS, LEASE_RETRY, lease, rowsFor, Writes } from "./meter.js"
@@ -220,7 +220,7 @@ export class Fleet {
     if (until > Date.now() || pending) {
       await storage.setAlarm(pending ? Date.now() + 3600000 : until)
       storage.transactionSync(() => {
-        storage.sql.exec("DROP TABLE IF EXISTS mockingbird_fleet")
+        storage.sql.exec("DROP TABLE IF EXISTS emulates_fleet")
         storage.sql.exec("DROP TABLE IF EXISTS fleet")
         storage.sql.exec("CREATE TABLE retired(until INTEGER, pending INTEGER)")
         storage.sql.exec("INSERT INTO retired VALUES(?,?)", until, Number(pending))
@@ -298,8 +298,8 @@ export class Fleet {
     const { sql } = storage
     const now = Date.now()
     const { pathname } = new URL(request.url)
-    const name = request.headers.get("x-mockingbird-service")
-    const namespace = request.headers.get("x-mockingbird-namespace") ?? "default"
+    const name = request.headers.get("x-emulates-service")
+    const namespace = request.headers.get("x-emulates-namespace") ?? "default"
     if (!namespacePattern.test(namespace)) return problem(400, "Invalid namespace")
     let row = this.read()
     if (name === null && pathname === "/healthz") return new Response(null, { status: 204 })
@@ -313,8 +313,8 @@ export class Fleet {
       sql.exec("INSERT INTO fleet VALUES (?, ?, ?)", admin.buffer, now, JSON.stringify(usage))
       return ok()
     }
-    const until = Number(request.headers.get("x-mockingbird-activate"))
-    const owner = request.headers.get("x-mockingbird-owner")
+    const until = Number(request.headers.get("x-emulates-activate"))
+    const owner = request.headers.get("x-emulates-owner")
     if (!row && owner && until > now && !this.retired()) {
       if (name === null) {
         if (request.headers.get("authorization") !== `Bearer ${owner}`)
@@ -326,19 +326,19 @@ export class Fleet {
         if (pathname === "/__admin/reset") return ok()
         return Response.json({ loaded: [], writes: 0, bytes: 0, namespaces: 0, callsToday: 0 })
       }
-      if (Number(request.headers.get("x-mockingbird-tier") ?? 100) <= 10)
+      if (Number(request.headers.get("x-emulates-tier") ?? 100) <= 10)
         return problem(429, "New fleets paused")
       const usage = initialState()
-      usage.template = request.headers.get("x-mockingbird-template") ?? "empty"
-      const retention = request.headers.get("x-mockingbird-retention")
+      usage.template = request.headers.get("x-emulates-template") ?? "empty"
+      const retention = request.headers.get("x-emulates-retention")
       usage.retentionDays = retention === "45" ? 45 : retention === "3" ? 3 : 7
       if (usage.retentionDays === 45 && !(await this.archive.permit("activate")).ok)
         return problem(429, "Daily extended fleet activation limit reached")
       // A new fleet must hold its lease and pay for its rows before it exists.
-      const offered = request.headers.get("x-mockingbird-source") ?? undefined
+      const offered = request.headers.get("x-emulates-source") ?? undefined
       const refused = await this.cost(
         usage,
-        request.headers.get("x-mockingbird-shard") ?? undefined,
+        request.headers.get("x-emulates-shard") ?? undefined,
         offered && sourcePattern.test(offered) ? offered : undefined,
         0,
         ALLOCATION_ROWS,
@@ -364,7 +364,7 @@ export class Fleet {
         // Give the stored bytes back now. A failure only waits for the lease to end.
         try {
           const held = readState(row.usage).lease
-          const shard = request.headers.get("x-mockingbird-shard")
+          const shard = request.headers.get("x-emulates-shard")
           if (held && shard && shardPattern.test(shard))
             await lease(this.budget, shard, undefined, held, "release", Date.now())
         } catch {
@@ -392,8 +392,8 @@ export class Fleet {
         JSON.stringify(usage),
       )
     const blobs = documents(storage)
-    const shard = request.headers.get("x-mockingbird-shard")
-    const offered = request.headers.get("x-mockingbird-source") ?? undefined
+    const shard = request.headers.get("x-emulates-shard")
+    const offered = request.headers.get("x-emulates-source") ?? undefined
     const source = offered && sourcePattern.test(offered) ? offered : undefined
     if (name === null) {
       if (pathname === "/__admin/status" && request.method === "GET")
@@ -464,7 +464,7 @@ export class Fleet {
       const response = problem(429, "Fleet request limit reached")
       response.headers.set("retry-after", String(Math.ceil((until - now) / 1000)))
       // Internal: lets the gateway cache this denial. Emulated vendor 429s lack it.
-      response.headers.set("x-mockingbird-limit", "fleet")
+      response.headers.set("x-emulates-limit", "fleet")
       return response
     }
     if (!usage.namespaces.includes(namespace)) {
@@ -477,13 +477,13 @@ export class Fleet {
     if (tcp) {
       save()
       try {
-        const shard = request.headers.get("x-mockingbird-shard")
+        const shard = request.headers.get("x-emulates-shard")
         if (!shard || !/^tcp-[a-f0-9]$/.test(shard)) return problem(403, "Missing TCP admission")
         if (offered !== undefined && !source) return problem(403, "Invalid TCP source")
-        let tier = Number(request.headers.get("x-mockingbird-tier") ?? 100)
+        let tier = Number(request.headers.get("x-emulates-tier") ?? 100)
         // Unsigned keys cannot be checked at the edge. Admit them only now that the
         // fleet is known to exist, so guessed keys never spend the shared pool.
-        if (request.headers.get("x-mockingbird-admitted") !== "1") {
+        if (request.headers.get("x-emulates-admitted") !== "1") {
           const decision = await admitTcp(this.budget, shard, source)
           if (!decision.ok) return decision
           tier = Number(decision.headers.get("x-tier") ?? 0)
@@ -504,8 +504,8 @@ export class Fleet {
     }
     const headers = new Headers(request.headers)
     for (const header of [...headers.keys()])
-      if (header.startsWith("x-mockingbird-")) headers.delete(header)
-    headers.set("x-mockingbird-service", name)
+      if (header.startsWith("x-emulates-")) headers.delete(header)
+    headers.set("x-emulates-service", name)
     const key = `${namespace}/${name}`
     let entry = this.warm.get(key)
     this.warm.delete(key)

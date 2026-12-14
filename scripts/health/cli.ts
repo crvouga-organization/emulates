@@ -84,7 +84,7 @@ async function main() {
     )
     return
   }
-  const directory = mkdtempSync(join(tmpdir(), "mockingbird-health-"))
+  const directory = mkdtempSync(join(tmpdir(), "emulates-health-"))
   try {
     const tasks =
       options.selected.length === checks.length
@@ -105,8 +105,8 @@ async function main() {
         cwd: root,
         env: {
           ...process.env,
-          MOCKINGBIRD_HEALTH_REPORT_DIR: directory,
-          MOCKINGBIRD_HEALTH_INTERACTIVE: options.interactive ? "1" : "0",
+          EMULATES_HEALTH_REPORT_DIR: directory,
+          EMULATES_HEALTH_INTERACTIVE: options.interactive ? "1" : "0",
           TURBO_UI: "stream",
         },
         stdin: "inherit",

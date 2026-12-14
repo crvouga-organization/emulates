@@ -1,5 +1,5 @@
 ---
-import catalog from "virtual:mockingbird/catalog"
+import catalog from "virtual:emulates/catalog"
 import Base from "../layouts/Base.astro"
 import { projectNode, websiteNode } from "../lib/structured-data.ts"
 import { ButtonLink, IconTile, TextLink } from "../ui/primitives.tsx"
@@ -38,7 +38,7 @@ const uses = [
       In-process emulators for APIs and databases
     </h1>
     <p class="mt-5 max-w-[60ch] text-lg leading-relaxed text-muted">
-      Mockingbird runs Postgres, Redis, S3 and other service emulators inside your TypeScript app.
+      Emulates runs Postgres, Redis, S3 and other service emulators inside your TypeScript app.
       No Docker, cloud accounts or API keys required.
     </p>
     <div class="mt-6 flex flex-wrap gap-3">
@@ -48,7 +48,7 @@ const uses = [
     </div>
   </section>
 
-  <section aria-label="Why use Mockingbird" class="grid gap-8 border-t border-separator py-8 sm:py-10 md:grid-cols-3">
+  <section aria-label="Why use Emulates" class="grid gap-8 border-t border-separator py-8 sm:py-10 md:grid-cols-3">
     {uses.map(({ icon, title, body, href, link }) => (
       <div class="flex flex-col items-start">
         <IconTile name={icon} />

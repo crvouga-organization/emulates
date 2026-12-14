@@ -5,7 +5,7 @@ import { archiveProtector } from "./src/fleet-protection.js"
 
 const archive = () =>
   sealArchive({
-    format: "mockingbird.fleet/v1",
+    format: "emulates.fleet/v1",
     createdAt: new Date(0).toISOString(),
     sourceId: "synthetic",
     namespaces: {

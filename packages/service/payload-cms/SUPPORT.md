@@ -1,4 +1,4 @@
-# Payload CMS REST API (Mockingbird subset) — operation support
+# Payload CMS REST API (Emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

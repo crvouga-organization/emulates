@@ -6,7 +6,7 @@ import {
   PageHeader,
   StatusChip,
   ThemeSwitch,
-} from "@crvouga/mockingbird-ui/react";
+} from "@crvouga/emulates-ui/react";
 import { ArrowRotateLeft, DatabaseMagnifier, FloppyDisk, Play, TrashBin } from "@gravity-ui/icons";
 import { Alert, Button, Card, Kbd, Label, Tag, TagGroup, TextArea, TextField } from "@heroui/react";
 import { type KeyboardEvent, useCallback, useState } from "react";
@@ -96,7 +96,7 @@ export function App() {
       }
     >
       <PageHeader
-        eyebrow={<code className="font-mono">@crvouga/mockingbird-service-sqlite</code>}
+        eyebrow={<code className="font-mono">@crvouga/emulates-service-sqlite</code>}
         title="SQL playground"
         description="Pure TypeScript SQLite in the browser. Synchronous API, no WASM, no workers, no filesystem. The whole database lives in JS memory."
       />

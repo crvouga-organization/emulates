@@ -1,13 +1,13 @@
 openapi: 3.1.0
 info:
-  title: Mailosaur API (Mockingbird subset)
+  title: Mailosaur API (Emulates subset)
   description: |
     Stateful emulator subset of the Mailosaur email/SMS testing API: message search (the SDK's
     client-side long-poll behind `messages.get`), list, get by id, delete, delete-all, create,
     and the server-side `await` long-poll. Hand-authored from the `mailosaur@11.1.0` Node SDK
     (the exact requests it sends and the fields its models read).
   version: "1"
-  x-mockingbird-upstream:
+  x-emulates-upstream:
     note: Based on the request and response models in the mailosaur 11.1.0 Node SDK.
 servers:
   - url: https://mailosaur.com
@@ -21,7 +21,7 @@ paths:
         Message summaries matching the criteria, newest first. Answers at once; when nothing
         matches, `x-ms-delay` tells the SDK how long to wait before polling again (the emulator's
         default is 20 ms, so `messages.get` returns within ~20 ms of a message arriving).
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -69,7 +69,7 @@ paths:
         Server-side long-poll: hold the request until a message matching the criteria arrives
         (answering with the full message within milliseconds of its arrival) or `timeout` ms
         pass (404 `search_timeout`).
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -112,7 +112,7 @@ paths:
     get:
       operationId: AwaitMessageByQuery
       description: The same long-poll with the criteria as query parameters.
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -170,7 +170,7 @@ paths:
   /api/messages:
     get:
       operationId: ListMessages
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -205,7 +205,7 @@ paths:
       description: >-
         `messages.create`: a new message in the server's inbox (the vendor would also send it to
         a verified address when `send` is true; the emulator only stores it).
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -239,7 +239,7 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
     delete:
       operationId: DeleteAllMessages
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -268,12 +268,12 @@ paths:
         required: true
         schema:
           type: string
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: message
             missing: 00000000-0000-4000-8000-000000000000
     get:
       operationId: GetMessage
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -299,7 +299,7 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
     delete:
       operationId: DeleteMessage
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -468,7 +468,7 @@ components:
       properties:
         id:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         contentType:
           type: string
@@ -480,7 +480,7 @@ components:
           type: integer
         url:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: url
     Message:
       type: object
@@ -488,10 +488,10 @@ components:
       properties:
         id:
           type: string
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: message
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         type:
           type: string
@@ -514,7 +514,7 @@ components:
             $ref: "#/components/schemas/MessageAddress"
         received:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         subject:
           type: string
@@ -554,7 +554,7 @@ components:
       properties:
         id:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         type:
           type: string
@@ -579,7 +579,7 @@ components:
             $ref: "#/components/schemas/MessageAddress"
         received:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         subject:
           type: string

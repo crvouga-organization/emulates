@@ -2,9 +2,9 @@ import { Display, Moon, Sun } from "@gravity-ui/icons"
 import { ToggleButton, ToggleButtonGroup } from "@heroui/react"
 import { useCallback, useEffect, useState } from "react"
 import { applyStoredTheme, THEME_STORAGE_KEY } from "../theme-preference.js"
-import type { MockingbirdTheme } from "./provider.js"
+import type { EmulatesTheme } from "./provider.js"
 
-const read = (): MockingbirdTheme => {
+const read = (): EmulatesTheme => {
   try {
     const stored = localStorage.getItem(THEME_STORAGE_KEY)
     return stored === "light" || stored === "dark" ? stored : "system"
@@ -15,13 +15,13 @@ const read = (): MockingbirdTheme => {
 
 /**
  * The visitor's light, dark or system choice, shared with the docs site (`mb:theme` in
- * localStorage, so one choice holds on every Mockingbird page of an origin) and applied to
- * `<html>` as `data-theme` and a class, which HeroUI and the Mockingbird tokens both read.
+ * localStorage, so one choice holds on every Emulates page of an origin) and applied to
+ * `<html>` as `data-theme` and a class, which HeroUI and the Emulates tokens both read.
  */
-export function useMockingbirdTheme(): [MockingbirdTheme, (theme: MockingbirdTheme) => void] {
-  const [theme, setThemeState] = useState<MockingbirdTheme>("system")
+export function useEmulatesTheme(): [EmulatesTheme, (theme: EmulatesTheme) => void] {
+  const [theme, setThemeState] = useState<EmulatesTheme>("system")
   useEffect(() => setThemeState(read()), [])
-  const setTheme = useCallback((next: MockingbirdTheme) => {
+  const setTheme = useCallback((next: EmulatesTheme) => {
     try {
       if (next === "system") localStorage.removeItem(THEME_STORAGE_KEY)
       else localStorage.setItem(THEME_STORAGE_KEY, next)
@@ -47,7 +47,7 @@ const OPTIONS = [
  * carries (`data-theme`, set before paint by `THEME_SCRIPT`), so the highlight never jumps.
  */
 export function ThemeSwitch() {
-  const [theme, setTheme] = useMockingbirdTheme()
+  const [theme, setTheme] = useEmulatesTheme()
   // Set in the same commit as the stored theme (this effect runs after the hook's).
   const [ready, setReady] = useState(false)
   useEffect(() => setReady(true), [])

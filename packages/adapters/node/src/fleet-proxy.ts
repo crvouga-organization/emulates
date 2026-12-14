@@ -1,4 +1,4 @@
-import type { ConfigService, MockingbirdConfig } from "./cli.js"
+import type { ConfigService, EmulatesConfig } from "./cli.js"
 import type { ConnectionManifest } from "./fleet-client.js"
 
 export const ingressSupport = {
@@ -60,7 +60,7 @@ export function advertisedHttpBase(entry: ConfigService): string | undefined {
 
 /** Fetch-based reference ingress. TLS/DNS are supplied by the caller. Bodies stream both ways. */
 export function createFleetIngress(
-  config: MockingbirdConfig,
+  config: EmulatesConfig,
   manifest: ConnectionManifest,
   transport: typeof fetch = fetch,
 ) {
@@ -129,8 +129,8 @@ export function createFleetIngress(
         name === "host" ||
         name === "forwarded" ||
         name.startsWith("x-forwarded-") ||
-        name === "x-mockingbird-admin-key" ||
-        name === "x-mockingbird-initializer"
+        name === "x-emulates-admin-key" ||
+        name === "x-emulates-initializer"
       )
         headers.delete(name)
     return transport(

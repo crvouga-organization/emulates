@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-resend
+# @crvouga/emulates-service-resend
 
-> **Resend emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/resend).
+> **Resend emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/resend).
 
 Stateful emulator of the **Resend** email API for test suites. Every send lands in an **outbox**
 that tests read (`GET /__admin/outbox`, and the links in each email). `Idempotency-Key` replays
@@ -9,18 +9,18 @@ return the first send's id. Inbound emails are stored and announced with a Svix-
 attachments. With `--forward-to-inbox`, every sent email is also copied into the
 [Mailosaur emulator](../mailosaur), so one inbox holds every code and link.
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/resend/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga/emulates/blob/main/packages/service/resend/SUPPORT.md)
 - `openapi.yaml` is trimmed from Resend's published API reference to what `resend@4.8.0` and
   our backend call.
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-resend
+npm install -D @crvouga/emulates-service-resend
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-resend serve`, `createServer` from `./server` (Node), or `createRuntime` with
+`npx emulates-resend serve`, `createServer` from `./server` (Node), or `createRuntime` with
 any Fetch server.
 
 ## Usage
@@ -30,7 +30,7 @@ the app's environment (or before the first `import("resend")` in a test). Set th
 `RESEND_INBOUND_WEBHOOK_SECRET` and pass the same `whsec_…` value as `--webhook-secret`.
 
 ```bash
-npx mockingbird-resend serve --port 8794 \
+npx emulates-resend serve --port 8794 \
   --webhook-url http://127.0.0.1:3000/messaging/inbound/email \
   --webhook-secret "$RESEND_INBOUND_WEBHOOK_SECRET" \
   --forward-to-inbox http://127.0.0.1:8793
@@ -38,7 +38,7 @@ RESEND_BASE_URL=http://127.0.0.1:8794 node app.js
 ```
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-resend/server"
+import { createServer } from "@crvouga/emulates-service-resend/server"
 
 // Test setup: the emulator, and the base URL the Resend SDK reads at import.
 const emulator = await createServer()
@@ -64,7 +64,7 @@ The outbox is the assertion surface for every send. An `idempotencyKey` replay r
 send's id and leaves one message in it:
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-resend/server"
+import { createServer } from "@crvouga/emulates-service-resend/server"
 
 const emulator = await createServer()
 process.env.RESEND_BASE_URL = emulator.url
@@ -149,7 +149,7 @@ then the connection dies before any response bytes; the same key replays), `rece
 
 `new Resend(key)` cannot add headers, so map API keys to namespaces:
 `PUT /__admin/credentials {"credentials": {"<RESEND_API_KEY>": "<namespace>"}}`. Also
-`x-mockingbird-namespace`, or a `/__admin/ns/<name>` prefix on `RESEND_BASE_URL`.
+`x-emulates-namespace`, or a `/__admin/ns/<name>` prefix on `RESEND_BASE_URL`.
 
 ### Deliberately not modelled
 
@@ -175,14 +175,14 @@ then the connection dies before any response bytes; the same key replays), `rece
 | `document`, `operationIds`, `supportedOperationIds` | values | The vendored OpenAPI contract and its operation ids. |
 | `createServer`, `serveTarget`, `DEFAULT_PORT` (`./server`) | Node | Serve over `node:http`; the `serve` CLI target (`--webhook-url`, `--webhook-secret`, `--forward-to-inbox`); port 8794. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga/emulates).
 
 ## Forwarding through an injected transport
 
 `createRuntime({ upstream: { baseUrl, fetch, rewriteAuth?, mode? } })` opts into the shared
 forwarding controls. There is no default upstream transport or production URL: supply both
 explicitly. Mode starts as `emulated`; `PUT /__admin/upstream {"mode":"forward"}` changes only
-the selected namespace. The per-request `x-mockingbird-upstream` override, faults, journal,
+the selected namespace. The per-request `x-emulates-upstream` override, faults, journal,
 reset and snapshot controls work in both modes. Admin requests always stay local.
 
 Authentication rewriting happens on a separate outgoing Request. Rewritten credentials are

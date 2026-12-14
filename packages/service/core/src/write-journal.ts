@@ -1,4 +1,4 @@
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 
 type RecordImage = { seq: number; value: string } | null
 
@@ -15,10 +15,10 @@ export class WriteJournal {
   restore(sqlite: SqliteClient, namespace: string): void {
     sqlite.transaction(() => {
       const remove = sqlite.prepare(
-        "DELETE FROM mockingbird_records WHERE namespace = ? AND collection = ? AND id = ?",
+        "DELETE FROM emulates_records WHERE namespace = ? AND collection = ? AND id = ?",
       )
       const put = sqlite.prepare(
-        `INSERT INTO mockingbird_records (namespace, collection, id, seq, value) VALUES (?, ?, ?, ?, ?)
+        `INSERT INTO emulates_records (namespace, collection, id, seq, value) VALUES (?, ?, ?, ?, ?)
            ON CONFLICT(namespace, collection, id) DO UPDATE SET seq = excluded.seq, value = excluded.value`,
       )
       for (const { collection, id, before } of this.records.values()) {
@@ -26,10 +26,10 @@ export class WriteJournal {
         else remove.run(namespace, collection, id)
       }
       const removeSequence = sqlite.prepare(
-        "DELETE FROM mockingbird_sequences WHERE namespace = ? AND name = ? AND kind = 'collection'",
+        "DELETE FROM emulates_sequences WHERE namespace = ? AND name = ? AND kind = 'collection'",
       )
       const putSequence = sqlite.prepare(
-        `INSERT INTO mockingbird_sequences (namespace, name, kind, value) VALUES (?, ?, 'collection', ?)
+        `INSERT INTO emulates_sequences (namespace, name, kind, value) VALUES (?, ?, 'collection', ?)
            ON CONFLICT(namespace, name, kind) DO UPDATE SET value = excluded.value`,
       )
       for (const [name, before] of this.sequences) {

@@ -9,7 +9,7 @@ Make responses slow, or make them never arrive. Latency is how long every reques
 | Carrier | How |
 | --- | --- |
 | Admin API | `GET /__admin/latency` · `PUT /__admin/latency` · `DELETE /__admin/latency` · `PUT /__admin/controls {"virtualTime": …}` |
-| Request header | `x-mockingbird-delay: <duration>` · `x-mockingbird-timeout: <duration>` · `x-mockingbird-virtual-time: true \| false` |
+| Request header | `x-emulates-delay: <duration>` · `x-emulates-timeout: <duration>` · `x-emulates-virtual-time: true \| false` |
 | Fault rule | `delay` · `jitter` · `timeout` on a [fault](FAULTS.md) |
 | At boot | `adminControls.latency` · `adminControls.virtualTime` · `--latency <duration>` · `--jitter <duration>` · `--virtual-time` |
 | In process | `runtime.latency` · `runtime.configure({ virtualTime })` |
@@ -54,7 +54,7 @@ For persistent latency, open `http://localhost:8787/__admin/ui#latency`.
 | Remove on an override | The same call, without that operation |
 | Clear latency | `DELETE /__admin/latency`. Removes the baseline and every override |
 
-For a manual timeout, use **Manual controls**. You can also send `x-mockingbird-timeout` on the request, or set `timeout` on a [fault](FAULTS.md). Virtual time is the switch on [Clock](CLOCK.md#admin-page).
+For a manual timeout, use **Manual controls**. You can also send `x-emulates-timeout` on the request, or set `timeout` on a [fault](FAULTS.md). Virtual time is the switch on [Clock](CLOCK.md#admin-page).
 
 ## Three ways to wait
 
@@ -62,7 +62,7 @@ For a manual timeout, use **Manual controls**. You can also send `x-mockingbird-
 | --- | --- |
 | Every request in a namespace | Latency: `PUT /__admin/latency` |
 | The requests a rule matches | A fault with `delay` or `timeout`: `POST /__admin/faults` |
-| One request | `x-mockingbird-delay` or `x-mockingbird-timeout` on that request |
+| One request | `x-emulates-delay` or `x-emulates-timeout` on that request |
 
 They add up: a request waits its latency, then its header's delay, then the delay of each fault rule that fires.
 
@@ -122,8 +122,8 @@ curl -X POST localhost:8787/__admin/faults -d '{"operationId": "CreateCharge", "
 
 ```bash
 # This request only.
-curl -X POST localhost:8787/v1/charges -H 'x-mockingbird-timeout: 30s' \
-  -H 'authorization: Bearer sk_test_mockingbird'
+curl -X POST localhost:8787/v1/charges -H 'x-emulates-timeout: 30s' \
+  -H 'authorization: Bearer sk_test_emulates'
 ```
 
 The `timeout` [preset](FAULTS.md#presets) is the same thing by name. A held request ends as soon as the caller gives up.
@@ -144,15 +144,15 @@ With `virtualTime`, a wait is spent on the mock [clock](CLOCK.md) instead. The r
 curl -X PUT localhost:8787/__admin/controls -d '{"virtualTime": true}'
 ```
 
-Turn it off with `{"virtualTime": false}`, or per namespace with the `x-mockingbird-virtual-time` header.
+Turn it off with `{"virtualTime": false}`, or per namespace with the `x-emulates-virtual-time` header.
 
 ## Request headers
 
 | Header | Scope | Does |
 | --- | --- | --- |
-| `x-mockingbird-delay: <duration>` | This request | Hold the response back, on top of the namespace's latency |
-| `x-mockingbird-timeout: <duration>` | This request | Never answer: hold this long, then drop the connection |
-| `x-mockingbird-virtual-time: true \| false` | The namespace, from now on | Turn virtual time on or off |
+| `x-emulates-delay: <duration>` | This request | Hold the response back, on top of the namespace's latency |
+| `x-emulates-timeout: <duration>` | This request | Never answer: hold this long, then drop the connection |
+| `x-emulates-virtual-time: true \| false` | The namespace, from now on | Turn virtual time on or off |
 
 ## At boot
 
@@ -164,7 +164,7 @@ Turn it off with `{"virtualTime": false}`, or per namespace with the `x-mockingb
 ```
 
 ```bash
-npx mockingbird-stripe serve --latency 40ms --jitter 10ms --virtual-time
+npx emulates-stripe serve --latency 40ms --jitter 10ms --virtual-time
 ```
 
 `"latency": "40ms"` is short for `{"delay": "40ms"}`.

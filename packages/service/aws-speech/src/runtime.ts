@@ -7,8 +7,8 @@ import {
   type RequestLog,
   type S3Target,
   type ServiceRuntime,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { document } from "./generated/openapi.js"
 import { accessKeyCredential, SPEECH_NAMESPACE, SpeechAPI } from "./index.js"
 import type { Settings, TranscriptScript } from "./state.js"
@@ -118,7 +118,7 @@ export type SpeechRuntime = ServiceRuntime<SpeechAPI>
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
 const adminError = (status: number, message: string) =>
-  json(status, { error: { type: "mockingbird_admin", message } })
+  json(status, { error: { type: "emulates_admin", message } })
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
@@ -229,7 +229,7 @@ const adminRoutes = (runtime: ServiceRuntime<SpeechAPI>): AdminRoutes => {
 }
 
 /**
- * The Polly + Transcribe mock with Mockingbird's full service contract: `/__admin/health`,
+ * The Polly + Transcribe mock with Emulates's full service contract: `/__admin/health`,
  * `/__admin/*`, namespaces by header, by `/__admin/ns/<name>` prefix, or by SigV4 access key id
  * (`PUT /__admin/credentials {"credentials": {"<AWS_ACCESS_KEY_ID>": "<namespace>"}}`), the
  * mock clock (batch jobs complete on it), fault presets and a metadata-only journal.

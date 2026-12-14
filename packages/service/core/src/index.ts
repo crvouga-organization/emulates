@@ -1,5 +1,5 @@
-export type { MountedAPI } from "@crvouga/mockingbird-core"
-export { requestBaseUrl } from "@crvouga/mockingbird-core"
+export type { MountedAPI } from "@crvouga/emulates-core"
+export { requestBaseUrl } from "@crvouga/emulates-core"
 export type { AdminBrand, AdminBrandSource } from "./admin-ui.js"
 export { awsMd5 } from "./aws-md5.js"
 export type { AwsInput, AwsOperation, AwsProtocolOptions } from "./aws-protocol.js"
@@ -158,7 +158,7 @@ export {
   faultEffect,
   faultEffects,
   forwardRequestContext,
-  MOCKINGBIRD_HEADER,
+  EMULATES_HEADER,
   markMutationAccepted,
   SNAPSHOT_HEADER,
 } from "./runtime.js"

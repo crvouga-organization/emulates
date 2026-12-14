@@ -1,9 +1,9 @@
 /// <reference types="node" />
-import { type Listening, listen, type ServeTarget } from "@crvouga/mockingbird-adapter-node"
+import { type Listening, listen, type ServeTarget } from "@crvouga/emulates-adapter-node"
 import { type AhaRuntime, type AhaRuntimeOptions, createRuntime } from "./runtime.js"
 import type { Settings } from "./state.js"
 
-/** Port `mockingbird-aha serve` listens on when none is given. */
+/** Port `emulates-aha serve` listens on when none is given. */
 export const DEFAULT_PORT = 8799
 
 export type AhaServerOptions = AhaRuntimeOptions & {
@@ -105,6 +105,6 @@ export const serveTarget: ServeTarget = {
   banner: () => [
     "auth: X-API-KEY + X-TIMESTAMP + X-SIGNATURE (HMAC), or legacy X-<Partner>-Auth-Key",
     "webhooks: POST /__admin/orders/<AC-n>/transition {status, drawStatus?, scheduledAt?, timeZone?}",
-    "namespaces: x-mockingbird-namespace, /__admin/ns/<name>/…, or PUT /__admin/credentials {<AHA_API_KEY>: <ns>}",
+    "namespaces: x-emulates-namespace, /__admin/ns/<name>/…, or PUT /__admin/credentials {<AHA_API_KEY>: <ns>}",
   ],
 }

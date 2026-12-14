@@ -135,7 +135,7 @@ for (const pkg of plan.packages) {
   originals.set(pkg.manifestPath, raw)
   writeFileSync(pkg.manifestPath, pinManifest(raw, version, plan.versions))
   // Bundles carry VERSION_PLACEHOLDER (scripts/bundle-service.ts) where the service reports
-  // its version, e.g. the `x-mockingbird` header; stamp the version being published.
+  // its version, e.g. the `x-emulates` header; stamp the version being published.
   const dist = join(pkg.dir, "dist")
   if (!existsSync(dist)) continue
   for (const file of readdirSync(dist, { recursive: true, encoding: "utf8" })) {
@@ -158,7 +158,7 @@ for (const release of plan.releases) {
   changelogs.push(path)
 }
 
-const packDir = mkdtempSync(join(tmpdir(), "mockingbird-release-"))
+const packDir = mkdtempSync(join(tmpdir(), "emulates-release-"))
 const failed = new Set<string>()
 /** Never-published packages that need the interactive local seed. */
 const needsSeed: string[] = []
@@ -500,7 +500,7 @@ function releaseNoteForTag(tag: string): string {
  * Returns how many are still missing.
  */
 async function repairMissingReleases(): Promise<number> {
-  const listed = await $`git tag --list ${"@crvouga/mockingbird-service-*"}`.cwd(root).quiet()
+  const listed = await $`git tag --list ${"@crvouga/emulates-service-*"}`.cwd(root).quiet()
   const tags = listed
     .text()
     .split("\n")
