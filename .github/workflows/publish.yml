@@ -21,7 +21,8 @@ jobs:
   deploy:
     if: github.ref == 'refs/heads/main'
     name: Deploy docs and hosted fleets to Cloudflare
-    runs-on: ubuntu-latest
+    # Build the relay against the same libc as the Droplet image.
+    runs-on: ubuntu-24.04
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
@@ -42,8 +43,15 @@ jobs:
       - name: Build static docs site
         run: bun run docs:build
 
-      - name: Verify the PostgreSQL gateway and declarative infrastructure
-        run: bash infra/postgres/check.sh
+      - uses: actions/cache@v4
+        id: relay
+        with:
+          path: infra/tcp/target/release/mockingbird-tcp
+          key: tcp-linux-x64-v1-${{ hashFiles('infra/tcp/Cargo.lock', 'infra/tcp/Cargo.toml', 'infra/tcp/src/**') }}
+      - name: Verify the TCP gateway and declarative infrastructure
+        env:
+          RELAY_CACHE_HIT: ${{ steps.relay.outputs.cache-hit }}
+        run: bash infra/tcp/check.sh
 
       - name: Validate static asset limits
         run: |
@@ -64,27 +72,53 @@ jobs:
           fi
           echo "Validated $count static assets in $dir"
 
-      - name: Reconcile the managed PostgreSQL gateway
+      - name: Stage the verified relay on the existing static site before provisioning
+        id: stage
+        working-directory: sites/docs
+        env:
+          HAS_GATEWAY: ${{ secrets.DIGITALOCEAN_TOKEN != '' }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [[ "$HAS_GATEWAY" != true ]] || ! jq -e '.state == "present"' ../../infra/tcp/lifecycle.json; then exit 0; fi
+          binary=../../infra/tcp/target/release/mockingbird-tcp
+          sha=$(sha256sum "$binary" | cut -d' ' -f1)
+          mkdir -p dist/tcp
+          cp "$binary" "dist/tcp/$sha.bin"
+          url="https://mockingbird.codes/tcp/$sha.bin"
+          verify() {
+            curl -fsS --max-time 20 "$url" | sha256sum -c <(echo "$sha  -")
+          }
+          # Preserve the current feature flag until the new endpoint passes TLS checks.
+          enabled=stage
+          curl -fsS --max-time 15 -D "$RUNNER_TEMP/health" https://fleet.mockingbird.codes/healthz -o /dev/null
+          if grep -Eiq '^x-mockingbird-(tcp|postgres): enabled' "$RUNNER_TEMP/health"; then enabled=1; fi
+          bun run deploy --var "HOSTED_REVISION:$GITHUB_SHA" --var "TCP_ENABLED:$enabled"
+          verify
+          echo "enabled=$enabled" >> "$GITHUB_OUTPUT"
+
+      - name: Reconcile the managed TCP gateway
         id: gateway
         env:
           DIGITALOCEAN_TOKEN: ${{ secrets.DIGITALOCEAN_TOKEN }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           if [[ -z "$DIGITALOCEAN_TOKEN" ]]; then
-            echo "::notice::DIGITALOCEAN_TOKEN is absent. PostgreSQL hosting disabled."
+            echo "::notice::DIGITALOCEAN_TOKEN is absent. TCP hosting disabled."
             echo 'enabled=0' >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          bun infra/postgres/deploy.ts --apply
-          jq -r 'if .state == "present" then "enabled=1" else "enabled=0" end' infra/postgres/lifecycle.json >> "$GITHUB_OUTPUT"
+          bun infra/tcp/deploy.ts --apply
+          jq -r 'if .state == "present" then "enabled=1" else "enabled=0" end' infra/tcp/lifecycle.json >> "$GITHUB_OUTPUT"
 
       - name: Deploy the shared mockingbird Worker
+        if: steps.stage.outputs.enabled != steps.gateway.outputs.enabled
         working-directory: sites/docs
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          POSTGRES_ENABLED: ${{ steps.gateway.outputs.enabled }}
-        run: bun run deploy --var "HOSTED_REVISION:$GITHUB_SHA" --var "POSTGRES_ENABLED:$POSTGRES_ENABLED"
+          TCP_ENABLED: ${{ steps.gateway.outputs.enabled }}
+        run: bun run deploy --var "HOSTED_REVISION:$GITHUB_SHA" --var "TCP_ENABLED:$TCP_ENABLED"
 
       - name: Exercise deployed Durable Objects over HTTPS
         env:
@@ -93,7 +127,7 @@ jobs:
 
       - name: Verify PostgreSQL over the public TLS endpoint
         if: steps.gateway.outputs.enabled == '1'
-        run: node infra/postgres/smoke.mjs
+        run: node infra/tcp/smoke.mjs
 
       - name: Verify fleet creation and deletion from the public site
         working-directory: sites/docs

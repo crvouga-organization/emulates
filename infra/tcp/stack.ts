@@ -1,37 +1,82 @@
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { gzipSync } from "node:zlib"
 
-const source = (name: string) => readFileSync(join(import.meta.dir, name), "utf8")
-const program = gzipSync(source("gateway.mjs")).toString("base64")
-const user_data = source("cloud-init.sh").replace("@GATEWAY@", program)
-export const host = "db.mockingbird.codes"
-const owner = "mockingbird-postgres"
+const source = (name: string) =>
+  readFileSync(
+    join(import.meta.dir, name === "routes.json" ? "../../sites/fleet/src/tcp-routes.json" : name),
+    "utf8",
+  )
+export const { host, listeners } = JSON.parse(source("routes.json")) as {
+  host: string
+  listeners: { service: string; port: number; starttls?: string }[]
+}
+export function listenerPorts(listeners: { service: string; port: number }[]) {
+  const ports = new Set([80])
+  const services = new Set<string>()
+  for (const { service, port } of listeners) {
+    if (
+      !/^[a-z][a-z0-9-]*$/.test(service) ||
+      service === "listeners" ||
+      service.length > 48 ||
+      services.has(service) ||
+      !Number.isInteger(port) ||
+      port < 1024 ||
+      port > 65535 ||
+      ports.has(port)
+    )
+      throw Error("Invalid TCP listener")
+    services.add(service)
+    ports.add(port)
+  }
+  if (!listeners.length || listeners.length > 32) throw Error("Invalid listener count")
+  return [...ports].map(String)
+}
+const ports = listenerPorts(listeners)
+if (!/^[a-z0-9-]+[.]mockingbird[.]codes$/.test(host)) throw Error("Invalid TCP host")
+const owner = "mockingbird-tcp"
+const legacy = "mockingbird-postgres"
 const tag = `managed-by-${owner}`
+const oldTag = `managed-by-${legacy}`
+const managed = (comment: string) => comment === tag || comment === oldTag
 const zone = "mockingbird.codes"
-const machine = { region: "nyc3", size: "s-1vcpu-512mb-10gb", image: "ubuntu-24-04-x64", user_data }
-const revision = createHash("sha256").update(JSON.stringify(machine)).digest("hex").slice(0, 16)
-export const desired = {
-  ...machine,
-  name: `${owner}-${revision}`,
-  tags: [tag],
-  backups: false,
-  ipv6: false,
+export function release(sha: string) {
+  if (!/^[a-f0-9]{64}$/.test(sha)) throw Error("Invalid binary digest")
+  const user_data = source("cloud-init.sh").replaceAll("@SHA@", sha).replaceAll("@HOST@", host)
+  const machine = {
+    region: "nyc3",
+    size: "s-1vcpu-512mb-10gb",
+    image: "ubuntu-24-04-x64",
+    user_data,
+  }
+  const revision = createHash("sha256").update(JSON.stringify(machine)).digest("hex").slice(0, 16)
+  const desired = {
+    ...machine,
+    name: `${owner}-${revision}`,
+    tags: [tag],
+    backups: false,
+    ipv6: false,
+  }
+  return { desired, revision }
 }
 const addresses = ["0.0.0.0/0"]
 export const firewall = {
   name: owner,
   tags: [tag],
   droplet_ids: [],
-  inbound_rules: ["80", "5432"].map((ports) => ({
+  inbound_rules: ports.map((ports) => ({
     protocol: "tcp",
     ports,
     sources: { addresses },
   })),
   outbound_rules: [
-    { protocol: "tcp", ports: "all", destinations: { addresses } },
-    { protocol: "udp", ports: "all", destinations: { addresses } },
+    // DNS, package updates, certificate renewal, WSS and clock sync.
+    ...["53", "80", "443"].map((ports) => ({
+      protocol: "tcp",
+      ports,
+      destinations: { addresses },
+    })),
+    ...["53", "123"].map((ports) => ({ protocol: "udp", ports, destinations: { addresses } })),
   ],
 }
 type Machine = {
@@ -52,6 +97,7 @@ type RecordA = {
 }
 export type Api = <T>(path: string, method?: string, body?: unknown) => Promise<T>
 type Step = {
+  sha: string
   ocean: Api
   cloudflare: Api
   ready: (ip: string) => Promise<void>
@@ -98,6 +144,7 @@ function sameRules(actual: typeof firewall) {
 // State lives in provider resource identities. A retry rediscovers a partially
 // created release. Never adopt an unrelated DNS record or a shared firewall.
 export async function reconcile({
+  sha,
   ocean,
   cloudflare,
   ready,
@@ -106,23 +153,32 @@ export async function reconcile({
   lifecycle = "present",
 }: Step) {
   const changes: string[] = []
-  if (Buffer.byteLength(user_data) > 64000) throw Error("cloud-init exceeds metadata limit")
+  const { desired, revision } = release(sha)
+  if (Buffer.byteLength(desired.user_data) > 64000) throw Error("cloud-init exceeds metadata limit")
   const zones = await cloudflare<{ id: string }[]>(`/zones?name=${zone}`)
   const id = unique(zones, "zone")?.id
   if (!id) throw Error("Cloudflare zone unavailable")
   const dns = `/zones/${id}/dns_records`
   const record = unique(await cloudflare<RecordA[]>(`${dns}?name=${host}`), "DNS")
-  if (record && (record.name !== host || record.type !== "A" || record.comment !== tag))
+  if (record && (record.name !== host || record.type !== "A" || !managed(record.comment)))
     throw Error("Unmanaged DNS conflict")
-  const machines = (await ocean<{ droplets: Machine[] }>(`/droplets?tag_name=${tag}&per_page=200`))
-    .droplets
-  if (
-    machines.length > 2 ||
-    machines.some(
-      (m) => !m.tags.includes(tag) || !/^mockingbird-postgres-[a-f0-9]{16}$/.test(m.name),
+  async function inventoryFor(prefix: string, label: string) {
+    const result = await ocean<{ droplets: Machine[]; links?: { pages?: { next?: string } } }>(
+      `/droplets?tag_name=${label}&per_page=200`,
     )
-  )
-    throw Error("Unrecognized gateway inventory")
+    if (
+      result.links?.pages?.next ||
+      result.droplets.some(
+        (m) => !m.tags.includes(label) || !new RegExp(`^${prefix}-[a-f0-9]{16}$`).test(m.name),
+      )
+    )
+      throw Error("Unrecognized gateway inventory")
+    return result.droplets
+  }
+  const machines = (
+    await Promise.all([inventoryFor(owner, tag), inventoryFor(legacy, oldTag)])
+  ).flat()
+  if (machines.length > 2) throw Error("Unrecognized gateway inventory")
   let server = unique(
     machines.filter((m) => m.name === desired.name),
     "release",
@@ -131,22 +187,29 @@ export async function reconcile({
     throw Error("Unexpected DNS target")
   const name = `_owner.${host}`
   const proof = unique(await cloudflare<RecordA[]>(`${dns}?name=${name}`), "ownership record")
-  if (proof && (proof.type !== "TXT" || proof.comment !== tag))
+  if (proof && (proof.type !== "TXT" || proof.name !== name || !managed(proof.comment)))
     throw Error("Unmanaged ownership record")
   const inventory = await ocean<{
     firewalls: (typeof firewall & { id: string })[]
     links?: { pages?: { next?: string } }
   }>("/firewalls?per_page=200")
   if (inventory.links?.pages?.next) throw Error("Incomplete firewall inventory")
-  const existing = unique(
-    inventory.firewalls.filter((f) => f.name === owner),
-    "firewall",
-  )
-  if (
-    existing &&
-    (existing.droplet_ids.length || existing.tags.length !== 1 || existing.tags[0] !== tag)
-  )
-    throw Error("Unmanaged firewall conflict")
+  function ownedFirewall(prefix: string, label: string) {
+    const found = unique(
+      inventory.firewalls.filter((f) => f.name === prefix),
+      "firewall",
+    )
+    if (found && (found.droplet_ids.length || found.tags.length !== 1 || found.tags[0] !== label))
+      throw Error("Unmanaged firewall conflict")
+    return found
+  }
+  const existing = ownedFirewall(owner, tag)
+  const oldFirewall = ownedFirewall(legacy, oldTag)
+  async function retireLegacyFirewall() {
+    if (!oldFirewall) return
+    changes.push("remove legacy firewall")
+    if (apply) await ocean(`/firewalls/${oldFirewall.id}`, "DELETE")
+  }
   if (lifecycle === "absent") {
     for (const entry of [record, proof]) {
       if (!entry) continue
@@ -162,6 +225,7 @@ export async function reconcile({
       changes.push("remove gateway firewall")
       if (apply) await ocean(`/firewalls/${existing.id}`, "DELETE")
     }
+    await retireLegacyFirewall()
     return changes
   }
   // A superseded failed rollout can leave two older releases. Only remove
@@ -213,9 +277,17 @@ export async function reconcile({
     }
   }
   if (!apply) {
-    if (!record || !server || record.content !== ip(server) || record.proxied || record.ttl !== 60)
+    if (
+      !record ||
+      !server ||
+      record.content !== ip(server) ||
+      record.comment !== tag ||
+      record.proxied ||
+      record.ttl !== 60
+    )
       changes.push("reconcile DNS")
     if (previous) changes.push("retire previous release after verification")
+    await retireLegacyFirewall()
     return changes
   }
   if (!server) throw Error("Missing gateway")
@@ -226,31 +298,57 @@ export async function reconcile({
   const address = ip(server)
   if (server.status !== "active" || !address) throw Error("Gateway did not become active")
   const target = { type: "A", name: host, ttl: 60, proxied: false, comment: tag, content: address }
-  const setDNS = async (content: string) =>
+  const setDNS = async (content: string, comment = tag) =>
     cloudflare(record ? `${dns}/${record.id}` : dns, record ? "PUT" : "POST", {
       ...target,
+      comment,
       content,
     })
-  if (!record || record.content !== address || record.proxied || record.ttl !== 60) {
+  async function verifyTarget(content: string, comment: string) {
+    const live = unique(await cloudflare<RecordA[]>(`${dns}?name=${host}`), "DNS")
+    if (
+      !live ||
+      live.name !== host ||
+      live.type !== "A" ||
+      live.proxied ||
+      live.content !== content ||
+      live.comment !== comment
+    )
+      throw Error("DNS changed during rollout")
+  }
+  if (
+    !record ||
+    record.content !== address ||
+    record.comment !== tag ||
+    record.proxied ||
+    record.ttl !== 60
+  ) {
     changes.push("reconcile DNS")
     await setDNS(address)
   }
   try {
     await ready(address)
   } catch (error) {
-    if (previous && record && ip(previous) === record.content && record.content !== address)
-      await setDNS(record.content)
+    if (previous && record && ip(previous) === record.content && record.content !== address) {
+      await verifyTarget(address, tag)
+      await setDNS(record.content, record.comment)
+      // Avoid paying for a failed candidate after the previous endpoint is
+      // demonstrably serving again. Leave both intact if recovery is uncertain.
+      await sleep(90000)
+      await verifyTarget(record.content, record.comment)
+      await ready(record.content)
+      await ocean(`/droplets/${server.id}`, "DELETE")
+    }
     throw error
   }
   if (previous) {
     if (previous.id === server.id) throw Error("Invalid retirement")
     await sleep(90000)
-    const live = await cloudflare<RecordA[]>(`${dns}?name=${host}`)
-    if (live.length !== 1 || live[0]?.content !== address || live[0]?.comment !== tag)
-      throw Error("DNS changed during rollout")
+    await verifyTarget(address, tag)
     await ready(address)
     changes.push("retire previous release")
     await ocean(`/droplets/${previous.id}`, "DELETE")
   }
+  await retireLegacyFirewall()
   return changes
 }

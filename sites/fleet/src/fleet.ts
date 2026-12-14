@@ -1,7 +1,6 @@
-import type { DurableObjectState } from "@cloudflare/workers-types"
+import type { DurableObjectState, WebSocket as Socket } from "@cloudflare/workers-types"
 import { createDurableFleet } from "@crvouga/mockingbird-fleet/cloudflare"
 import { readBounded } from "./body.js"
-import { openPostgres } from "./postgres.js"
 import { services } from "./services.js"
 import {
   bytes,
@@ -13,6 +12,8 @@ import {
   partition,
   readState,
 } from "./state.js"
+import { TcpSessions, tcpServices } from "./tcp.js"
+import type { Objects } from "./tcp-budget.js"
 
 export { services }
 
@@ -74,9 +75,30 @@ function open(ctx: DurableObjectState, key: string, name: string, state: FleetSt
 }
 
 export class Fleet {
-  private pg?: Awaited<ReturnType<typeof openPostgres>> | undefined
+  private readonly tcp: TcpSessions
   private readonly warm = new Map<string, ReturnType<typeof open>>()
-  constructor(private readonly ctx: DurableObjectState) {}
+  constructor(
+    private readonly ctx: DurableObjectState,
+    env: { BUDGET: Objects },
+  ) {
+    this.tcp = new TcpSessions(ctx, env.BUDGET)
+  }
+
+  webSocketMessage(socket: Socket, data: ArrayBuffer | string) {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      try {
+        await this.tcp.message(socket, data)
+      } catch {
+        this.tcp.disconnect(socket)
+      }
+    })
+  }
+  webSocketClose(socket: Socket) {
+    this.tcp.disconnect(socket)
+  }
+  webSocketError(socket: Socket) {
+    this.tcp.disconnect(socket)
+  }
 
   private read() {
     const { sql } = this.ctx.storage
@@ -95,8 +117,7 @@ export class Fleet {
   }
 
   private async clear() {
-    this.pg?.close()
-    this.pg = undefined
+    this.tcp.close()
     for (const entry of this.warm.values()) this.retire(entry)
     this.warm.clear()
     await this.ctx.storage.deleteAlarm()
@@ -172,7 +193,7 @@ export class Fleet {
             ...new Set(
               [...this.warm.values()]
                 .map((entry) => entry.name)
-                .concat(this.pg ? ["postgres"] : []),
+                .concat([...this.tcp.servers.keys()]),
             ),
           ].sort(),
           writes: usage.writes,
@@ -183,10 +204,7 @@ export class Fleet {
       if (pathname !== "/__admin/reset" || request.method !== "POST")
         return problem(404, "Unknown control")
       const prefix = `${namespace}/`
-      if (namespace === "default") {
-        this.pg?.close()
-        this.pg = undefined
-      }
+      if (namespace === "default") this.tcp.close()
       for (const [key, entry] of this.warm)
         if (key.startsWith(prefix)) {
           this.retire(entry)
@@ -204,13 +222,14 @@ export class Fleet {
       })
       return ok()
     }
-    const postgres =
-      name === "postgres" &&
-      pathname === "/v1/postgres" &&
+    const tcp =
+      pathname === `/v1/${name}` &&
+      request.method === "GET" &&
       request.headers.get("upgrade") === "websocket" &&
-      namespace === "default"
+      namespace === "default" &&
+      tcpServices.get(name)
     if (
-      !postgres &&
+      !tcp &&
       (!Object.hasOwn(services, name) ||
         pathname.startsWith("/_") ||
         request.headers.has("upgrade"))
@@ -237,13 +256,14 @@ export class Fleet {
     }
     usage.daily++
     usage.calls++
-    if (postgres) {
+    if (tcp) {
       save()
       try {
-        this.pg ??= await openPostgres(this.ctx)
-        return this.pg.connect()
+        const shard = request.headers.get("x-mockingbird-shard")
+        if (!shard || !/^tcp-[a-f0-9]$/.test(shard)) return problem(403, "Missing TCP admission")
+        return this.tcp.connect(name, shard)
       } catch {
-        return problem(503, "Database unavailable")
+        return problem(503, "TCP service unavailable")
       }
     }
     const headers = new Headers(request.headers)

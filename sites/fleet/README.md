@@ -46,8 +46,9 @@ independent trust boundaries.
 
 The public allowlist is Airtable, Expo Push, Resend, Slack, Stripe v1 and Turnstile. These are
 the repository's HTTP emulators with their existing operation coverage. When the
-[PostgreSQL gateway](../../infra/postgres/README.md) is enabled, fleet creation also
-returns a private `databaseUrl` for the default namespace. Its dedicated WebSocket
+[TCP gateway](../../infra/tcp/README.md) is enabled, fleet creation also
+returns private `tcpUrls` for the default namespace. `tcpUrls.postgres` and the
+existing `databaseUrl` contain the same connection string. Its dedicated WebSocket
 route carries PostgreSQL traffic to the same Fleet object. HTTP service paths reject
 upgrades. Redis sockets, Slack Socket Mode, interactive pages, upstream proxying
 and outbound delivery remain unavailable. Cookies, redirects, active HTML and
@@ -55,7 +56,8 @@ custom response headers are filtered. Generated vendor links may require rebasin
 
 | Scope | Fixed limits |
 | --- | --- |
-| Service | 30,000 admitted calls including controls per UTC day, 500 creations per UTC day |
+| HTTP | 30,000 admitted calls including controls per UTC day, 500 creations per UTC day |
+| TCP | Up to 262,144 data upgrades and 345,600 active fleet-seconds per UTC day, split across 16 shards |
 | Creation | 10 per connecting IP per UTC hour, including deleted fleets |
 | Fleet | 120 vendor requests per minute, 2,000 per UTC day, 20 namespaces |
 | State | 5,000,000 bytes of serialized service snapshots in aggregate, 48 hours idle |
@@ -132,8 +134,8 @@ The existing `mockingbird` Worker serves docs through its ASSETS binding and rou
 require exact hostnames. A separate domain avoids taking over unrelated hosts with a zone-wide
 wildcard. The gateway strips routing overrides, reserves controls, hashes the fleet capability
 to name one SQLite Durable Object, and forwards vendor credentials unchanged. The object stores
-an admin token digest. A separate singleton handles global admission and hourly hashed IP
-counters. No queue, cron, user DNS updates or user-bound secrets are required.
+an admin token digest. A separate singleton handles HTTP admission and hourly hashed IP
+counters. TCP uses 16 instances of the same Budget class. No queue, cron, user DNS updates or user-bound secrets are required.
 
 From the repository root run
 
@@ -190,8 +192,94 @@ migration history. A Worker rollback does not roll back persisted state.
 
 ## Cost model
 
+### TCP
+
+The [TCP budget](src/tcp-budget.ts) separates connection attempts from time spent
+running emulators. The first hex digit of the fleet key selects one of 16 shards.
+Each permits at most 16,384 data upgrades and 21,600 active fleet-seconds per UTC
+day. The shard reserves blocks of 16 admissions and 60 seconds in SQLite before
+spending them from memory. Eviction can waste unused credits. Skewed demand can
+exhaust one shard early. HTTP and admin traffic have a separate allowance. Each
+TCP upgrade still counts against the individual fleet's minute and daily limits.
+
+Pending sockets and idle PostgreSQL sessions can [hibernate](https://developers.cloudflare.com/durable-objects/platform/pricing/).
+Cloudflare stops duration billing when the object is idle and eligible, even before
+eviction. The first frame reserves one second. Six sockets share the running clock.
+A drained, resumable session stores a bounded checkpoint in the WebSocket attachment
+without a SQLite write. The last one to park cancels the renewal timer and can carry
+unused credit through eviction. A wake consumes this credit once, within the same
+UTC day. We debit elapsed time plus 10 ms per burst because the Workers clock may
+not advance during CPU work. This is an admission estimate, not a billing meter.
+
+A wake restores the backend ID, settings, wire prepared statements, sequence state
+and remaining byte/frame limits before processing input. It never replays SQL.
+Transactions, advisory locks, LISTEN subscriptions, cursors, partial frames and
+state too large for a 2 KiB attachment keep the object awake. These sessions renew
+in 15-second slices. Lost live state or a denied renewal closes the socket.
+The relay still enforces 60 seconds idle and 15 minutes total. Direct WebSocket
+clients are also checked on input and admission. Close unused pools, commit or
+roll back promptly and check commit outcomes before retrying writes.
+
+The default aggregate allowance is 96 fleet-hours per day, equivalent to four
+continuously active Fleet objects. It supports bursts, not thousands of continuously
+busy databases. At 0.128 GB per active object, spending the entire allowance for
+30 days models 1,327,104 GB-s. With 400,000 included GB-s and rounding to whole
+million-GB-s billing units, this would add $12.50 in duration charges on an otherwise
+idle Workers Paid account. This is a planning estimate. It excludes other object
+activity, wakeups, metering delays, request charges, CPU, storage and transfer.
+Each new TCP session normally opens two Worker WebSockets. Only the data upgrade
+goes through admission. Incoming Durable Object messages are metered at 20 per
+request. The existing account-wide usage blocks remain the final safeguards.
+
+### Donation-funded operating target
+
+Budget for the [Workers Paid minimum](https://developers.cloudflare.com/workers/platform/pricing/)
+and [smallest Droplet](https://www.digitalocean.com/pricing/droplets) first
+($5 + $4 per month before extras). Prefer local emulators for sustained or
+high-volume suites. Use hosted fleets for short shared tests. Keep both account
+spending blocks enabled and reserve funds for stored data and bandwidth.
+
+For example, 20,000 sessions per day lasting five minutes each represent 1,667
+connected hours per day. If each uses one second of actual Fleet duration, that
+is 5.56 active hours per day or 76,800 GB-s over 30 days. This fits the duration
+allowance with room for other work. Two Worker upgrades per session give 1.2M
+requests per month. One admission, one Fleet upgrade, one reservation and ten
+inbound data messages per session give about 2.1M DO requests per month, about
+$0.30 above included requests on an otherwise unused account. This scenario
+assumes gaps below the idle timeout, small resumable state and one reservation
+per session. It is an illustration, not a throughput or cost guarantee.
+
+Review actual billed GB-s, requests, CPU, row writes, stored bytes and transfer
+each month. At 30 days the 400,000 included GB-s cover about 29 active hours
+per day across the entire account. Target 20 or fewer for TCP to leave headroom.
+The 96-hour guardrail permits bursts beyond that target. Revisit it only after
+measuring the share spent on pinned sessions and the donations available.
+
+### Light project capacity
+
+One illustrative day with distributed usage and small snapshots:
+
+| Workload | Fleets or runs | HTTP calls each | TCP sessions each | Active TCP seconds each |
+| --- | ---: | ---: | ---: | ---: |
+| Existing toy project | 300 | 20 | 5 | 10 |
+| Existing development environment | 100 | 40 | 10 | 60 |
+| Fresh CI environment | 200 | 62 including creation and deletion | 2 | 30 |
+
+This consumes 22,400 HTTP calls, 200 creations, 2,900 TCP sessions and
+4.17 active TCP fleet-hours before reservation losses. The existing fleets must
+have been created on earlier days and used within the past 48 hours. Fresh CI
+runs from one shared IP are limited to ten starts per UTC hour. For repeated
+tests, reuse a fleet per trusted project and reset it between runs. Avoid
+sharing fleet credentials across trust boundaries. Run local suites in-process
+when external clients do not need a public endpoint. These are planning inputs,
+not a measurement of user behavior or Cloudflare usage.
+
+### HTTP
+
 Each admitted vendor call uses one Worker invocation, one shared admission call and one
-fleet call. Warm reads still save quota metadata. Snapshot writes count changed partitions,
+fleet call. The global Budget persists non-creation admissions in blocks of up
+to 16. Eviction may discard up to 15 unused calls. Creation checks always use
+SQLite. Warm reads still save per-fleet quota metadata. Snapshot writes count changed partitions,
 not SQLite billing rows. Four warm partitions per object bound retained service instances.
 Code loads through dynamic imports. The API-only build removes browser and admin bundles.
 There are no background flush timers. Namespace reset deletes stored partitions directly.

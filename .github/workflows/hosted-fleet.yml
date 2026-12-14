@@ -60,8 +60,8 @@ jobs:
         run: |
           curl -fsS --max-time 15 -D headers.txt https://fleet.mockingbird.codes/healthz -o /dev/null
           if grep -iq '^x-mockingbird-postgres: enabled' headers.txt; then
-            (cd infra/postgres && bun install --frozen-lockfile --ignore-scripts)
-            node infra/postgres/smoke.mjs
+            (cd infra/tcp && bun install --frozen-lockfile --ignore-scripts)
+            node infra/tcp/smoke.mjs
           fi
 
   credentials:

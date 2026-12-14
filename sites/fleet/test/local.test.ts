@@ -39,6 +39,8 @@ export default {
     const incoming = new Request("${api}" + url.pathname + url.search, request)
     incoming.headers.set("cf-connecting-ip", request.headers.get("x-test-source"))
     incoming.headers.delete("x-test-source")
+    const budget = request.headers.get("x-test-budget")
+    if (budget) return env.BUDGET.getByName(budget).fetch(incoming)
     if (request.headers.has("x-test-no-fleets")) return worker.fetch(incoming, {BUDGET:env.BUDGET}, ctx)
     return worker.fetch(incoming, {...env,HOSTED_REVISION:"fixture"}, ctx)
   }
@@ -231,6 +233,7 @@ test("global admission closes before a new source or a fresh fleet can bypass it
   expect((await next()).status).toBe(429)
   expect((await admin(send, fleet, "status")).status).toBe(200)
   await budget.exec("UPDATE quota SET calls=30000, creates=1")
+  await mf.unsafeEvictDurableObject("fleet", "Budget", { name: "global" })
   expect((await admin(send, fleet, "status")).status).toBe(429)
   const cached = await next()
   expect(cached.status).toBe(429)
@@ -660,3 +663,52 @@ test("future schemas and stale digests from mixed deployments fail only one part
     ).toEqual([{ doc: text }])
   }
 }, 30000)
+
+test("TCP reservations isolate HTTP and other shards, persist before use and reset on UTC rollover", async () => {
+  const fleet = await create(send)
+  const shard = "tcp-a"
+  const admit = (path: string, name = shard) =>
+    send(api + path, { headers: { "x-test-budget": name } })
+  const storage = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name: shard })
+  const restart = () => mf.unsafeEvictDurableObject("fleet", "Budget", { name: shard })
+  for (let i = 0; i < 16; i++) expect((await admit("/tcp")).status).toBe(204)
+  for (let i = 0; i < 4; i++) expect((await admit("/seconds/15")).status).toBe(204)
+  const read = async () => (await storage.exec("SELECT calls,seconds FROM tcp"))[0]
+  expect(await read()).toMatchObject({ calls: 16, seconds: 60 })
+  await storage.exec("UPDATE tcp SET calls=16383,seconds=21595")
+  await restart()
+  const race = await Promise.all([admit("/tcp"), admit("/tcp")])
+  expect(race.map((r) => r.status).sort()).toEqual([204, 429])
+  expect((await admit("/seconds/15")).status).toBe(429)
+  expect((await admit("/seconds/5")).status).toBe(204)
+  expect(await read()).toMatchObject({ calls: 16384, seconds: 21600 })
+  await restart()
+  const denied = await admit("/seconds/5")
+  expect(denied.status).toBe(429)
+  expect(Number(denied.headers.get("retry-after"))).toBeGreaterThan(0)
+  expect((await admit("/tcp")).status).toBe(429)
+  expect((await admit("/tcp", "tcp-b")).status).toBe(204)
+  expect((await admin(send, fleet, "status")).status).toBe(200)
+  await storage.exec("UPDATE tcp SET day=day-1")
+  await restart()
+  expect((await admit("/tcp")).status).toBe(204)
+  expect(await read()).toMatchObject({ calls: 16, seconds: 0 })
+  await restart()
+  expect((await admit("/tcp")).status).toBe(204)
+  expect(await read()).toMatchObject({ calls: 32, seconds: 0 })
+})
+
+test("HTTP credits bound writes and cannot be reissued after eviction", async () => {
+  const fleet = await create(send)
+  const budget = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name: "global" })
+  const status = () => admin(send, fleet, "status")
+  for (let i = 0; i < 16; i++) {
+    expect((await status()).status).toBe(200)
+    expect(await budget.exec("SELECT calls FROM quota")).toEqual([{ calls: 17 }])
+  }
+  await budget.exec("UPDATE quota SET calls=29998")
+  expect((await status()).status).toBe(200)
+  expect(await budget.exec("SELECT calls FROM quota")).toEqual([{ calls: 30000 }])
+  await mf.unsafeEvictDurableObject("fleet", "Budget", { name: "global" })
+  expect((await status()).status).toBe(429)
+})

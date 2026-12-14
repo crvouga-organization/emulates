@@ -1,5 +1,5 @@
 {
-  "name": "mockingbird-postgres-ingress",
+  "name": "mockingbird-tcp-ingress",
   "private": true,
   "type": "module",
   "dependencies": {

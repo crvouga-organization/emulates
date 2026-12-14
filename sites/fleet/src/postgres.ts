@@ -1,5 +1,4 @@
 import type { DurableObjectState } from "@cloudflare/workers-types"
-import { webSocketConnection } from "@crvouga/mockingbird-fleet/in-process"
 import { bytes, documents, MAX_STATE, readState } from "./state.js"
 
 function fields(value: unknown, names: string[]) {
@@ -17,14 +16,13 @@ const digest = async (data: Uint8Array<ArrayBuffer>) =>
     v.toString(16).padStart(2, "0"),
   ).join("")
 const encode = (data: Uint8Array) => {
+  const native = data as Uint8Array & { toBase64?(): string }
+  if (native.toBase64) return native.toBase64()
   let result = ""
   for (let i = 0; i < data.length; i += 12288)
     result += btoa(String.fromCharCode(...data.subarray(i, i + 12288)))
   return result
 }
-type Socket = Parameters<typeof webSocketConnection>[0] & { accept(): void }
-declare const WebSocketPair: new () => { 0: unknown; 1: Socket }
-
 // The native wire server waits for durable.write before acknowledging a commit.
 // Use the fleet's native Postgres envelope, chunk table, integrity index and budget.
 export async function openPostgres(ctx: DurableObjectState) {
@@ -75,9 +73,11 @@ export async function openPostgres(ctx: DurableObjectState) {
             result.has(db.name)
           )
             throw Error("Invalid database")
+          const native = Uint8Array as typeof Uint8Array & { fromBase64?(s: string): Uint8Array }
           result.set(
             db.name,
-            Uint8Array.from(atob(db.bytes), (c) => c.charCodeAt(0)),
+            native.fromBase64?.(db.bytes) ??
+              Uint8Array.from(atob(db.bytes), (c) => c.charCodeAt(0)),
           )
         }
         return result
@@ -117,59 +117,71 @@ export async function openPostgres(ctx: DurableObjectState) {
       },
     },
   })
-  const sockets = new Set<Socket>()
   return {
+    connect(peer: import("./tcp.js").Peer) {
+      // Batch adjacent protocol messages into one TLS write. Never queue more
+      // than one frame, delay a checkpoint or leave a partial response on close.
+      let pending: Uint8Array | undefined
+      let used = 0
+      let queued = false
+      const flush = () => {
+        if (!pending) return
+        const bytes = pending.subarray(0, used)
+        pending = undefined
+        used = 0
+        peer.write(bytes)
+      }
+      const end = () => {
+        flush()
+        peer.end()
+      }
+      let input: (data: Uint8Array) => void
+      const close: (() => void)[] = []
+      const stream = {
+        on(event: string, listener: (...args: never[]) => void) {
+          if (event === "data") input = listener as (data: Uint8Array) => void
+          if (event === "close") close.push(listener as () => void)
+        },
+        write(bytes: Uint8Array) {
+          if (used + bytes.length > 2048) flush()
+          if (bytes.length >= 2048) return peer.write(bytes)
+          if (!pending) {
+            pending = new Uint8Array(2048)
+            if (!queued) {
+              queued = true
+              queueMicrotask(() => {
+                queued = false
+                flush()
+              })
+            }
+          }
+          pending.set(bytes, used)
+          used += bytes.length
+        },
+        end,
+        destroy: peer.end,
+      }
+      void server
+        .accept(stream, {
+          ...peer,
+          idle(checkpoint) {
+            flush()
+            peer.idle(checkpoint)
+          },
+        })
+        .then(end, peer.end)
+      return {
+        input(data: Uint8Array) {
+          input(data)
+        },
+        close() {
+          for (const fn of close) fn()
+        },
+      }
+    },
     close() {
       closed = true
-      for (const socket of sockets) socket.close(1001, "reset")
       ctx.waitUntil(server.close().catch(() => {}))
-    },
-    connect() {
-      if (closed || sockets.size >= 6) return new Response(null, { status: 429 })
-      const { 0: client, 1: socket } = new WebSocketPair()
-      socket.accept()
-      sockets.add(socket)
-      const end = () => socket.close(1001, "session ended")
-      const lifetime = setTimeout(end, 15 * 60_000)
-      let idle = setTimeout(end, 60_000)
-      let remaining = 1024 * 1024
-      let frames = 600
-      const wire = webSocketConnection(socket)
-      const readable = wire.readable.pipeThrough(
-        new TransformStream<Uint8Array, Uint8Array>({
-          transform(chunk, controller) {
-            remaining -= chunk.length
-            if (closed || chunk.length > 256 * 1024 || remaining < 0 || --frames < 0)
-              throw Error("Session limit")
-            clearTimeout(idle)
-            idle = setTimeout(end, 60_000)
-            controller.enqueue(chunk)
-          },
-        }),
-      )
-      let output = 4 * 1024 * 1024
-      const writer = wire.writable.getWriter()
-      const writable = new WritableStream<Uint8Array>({
-        async write(chunk) {
-          output -= chunk.length
-          if (closed || output < 0) {
-            end()
-            throw Error("Session limit")
-          }
-          await writer.write(chunk)
-        },
-        close: () => writer.close(),
-        abort: () => writer.abort(),
-      })
-      void server
-        .accept({ readable, writable })
-        .catch(end)
-        .finally(() => {
-          clearTimeout(idle)
-          clearTimeout(lifetime)
-          sockets.delete(socket)
-        })
-      return new Response(null, { status: 101, webSocket: client } as ResponseInit)
     },
   }
 }

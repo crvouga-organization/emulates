@@ -2,20 +2,16 @@ import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { once } from "node:events"
-import { existsSync, readFileSync, writeFileSync } from "node:fs"
+import { existsSync, writeFileSync } from "node:fs"
 import { setTimeout as sleep } from "node:timers/promises"
 import pg from "pg"
-import { gateway } from "./gateway.mjs"
+import WebSocket from "ws"
+import { startRelay } from "./local-relay.mjs"
 
 const dir = process.env.LOCAL_GATEWAY_DIR
 const origin = dir ? "https://127.0.0.1:18782" : "https://fleet.mockingbird.codes"
 const api = `${origin}/v1/fleets`
-const local = dir
-  ? gateway(
-      { cert: readFileSync(`${dir}/fullchain.pem`), key: readFileSync(`${dir}/privkey.pem`) },
-      "wss://127.0.0.1:18782/v1/postgres",
-    )
-  : null
+const local = dir ? await startRelay(18782) : null
 const fleets = []
 const pools = new Set()
 const send = (url, init) =>
@@ -26,12 +22,13 @@ async function create() {
   const fleet = await response.json()
   fleets.push(fleet)
   assert(fleet.databaseUrl)
+  assert.equal(fleet.tcpUrls.postgres, fleet.databaseUrl)
   const url = new URL(fleet.databaseUrl)
   assert.equal(url.hostname, "db.mockingbird.codes")
   assert.equal(url.searchParams.get("sslmode"), "verify-full")
   if (local) {
     url.hostname = "127.0.0.1"
-    url.port = String(local.address().port)
+    url.port = String(local.port)
   }
   return url.href
 }
@@ -59,8 +56,6 @@ async function close(pool) {
 }
 async function run() {
   if (local) {
-    local.listen(0, "127.0.0.1")
-    await once(local, "listening")
     const probe = spawn(
       "openssl",
       [
@@ -68,7 +63,7 @@ async function run() {
         "-starttls",
         "postgres",
         "-connect",
-        `127.0.0.1:${local.address().port}`,
+        `127.0.0.1:${local.port}`,
         "-servername",
         "localhost",
         "-verify_hostname",
@@ -83,14 +78,42 @@ async function run() {
     assert.equal((await once(probe, "exit"))[0], 0)
   }
   const url = await create()
+  if (dir) {
+    const dial = () =>
+      new WebSocket("wss://127.0.0.1:18782/v1/postgres", {
+        headers: { "x-mockingbird-fleet": new URL(url).password },
+        handshakeTimeout: 5000,
+      })
+    const sessions = Array.from({ length: 6 }, dial)
+    await Promise.all(sessions.map((socket) => once(socket, "open")))
+    await assert.rejects(once(dial(), "open"), /429/)
+    const closed = Promise.all(sessions.map((socket) => once(socket, "close")))
+    sessions[0].send(Buffer.alloc(256 * 1024 + 1))
+    for (const socket of sessions.slice(1)) socket.close()
+    await Promise.race([
+      closed,
+      sleep(5000, null, { ref: false }).then(() => assert.fail("Session limit")),
+    ])
+  }
   const a = connect(url)
   const b = connect(await create())
   const key = randomUUID()
+  const large = key.repeat(2048)
+  assert.equal((await a.query("select $1::text as value", [large])).rows[0].value, large)
   await a.query("create table notes (id serial primary key, body text not null)")
   await a.query("insert into notes (body) values ($1)", [key])
   const client = await a.connect()
   try {
+    if (dir) {
+      const query = { name: "idle_resume", text: "select $1::text as value", values: [key] }
+      await client.query("set application_name = 'sleep_test'")
+      await client.query(query)
+      await sleep(12500) // Allow workerd to hibernate an eligible socket.
+      assert.equal((await client.query(query)).rows[0].value, key)
+      assert.equal((await client.query("show application_name")).rows[0].application_name, "sleep_test")
+    }
     await client.query("begin")
+    if (dir) await sleep(12500) // Cross the first shared wall-time reservation.
     await client.query("insert into notes (body) values ('discard')")
     await client.query("rollback")
   } finally {

@@ -1,16 +1,18 @@
 import { routeToFleet } from "@crvouga/mockingbird-fleet/cloudflare"
 import { readBounded } from "./body.js"
 import { services } from "./fleet.js"
+import { control as negotiate } from "./negotiation.js"
 import { namespacePattern } from "./state.js"
+import { tcpServices } from "./tcp.js"
+import { admitTcp, type Objects, shardFor } from "./tcp-budget.js"
 
 export { Budget } from "./budget.js"
 export { Fleet } from "./fleet.js"
 
-type Objects = { getByName(id: string): { fetch(request: Request): Promise<Response> } }
 type Env = {
   ASSETS: { fetch(request: Request): Promise<Response> }
   HOSTED_REVISION?: string
-  POSTGRES_ENABLED?: string
+  TCP_ENABLED?: string
   FLEETS: Objects
   BUDGET: Objects
 }
@@ -59,9 +61,15 @@ async function gateway(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url)
   const { method } = request
   const input = request.headers
+  if (url.pathname.startsWith("/v1/tcp/") && input.get("upgrade")?.toLowerCase() === "websocket") {
+    if (method !== "GET" || url.protocol !== "https:" || input.has("origin")) return fail(403)
+    if (env.TCP_ENABLED !== "1" && env.TCP_ENABLED !== "stage") return fail(404)
+    return negotiate(url.pathname.slice(8))
+  }
   if (
-    url.pathname === "/v1/postgres" &&
-    env.POSTGRES_ENABLED === "1" &&
+    url.pathname.startsWith("/v1/") &&
+    tcpServices.has(url.pathname.slice(4)) &&
+    env.TCP_ENABLED === "1" &&
     input.get("upgrade")?.toLowerCase() === "websocket"
   ) {
     const key = input.get("x-mockingbird-fleet")
@@ -73,11 +81,16 @@ async function gateway(request: Request, env: Env): Promise<Response> {
       !/^[a-f0-9]{64}$/.test(key)
     )
       return fail(403)
-    const denied = await admit(env)
+    const shard = shardFor(key)
+    const denied = await admitTcp(env.BUDGET, shard)
     if (denied) return denied
     return env.FLEETS.getByName(key).fetch(
-      new Request(`${origin}/v1/postgres`, {
-        headers: { upgrade: "websocket", "x-mockingbird-service": "postgres" },
+      new Request(origin + url.pathname, {
+        headers: {
+          upgrade: "websocket",
+          "x-mockingbird-service": url.pathname.slice(4),
+          "x-mockingbird-shard": shard,
+        },
       }),
     )
   }
@@ -152,11 +165,14 @@ async function gateway(request: Request, env: Env): Promise<Response> {
   if (!adminToken || !response.ok) return response
   await response.body?.cancel()
   const urls = Object.fromEntries(names.map((name) => [name, `${origin}/f/${id}/${name}`]))
-  const databaseUrl =
-    env.POSTGRES_ENABLED === "1"
-      ? `postgresql://postgres:${route.id}@db.mockingbird.codes:5432/postgres?sslmode=verify-full`
+  const tcpUrls =
+    env.TCP_ENABLED === "1"
+      ? Object.fromEntries([...tcpServices].map(([name, service]) => [name, service.url(route.id)]))
       : undefined
-  return Response.json({ id, adminToken, urls, databaseUrl }, { status: 201 })
+  return Response.json(
+    { id, adminToken, urls, tcpUrls, databaseUrl: tcpUrls?.postgres },
+    { status: 201 },
+  )
 }
 
 export default {
@@ -181,8 +197,10 @@ export default {
     })
     if (url.pathname === "/healthz" && env.HOSTED_REVISION)
       headers.set("x-mockingbird-revision", env.HOSTED_REVISION)
-    if (url.pathname === "/healthz" && env.POSTGRES_ENABLED === "1")
-      headers.set("x-mockingbird-postgres", "enabled")
+    if (url.pathname === "/healthz" && env.TCP_ENABLED === "1") {
+      headers.set("x-mockingbird-tcp", "enabled")
+      for (const name of tcpServices.keys()) headers.set(`x-mockingbird-${name}`, "enabled")
+    }
     for (const key of ["retry-after", "request-id", "stripe-version", "x-request-id"]) {
       const value = response.headers.get(key)
       if (value) headers.set(key, value)
