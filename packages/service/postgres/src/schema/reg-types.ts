@@ -7,7 +7,7 @@ import { WINDOW_FUNCTION_NAMES } from "../functions/window.ts";
 import { Parser } from "../parser/parser.ts";
 import { quoteIdentifier } from "../sql/keywords.ts";
 import type { DatabaseState, FunctionData } from "../storage/database-state.ts";
-import { parseRelationInput } from "../types/regnamespace.ts";
+import { parseOidText, parseRelationInput } from "../types/regnamespace.ts";
 import { resolveTypeName } from "../types/resolve.ts";
 import {
   ARRAY_OIDS,
@@ -264,6 +264,42 @@ export function regprocName(state: DatabaseState, oid: number): string | null {
   if (user) return procVisibleName(state, user);
   const builtin = builtinProcs().find((p) => p.oid === oid);
   return builtin ? quoteIdentifier(builtin.name) : null;
+}
+
+/** A procedure's OUT arguments are part of CALL, but not of its catalog identity. */
+function inputTypes(f: FunctionData): TypeId[] {
+  return f.argModes ? f.argTypes.filter((_, i) => f.argModes![i] !== "out") : f.argTypes;
+}
+
+function exactRoutine(state: DatabaseState, parts: string[], args: TypeId[]): FunctionData | undefined {
+  return state.findFunctions(parts).find((f) => {
+    const types = inputTypes(f);
+    return types.length === args.length && types.every((t, i) => t === args[i]);
+  });
+}
+
+/** Resolve against this session's catalog on every call, including for a cached statement. */
+export function regprocedureOid(state: DatabaseState, text: string): number {
+  if (text === "-") return 0;
+  if (/^\d+$/.test(text)) return parseOidText(text);
+  const { parts, args } = new Parser(text).parseRoutineSignature();
+  const types = args.map((arg) => {
+    const type = resolveTypeName(state, arg);
+    if (type.serial) throw pgError("undefined_object", `type "${arg.parts.join(".")}" does not exist`, "42704");
+    return type.column.id;
+  });
+  const routine = exactRoutine(state, parts, types);
+  if (!routine) throw pgError("undefined_function", `function "${text}" does not exist`, "42883");
+  return routine.oid;
+}
+
+export function regprocedureName(state: DatabaseState, oid: number): string | null {
+  const f = findFunctionByOid(state, oid);
+  if (!f) return null;
+  const types = inputTypes(f);
+  const visible = exactRoutine(state, [f.name], types)?.oid === oid;
+  const prefix = visible ? "" : `${quoteIdentifier(f.schema)}.`;
+  return `${prefix}${quoteIdentifier(f.name)}(${types.map((t) => typeIdName(state, t)).join(",")})`;
 }
 
 // --- format_type ---------------------------------------------------------------------------

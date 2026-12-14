@@ -180,6 +180,7 @@ const TYPE_ALIASES: Record<string, TypeId> = {
   regclass: "regclass",
   regtype: "regtype",
   regproc: "regproc",
+  regprocedure: "regprocedure",
   regnamespace: "regnamespace",
   regrole: "regrole",
   aclitem: "aclitem",
@@ -309,6 +310,7 @@ export const TYPE_OIDS: Record<string, number> = {
   varbit: 1562,
   numeric: 1700,
   regclass: 2205,
+  regprocedure: 2202,
   regtype: 2206,
   regnamespace: 4089,
   regrole: 4096,
@@ -678,6 +680,7 @@ export interface OutputCtx {
   /** unquoted role name for an oid, or null when no role has it */
   roleName?(oid: number): string | null;
   relationName?(oid: number): string | null;
+  procedureName?(oid: number): string | null;
   /** offset seconds east of UTC for rendering timestamptz at given UTC micros */
   zoneOffsetAt(utcMicros: bigint): number;
 }
@@ -731,6 +734,7 @@ export function recordText(rec: PgRecord, ctx: OutputCtx): string {
 /** Render a non-null datum of type `t` to PG wire text. */
 export function datumText(t: TypeId, v: Datum, ctx: OutputCtx): string {
   if (t === "regclass") return v === 0 ? "-" : (ctx.relationName?.(v as number) ?? String(v));
+  if (t === "regprocedure") return v === 0 ? "-" : (ctx.procedureName?.(v as number) ?? String(v));
   if (t === "regnamespace") return namespaceText(v as number, ctx.namespaceName?.(v as number));
   // regroleout: the role's name (quoted as needed), its oid when no role has it, `-` for 0
   if (t === "regrole") return namespaceText(v as number, ctx.roleName?.(v as number));
@@ -826,6 +830,7 @@ export interface InputCtx {
   /** oid of the role with exactly this name; raises 42704 when there is none */
   roleOid?(name: string): number;
   relationOid?(parts: string[]): number;
+  procedureOid?(text: string): number;
   /** session zone offset lookup for naive timestamptz input */
   zoneOffsetForNaive(naiveMicros: bigint): number;
   /** the transaction timestamp and session zone offset, for 'now' / 'today' / 'tomorrow' / 'yesterday' input */
@@ -843,6 +848,10 @@ export const UTC_INPUT: InputCtx = { zoneOffsetForNaive: () => 0 };
 
 /** Parse PG wire text into a datum of type `t` (typinput). */
 export function datumFromText(t: TypeId, text: string, ctx: InputCtx): Datum {
+  if (t === "regprocedure") {
+    if (!ctx.procedureOid) throw unsupported("regprocedure input without a catalog");
+    return ctx.procedureOid(text);
+  }
   if (t === "regclass") {
     const parsed = parseRelationInput(text, "improper");
     if ("oid" in parsed) return parsed.oid;

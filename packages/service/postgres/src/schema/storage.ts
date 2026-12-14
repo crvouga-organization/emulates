@@ -23,6 +23,7 @@ const PLAIN_TYPES: ReadonlySet<TypeId> = new Set([
   "name",
   "oid",
   "regproc",
+  "regprocedure",
   "regclass",
   "regtype",
   "regnamespace",

@@ -257,6 +257,23 @@ export function getMiscFunctions(): Map<string, ScalarFn> {
     }),
   );
 
+  m.set("to_regprocedure", (ctx, args) => {
+    if (args.length !== 1 || !canImplicitCast(args[0]!.t, "text")) {
+      const types = args.map((arg) => typeDisplayName(arg.t)).join(", ");
+      throw pgError("undefined_function", `function to_regprocedure(${types}) does not exist`, "42883");
+    }
+    if (args[0]!.v === null) return tv("regprocedure", null);
+    const text = argText(ctx, args[0]!);
+    try {
+      return tv("regprocedure", ctx.procedureOid(text));
+    } catch (error) {
+      if (isPostgresError(error) && ["42883", "42704", "42601", "42602", "3F000", "22003"].includes(error.sqlState)) {
+        return tv("regprocedure", null);
+      }
+      throw error;
+    }
+  });
+
   // statistics are never pending here: every read already sees the current counters
   m.set("pg_stat_force_next_flush", () => tv("void", ""));
 

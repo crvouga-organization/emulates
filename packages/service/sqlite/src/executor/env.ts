@@ -1,7 +1,7 @@
 import type { SelectStmt } from "../ast/nodes.ts";
 import { SqliteError, TriggerRaiseError } from "../errors/index.ts";
 import type { EvalContext } from "../expressions/context.ts";
-import { defaultFunctionRegistry, type FunctionRegistry } from "../functions/registry.ts";
+import { defaultFunctionRegistry, type FunctionContext, type FunctionRegistry } from "../functions/registry.ts";
 import { type DatabaseState, splitQualifiedName } from "../storage/database-state.ts";
 import type { Rowid } from "../storage/row.ts";
 import type { TransactionManager } from "../transactions/manager.ts";
@@ -11,6 +11,7 @@ import {
   SqlJsonText,
   SqlReal,
   type SqlValue,
+  type StorageClass,
   storageClassOf,
 } from "../types/value.ts";
 import { type ResultSet, resultValues } from "./result.ts";
@@ -141,146 +142,186 @@ export class ExecutionEnv {
     this.named.set(name.toLowerCase(), toSqlValue(value));
   }
 
-  createEvalContext(row: ScopeRow | null = null, parent?: EvalContext): EvalContext {
+  // Only database-level hooks are shared. FTS and LIKE state belong to each row.
+  private readonly changes = () => this.state.changes;
+  private readonly totalChanges = () => this.state.totalChanges;
+  private readonly lastInsertRowid = () => this.state.lastInsertRowid;
+  private readonly getFtsTable = (name: string) =>
+    this.state.isFtsTable(name) ? this.state.getVirtualTable(name) : null;
+
+  createEvalContext(row: ScopeRow | null = null, parent?: EvalContext): RowContext {
     const scope = row ?? this.triggerScope;
-    const cells = scope?.cells ?? [];
     const inheritedParent =
       parent ??
       (row !== null && this.triggerScope !== null && row !== this.triggerScope
         ? this.createEvalContext(this.triggerScope)
         : undefined);
-    const context: EvalContext = {
-      parent: inheritedParent,
+    return new RowContext(this, row, scope, inheritedParent, {
+      changes: this.changes,
+      totalChanges: this.totalChanges,
+      lastInsertRowid: this.lastInsertRowid,
+      now: this.hooks.now,
+      random: this.hooks.random,
+      randomU64: this.hooks.randomU64,
+      caseSensitiveLike: this.state.caseSensitiveLike,
       ftsMatch: scope?.ftsMatch ?? null,
-      functions: this.functions,
-      functionContext: {
-        changes: () => this.state.changes,
-        totalChanges: () => this.state.totalChanges,
-        lastInsertRowid: () => this.state.lastInsertRowid,
-        now: this.hooks.now,
-        random: this.hooks.random,
-        randomU64: this.hooks.randomU64,
-        caseSensitiveLike: this.state.caseSensitiveLike,
-        ftsMatch: scope?.ftsMatch ?? null,
-        ftsRowid: scope?.rowid,
-        ftsSourceTable: scope?.sourceTable,
-        getFtsTable: (name: string) => {
-          if (!this.state.isFtsTable(name)) return null;
-          return this.state.getVirtualTable(name);
-        },
-      },
-      raise: this.triggerScope
-        ? (action, message) => {
-            throw new TriggerRaiseError(action, message);
-          }
-        : undefined,
-      resolveColumn: (table, name) => {
-        const key = name.toLowerCase();
-        const tableKey = table?.toLowerCase();
-        const tableMatches =
-          table === null || cells.some((cell) => (cell.tableLower ?? cell.table?.toLowerCase()) === tableKey);
-        if (tableMatches && (key === "rowid" || key === "_rowid_" || key === "oid") && scope?.rowid !== undefined) {
-          return scope.rowid;
-        }
-        if (key === "rank" && scope?.sourceTable && this.state.isFtsTable(scope.sourceTable)) {
-          const fts = this.state.getVirtualTable(scope.sourceTable);
-          if (scope.ftsMatch) return fts.bm25(scope.ftsMatch);
-          return null;
-        }
-        // FTS table-name reference used by aux functions (bm25(docs), …)
-        if (
-          scope?.sourceTable &&
-          key === scope.sourceTable.toLowerCase() &&
-          this.state.isFtsTable(scope.sourceTable) &&
-          !cells.some((cell) => (cell.nameLower ?? cell.name.toLowerCase()) === key)
-        ) {
-          return scope.sourceTable;
-        }
-        const matches = cells.filter((cell) => {
-          if ((cell.nameLower ?? cell.name.toLowerCase()) !== key) return false;
-          if (table === null) return !cell.hiddenByUsing && !cell.qualifiedOnly;
-          return (cell.tableLower ?? cell.table?.toLowerCase()) === tableKey;
-        });
-        if (matches.length === 0) {
-          // SQLite: bare TRUE/FALSE are integer 1/0 unless a same-named column is in scope.
-          if (table === null) {
-            if (key === "true") return 1;
-            if (key === "false") return 0;
-          }
-          throw new SqliteError(`no such column: ${table ? `${table}.` : ""}${name}`, "no_such_column");
-        }
-        if (matches.length > 1 && table === null) throw new SqliteError(`ambiguous column name: ${name}`, "other");
-        return matches[0]!.value;
-      },
-      resolveStorageClass: (table, name) => {
-        const key = name.toLowerCase();
-        if (key === "rank") return "real";
-        const tableKey = table?.toLowerCase();
-        const matches = cells.filter((cell) => {
-          if ((cell.nameLower ?? cell.name.toLowerCase()) !== key) return false;
-          if (table === null) return !cell.hiddenByUsing && !cell.qualifiedOnly;
-          return (cell.tableLower ?? cell.table?.toLowerCase()) === tableKey;
-        });
-        if (matches.length === 0) {
-          if (table === null && (key === "true" || key === "false")) return "integer";
-          throw new SqliteError(`no such column: ${table ? `${table}.` : ""}${name}`, "no_such_column");
-        }
-        if (matches.length > 1 && table === null) throw new SqliteError(`ambiguous column name: ${name}`, "other");
-        const cell = matches[0]!;
-        return cell.affinity === "REAL" && typeof cell.value === "number" ? "real" : storageClassOf(cell.value);
-      },
-      resolveAffinity: (table, name) => {
-        const key = name.toLowerCase();
-        const tableKey = table?.toLowerCase();
-        const matches = cells.filter((cell) => {
-          if ((cell.nameLower ?? cell.name.toLowerCase()) !== key) return false;
-          if (table === null) return !cell.hiddenByUsing && !cell.qualifiedOnly;
-          return (cell.tableLower ?? cell.table?.toLowerCase()) === tableKey;
-        });
-        if (matches.length !== 1) return null;
-        return matches[0]!.affinity ?? null;
-      },
-      resolveCollation: (table, name) => {
-        const key = name.toLowerCase();
-        const tableKey = table?.toLowerCase();
-        const matches = cells.filter((cell) => {
-          if ((cell.nameLower ?? cell.name.toLowerCase()) !== key) return false;
-          if (table === null) return !cell.hiddenByUsing && !cell.qualifiedOnly;
-          return (cell.tableLower ?? cell.table?.toLowerCase()) === tableKey;
-        });
-        if (matches.length === 0) return null;
-        if (matches.length > 1 && table === null) return null;
-        return matches[0]!.collate ?? null;
-      },
-      getParameter: (name) => this.getBoundParameter(name),
-      executeSelect: (select) => {
-        if (!this.selectRunner) throw new SqliteError("select executor is not configured", "misuse");
-        let entry = this.querySubqueries?.get(select);
-        if (this.querySubqueries && !entry) {
-          entry = { local: this.ctes.size === 0 && subqueryHasOnlyLocalColumns(select, this.state) };
-          this.querySubqueries.set(select, entry);
-        }
-        if (entry?.local && entry.result) return entry.result;
-        const result = this.selectRunner(select, this, context);
-        const rows = { columns: result.columns, rows: resultValues(result) };
-        if (entry?.local) entry.result = rows;
-        return rows;
-      },
-      matchFts: (table, column, query) => {
-        if (row?.rowid === undefined || !row.sourceTable) {
-          throw new SqliteError("unable to use function MATCH in the requested context", "unsupported");
-        }
-        if (!this.state.isFtsTable(row.sourceTable)) {
-          throw new SqliteError("unable to use function MATCH in the requested context", "unsupported");
-        }
-        const fts = this.state.getVirtualTable(row.sourceTable);
-        const cursor = fts.matchCursor(row.rowid, table, column, query);
-        if (cursor) row.ftsMatch = cursor;
-        else row.ftsMatch = null;
-        return cursor !== null;
-      },
-    };
-    return context;
+      ftsRowid: scope?.rowid,
+      ftsSourceTable: scope?.sourceTable,
+      getFtsTable: this.getFtsTable,
+    });
+  }
+}
+
+const raiseTrigger: NonNullable<EvalContext["raise"]> = (action, message) => {
+  throw new TriggerRaiseError(action, message);
+};
+
+// Shared methods avoid repeated name definitions in bundles built with keepNames.
+class RowContext implements EvalContext {
+  readonly functions: FunctionRegistry;
+  readonly raise: EvalContext["raise"];
+  readonly cells: Cell[];
+  readonly ftsMatch: EvalContext["ftsMatch"];
+
+  constructor(
+    private readonly env: ExecutionEnv,
+    private readonly row: ScopeRow | null,
+    private readonly scope: ScopeRow | null,
+    readonly parent: EvalContext | undefined,
+    readonly functionContext: FunctionContext,
+    private readonly base?: EvalContext,
+  ) {
+    this.functions = env.functions;
+    this.raise = env.triggerScope ? raiseTrigger : undefined;
+    this.cells = scope?.cells ?? [];
+    this.ftsMatch = functionContext.ftsMatch;
+  }
+
+  // Clause aliases override this row only. Correlated subqueries see its original columns.
+  withColumnResolver(resolveColumn: EvalContext["resolveColumn"]): EvalContext {
+    const alias = new RowContext(this.env, this.row, this.scope, this.parent, this.functionContext, this);
+    alias.resolveColumn = resolveColumn;
+    return alias;
+  }
+
+  resolveColumn(table: string | null, name: string): SqlValue {
+    const { scope, cells } = this;
+    const key = name.toLowerCase();
+    const tableKey = table?.toLowerCase();
+    const tableMatches =
+      table === null || cells.some((cell) => (cell.tableLower ?? cell.table?.toLowerCase()) === tableKey);
+    if (tableMatches && (key === "rowid" || key === "_rowid_" || key === "oid") && scope?.rowid !== undefined) {
+      return scope.rowid;
+    }
+    if (key === "rank" && scope?.sourceTable && this.env.state.isFtsTable(scope.sourceTable)) {
+      const fts = this.env.state.getVirtualTable(scope.sourceTable);
+      if (scope.ftsMatch) return fts.bm25(scope.ftsMatch);
+      return null;
+    }
+    // FTS table-name reference used by aux functions (bm25(docs), …)
+    if (
+      scope?.sourceTable &&
+      key === scope.sourceTable.toLowerCase() &&
+      this.env.state.isFtsTable(scope.sourceTable) &&
+      !cells.some((cell) => (cell.nameLower ?? cell.name.toLowerCase()) === key)
+    ) {
+      return scope.sourceTable;
+    }
+    const matches = cells.filter((cell) => {
+      if ((cell.nameLower ?? cell.name.toLowerCase()) !== key) return false;
+      if (table === null) return !cell.hiddenByUsing && !cell.qualifiedOnly;
+      return (cell.tableLower ?? cell.table?.toLowerCase()) === tableKey;
+    });
+    if (matches.length === 0) {
+      // SQLite: bare TRUE/FALSE are integer 1/0 unless a same-named column is in scope.
+      if (table === null) {
+        if (key === "true") return 1;
+        if (key === "false") return 0;
+      }
+      throw new SqliteError(`no such column: ${table ? `${table}.` : ""}${name}`, "no_such_column");
+    }
+    if (matches.length > 1 && table === null) throw new SqliteError(`ambiguous column name: ${name}`, "other");
+    return matches[0]!.value;
+  }
+
+  resolveStorageClass(table: string | null, name: string): StorageClass {
+    const { cells } = this;
+    const key = name.toLowerCase();
+    if (key === "rank") return "real";
+    const tableKey = table?.toLowerCase();
+    const matches = cells.filter((cell) => {
+      if ((cell.nameLower ?? cell.name.toLowerCase()) !== key) return false;
+      if (table === null) return !cell.hiddenByUsing && !cell.qualifiedOnly;
+      return (cell.tableLower ?? cell.table?.toLowerCase()) === tableKey;
+    });
+    if (matches.length === 0) {
+      if (table === null && (key === "true" || key === "false")) return "integer";
+      throw new SqliteError(`no such column: ${table ? `${table}.` : ""}${name}`, "no_such_column");
+    }
+    if (matches.length > 1 && table === null) throw new SqliteError(`ambiguous column name: ${name}`, "other");
+    const cell = matches[0]!;
+    return cell.affinity === "REAL" && typeof cell.value === "number" ? "real" : storageClassOf(cell.value);
+  }
+
+  resolveAffinity(table: string | null, name: string): Affinity | null {
+    const { cells } = this;
+    const key = name.toLowerCase();
+    const tableKey = table?.toLowerCase();
+    const matches = cells.filter((cell) => {
+      if ((cell.nameLower ?? cell.name.toLowerCase()) !== key) return false;
+      if (table === null) return !cell.hiddenByUsing && !cell.qualifiedOnly;
+      return (cell.tableLower ?? cell.table?.toLowerCase()) === tableKey;
+    });
+    if (matches.length !== 1) return null;
+    return matches[0]!.affinity ?? null;
+  }
+
+  resolveCollation(table: string | null, name: string): string | null {
+    const { cells } = this;
+    const key = name.toLowerCase();
+    const tableKey = table?.toLowerCase();
+    const matches = cells.filter((cell) => {
+      if ((cell.nameLower ?? cell.name.toLowerCase()) !== key) return false;
+      if (table === null) return !cell.hiddenByUsing && !cell.qualifiedOnly;
+      return (cell.tableLower ?? cell.table?.toLowerCase()) === tableKey;
+    });
+    if (matches.length === 0) return null;
+    if (matches.length > 1 && table === null) return null;
+    return matches[0]!.collate ?? null;
+  }
+
+  getParameter(name: string | number): SqlValue {
+    return this.env.getBoundParameter(name);
+  }
+
+  executeSelect(select: SelectStmt) {
+    const { env } = this;
+    if (!env.selectRunner) throw new SqliteError("select executor is not configured", "misuse");
+    let entry = env.querySubqueries?.get(select);
+    if (env.querySubqueries && !entry) {
+      entry = { local: env.ctes.size === 0 && subqueryHasOnlyLocalColumns(select, env.state) };
+      env.querySubqueries.set(select, entry);
+    }
+    if (entry?.local && entry.result) return entry.result;
+    const result = env.selectRunner(select, env, this.base ?? this);
+    const rows = { columns: result.columns, rows: resultValues(result) };
+    if (entry?.local) entry.result = rows;
+    return rows;
+  }
+
+  matchFts(table: string | null, column: string, query: string) {
+    const { row } = this;
+    if (row?.rowid === undefined || !row.sourceTable) {
+      throw new SqliteError("unable to use function MATCH in the requested context", "unsupported");
+    }
+    if (!this.env.state.isFtsTable(row.sourceTable)) {
+      throw new SqliteError("unable to use function MATCH in the requested context", "unsupported");
+    }
+    const fts = this.env.state.getVirtualTable(row.sourceTable);
+    const cursor = fts.matchCursor(row.rowid, table, column, query);
+    if (cursor) row.ftsMatch = cursor;
+    else row.ftsMatch = null;
+    return cursor !== null;
   }
 }
 

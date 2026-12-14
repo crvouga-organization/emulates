@@ -212,7 +212,8 @@ function pgOpclass(trgmInstalled: boolean): Relation {
     rows.push([oid++, am, name, PG_CATALOG, SUPERUSER_OID, 0, inputType, isDefault, 0]);
   };
   for (const [type, typeOid] of Object.entries(TYPE_OIDS)) {
-    if (["unknown", "void", "record", "regclass", "regtype", "regproc", "regnamespace"].includes(type)) continue;
+    if (["unknown", "void", "record", "regclass", "regtype", "regproc", "regprocedure", "regnamespace"].includes(type))
+      continue;
     push("btree", `${type === "varchar" ? "text" : type}_ops`, typeOid, type !== "varchar");
   }
   push("btree", "array_ops", 2277, true);
