@@ -1270,6 +1270,22 @@ export function executeCreateTrigger(env: ExecEnv, stmt: CreateTriggerStmt): Exe
 // ALTER TABLE
 // ---------------------------------------------------------------------------
 
+/** Point every foreign key referencing table `from` at `to`, after a rename or a move. */
+function retargetForeignKeys(state: DatabaseState, from: [string, string], to: [string, string]): void {
+  const [schema, table] = from;
+  for (const s of state.schemas.values()) {
+    for (const name of [...s.tablesReferencing(schema, table)]) {
+      // copied first: a rollback or exported snapshot may share the constraint objects
+      const child = state.ensureWritableTable(s.tables.get(name)!);
+      for (const con of child.constraints) {
+        if (con.kind !== "foreign_key" || con.refSchema !== schema || con.refTable !== table) continue;
+        [con.refSchema, con.refTable] = to;
+      }
+      s.foreignKeysChanged();
+    }
+  }
+}
+
 export function executeAlterTable(env: ExecEnv, stmt: AlterTableStmt): ExecResult {
   const state = env.ctx.state;
   const found = state.findTable(stmt.table);
@@ -1310,6 +1326,7 @@ export function executeAlterTable(env: ExecEnv, stmt: AlterTableStmt): ExecResul
         }
         table.columns.push(col);
         table.constraints.push(...built.constraints);
+        state.getSchema(table.schema).foreignKeysChanged();
         // fill the new column for existing rows
         for (let i = 0; i < rows.length; i++) {
           const row = rows[i]!;
@@ -1491,6 +1508,7 @@ export function executeAlterTable(env: ExecEnv, stmt: AlterTableStmt): ExecResul
           }
         }
         table.constraints.push(con);
+        state.getSchema(table.schema).foreignKeysChanged();
         if (!action.skipValidation) {
           try {
             validateConstraint(env, table, con);
@@ -1588,16 +1606,7 @@ export function executeAlterTable(env: ExecEnv, stmt: AlterTableStmt): ExecResul
         schema.tables.delete(table.name);
         table.name = action.to;
         schema.tables.set(action.to, table);
-        // update FK references
-        for (const s of state.schemas.values()) {
-          for (const t of s.tables.values()) {
-            for (const con of t.constraints) {
-              if (con.kind === "foreign_key" && con.refSchema === schema.name && con.refTable === oldName) {
-                con.refTable = action.to;
-              }
-            }
-          }
-        }
+        retargetForeignKeys(state, [schema.name, oldName], [schema.name, action.to]);
         // index objects are shared with transaction snapshots: replace them instead of editing in place
         for (const idxMeta of [...schema.indexes.values()]) {
           if (idxMeta.table === oldName) schema.indexes.set(idxMeta.name, { ...idxMeta, table: action.to });
@@ -1623,15 +1632,7 @@ export function executeAlterTable(env: ExecEnv, stmt: AlterTableStmt): ExecResul
         const oldSchema = table.schema;
         table.schema = action.to;
         dest.tables.set(table.name, table);
-        for (const s of state.schemas.values()) {
-          for (const t of s.tables.values()) {
-            for (const con of t.constraints) {
-              if (con.kind === "foreign_key" && con.refSchema === oldSchema && con.refTable === table.name) {
-                con.refSchema = action.to;
-              }
-            }
-          }
-        }
+        retargetForeignKeys(state, [oldSchema, table.name], [action.to, table.name]);
         break;
       }
       case "owner_to":
@@ -1884,7 +1885,10 @@ export function executeDrop(env: ExecEnv, stmt: DropStmt): ExecResult {
         }
         if (stmt.cascade) {
           for (const r of refs) {
-            r.table.constraints = r.table.constraints.filter((c) => c !== r.constraint);
+            const child = state.ensureWritableTable(
+              state.getSchema(r.table.schema).tables.get(r.table.name)!,
+            );
+            child.constraints = child.constraints.filter((c) => c.name !== r.constraint.name);
           }
         }
         const schema = state.getSchema(table.schema);

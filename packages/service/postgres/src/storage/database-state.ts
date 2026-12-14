@@ -632,6 +632,11 @@ export class CatalogMap<V extends object> implements Map<string, V> {
     return this.#map.delete(key);
   }
 
+  /** Drop the derived view after a change made inside a value, which {@link set} cannot see. */
+  dropDerived(): void {
+    this.#derived = null;
+  }
+
   clear(): void {
     this.#derived = null;
     this.#map.clear();
@@ -673,6 +678,34 @@ const indexTable = (index: IndexMeta): string => index.table;
 
 const NO_INDEXES: readonly IndexMeta[] = Object.freeze([]);
 
+const referenceKey = (schema: string, table: string): string => `${schema}\u0000${table}`;
+
+/** What `table`'s foreign keys point at; the reverse index is rebuilt only when this changes. */
+function foreignKeyTargets(table: TableData): string {
+  let targets = "";
+  for (const con of table.constraints) {
+    if (con.kind === "foreign_key") targets += `${referenceKey(con.refSchema, con.refTable)}\u0001`;
+  }
+  return targets;
+}
+
+/** A schema's table names grouped by the table their foreign keys reference, in creation order. */
+function tableNamesByReference(tables: Map<string, TableData>): Map<string, string[]> {
+  const byReference = new Map<string, string[]>();
+  for (const [name, table] of tables) {
+    for (const con of table.constraints) {
+      if (con.kind !== "foreign_key") continue;
+      const key = referenceKey(con.refSchema, con.refTable);
+      const list = byReference.get(key);
+      if (!list) byReference.set(key, [name]);
+      else if (list[list.length - 1] !== name) list.push(name);
+    }
+  }
+  return byReference;
+}
+
+const NO_TABLES: readonly string[] = Object.freeze([]);
+
 /** A state-level map (prepared statements, currval, stats, host functions) as a forkable map. */
 function forkable<K extends string | number, V>(map: Map<K, V>): ForkMap<K, V> {
   if (map instanceof ForkMap) return map;
@@ -706,6 +739,24 @@ export class SchemaData {
       indexes instanceof CatalogMap ? indexes.derived(indexNamesByTable, indexTable) : indexNamesByTable(indexes)
     ).get(table);
     return names ? names.map((name) => indexes.get(name)!) : NO_INDEXES;
+  }
+
+  /**
+   * The tables of this schema that may have a foreign key referencing `schema.table`, without
+   * scanning them all: writes to a referenced table look this up per statement and per row.
+   */
+  tablesReferencing(schema: string, table: string): readonly string[] {
+    const tables = this.tables;
+    const byReference =
+      tables instanceof CatalogMap
+        ? tables.derived(tableNamesByReference, foreignKeyTargets)
+        : tableNamesByReference(tables);
+    return byReference.get(referenceKey(schema, table)) ?? NO_TABLES;
+  }
+
+  /** Call after adding or retargeting a foreign key of one of this schema's tables in place. */
+  foreignKeysChanged(): void {
+    if (this.tables instanceof CatalogMap) this.tables.dropDerived();
   }
 
   /** all relation names (tables, views, sequences, indexes share pg_class namespace) */
