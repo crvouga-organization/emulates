@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, expect, test } from "bun:test"
-import { createHash } from "node:crypto"
+import { createHash, createHmac } from "node:crypto"
 import { readdir, readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { Miniflare } from "miniflare"
 import { verifyLimits } from "../limits.js"
+import { calculate } from "../pressure.js"
 import { verifyRollback } from "./rollback.js"
 import { admin, api, create, endpoint, type Fleet, namespace, type Send, smoke } from "./smoke.js"
 
@@ -18,15 +19,18 @@ const send: Send = async (url, init) => {
 
 // Bun's fetch doesn't implement the undici dispatcher Miniflare uses to redirect
 // dispatchFetch. Only connect to the loopback listener and restore edge metadata here.
+const credential = crypto.randomUUID().replaceAll("-", "").repeat(2)
+const webhookKey = crypto.randomUUID()
+const frozen = Date.now()
 const edge = `
 import worker, { Fleet as FleetImpl, Budget as BudgetImpl } from "./index.js"
 import { DurableObject } from "cloudflare:workers"
 // Keep each test in one quota window even on minute/hour/day boundaries.
-Date.now = () => ${Date.now()}
+Date.now = () => ${frozen}
 // Miniflare's SQL inspection API requires RPC. Keep these wrappers out of production.
 export class Fleet extends DurableObject {
-  impl = new FleetImpl(this.ctx, this.env)
-  fetch(request) { return this.impl.fetch(request) }
+  impl = new FleetImpl(this.ctx, {...this.env,ARCHIVE_MIN_BYTES:"1"})
+  async fetch(request) { if(request.headers.has("x-test-alarm")){await this.impl.alarm();return new Response("ok")} return this.impl.fetch(request) }
   alarm() { return this.impl.alarm() }
 }
 export class Budget extends DurableObject {
@@ -39,8 +43,16 @@ export default {
     const incoming = new Request("${api}" + url.pathname + url.search, request)
     incoming.headers.set("cf-connecting-ip", request.headers.get("x-test-source"))
     incoming.headers.delete("x-test-source")
+    if(request.headers.has("x-test-alarm"))return env.FLEETS.getByName(request.headers.get("x-test-alarm")).fetch(incoming)
+    if(request.headers.has("x-test-signed")) {
+      env.FLEET_SIGNING_KEY="${crypto.randomUUID()}"
+      env.TCP_ENABLED="1"
+      env.FLEET_RETENTION_DAYS=request.headers.has("x-test-extended")?"45":"7"
+    }
+    const budget = request.headers.get("x-test-budget")
+    if (budget) return env.BUDGET.getByName(budget).fetch(incoming)
     if (request.headers.has("x-test-no-fleets")) return worker.fetch(incoming, {BUDGET:env.BUDGET}, ctx)
-    return worker.fetch(incoming, {...env,HOSTED_REVISION:"fixture"}, ctx)
+    return worker.fetch(incoming, {...env,SPONSORS_LOGIN:"fixture",SPONSORS_WEBHOOK_SECRET:"${webhookKey}",BUDGET_VERIFIER:"${createHash("sha256").update(credential).digest("hex")}",HOSTED_REVISION:"fixture"}, ctx)
   }
 }
 `
@@ -67,6 +79,7 @@ beforeEach(async () => {
             Budget: { type: "durable-object", storage: "sqlite" },
           },
           env: {
+            FLEET_ARCHIVE: { type: "r2", name: "test-archive" },
             FLEETS: { type: "durable-object", worker: "fleet", exportName: "Fleet" },
             BUDGET: { type: "durable-object", worker: "fleet", exportName: "Budget" },
           },
@@ -231,6 +244,7 @@ test("global admission closes before a new source or a fresh fleet can bypass it
   expect((await next()).status).toBe(429)
   expect((await admin(send, fleet, "status")).status).toBe(200)
   await budget.exec("UPDATE quota SET calls=30000, creates=1")
+  await mf.unsafeEvictDurableObject("fleet", "Budget", { name: "global" })
   expect((await admin(send, fleet, "status")).status).toBe(429)
   const cached = await next()
   expect(cached.status).toBe(429)
@@ -659,4 +673,332 @@ test("future schemas and stale digests from mixed deployments fail only one part
       ),
     ).toEqual([{ doc: text }])
   }
+}, 30000)
+
+test("TCP reservations isolate HTTP and other shards, persist before use and reset on UTC rollover", async () => {
+  const fleet = await create(send)
+  const shard = "tcp-a"
+  const admit = (path: string, name = shard) =>
+    send(api + path, { headers: { "x-test-budget": name } })
+  const storage = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name: shard })
+  const restart = () => mf.unsafeEvictDurableObject("fleet", "Budget", { name: shard })
+  for (let i = 0; i < 16; i++) expect((await admit("/tcp")).status).toBe(204)
+  for (let i = 0; i < 4; i++) expect((await admit("/seconds/15")).status).toBe(204)
+  const read = async () => (await storage.exec("SELECT calls,seconds FROM tcp"))[0]
+  expect(await read()).toMatchObject({ calls: 16, seconds: 60 })
+  await storage.exec("UPDATE tcp SET calls=16383,seconds=21595")
+  await restart()
+  const race = await Promise.all([admit("/tcp"), admit("/tcp")])
+  expect(race.map((r) => r.status).sort()).toEqual([204, 429])
+  expect((await admit("/seconds/15")).status).toBe(429)
+  expect((await admit("/seconds/5")).status).toBe(204)
+  expect(await read()).toMatchObject({ calls: 16384, seconds: 21600 })
+  await restart()
+  const denied = await admit("/seconds/5")
+  expect(denied.status).toBe(429)
+  expect(Number(denied.headers.get("retry-after"))).toBeGreaterThan(0)
+  expect((await admit("/tcp")).status).toBe(429)
+  expect((await admit("/tcp", "tcp-b")).status).toBe(204)
+  expect((await admin(send, fleet, "status")).status).toBe(200)
+  await storage.exec("UPDATE tcp SET day=day-1")
+  await restart()
+  expect((await admit("/tcp")).status).toBe(204)
+  expect(await read()).toMatchObject({ calls: 16, seconds: 0 })
+  await restart()
+  expect((await admit("/tcp")).status).toBe(204)
+  expect(await read()).toMatchObject({ calls: 32, seconds: 0 })
+})
+
+test("HTTP credits bound writes and cannot be reissued after eviction", async () => {
+  const fleet = await create(send)
+  const budget = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name: "global" })
+  const status = () => admin(send, fleet, "status")
+  for (let i = 0; i < 16; i++) {
+    expect((await status()).status).toBe(200)
+    expect(await budget.exec("SELECT calls FROM quota")).toEqual([{ calls: 17 }])
+  }
+  await budget.exec("UPDATE quota SET calls=29998")
+  expect((await status()).status).toBe(200)
+  expect(await budget.exec("SELECT calls FROM quota")).toEqual([{ calls: 30000 }])
+  await mf.unsafeEvictDurableObject("fleet", "Budget", { name: "global" })
+  expect((await status()).status).toBe(429)
+})
+
+test("account spending reduces admissions, preserves cleanup and never increases ceilings", async () => {
+  const measure = (balance: number | null) =>
+    calculate(
+      {
+        success: true,
+        result: ["workers", "durable_objects"].map((product_id, i) => ({
+          product_id,
+          enabled: true,
+          action: "usage_block",
+          threshold_cents: 100,
+          current_state: { balance_cents: i ? balance : 0, status: "below_limit" },
+        })),
+      },
+      2500,
+      900,
+      {},
+      Date.UTC(2026, 11, 15),
+    )?.percent
+  expect([null, 0, 49, 50, 75, 90, 101].map(measure)).toEqual([undefined, 100, 100, 100, 25, 10, 0])
+  const change = (percent: number, auth = credential) =>
+    send(`${api}/v1/allowance`, {
+      method: "POST",
+      headers: { "x-allowance": String(percent), authorization: `Bearer ${auth}` },
+      body: JSON.stringify({
+        updated: frozen,
+        goal: 30000,
+        base: 2500,
+        ceiling: 2500,
+        fixed: 900,
+        lag: 0,
+        product: percent === 10 ? 9000 : 0,
+        metered: 0,
+      }),
+    })
+  const fleet = await create(send)
+  expect((await change(10, "invalid")).status).toBe(403)
+  expect((await change(200)).status).toBe(403)
+  expect((await change(10)).status).toBe(204)
+  const budget = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name: "global" })
+  await budget.exec("UPDATE quota SET calls=3000")
+  await mf.unsafeEvictDurableObject("fleet", "Budget", { name: "global" })
+  expect((await send(endpoint, { method: "POST" })).status).toBe(429)
+  expect((await admin(send, fleet, "status")).status).toBe(200)
+  const shard = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name: "tcp-f" })
+  expect(await shard.exec("SELECT percent FROM allowance")).toEqual([{ percent: 10 }])
+  expect((await change(100)).status).toBe(204)
+  expect((await send(endpoint, { method: "POST" })).status).toBe(201)
+  expect(await shard.exec("SELECT percent FROM allowance")).toEqual([{ percent: 100 }])
+})
+
+test("stateless signed grants allocate on first use, reject forgery and cannot resurrect", async () => {
+  const signed: Send = (url, init) => {
+    const headers = new Headers(init?.headers)
+    headers.set("x-test-signed", "1")
+    return send(url, { ...init, headers })
+  }
+  const first = await create(signed)
+  expect(first.id.length).toBe(64)
+  const scope = { name: `signed-${object(first).name}` }
+  const store = await mf.unsafeGetDurableObjectStorage("fleet", "Fleet", scope)
+  const tables = () => store.exec("select name from sqlite_master where name='fleet'")
+  expect(await tables()).toHaveLength(0)
+  expect((await admin(signed, first, "status")).status).toBe(200)
+  expect(await tables()).toHaveLength(0)
+  const read = (url: string) =>
+    signed(`${url}/emails`, { headers: { authorization: "Bearer re_test" } })
+  const forged = first.id.slice(0, -1) + (first.id.endsWith("0") ? "1" : "0")
+  expect((await read(first.urls.resend.replace(first.id, forged))).status).toBe(404)
+  expect(
+    (await read(first.urls.resend.replace(first.id, new URL(first.databaseUrl ?? "").password)))
+      .status,
+  ).toBe(404)
+  const both = await Promise.all([read(first.urls.resend), read(first.urls.resend)])
+  expect(both.map((r) => r.status)).toEqual([200, 200])
+  expect(await tables()).toHaveLength(1)
+  expect((await admin(signed, first, "delete")).status).toBe(200)
+  await mf.unsafeEvictDurableObject("fleet", "Fleet", scope)
+  expect((await read(first.urls.resend)).status).toBe(404)
+  const unused = await create(signed)
+  expect((await admin(signed, unused, "delete")).status).toBe(200)
+  expect((await read(unused.urls.resend)).status).toBe(404)
+})
+
+test("cold R2 archives restore once, reject corruption, retry and expire", async () => {
+  const fleet = await create(send)
+  const storage = await mf.unsafeGetDurableObjectStorage("fleet", "Fleet", object(fleet))
+  const bucket = await mf.getR2Bucket("FLEET_ARCHIVE", "fleet")
+  const cold = async (days: number) => {
+    await storage.exec("UPDATE fleet SET usedAt=?", Date.now() - days * 86400000)
+    expect(
+      (await send(`${api}/alarm`, { headers: { "x-test-alarm": object(fleet).name } })).ok,
+    ).toBe(true)
+    await evict(fleet)
+  }
+  const url = `${fleet.urls.stripe}/v1/customers`
+  const headers = { authorization: "Bearer sk_test_mockingbird" }
+  const write = await send(url, { method: "POST", headers })
+  expect(write.ok).toBe(true)
+  const { id } = (await write.json()) as { id: string }
+  await cold(3)
+  const archived = await bucket.list()
+  expect(archived.objects).toHaveLength(1)
+  const key = archived.objects[0]?.key ?? ""
+  const data = await (await bucket.get(key))?.arrayBuffer()
+  if (!data) throw Error("Missing archive")
+  expect(
+    await storage.exec("SELECT name FROM sqlite_master WHERE name='mockingbird_fleet'"),
+  ).toEqual([])
+  await bucket.put(key, "corrupt")
+  const get = () => send(`${url}/${id}`, { headers })
+  expect((await get()).status).toBe(503)
+  await bucket.put(key, data)
+  const both = await Promise.all([get(), get()])
+  for (const response of both) expect(((await response.json()) as { id: string }).id).toBe(id)
+  // Re-eviction after a read must not produce another billable PUT.
+  const version = (await bucket.head(key))?.version
+  expect(version).toBeDefined()
+  await cold(3)
+  expect((await bucket.head(key))?.version).toBe(version)
+  expect((await bucket.list()).objects).toHaveLength(1)
+  await cold(8)
+  expect((await bucket.list()).objects).toHaveLength(0)
+  expect((await get()).status).toBe(404)
+}, 30000)
+
+test("public budget matches enforcement through pressure, pause and recovery", async () => {
+  const signed: Send = (url, init) =>
+    send(url, { ...init, headers: { "x-test-signed": "1", ...init?.headers } })
+  const first = await create(signed)
+  const use = () =>
+    signed(`${first.urls.resend}/emails`, { headers: { authorization: "Bearer re_test" } })
+  expect((await use()).status).toBe(200)
+  const now = frozen - 2000
+  const push = (percent: number, spent: number, offset: number, gbSeconds?: number) =>
+    send(`${api}/v1/allowance`, {
+      method: "POST",
+      headers: { "x-allowance": String(percent), authorization: `Bearer ${credential}` },
+      body: JSON.stringify({
+        updated: now + offset,
+        goal: 30000,
+        base: 2500,
+        ceiling: 2500,
+        fixed: 900,
+        lag: 0,
+        product: 0,
+        metered: 0,
+        verified: { spent, asOf: now, donor: "private", gbSeconds },
+      }),
+    })
+  const view = async () =>
+    (await (await send(`${api}/v1/transparency`)).json()) as {
+      percent: number
+      estimated: number
+      httpLimit: number
+    }
+  expect((await push(100, 2500, 0)).status).toBe(400)
+  expect((await push(25, 1875, 1)).status).toBe(204)
+  const current = await view()
+  expect(current.percent).toBe(25)
+  expect(current.httpLimit).toBe(7500)
+  expect(JSON.stringify(current)).not.toContain("private")
+  const short = await signed(endpoint, { method: "POST" })
+  expect(await short.json()).toMatchObject({ retentionDays: 3 })
+  expect((await push(10, 2250, 2)).status).toBe(204)
+  expect((await signed(endpoint, { method: "POST" })).status).toBe(429)
+  expect((await use()).status).toBe(200)
+  await Promise.all([push(25, 1875, 3), push(0, 2500, 4)])
+  expect((await view()).percent).toBe(0)
+  expect((await use()).status).toBe(429)
+  expect((await admin(signed, first, "delete")).status).toBe(200)
+  expect((await push(100, 1000, 5)).status).toBe(204)
+  expect((await view()).percent).toBe(100)
+  expect((await push(0, 1000, 6, 360000)).status).toBe(204)
+  const reports = await Promise.all(Array.from({ length: 16 }, view))
+  for (const snapshot of reports) expect(snapshot).toMatchObject({ percent: 0, durationPerDay: 0 })
+  expect((await signed(endpoint, { method: "POST" })).status).toBe(429)
+})
+
+test("webhook invalidation cannot disclose donor fields or change admission", async () => {
+  const body = JSON.stringify({
+    action: "edited",
+    sponsorship: { sponsorable: { login: "fixture" }, sponsor: { login: "hidden" } },
+  })
+  const signature = createHmac("sha256", webhookKey).update(body).digest("hex")
+  const post = (content: string) =>
+    send(`${api}/v1/sponsors`, {
+      method: "POST",
+      body: content,
+      headers: { "x-github-event": "sponsorship", "x-hub-signature-256": `sha256=${signature}` },
+    })
+  expect((await post(`${body} `)).status).toBe(403)
+  for (let i = 0; i < 2; i++) expect((await post(body)).status).toBe(202)
+  const view = await (await send(`${api}/v1/transparency`)).json()
+  expect(view).toMatchObject({ dirty: frozen, percent: 100, login: "fixture" })
+  expect(JSON.stringify(view)).not.toContain("hidden")
+})
+
+test("archive reservations survive eviction, contention and UTC rollover", async () => {
+  const name = "tcp-e"
+  const reserve = () => send(`${api}/archive`, { headers: { "x-test-budget": name } })
+  const reset = () => mf.unsafeEvictDurableObject("fleet", "Budget", { name })
+  expect((await reserve()).status).toBe(204)
+  const storage = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name })
+  await storage.exec("UPDATE uploads SET n=1785")
+  await reset()
+  const race = await Promise.all(Array.from({ length: 20 }, reserve))
+  expect(race.filter((r) => r.status === 204)).toHaveLength(15)
+  expect(race.filter((r) => r.status === 429)).toHaveLength(5)
+  await reset()
+  expect((await reserve()).status).toBe(429)
+  await storage.exec("UPDATE uploads SET day=day-1")
+  await reset()
+  expect((await reserve()).status).toBe(204)
+})
+
+test("a cold mutation preserves siblings, respects cooldown and reset removes the old object", async () => {
+  const fleet = await create(send)
+  const scope = object(fleet)
+  const storage = await mf.unsafeGetDurableObjectStorage("fleet", "Fleet", scope)
+  const bucket = await mf.getR2Bucket("FLEET_ARCHIVE", "fleet")
+  const url = `${fleet.urls.stripe}/v1/customers`
+  const headers = (ns: string) => ({ authorization: "Bearer sk_test_mockingbird", [namespace]: ns })
+  const createCustomer = async (ns: string) => {
+    const response = await send(url, { method: "POST", headers: headers(ns) })
+    expect(response.status).toBe(200)
+    return ((await response.json()) as { id: string }).id
+  }
+  const get = (ns: string, id: string) => send(`${url}/${id}`, { headers: headers(ns) })
+  const alarm = async () => {
+    await storage.exec("UPDATE fleet SET usedAt=?", frozen - 7200000)
+    expect((await send(`${api}/alarm`, { headers: { "x-test-alarm": scope.name } })).ok).toBe(true)
+    await evict(fleet)
+  }
+  const a = await createCustomer("one")
+  const b = await createCustomer("two")
+  await alarm()
+  const copy = (await bucket.list()).objects[0]
+  if (!copy) throw Error("Missing archive")
+  expect((await get("one", a)).status).toBe(200)
+  expect(
+    await storage.exec("SELECT name FROM sqlite_master WHERE name='mockingbird_fleet'"),
+  ).toHaveLength(0)
+  const c = await createCustomer("one")
+  await alarm()
+  expect((await bucket.head(copy.key))?.version).toBe(copy.version)
+  expect((await get("one", c)).status).toBe(200)
+  expect((await get("two", b)).status).toBe(200)
+  expect((await admin(send, fleet, "reset", "one")).status).toBe(200)
+  await evict(fleet)
+  expect((await bucket.list()).objects).toHaveLength(0)
+  expect((await get("one", a)).status).toBe(404)
+  expect((await get("two", b)).status).toBe(200)
+}, 30000)
+
+test("extended first-use quota never blocks an existing signed fleet", async () => {
+  const signed: Send = (url, init) =>
+    send(url, {
+      ...init,
+      headers: { ...init?.headers, "x-test-signed": "1", "x-test-extended": "1" },
+    })
+  const first = await create(signed)
+  const list = (fleet: Fleet) =>
+    signed(`${fleet.urls.resend}/emails`, { headers: { authorization: "Bearer re_test" } })
+  expect(first).toMatchObject({ retentionDays: 45 })
+  expect((await list(first)).status).toBe(200)
+  for (const suffix of "0123456789abcdef") {
+    const name = `tcp-${suffix}`
+    const setup = await send(`${api}/activate`, { headers: { "x-test-budget": name } })
+    expect(setup.status).toBe(204)
+    const db = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name })
+    await db.exec("UPDATE activations SET n=1560")
+    await mf.unsafeEvictDurableObject("fleet", "Budget", { name })
+  }
+  const second = await create(signed)
+  expect((await list(second)).status).toBe(429)
+  expect((await list(first)).status).toBe(200)
+  expect((await admin(signed, first, "delete")).status).toBe(200)
 }, 30000)

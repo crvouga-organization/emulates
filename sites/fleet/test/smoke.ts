@@ -7,6 +7,8 @@ export const namespace = "x-mockingbird-namespace"
 export type Send = (url: string, init?: RequestInit) => Promise<Response>
 export type Fleet = {
   id: string
+  databaseUrl?: string
+  tcpUrls?: Record<string, string>
   adminToken: string
   urls: Record<"stripe" | "resend" | "slack" | "airtable" | "turnstile" | "expo-push", string>
 }
@@ -89,7 +91,11 @@ function fixture(send: Send, fleet: Fleet, ns: string) {
 }
 
 // Keep the same client, fixtures and assertions on workerd and live HTTPS. Only Miniflare can evict.
-export async function smoke(send: Send, evict?: (fleet: Fleet) => Promise<void>) {
+export async function smoke(
+  send: Send,
+  evict?: (fleet: Fleet) => Promise<void>,
+  exercise?: (fleets: Fleet[]) => Promise<void>,
+) {
   const health = await send(`${api}/healthz`)
   assert.equal(health.status, 200, "fleet health")
   assert.deepEqual(await health.json(), { ok: true }, "unexpected health response")
@@ -195,6 +201,7 @@ export async function smoke(send: Send, evict?: (fleet: Fleet) => Promise<void>)
       413,
       "request limit",
     )
+    await exercise?.(fleets)
   } finally {
     const removed = await Promise.all(fleets.map((fleet) => admin(send, fleet, "delete")))
     for (const response of removed) assert(response.ok, `delete returned ${response.status}`)

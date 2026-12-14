@@ -1,4 +1,4 @@
-import { type Api, host, reconcile } from "./stack.js"
+import { type Api, host, listeners, reconcile } from "./stack.js"
 
 function client(base: string, secret: string, cf = false): Api {
   const token = process.env[secret]
@@ -20,19 +20,18 @@ function client(base: string, secret: string, cf = false): Api {
   }
 }
 
-// Probe PostgreSQL SSLRequest and validate the actual certificate on the new
+// Probe each configured listener and validate the actual certificate on the new
 // address, even when the runner's resolver still has the previous address.
-async function probe(ip: string) {
+async function probe(ip: string, { port, starttls }: (typeof listeners)[number]) {
   const process = Bun.spawn(
     [
       "timeout",
       "12",
       "openssl",
       "s_client",
-      "-starttls",
-      "postgres",
+      ...(starttls ? ["-starttls", starttls] : []),
       "-connect",
-      `${ip}:5432`,
+      `${ip}:${port}`,
       "-servername",
       host,
       "-verify_hostname",
@@ -55,7 +54,10 @@ if (
     process.env.GITHUB_ACTIONS !== "true")
 )
   throw Error("Apply is restricted to repository main CI")
+const binary = Bun.file(new URL("./target/release/mockingbird-tcp", import.meta.url))
+const sha = new Bun.CryptoHasher("sha256").update(await binary.bytes()).digest("hex")
 const changes = await reconcile({
+  sha,
   apply,
   lifecycle,
   ocean: client("https://api.digitalocean.com/v2", "DIGITALOCEAN_TOKEN"),
@@ -65,13 +67,13 @@ const changes = await reconcile({
     const until = Date.now() + 12 * 60_000
     do {
       try {
-        await probe(ip)
+        await Promise.all(listeners.map((listener) => probe(ip, listener)))
         return
       } catch {
         await Bun.sleep(10000)
       }
     } while (Date.now() < until)
-    throw Error("Gateway did not present a valid PostgreSQL TLS certificate")
+    throw Error("Gateway did not present a valid TLS certificate")
   },
 })
 console.log(apply ? "Applied gateway configuration" : "Gateway plan", changes)

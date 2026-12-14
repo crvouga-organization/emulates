@@ -1,0 +1,118 @@
+import { expect, test } from "bun:test"
+import { createHmac } from "node:crypto"
+import { payouts, reconcile } from "../sponsors.js"
+import { report } from "../src/report.js"
+import { authentic } from "../src/webhook.js"
+
+test("signed sponsorship changes invalidate, never adjust cash", async () => {
+  const secret = crypto.randomUUID()
+  const check = (action: string, login = "fixture", tamper = false) => {
+    const body = JSON.stringify({
+      action,
+      sponsorship: { sponsorable: { login }, sponsor: { login: "hidden" } },
+    })
+    const signature = createHmac("sha256", secret).update(body).digest("hex")
+    return authentic(
+      new Request("https://example.invalid", {
+        method: "POST",
+        body: tamper ? `${body} ` : body,
+        headers: { "x-hub-signature-256": `sha256=${signature}`, "x-github-event": "sponsorship" },
+      }),
+      "fixture",
+      secret,
+    )
+  }
+  for (const action of [
+    "created",
+    "edited",
+    "pending_tier_change",
+    "tier_changed",
+    "pending_cancellation",
+    "cancelled",
+    "created",
+  ])
+    expect(await check(action)).toBe(true)
+  expect(await check("created", "elsewhere")).toBe(false)
+  expect(await check("created", "fixture", true)).toBe(false)
+})
+test("reconcile only attributable tiers across complete, current GitHub pages", async () => {
+  const now = Date.UTC(2026, 10, 2)
+  const env = {
+    SPONSORS_LOGIN: "fixture",
+    SPONSORS_READ_TOKEN: crypto.randomUUID(),
+    SPONSORS_TIERS: "project",
+  }
+  const item = {
+    id: "a",
+    isActive: true,
+    isOneTimePayment: false,
+    createdAt: new Date(now).toISOString(),
+    tier: { id: "project", monthlyPriceInCents: 500 },
+  }
+  const mock = (remaining = 100, age = 0) =>
+    (async (_url: unknown, init: RequestInit) => {
+      const after = JSON.parse(String(init.body)).variables.after
+      const nodes = after
+        ? [
+            { ...item, id: "b", isOneTimePayment: true },
+            { ...item, id: "c", isActive: false },
+            { ...item, id: "d", tier: { id: "elsewhere" } },
+          ]
+        : [item]
+      return Response.json(
+        {
+          data: {
+            rateLimit: { remaining },
+            repositoryOwner: {
+              login: "fixture",
+              sponsorshipsAsMaintainer: {
+                nodes,
+                totalCount: 4,
+                pageInfo: { hasNextPage: !after, endCursor: "more" },
+              },
+            },
+          },
+        },
+        { headers: { date: new Date(now - age).toUTCString() } },
+      )
+    }) as typeof fetch
+  expect(await reconcile(env, mock(), now)).toEqual({
+    at: now,
+    monthly: 500,
+    count: 1,
+    gifts: 500,
+    login: "fixture",
+  })
+  expect(await reconcile({}, mock(), now)).toBeUndefined()
+  await expect(reconcile(env, mock(0), now)).rejects.toThrow()
+  await expect(reconcile(env, mock(100, 86400000), now)).rejects.toThrow()
+})
+test("ledger replay, refunds, reserve, ceiling and pledge separation", () => {
+  const now = Date.now()
+  const line = { id: "a", kind: "recurring", cents: 500 }
+  const ledger = (records: unknown[]) => payouts(JSON.stringify({ asOf: now, records }), now)
+  expect(() => ledger([line, { ...line, cents: 100 }])).toThrow()
+  const verified = ledger([
+    line,
+    line,
+    { id: "refund", kind: "recurring", cents: -100 },
+    { id: "gift", kind: "gift", cents: 500 },
+  ])
+  const input = {
+    updated: now,
+    verified,
+    base: 900,
+    fixed: 900,
+    metered: 0,
+    ceiling: 2500,
+    lag: 0,
+    product: 0,
+    goal: 30000,
+    support: { login: "fixture", at: now, count: 12, monthly: 10000, gifts: 9000 },
+  }
+  expect(report(input, now)).toMatchObject({ budget: 1200, toReserve: 600 })
+  expect(report({ ...input, verified: { ...verified, reserve: 30000 } }, now)).toMatchObject({
+    budget: 1300,
+    toReserve: 500,
+  })
+})

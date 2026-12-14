@@ -91,6 +91,16 @@ export function encodeDurableCheckpoint(record: Uint8Array): Uint8Array {
   return bytes
 }
 
+/** Frame one atomic append for a matching durable checkpoint. */
+export function encodeDurableDelta(payload: Uint8Array) {
+  const frame = new Uint8Array(8 + payload.length)
+  const view = new DataView(frame.buffer)
+  view.setUint32(0, payload.length, true)
+  view.setUint32(4, checksum(payload), true)
+  frame.set(payload, 8)
+  return frame
+}
+
 /** Undefined identifies an unchanged legacy image; malformed envelopes fail closed. */
 export function readDurableJournal(bytes: Uint8Array): readonly Uint8Array[] | undefined {
   if (!isDurableJournal(bytes)) return undefined
@@ -286,11 +296,7 @@ export async function openBufferedDurable<T, Token>(
           pages.push({ index: offset / pageSize, bytes: bytes.subarray(offset, offset + pageSize) })
         patch = { byteLength: nextLength, pageSize, pages }
       } else {
-        const frame = new Uint8Array(8 + payload.length)
-        const view = new DataView(frame.buffer)
-        view.setUint32(0, payload.length, true)
-        view.setUint32(4, checksum(payload), true)
-        frame.set(payload, 8)
+        const frame = encodeDurableDelta(payload)
         nextLength = length + frame.length
         nextBatches++
         const pages = new Map<number, Uint8Array>()

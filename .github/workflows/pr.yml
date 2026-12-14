@@ -1,5 +1,5 @@
 # Commit-message and Biome gates. SQL verification runs separately in
-# sql-verification.yml; all three job names are required by scripts/pr-ready.ts.
+# sql-verification.yml; all four job names are required by scripts/pr-ready.ts.
 # The remaining build, test, packaging and portability checks run in ci.yml after merge.
 name: CI
 
@@ -69,3 +69,19 @@ jobs:
 
       - name: Biome format and lint
         run: bunx biome ci --reporter=github .
+
+  tcp-e2e:
+    name: Hosted TCP E2E
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - name: Build the hosted Worker and its dependencies
+        run: |
+          bunx turbo run build --filter=@crvouga/mockingbird-hosted --concurrency=2
+          mkdir -p sites/docs/dist
+      - name: Exercise verified TLS through Rust, workerd and Fleet SQLite
+        env:
+          RELAY_SESSIONS: "256"
+        run: bash infra/tcp/check.sh

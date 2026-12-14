@@ -10,6 +10,12 @@ const format = "mockingbird.hosted-fleet/v1"
 // A single transaction publishes the index and its changed service document.
 // Keep the original scalar fields readable during rolling deployments.
 export type FleetState = {
+  template?: string
+  cold?: string
+  // A verified cold copy retained across a read-only wake.
+  backing?: string
+  archivedAt?: number
+  retentionDays?: number
   format: typeof format
   day: number
   daily: number
@@ -51,6 +57,10 @@ export function readState(text: string): FleetState {
   }
   if (
     state.format !== format ||
+    (state.retentionDays !== undefined && ![3, 7, 45].includes(state.retentionDays)) ||
+    (state.backing !== undefined && !/^[a-f0-9]{64}$/.test(state.backing)) ||
+    (state.archivedAt !== undefined && !Number.isSafeInteger(state.archivedAt)) ||
+    (state.cold !== undefined && !/^(pending|[a-f0-9]{64})$/.test(state.cold)) ||
     ![state.day, state.daily, state.minute, state.calls, state.writes].every(
       (n) => Number.isSafeInteger(n) && n >= 0,
     ) ||
@@ -112,6 +122,7 @@ export function partition(
   name: string,
   size: number | undefined,
   expected: string | null | undefined,
+  archived?: Uint8Array,
 ) {
   const blobs = documents(storage)
   let staged: Change | undefined
@@ -134,7 +145,7 @@ export function partition(
     storage: {
       list: () => (size === undefined ? [] : [name]),
       read(service) {
-        const data = blobs.read(key)
+        const data = archived ?? blobs.read(key)
         if (service !== name || !data || data.length !== size)
           throw new Error("Incomplete hosted snapshot")
         return data

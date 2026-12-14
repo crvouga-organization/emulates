@@ -114,6 +114,7 @@
       "name": "@crvouga/mockingbird-fleet",
       "version": "0.0.0-development",
       "bin": {
+        "mockingbird": "./dist/cli.js",
         "mockingbird-fleet": "./dist/cli.js",
       },
       "dependencies": {

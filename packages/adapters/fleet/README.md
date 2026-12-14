@@ -12,6 +12,14 @@ dashboard for their admin UIs and the notifications your app sent. Requires Node
 npm install -D @crvouga/mockingbird-fleet @crvouga/mockingbird-service-stripe @crvouga/mockingbird-service-twilio @crvouga/mockingbird-service-resend
 ```
 
+## Local PostgreSQL
+
+Install `@crvouga/mockingbird-fleet` and `@crvouga/mockingbird-service-postgres` in your project.
+Run `npx --no-install mockingbird create postgres` once, then `npx --no-install mockingbird start`.
+The process writes private local connection details under `.mockingbird/`. For a temporary
+public URL use `npx --no-install mockingbird create postgres --hosted`. Treat every value in
+the resulting file as private. Use synthetic data only. See the [hosted limits](https://mockingbird.codes/fleet/).
+
 ## Quick start
 
 `mockingbird.json`:

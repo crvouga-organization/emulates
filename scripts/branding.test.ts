@@ -57,6 +57,11 @@ test("workspace packages use Mockingbird names, bins, and repository URLs", () =
       for (const scope of bannedScopes) expect(dep.startsWith(scope)).toBe(false)
     }
     for (const bin of Object.keys(manifest.bin ?? {})) {
+      if (bin === "mockingbird") {
+        expect(manifest.name).toBe("@crvouga/mockingbird-fleet")
+        expect(manifest.bin?.mockingbird).toBe(manifest.bin?.["mockingbird-fleet"])
+        continue
+      }
       expect(bin.startsWith("mockingbird-")).toBe(true)
     }
     const repo = manifest.repository?.url

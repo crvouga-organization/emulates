@@ -125,6 +125,9 @@ function recover(records: readonly Uint8Array[], options?: DatabaseOptions): Dat
   }
 }
 
+/** @internal Reuse physical change capture for synchronous wire commits without a flush timer. */
+export const wireCodec = () => codec({ key: "wire" }, async () => {});
+
 function codec(
   options: BufferedDurableDatabaseOptions,
   closeBackend: () => Promise<void>,

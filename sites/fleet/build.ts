@@ -1,10 +1,15 @@
-import { rmSync } from "node:fs"
+import { mkdirSync, rmSync } from "node:fs"
 import { gzipSync } from "node:zlib"
 import { build } from "esbuild"
 
-rmSync("dist", { recursive: true, force: true })
+// The local protocol fixture never shares output with deployable assets.
+const fixture = process.argv[2] === "--tcp-fixture"
+const outdir = fixture ? process.argv[3] : "dist"
+if (!outdir) throw Error("Missing temporary fixture directory")
+if (fixture) mkdirSync(outdir)
+else rmSync("dist", { recursive: true, force: true })
 const result = await build({
-  entryPoints: ["src/index.ts"],
+  entryPoints: { index: fixture ? "test/fixtures/tcp-worker.ts" : "src/index.ts" },
   bundle: true,
   splitting: true,
   format: "esm",
@@ -39,7 +44,7 @@ const result = await build({
   ],
   drop: ["console", "debugger"],
   minify: true,
-  outdir: "dist",
+  outdir,
   metafile: true,
 })
 let total = 0

@@ -1,7 +1,7 @@
-import type { DurableObjectState } from "@cloudflare/workers-types"
+import type { DurableObjectState, WebSocket as Socket } from "@cloudflare/workers-types"
 import { createDurableFleet } from "@crvouga/mockingbird-fleet/cloudflare"
+import { Archive, type ArchiveEnv, COLD_AFTER } from "./archive.js"
 import { readBounded } from "./body.js"
-import { openPostgres } from "./postgres.js"
 import { services } from "./services.js"
 import {
   bytes,
@@ -13,11 +13,12 @@ import {
   partition,
   readState,
 } from "./state.js"
+import { TcpSessions, tcpServices } from "./tcp.js"
+import type { Objects } from "./tcp-budget.js"
 
 export { services }
 
 const DAY = 86_400_000
-const LIFETIME = 2 * DAY
 const MAX_RESPONSE = 1_048_576
 const MAX_WARM = 4
 const problem = (status: number, error: string) => Response.json({ error }, { status })
@@ -42,8 +43,14 @@ async function buffered(response: Response) {
 // A single SQLite-backed object owns all services and namespaces. Each (namespace, service)
 // has its own blob, so a write never serializes another partition and RESET is a cold delete.
 // The inner runtime always sees 'default'. Only vendor credentials reach it.
-function open(ctx: DurableObjectState, key: string, name: string, state: FleetState) {
-  const snapshot = partition(ctx.storage, key, name, state.sizes[key], state.hashes[key])
+function open(
+  ctx: DurableObjectState,
+  key: string,
+  name: string,
+  state: FleetState,
+  archived?: Uint8Array,
+) {
+  const snapshot = partition(ctx.storage, key, name, state.sizes[key], state.hashes[key], archived)
   const host = createDurableFleet(ctx, {
     idleMs: 0,
     answerMs: 3000,
@@ -74,9 +81,32 @@ function open(ctx: DurableObjectState, key: string, name: string, state: FleetSt
 }
 
 export class Fleet {
-  private pg?: Awaited<ReturnType<typeof openPostgres>> | undefined
+  private readonly archive: Archive
+  private readonly tcp: TcpSessions
   private readonly warm = new Map<string, ReturnType<typeof open>>()
-  constructor(private readonly ctx: DurableObjectState) {}
+  constructor(
+    private readonly ctx: DurableObjectState,
+    env: { BUDGET: Objects } & ArchiveEnv,
+  ) {
+    this.archive = new Archive(ctx.storage, env, `fleet/v1/${ctx.id.toString()}`)
+    this.tcp = new TcpSessions(ctx, env.BUDGET, this.archive)
+  }
+
+  webSocketMessage(socket: Socket, data: ArrayBuffer | string) {
+    return this.ctx.blockConcurrencyWhile(async () => {
+      try {
+        await this.tcp.message(socket, data)
+      } catch {
+        this.tcp.disconnect(socket)
+      }
+    })
+  }
+  webSocketClose(socket: Socket) {
+    this.tcp.disconnect(socket)
+  }
+  webSocketError(socket: Socket) {
+    this.tcp.disconnect(socket)
+  }
 
   private read() {
     const { sql } = this.ctx.storage
@@ -94,22 +124,82 @@ export class Fleet {
     this.ctx.waitUntil(entry.dispose().catch(() => {}))
   }
 
-  private async clear() {
-    this.pg?.close()
-    this.pg = undefined
+  private async clear(until = 0) {
+    this.tcp.close()
     for (const entry of this.warm.values()) this.retire(entry)
     this.warm.clear()
-    await this.ctx.storage.deleteAlarm()
-    await this.ctx.storage.deleteAll()
+    const storage = this.ctx.storage
+    const row = this.read()
+    // Unknown metadata must not block owner deletion. Retire locally before
+    // removing a cold copy, so a failed remote delete can only be retried.
+    const pending = !!row && /"(cold|backing)"\s*:/.test(row.usage)
+    if (until > Date.now() || pending) {
+      await storage.setAlarm(pending ? Date.now() + 3600000 : until)
+      storage.transactionSync(() => {
+        storage.sql.exec("DROP TABLE IF EXISTS mockingbird_fleet")
+        storage.sql.exec("DROP TABLE IF EXISTS fleet")
+        storage.sql.exec("CREATE TABLE retired(until INTEGER, pending INTEGER)")
+        storage.sql.exec("INSERT INTO retired VALUES(?,?)", until, Number(pending))
+      })
+      if (pending) {
+        await storage.sync()
+        await this.finishDeletion({ until, pending: 1 })
+      }
+    } else {
+      await storage.deleteAll()
+      await storage.deleteAlarm()
+    }
   }
-
-  // Move the alarm only when it fires. The exact last use already travels with quota writes.
+  private async finishDeletion(row: { until: number; pending: number }) {
+    const storage = this.ctx.storage
+    if (row.pending) {
+      await storage.setAlarm(Date.now() + 3600000)
+      await this.archive.erase()
+      storage.sql.exec("UPDATE retired SET pending=0")
+    }
+    if (row.until > Date.now()) await storage.setAlarm(row.until)
+    else await this.clear()
+  }
+  private retired() {
+    const { sql } = this.ctx.storage
+    return sql.exec("SELECT 1 FROM sqlite_master WHERE name='retired'").toArray().length
+      ? sql.exec<{ until: number; pending: number }>("SELECT until,pending FROM retired").one()
+      : undefined
+  }
+  private async schedule(used: number, days: number) {
+    await this.ctx.storage.setAlarm(
+      used + (Number.isFinite(this.archive.min) ? COLD_AFTER : days * DAY),
+    )
+  }
   alarm() {
     return this.ctx.blockConcurrencyWhile(async () => {
       const row = this.read()
-      if (!row) return
-      if (row.usedAt + LIFETIME <= Date.now()) await this.clear()
-      else await this.ctx.storage.setAlarm(row.usedAt + LIFETIME)
+      if (!row) {
+        const retired = this.retired()
+        if (retired) await this.finishDeletion(retired)
+        return
+      }
+      const usage = readState(row.usage)
+      const expiry = row.usedAt + (usage.retentionDays ?? 7) * DAY
+      const cold = row.usedAt + COLD_AFTER
+      if (expiry <= Date.now()) {
+        await this.ctx.storage.setAlarm(Date.now() + 3600000)
+        return this.clear()
+      }
+      if (Number.isFinite(this.archive.min) && !usage.cold && cold > Date.now())
+        return this.ctx.storage.setAlarm(cold)
+      await this.ctx.storage.setAlarm(expiry)
+      if (expiry - Date.now() < 86400000 && usage.cold !== "pending") return
+      if (!this.ctx.getWebSockets().some((socket) => socket.readyState === 1)) {
+        try {
+          if (!usage.cold && bytes(usage) >= this.archive.min) this.tcp.close()
+          const next = await this.archive.freeze(usage)
+          if (next && next < expiry - DAY) await this.ctx.storage.setAlarm(next)
+        } catch {
+          // Keep the hot copy on provider failure. Bound retries during outages.
+          await this.ctx.storage.setAlarm(Math.min(expiry, Date.now() + DAY))
+        }
+      }
     })
   }
 
@@ -127,23 +217,48 @@ export class Fleet {
     const name = request.headers.get("x-mockingbird-service")
     const namespace = request.headers.get("x-mockingbird-namespace") ?? "default"
     if (!namespacePattern.test(namespace)) return problem(400, "Invalid namespace")
-    const row = this.read()
+    let row = this.read()
     if (name === null && pathname === "/healthz") return new Response(null, { status: 204 })
     if (name === null && pathname === "/__admin/create" && request.method === "POST") {
       if (row) return problem(409, "Fleet already exists")
       const { adminToken } = (await request.json()) as { adminToken: string }
       const admin = await digest(adminToken)
       const usage = initialState()
-      await storage.setAlarm(now + LIFETIME)
+      await this.schedule(now, 7)
       sql.exec("CREATE TABLE fleet (admin BLOB, usedAt INTEGER, usage TEXT)")
       sql.exec("INSERT INTO fleet VALUES (?, ?, ?)", admin.buffer, now, JSON.stringify(usage))
       return ok()
     }
-    if (!row) return missing()
-    if (row.usedAt + LIFETIME <= now) {
-      await this.clear()
-      return missing()
+    const until = Number(request.headers.get("x-mockingbird-activate"))
+    const owner = request.headers.get("x-mockingbird-owner")
+    if (!row && owner && until > now && !this.retired()) {
+      if (name === null) {
+        if (request.headers.get("authorization") !== `Bearer ${owner}`)
+          return problem(401, "Invalid admin token")
+        if (pathname === "/__admin/delete") {
+          await this.clear(until)
+          return ok()
+        }
+        if (pathname === "/__admin/reset") return ok()
+        return Response.json({ loaded: [], writes: 0, bytes: 0, namespaces: 0, callsToday: 0 })
+      }
+      if (Number(request.headers.get("x-mockingbird-tier") ?? 100) <= 10)
+        return problem(429, "New fleets paused")
+      const usage = initialState()
+      usage.template = request.headers.get("x-mockingbird-template") ?? "empty"
+      const retention = request.headers.get("x-mockingbird-retention")
+      usage.retentionDays = retention === "45" ? 45 : retention === "3" ? 3 : 7
+      if (usage.retentionDays === 45 && !(await this.archive.permit("activate")).ok)
+        return problem(429, "Daily extended fleet activation limit reached")
+      const admin = await digest(owner)
+      await this.schedule(now, usage.retentionDays)
+      storage.transactionSync(() => {
+        sql.exec("CREATE TABLE fleet (admin BLOB, usedAt INTEGER, usage TEXT)")
+        sql.exec("INSERT INTO fleet VALUES (?, ?, ?)", admin.buffer, now, JSON.stringify(usage))
+      })
+      row = this.read()
     }
+    if (!row) return missing()
     if (name === null) {
       const token = request.headers.get("authorization")?.match(/^Bearer (\S+)$/i)?.[1]
       if (!token) return problem(401, "Admin token required")
@@ -152,7 +267,7 @@ export class Fleet {
       if (actual.reduce((diff, n, i) => diff | (n ^ (expected[i] ?? 0)), 0) !== 0)
         return problem(401, "Invalid admin token")
       if (pathname === "/__admin/delete" && request.method === "DELETE") {
-        await this.clear()
+        await this.clear(until)
         return ok()
       }
     }
@@ -163,7 +278,16 @@ export class Fleet {
       // The authenticated DELETE above remains available for recovery.
       return problem(503, "Fleet state unavailable")
     }
-    const save = () => sql.exec("UPDATE fleet SET usedAt=?, usage=?", now, JSON.stringify(usage))
+    if (row.usedAt + (usage.retentionDays ?? 7) * DAY <= now) {
+      await this.clear()
+      return missing()
+    }
+    const save = () =>
+      sql.exec(
+        "UPDATE fleet SET usedAt=max(usedAt,?), usage=?",
+        request.headers.has("upgrade") ? now + 900000 : now,
+        JSON.stringify(usage),
+      )
     const blobs = documents(storage)
     if (name === null) {
       if (pathname === "/__admin/status" && request.method === "GET")
@@ -172,7 +296,7 @@ export class Fleet {
             ...new Set(
               [...this.warm.values()]
                 .map((entry) => entry.name)
-                .concat(this.pg ? ["postgres"] : []),
+                .concat([...this.tcp.servers.keys()]),
             ),
           ].sort(),
           writes: usage.writes,
@@ -182,11 +306,13 @@ export class Fleet {
         })
       if (pathname !== "/__admin/reset" || request.method !== "POST")
         return problem(404, "Unknown control")
-      const prefix = `${namespace}/`
-      if (namespace === "default") {
-        this.pg?.close()
-        this.pg = undefined
+      try {
+        await this.archive.forReset(usage)
+      } catch {
+        return problem(503, "Archive temporarily unavailable")
       }
+      const prefix = `${namespace}/`
+      if (namespace === "default") this.tcp.close()
       for (const [key, entry] of this.warm)
         if (key.startsWith(prefix)) {
           this.retire(entry)
@@ -204,13 +330,14 @@ export class Fleet {
       })
       return ok()
     }
-    const postgres =
-      name === "postgres" &&
-      pathname === "/v1/postgres" &&
+    const tcp =
+      pathname === `/v1/${name}` &&
+      request.method === "GET" &&
       request.headers.get("upgrade") === "websocket" &&
-      namespace === "default"
+      namespace === "default" &&
+      tcpServices.get(name)
     if (
-      !postgres &&
+      !tcp &&
       (!Object.hasOwn(services, name) ||
         pathname.startsWith("/_") ||
         request.headers.has("upgrade"))
@@ -237,13 +364,27 @@ export class Fleet {
     }
     usage.daily++
     usage.calls++
-    if (postgres) {
+    if (tcp) {
       save()
       try {
-        this.pg ??= await openPostgres(this.ctx)
-        return this.pg.connect()
+        const shard = request.headers.get("x-mockingbird-shard")
+        if (!shard || !/^tcp-[a-f0-9]$/.test(shard)) return problem(403, "Missing TCP admission")
+        return this.tcp.connect(
+          name,
+          shard,
+          Number(request.headers.get("x-mockingbird-tier") ?? 100),
+        )
       } catch {
-        return problem(503, "Database unavailable")
+        return problem(503, "TCP service unavailable")
+      }
+    }
+    // Refuse unsupported or over-quota calls before fetching private data.
+    let archived: Map<string, Uint8Array> | undefined
+    if (usage.cold) {
+      try {
+        archived = await this.archive.thaw(usage)
+      } catch {
+        return problem(503, "Archive temporarily unavailable")
       }
     }
     const headers = new Headers(request.headers)
@@ -260,7 +401,7 @@ export class Fleet {
         if (retired) this.retire(retired)
         this.warm.delete(oldest)
       }
-      entry = open(this.ctx, key, name, usage)
+      entry = open(this.ctx, key, name, usage, archived?.get(key))
     }
     // Only a committed runtime can re-enter the cache. On failure the next
     // request reopens this partition from SQLite, never its speculative state.
@@ -287,13 +428,17 @@ export class Fleet {
           save()
           return problem(507, "Fleet exceeds 5 MB. Reset a namespace to free space.")
         }
+        if (usage.cold) await this.schedule(now, usage.retentionDays ?? 7)
         usage.sizes[key] = change.data.length
         usage.hashes[key] = change.hash
         usage.writes++
       }
       try {
         storage.transactionSync(() => {
-          if (change) blobs.write(key, change.data)
+          if (change) {
+            this.archive.promote(usage, key)
+            blobs.write(key, change.data)
+          }
           save()
         })
       } catch {

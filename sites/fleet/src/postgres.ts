@@ -1,5 +1,6 @@
 import type { DurableObjectState } from "@cloudflare/workers-types"
-import { webSocketConnection } from "@crvouga/mockingbird-fleet/in-process"
+import { readDurableJournal } from "@crvouga/mockingbird-core"
+import { type Archive, COLD_AFTER } from "./archive.js"
 import { bytes, documents, MAX_STATE, readState } from "./state.js"
 
 function fields(value: unknown, names: string[]) {
@@ -16,22 +17,50 @@ const digest = async (data: Uint8Array<ArrayBuffer>) =>
   Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", data)), (v) =>
     v.toString(16).padStart(2, "0"),
   ).join("")
+// Each append authenticates its predecessor. Checkpoint and ordered frames
+// concatenate to the same journal understood by the engine on recovery.
+async function extend(previous: string, frame: Uint8Array) {
+  const bytes = new Uint8Array(64 + frame.length)
+  bytes.set(new TextEncoder().encode(previous))
+  bytes.set(frame, 64)
+  return digest(bytes)
+}
+async function checksum(raw: Uint8Array) {
+  const records = readDurableJournal(raw)
+  const data =
+    raw.buffer instanceof ArrayBuffer ? (raw as Uint8Array<ArrayBuffer>) : new Uint8Array(raw)
+  if (!records || records.length === 1) return digest(data)
+  const endOf = (record: Uint8Array) => record.byteOffset - raw.byteOffset + record.length
+  const checkpoint = records[0]
+  if (!checkpoint) throw Error("Missing journal checkpoint")
+  let offset = endOf(checkpoint)
+  let hash = await digest(data.subarray(0, offset))
+  for (const record of records.slice(1)) {
+    const next = endOf(record)
+    hash = await extend(hash, raw.subarray(offset, next))
+    offset = next
+  }
+  return hash
+}
 const encode = (data: Uint8Array) => {
+  const native = data as Uint8Array & { toBase64?(): string }
+  if (native.toBase64) return native.toBase64()
   let result = ""
   for (let i = 0; i < data.length; i += 12288)
     result += btoa(String.fromCharCode(...data.subarray(i, i + 12288)))
   return result
 }
-type Socket = Parameters<typeof webSocketConnection>[0] & { accept(): void }
-declare const WebSocketPair: new () => { 0: unknown; 1: Socket }
-
 // The native wire server waits for durable.write before acknowledging a commit.
 // Use the fleet's native Postgres envelope, chunk table, integrity index and budget.
-export async function openPostgres(ctx: DurableObjectState) {
+export async function openPostgres(ctx: DurableObjectState, archive?: Archive) {
   const { createWireServer } = await import("@crvouga/mockingbird-service-postgres/transport")
   const { storage } = ctx
   const blobs = documents(storage)
   let closed = false
+  let archivedAtOpen = false
+  let part = 0,
+    tail = 0,
+    previous = ""
   const index = () =>
     readState(storage.sql.exec<{ usage: string }>("SELECT usage FROM fleet").one().usage)
   const server = await createWireServer({
@@ -39,14 +68,18 @@ export async function openPostgres(ctx: DurableObjectState) {
     durable: {
       async read() {
         const state = index()
-        const raw = blobs.read(key)
-        if (!raw && state.sizes[key] === undefined) return null
-        if (
-          !raw ||
-          raw.length !== state.sizes[key] ||
-          (await digest(new Uint8Array(raw))) !== state.hashes[key]
-        )
+        const archived = state.cold ? await archive?.thaw(state) : undefined
+        archivedAtOpen = !!archived
+        if (state.cold && !archived) throw Error("Archive unavailable")
+        const raw = archived ? archived.get(key) : blobs.read(key)
+        if (!raw && state.sizes[key] === undefined) {
+          const { template } = await import("./template.js")
+          return new Map([["postgres", await template(state.template ?? "empty")]])
+        }
+        if (!raw || raw.length !== state.sizes[key] || (await checksum(raw)) !== state.hashes[key])
           throw Error("Invalid Postgres image")
+        // Legacy JSON and multi-database images retain their existing reader.
+        if (raw[0] !== 123) return new Map([["postgres", raw]])
         const doc = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw))
         const snapshot = doc.namespaces.default
         if (
@@ -75,101 +108,181 @@ export async function openPostgres(ctx: DurableObjectState) {
             result.has(db.name)
           )
             throw Error("Invalid database")
+          const native = Uint8Array as typeof Uint8Array & { fromBase64?(s: string): Uint8Array }
           result.set(
             db.name,
-            Uint8Array.from(atob(db.bytes), (c) => c.charCodeAt(0)),
+            native.fromBase64?.(db.bytes) ??
+              Uint8Array.from(atob(db.bytes), (c) => c.charCodeAt(0)),
           )
         }
         return result
       },
       async write(image: ReadonlyMap<string, Uint8Array>) {
-        const data = new TextEncoder().encode(
-          JSON.stringify({
-            format: "mockingbird.service-state/v1",
-            version: "0.0.0-development",
-            settings: [],
-            snapshots: {},
-            namespaces: {
-              default: {
-                format: "mockingbird.postgres/v1",
-                databases: [...image].map(([name, value]) => ({ name, bytes: encode(value) })),
-                clock: { frozen: false, wallOffsetMs: 0 },
-                faults: {},
+        const single = image.size === 1 ? image.get("postgres") : undefined
+        const data =
+          single ??
+          new TextEncoder().encode(
+            JSON.stringify({
+              format: "mockingbird.service-state/v1",
+              version: "0.0.0-development",
+              settings: [],
+              snapshots: {},
+              namespaces: {
+                default: {
+                  format: "mockingbird.postgres/v1",
+                  databases: [...image].map(([name, value]) => ({ name, bytes: encode(value) })),
+                  clock: { frozen: false, wallOffsetMs: 0 },
+                  faults: {},
+                },
               },
-            },
-          }),
-        )
+            }),
+          )
         if (data.length > MAX_STATE)
           throw Object.assign(Error("Fleet storage full"), { code: "ENOSPC" })
-        const hash = await digest(data)
+        const hash = await digest(data as Uint8Array<ArrayBuffer>)
+        if (closed) throw Error("Fleet reset")
+        if (archivedAtOpen) await storage.setAlarm(Date.now() + COLD_AFTER)
         if (closed) throw Error("Fleet reset")
         storage.transactionSync(() => {
           const state = index()
           if (bytes(state) - (state.sizes[key] ?? 0) + data.length > MAX_STATE)
             throw Object.assign(Error("Fleet storage full"), { code: "ENOSPC" })
           if (state.hashes[key] === hash) return
+          if (state.cold) {
+            if (!archive) throw Error("Archive unavailable")
+            archive.promote(state, key)
+          }
           blobs.write(key, data)
           state.sizes[key] = data.length
           state.hashes[key] = hash
           state.writes++
-          storage.sql.exec("UPDATE fleet SET usedAt=?, usage=?", Date.now(), JSON.stringify(state))
+          storage.sql.exec(
+            "UPDATE fleet SET usedAt=max(usedAt,?), usage=?",
+            Date.now(),
+            JSON.stringify(state),
+          )
         })
+        previous = hash
+        archivedAtOpen = false
+        tail = 0
+        part = Math.ceil(data.length / (128 * 1024))
+      },
+      async append(name: string, frame: Uint8Array) {
+        if (closed) throw Error("Fleet reset")
+        if (name !== "postgres" || !part) return false
+        if (!previous) throw Error("Missing checkpoint")
+        const hash = await extend(previous, frame)
+        if (closed) throw Error("Fleet reset")
+        const combine = tail > 0 && tail + frame.length <= 16384
+        const ok = storage.transactionSync(() => {
+          const state = index()
+          if (state.hashes[key] !== previous) throw Error("Stale checkpoint")
+          if (bytes(state) + frame.length > MAX_STATE) return false
+          const data =
+            frame.byteLength === frame.buffer.byteLength && frame.buffer instanceof ArrayBuffer
+              ? frame.buffer
+              : new Uint8Array(frame).buffer
+          if (combine) {
+            const result = storage.sql.exec(
+              "UPDATE mockingbird_fleet SET bytes=CAST(bytes||? AS BLOB) WHERE name=? AND part=? AND length(bytes)=? RETURNING part",
+              data,
+              key,
+              part - 1,
+              tail,
+            )
+            if (!result.toArray().length) throw Error("Missing journal tail")
+          } else storage.sql.exec("INSERT INTO mockingbird_fleet VALUES(?,?,?)", key, part, data)
+          state.sizes[key] = (state.sizes[key] ?? 0) + frame.length
+          state.hashes[key] = hash
+          state.writes++
+          storage.sql.exec(
+            "UPDATE fleet SET usedAt=max(usedAt,?), usage=?",
+            Date.now(),
+            JSON.stringify(state),
+          )
+          return true
+        })
+        if (ok) {
+          previous = hash
+          tail = combine ? tail + frame.length : frame.length
+          if (!combine) part++
+        }
+        return ok
       },
     },
   })
-  const sockets = new Set<Socket>()
   return {
+    connect(peer: import("./tcp.js").Peer) {
+      // Batch adjacent protocol messages into one TLS write. Never queue more
+      // than one frame, delay a checkpoint or leave a partial response on close.
+      let pending: Uint8Array | undefined
+      let used = 0
+      let queued = false
+      const flush = () => {
+        if (!pending) return
+        const bytes = pending.subarray(0, used)
+        pending = undefined
+        used = 0
+        peer.write(bytes)
+      }
+      const end = () => {
+        flush()
+        peer.end()
+      }
+      let input: (data: Uint8Array) => void
+      const close: (() => void)[] = []
+      const stream = {
+        on(event: string, listener: (...args: never[]) => void) {
+          if (event === "data") input = listener as (data: Uint8Array) => void
+          if (event === "close") close.push(listener as () => void)
+        },
+        write(bytes: Uint8Array) {
+          if (used + bytes.length > 2048) flush()
+          if (bytes.length >= 2048) return peer.write(bytes)
+          if (!pending) {
+            // Most toy queries fit in 256 bytes. Keep the same frame limit
+            // for large replies without allocating it for every small one.
+            pending = new Uint8Array(bytes.length <= 256 ? 256 : 2048)
+            if (!queued) {
+              queued = true
+              queueMicrotask(() => {
+                queued = false
+                flush()
+              })
+            }
+          }
+          if (used + bytes.length > pending.length) {
+            const larger = new Uint8Array(2048)
+            larger.set(pending.subarray(0, used))
+            pending = larger
+          }
+          pending.set(bytes, used)
+          used += bytes.length
+        },
+        end,
+        destroy: peer.end,
+      }
+      void server
+        .accept(stream, {
+          ...peer,
+          idle(checkpoint) {
+            flush()
+            peer.idle(checkpoint)
+          },
+        })
+        .then(end, peer.end)
+      return {
+        input(data: Uint8Array) {
+          input(data)
+        },
+        close() {
+          for (const fn of close) fn()
+        },
+      }
+    },
     close() {
       closed = true
-      for (const socket of sockets) socket.close(1001, "reset")
       ctx.waitUntil(server.close().catch(() => {}))
-    },
-    connect() {
-      if (closed || sockets.size >= 6) return new Response(null, { status: 429 })
-      const { 0: client, 1: socket } = new WebSocketPair()
-      socket.accept()
-      sockets.add(socket)
-      const end = () => socket.close(1001, "session ended")
-      const lifetime = setTimeout(end, 15 * 60_000)
-      let idle = setTimeout(end, 60_000)
-      let remaining = 1024 * 1024
-      let frames = 600
-      const wire = webSocketConnection(socket)
-      const readable = wire.readable.pipeThrough(
-        new TransformStream<Uint8Array, Uint8Array>({
-          transform(chunk, controller) {
-            remaining -= chunk.length
-            if (closed || chunk.length > 256 * 1024 || remaining < 0 || --frames < 0)
-              throw Error("Session limit")
-            clearTimeout(idle)
-            idle = setTimeout(end, 60_000)
-            controller.enqueue(chunk)
-          },
-        }),
-      )
-      let output = 4 * 1024 * 1024
-      const writer = wire.writable.getWriter()
-      const writable = new WritableStream<Uint8Array>({
-        async write(chunk) {
-          output -= chunk.length
-          if (closed || output < 0) {
-            end()
-            throw Error("Session limit")
-          }
-          await writer.write(chunk)
-        },
-        close: () => writer.close(),
-        abort: () => writer.abort(),
-      })
-      void server
-        .accept({ readable, writable })
-        .catch(end)
-        .finally(() => {
-          clearTimeout(idle)
-          clearTimeout(lifetime)
-          sockets.delete(socket)
-        })
-      return new Response(null, { status: 101, webSocket: client } as ResponseInit)
     },
   }
 }

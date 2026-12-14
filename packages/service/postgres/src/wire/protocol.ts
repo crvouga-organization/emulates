@@ -262,6 +262,12 @@ export type FrontendMessage =
  * no type byte (StartupMessage, SSLRequest, GSSENCRequest, CancelRequest).
  */
 export class FrameParser {
+  get atBoundary() {
+    return this.started && !this.pending.length;
+  }
+  resume() {
+    this.started = true;
+  }
   private pending: Uint8Array = new Uint8Array(0);
   private started = false;
 
