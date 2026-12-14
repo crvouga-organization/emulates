@@ -6,12 +6,13 @@ import { MESSAGE_CPU_MS } from "../src/tcp-budget.js"
 // The fixed bill is $5 Workers Paid plus the $4 relay. However the pools are spent,
 // abuse may add at most this much on top, and never cross a billing cliff.
 const FIXED = 9
-const ABUSE = 2.6
+const ABUSE = 1.5
 
 for (const mode of ["standard", "extended"] as const)
   test(`every pool spent every day by an attacker stays a small, fixed bill (${mode})`, () => {
     const { month, bills, total } = ceiling(mode)
-    // Duration bills a whole million GB-s at once: stay inside the inclusion.
+    // Duration bills a whole million GB-s at once: stay well inside the inclusion.
+    expect(month.gbSeconds).toBeLessThanOrEqual(260_000)
     expect(month.gbSeconds).toBeLessThanOrEqual(DURATION_TARGET)
     expect(bills.duration).toBe(0)
     expect(bills.rows).toBe(0)

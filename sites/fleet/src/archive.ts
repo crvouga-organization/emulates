@@ -13,6 +13,13 @@ export type ArchiveEnv = {
 }
 
 export const COLD_AFTER = 3600000
+export function archiveRetryAt(usedAt: number, now: number, id: string) {
+  const dayMs = 86_400_000
+  const idleDays = Math.max(0, Math.floor((now - usedAt) / dayMs))
+  const stepDays = idleDays >= 10 ? 7 : idleDays >= 2 ? 3 : 1
+  const spread = (Number.parseInt(id.slice(-4), 16) || 0) / 65536
+  return Math.floor((Math.floor(now / dayMs) + stepDays + spread) * dayMs)
+}
 const MAGIC = [0x4d, 0x42, 0x46, 0x32] as const // "MBF2"
 const MAX_HEADER = 65536
 const MAX_ARCHIVE_BYTES = MAX_STATE + 131_072
@@ -361,11 +368,7 @@ export class Archive {
     ).arrayBuffer()
     const shard = this.shardOf(state)
     const admission = await r2Account(this.env.BUDGET, shard, compressed.byteLength, prevR2, true)
-    if (admission !== "ok") {
-      // Spread retries across the following UTC day without a central sweep.
-      const spread = Number.parseInt(this.id.slice(-4), 16) / 65536
-      return { retryAt: Math.floor((Math.floor(Date.now() / 86400000) + 1 + spread) * 86400000) }
-    }
+    if (admission !== "ok") return { retryAt: archiveRetryAt(usedAt, Date.now(), this.id) }
     const envelopeSha256 = await hash(compressed)
     const mac = await macFor(this.env.FLEET_SIGNING_KEY, this.id, envelopeSha256)
     state.cold = "pending"

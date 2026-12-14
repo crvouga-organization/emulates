@@ -6,13 +6,13 @@ const DAY = 86_400_000
 // so even an empty fleet holds a lease.
 export const LEASE_BASE = 16 * 1024
 // Leases round up to an eighth of their size, at least this, so a growing fleet asks
-// the shard a logarithmic number of times and an empty one holds 16 KiB.
-export const LEASE_STEP = 16 * 1024
+// the shard a logarithmic number of times and an empty one holds 32 KiB.
+export const LEASE_STEP = 32 * 1024
 // Leases extend past fleet expiry by this many days so a lost release expires naturally.
-export const LEASE_SLACK_DAYS = 7
+export const LEASE_SLACK_DAYS = 14
 export type Lease = { bytes: number; until: number }
 export type Outcome = "ok" | "limit" | "unavailable"
-export type ChargeReason = "activate" | "storage" | "rows" | "unavailable"
+export type ChargeReason = "activate" | "storage" | "r2-storage" | "rows" | "unavailable"
 export type ChargeResult =
   | { ok: true; lease?: Lease }
   | { ok: false; reason: ChargeReason; retryAfter?: number; shareLimited?: boolean }
@@ -27,7 +27,7 @@ export const JOURNAL_ROWS = 4
 export const ALLOCATION_ROWS = 6
 // The smallest block a Fleet asks for. It bounds meter calls to the shard at
 // ROWS / METER_BLOCK a day, whatever the size of each write.
-export const METER_BLOCK = 64
+export const METER_BLOCK = 256
 // A refused lease is not asked again for this long by the same Fleet.
 export const LEASE_RETRY = 60_000
 
@@ -191,7 +191,10 @@ export async function chargeShard(
   if (response.status === 429 || response.status === 507) {
     const reasonHeader = response.headers.get("x-charge-reason")
     const reason: ChargeReason =
-      reasonHeader === "activate" || reasonHeader === "storage" || reasonHeader === "rows"
+      reasonHeader === "activate" ||
+      reasonHeader === "storage" ||
+      reasonHeader === "r2-storage" ||
+      reasonHeader === "rows"
         ? reasonHeader
         : response.status === 507
           ? "storage"

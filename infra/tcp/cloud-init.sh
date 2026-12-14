@@ -2,7 +2,27 @@
 set -euo pipefail
 # This script is PUBLIC metadata. Never put credentials here.
 systemctl disable --now ssh.socket ssh.service || true
-install -d -m 0755 /opt/mockingbird
+install -d -m 0755 /opt/mockingbird /etc/systemd/journald.conf.d /etc/apt/apt.conf.d /etc/sysctl.d
+cat >/etc/systemd/journald.conf.d/mockingbird.conf <<'JRN'
+[Journal]
+SystemMaxUse=64M
+RuntimeMaxUse=32M
+MaxRetentionSec=14day
+JRN
+systemctl restart systemd-journald || true
+cat >/etc/apt/apt.conf.d/51mockingbird-unattended <<'APT'
+Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";
+Unattended-Upgrade::Remove-New-Unused-Dependencies "true";
+Unattended-Upgrade::Remove-Unused-Dependencies "true";
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-Time "04:30";
+APT::Periodic::AutocleanInterval "7";
+APT
+cat >/etc/sysctl.d/99-mockingbird.conf <<'SYS'
+kernel.panic = 10
+kernel.panic_on_oops = 1
+SYS
+sysctl --system || true
 cat >/etc/systemd/system/mockingbird.service <<'UNIT'
 [Unit]
 Description=Mockingbird TCP gateway
@@ -45,6 +65,7 @@ set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 apt-get -o Acquire::Retries=3 update
 apt-get -o Acquire::Retries=3 install -y --no-install-recommends certbot unattended-upgrades curl ca-certificates
+apt-get clean
 curl -fsS --max-time 60 --retry 3 https://mockingbird.codes/tcp/@SHA@.bin -o /opt/mockingbird/tcp.new
 echo '@SHA@  /opt/mockingbird/tcp.new' | sha256sum -c -
 chmod 755 /opt/mockingbird/tcp.new

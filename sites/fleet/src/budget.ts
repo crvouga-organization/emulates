@@ -1,7 +1,17 @@
 import type { DurableObjectState } from "@cloudflare/workers-types"
 import { METER_BLOCK } from "./meter.js"
+import { month } from "./report.js"
 import { MAX_STATE } from "./state.js"
-import { ARCHIVE_STORAGE, EXTENDED, ROWS, STORAGE, TCP_CALLS, TCP_SECONDS } from "./tcp-budget.js"
+import {
+  ARCHIVE_DAILY_GROWTH,
+  ARCHIVE_SOFT_RESERVE,
+  ARCHIVE_STORAGE,
+  EXTENDED,
+  ROWS,
+  STORAGE,
+  TCP_CALLS,
+  TCP_SECONDS,
+} from "./tcp-budget.js"
 
 const HOUR = 3600000
 const DAY = 24 * HOUR
@@ -19,6 +29,8 @@ export class Budget {
   private readonly sql
   private readonly storage
   private percent = 100
+  private reportMonth: string | undefined
+  private reportBudget = 0
   // Persist reservations before issuing credits. Eviction can waste a partial
   // block but cannot grant the same credit twice. Never cache across UTC days.
   private httpDay = -1
@@ -27,6 +39,30 @@ export class Budget {
   private archiveDay = -1
   private archiveCredits = { uploads: 0, activations: 0 }
   private credits = { calls: 0, seconds: 0 }
+
+  private ensureCurrentMonth(now: number) {
+    if (
+      this.percent < 100 &&
+      this.reportBudget > 0 &&
+      this.reportMonth &&
+      this.reportMonth < month(now)
+    ) {
+      this.sql.exec("INSERT OR REPLACE INTO allowance VALUES(1,100)")
+      this.percent = 100
+      this.httpCredits = 0
+      this.archiveCredits = { uploads: 0, activations: 0 }
+      this.credits = { calls: 0, seconds: 0 }
+      this.rowsCredits = 0
+      this.shareCredits.clear()
+    }
+  }
+
+  private r2Used() {
+    return (
+      this.sql.exec<{ bytes: number }>("SELECT bytes FROM r2_usage WHERE id=1").toArray()[0]
+        ?.bytes ?? 0
+    )
+  }
   private canSpend(day: number, kind: "calls" | "seconds", count: number) {
     const mem = day === this.day ? this.credits[kind] : 0
     if (mem >= count) return true
@@ -266,6 +302,20 @@ export class Budget {
     this.percent =
       this.sql.exec<{ percent: number }>("SELECT percent FROM allowance WHERE id=1").toArray()[0]
         ?.percent ?? 100
+    const savedReport = this.sql
+      .exec<{ updated: number; data: string }>("SELECT updated,data FROM public_report WHERE id=1")
+      .toArray()[0]
+    if (savedReport) {
+      this.reportMonth = month(savedReport.updated)
+      try {
+        const parsed = savedReport.data
+          ? (JSON.parse(savedReport.data) as { budget?: unknown })
+          : undefined
+        if (typeof parsed?.budget === "number") this.reportBudget = parsed.budget
+      } catch {
+        /* malformed stored report leaves budget at 0 */
+      }
+    }
     this.sql.exec(
       "CREATE TABLE IF NOT EXISTS tcp (id INTEGER PRIMARY KEY, day INTEGER, calls INTEGER, seconds INTEGER)",
     )
@@ -300,7 +350,10 @@ export class Budget {
     if (request.method === "POST" && /^\/allowance\/(0|10|25|50|100)$/.test(path)) {
       const next = Number(path.slice(11))
       const body = await request.text()
-      const updated = body ? JSON.parse(body).updated : Date.now()
+      const parsed = body
+        ? (JSON.parse(body) as { updated?: number; budget?: unknown })
+        : undefined
+      const updated = parsed?.updated ?? Date.now()
       const saved = this.sql
         .exec(
           "INSERT INTO public_report VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET updated=excluded.updated,data=excluded.data WHERE updated<=excluded.updated RETURNING id",
@@ -309,6 +362,13 @@ export class Budget {
         )
         .toArray()
       if (!saved.length) return new Response(null, { status: 409 })
+      if (typeof parsed?.budget === "number") {
+        this.reportMonth = month(updated)
+        this.reportBudget = parsed.budget
+      } else {
+        this.reportMonth = undefined
+        this.reportBudget = 0
+      }
       if (next !== this.percent) {
         this.sql.exec("INSERT OR REPLACE INTO allowance VALUES(1,?)", next)
         this.percent = next
@@ -320,13 +380,16 @@ export class Budget {
       }
       return new Response(null, { status: 204 })
     }
-    if (path === "/tier")
+    if (path === "/tier") {
+      this.ensureCurrentMonth(Date.now())
       return new Response(null, { status: 204, headers: { "x-tier": String(this.percent) } })
+    }
     if (path === "/healthz") {
       this.sql.exec("SELECT 1 FROM quota LIMIT 1").toArray()
       return new Response(null, { status: 204 })
     }
     const now = Date.now()
+    this.ensureCurrentMonth(now)
     const day = Math.floor(now / DAY)
     if (path === "/invalidate") {
       this.sql.exec("CREATE TABLE IF NOT EXISTS dirty(id INTEGER PRIMARY KEY, at INTEGER)")
@@ -420,6 +483,11 @@ export class Budget {
       return this.storage.transactionSync(() => {
         if (body.activate && !this.canArchivePermit(day, "activations"))
           return deny(now + 60000, false, { "x-charge-reason": "activate" })
+        if (body.activate && this.r2Used() >= ARCHIVE_SOFT_RESERVE)
+          return new Response(null, {
+            status: 507,
+            headers: { "retry-after": "3600", "x-charge-reason": "r2-storage" },
+          })
         const held = leaseSpec && leaseSpec.prevUntil >= day ? leaseSpec.prev : 0
         const growth = leaseSpec ? leaseSpec.bytes - held : 0
         const leaseShareLimit = STORAGE / SHARE
@@ -494,16 +562,35 @@ export class Budget {
           return deny(now + 60000, false, { "x-charge-reason": "archive" })
         if (growth > 0 && this.percent === 0)
           return deny(now + 60000, false, { "x-charge-reason": "r2-storage" })
-        const current =
-          this.sql.exec<{ bytes: number }>("SELECT bytes FROM r2_usage WHERE id=1").toArray()[0]
-            ?.bytes ?? 0
+        const current = this.r2Used()
         const next = Math.max(0, current + growth)
+        if (growth > 0 && body.prev === 0 && next > ARCHIVE_SOFT_RESERVE)
+          return new Response(null, {
+            status: 507,
+            headers: { "retry-after": "3600", "x-charge-reason": "r2-storage" },
+          })
         if (growth > 0 && next > ARCHIVE_STORAGE)
           return new Response(null, {
             status: 507,
             headers: { "retry-after": "3600", "x-charge-reason": "r2-storage" },
           })
+        let nextGrowth: number | undefined
+        if (growth > 0) {
+          const usedGrowth =
+            this.sql
+              .exec<{ n: number }>("SELECT n FROM meters WHERE kind='r2_growth' AND day=?", day)
+              .toArray()[0]?.n ?? 0
+          if (usedGrowth + growth > ARCHIVE_DAILY_GROWTH)
+            return deny((day + 1) * DAY, false, { "x-charge-reason": "r2-growth" })
+          nextGrowth = usedGrowth + growth
+        }
         if (body.permit) this.takeArchivePermit(day, "uploads")
+        if (nextGrowth !== undefined)
+          this.sql.exec(
+            "INSERT INTO meters VALUES('r2_growth',?,?) ON CONFLICT(kind) DO UPDATE SET day=excluded.day,n=excluded.n",
+            day,
+            nextGrowth,
+          )
         this.sql.exec(
           "INSERT INTO r2_usage VALUES(1,?) ON CONFLICT(id) DO UPDATE SET bytes=excluded.bytes",
           next,

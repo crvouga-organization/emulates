@@ -58,11 +58,12 @@ export function ceiling(mode: "standard" | "extended") {
       ? Math.min(admitted, SHARDS * EXTENDED.uploads + newFleets)
       : liveFleets / LEASE_SLACK_DAYS) +
     2 * newFleets
+  // Active Fleet seconds are bounded per shard; renew in 5s/15s slices (first 1s piggybacked on /tcp).
   const perDay = {
-    // A relayed data attempt reaches at most one Fleet and one shard. Admitted upgrades
-    // are a subset. Denials are cached in each isolate and refusals in each Fleet.
-    tcp: 2 * relayAttempts,
-    reservations: tcpSeconds, // one-second blocks, the smallest
+    // Denied signed TCP attempts only touch Budget; unsigned 404 misses only touch Fleet.
+    // Only admitted upgrades touch both, so relayAttempts + upgrades bounds total DO requests.
+    tcp: relayAttempts + upgrades,
+    reservations: tcpSeconds / 5, // initial 1s is piggybacked on /tcp; renewals reserve >= 5s
     inbound: (tcpSeconds * 1000) / MESSAGE_CPU_MS / 20, // each message pays 100 ms
     meter,
     refusals: admitted, // one remembered refusal per Fleet start
@@ -73,7 +74,7 @@ export function ceiling(mode: "standard" | "extended") {
   }
   const objectRequests = Object.values(perDay).reduce((a, b) => a + b, 0)
   const budgetRequests =
-    perDay.tcp / 2 + tcpSeconds + meter + admitted + perDay.leases + HTTP_CALLS + archive
+    relayAttempts + perDay.reservations + meter + admitted + perDay.leases + HTTP_CALLS + archive
   const activeSeconds =
     tcpSeconds +
     HTTP_CALLS * ASSUMED.httpSeconds +

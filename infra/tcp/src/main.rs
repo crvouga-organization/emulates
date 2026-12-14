@@ -443,7 +443,7 @@ async fn run() -> Result<()> {
         } else if running.is_empty() {
             5
         } else {
-            60
+            300
         }))
         .await;
     }

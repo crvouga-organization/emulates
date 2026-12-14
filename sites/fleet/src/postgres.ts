@@ -17,7 +17,7 @@ function fields(value: unknown, names: string[]) {
 const key = "default/postgres"
 const COALESCE_MAX_FRAMES = 16
 const COALESCE_MAX_BYTES = 16_384
-const COALESCE_DELAY_MS = 150
+const COALESCE_DELAY_MS = 50
 const DAY = 86_400_000
 
 const digest = async (data: Uint8Array<ArrayBuffer>) =>

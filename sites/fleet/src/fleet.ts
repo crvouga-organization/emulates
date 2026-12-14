@@ -1,6 +1,12 @@
 import type { DurableObjectState, WebSocket as Socket } from "@cloudflare/workers-types"
 import { createDurableFleet } from "@crvouga/mockingbird-fleet/cloudflare"
-import { Archive, type ArchiveEnv, COLD_AFTER, type DeepArchive } from "./archive.js"
+import {
+  Archive,
+  type ArchiveEnv,
+  archiveRetryAt,
+  COLD_AFTER,
+  type DeepArchive,
+} from "./archive.js"
 import { readBounded } from "./body.js"
 import {
   ALLOCATION_ROWS,
@@ -242,6 +248,14 @@ export class Fleet {
     }
     if (result.reason === "activate")
       return problem(429, "Daily extended fleet activation limit reached")
+    if (result.reason === "r2-storage")
+      return retryAt(
+        Date.now() + 3_600_000,
+        problem(
+          507,
+          "Permanent archive capacity reached. Pass ?ephemeral=1 for a 7-day fleet, or retry later.",
+        ),
+      )
     if (result.reason === "storage") {
       if (leasePlan && leasePlan.want.bytes > (leasePlan.current?.bytes ?? 0))
         this.leaseRefused = Date.now() + LEASE_RETRY
@@ -281,8 +295,10 @@ export class Fleet {
     const deep = row ? undefined : this.archive.deepState()
     const usage = row ? readState(row.usage) : deep?.usage
     if (!usage) throw Error("Fleet reset")
-    const before = JSON.stringify(usage.lease)
+    const beforeLease = JSON.stringify(usage.lease)
+    const beforeShard = usage.shard
     const shard = this.tcp.shard ?? usage.shard ?? shardFor(this.ctx.id.toString())
+    usage.shard ??= shard
     const refused = await this.cost(usage, shard, this.tcp.source, total, rows)
     if (refused)
       throw Object.assign(
@@ -291,7 +307,7 @@ export class Fleet {
           code: refused.status === 503 ? "EIO" : "ENOSPC",
         },
       )
-    if (row && JSON.stringify(usage.lease) !== before)
+    if (row && (JSON.stringify(usage.lease) !== beforeLease || usage.shard !== beforeShard))
       this.ctx.storage.sql.exec("UPDATE fleet SET usage=?", JSON.stringify(usage))
   }
 
@@ -329,6 +345,7 @@ export class Fleet {
 
   private async clear(until = 0, meta?: FleetState, remote?: { bytes: number; shard?: string }) {
     this.memCounts = undefined
+    this.archive.clearDeep()
     this.tcp.close()
     for (const entry of this.warm.values()) this.retire(entry)
     this.warm.clear()
@@ -344,8 +361,17 @@ export class Fleet {
       storage.transactionSync(() => {
         storage.sql.exec("DROP TABLE IF EXISTS mockingbird_fleet")
         storage.sql.exec("DROP TABLE IF EXISTS fleet")
-        storage.sql.exec("CREATE TABLE retired(until INTEGER, pending INTEGER)")
-        storage.sql.exec("INSERT INTO retired VALUES(?,?)", until, Number(pending))
+        storage.sql.exec("DROP TABLE IF EXISTS retired")
+        storage.sql.exec(
+          "CREATE TABLE retired(until INTEGER, pending INTEGER, bytes INTEGER, shard TEXT)",
+        )
+        storage.sql.exec(
+          "INSERT INTO retired VALUES(?,?,?,?)",
+          until,
+          Number(pending),
+          r2Bytes,
+          shard,
+        )
       })
       if (pending) {
         await storage.sync()
@@ -372,9 +398,25 @@ export class Fleet {
   }
   private retired() {
     const { sql } = this.ctx.storage
-    return sql.exec("SELECT 1 FROM sqlite_master WHERE name='retired'").toArray().length
-      ? sql.exec<{ until: number; pending: number }>("SELECT until,pending FROM retired").one()
-      : undefined
+    if (!sql.exec("SELECT 1 FROM sqlite_master WHERE name='retired'").toArray().length) return
+    const row = sql
+      .exec<{
+        until: number
+        pending: number
+        bytes?: number | null
+        shard?: string | null
+      }>("SELECT * FROM retired")
+      .one()
+    return {
+      until: Number(row.until),
+      pending: Number(row.pending),
+      ...(typeof row.bytes === "number" && Number.isSafeInteger(row.bytes) && row.bytes > 0
+        ? { bytes: row.bytes }
+        : {}),
+      ...(typeof row.shard === "string" && shardPattern.test(row.shard)
+        ? { shard: row.shard }
+        : {}),
+    }
   }
   private async schedule(now: number, usage: FleetState) {
     await this.ctx.storage.setAlarm(this.archive.nextAlarm(now, usage))
@@ -385,7 +427,7 @@ export class Fleet {
       const row = this.read()
       if (!row) {
         const retired = this.retired()
-        if (retired) await this.finishDeletion(retired)
+        if (retired) await this.finishDeletion(retired, retired.bytes ?? 0, retired.shard)
         return
       }
       const usage = readState(row.usage)
@@ -450,10 +492,9 @@ export class Fleet {
         if (outcome?.retryAt && (permanent || outcome.retryAt < expiry - DAY))
           await this.ctx.storage.setAlarm(outcome.retryAt)
       } catch {
-        // Keep the hot copy on provider failure. Bound retries during outages.
-        await this.ctx.storage.setAlarm(
-          permanent ? Date.now() + DAY : Math.min(expiry, Date.now() + DAY),
-        )
+        // Keep the hot copy on provider failure. Bound retries with exponential backoff during outages.
+        const retry = archiveRetryAt(usedAt, Date.now(), this.ctx.id.toString())
+        await this.ctx.storage.setAlarm(permanent ? retry : Math.min(expiry, retry))
       }
     })
   }

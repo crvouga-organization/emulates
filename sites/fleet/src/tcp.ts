@@ -127,7 +127,7 @@ export class TcpSessions {
     }
     this.credit = 0
     this.creditDay = day
-    this.renewal ??= reserve(this.budget, shard, this.active() ? 15 : 1, this.source)
+    this.renewal ??= reserve(this.budget, shard, this.active() ? 15 : 5, this.source)
     const request = this.renewal
     const until = await request
     if (this.renewal === request) {
