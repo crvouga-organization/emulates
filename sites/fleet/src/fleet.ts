@@ -14,7 +14,7 @@ import {
   readState,
 } from "./state.js"
 import { TcpSessions, tcpServices } from "./tcp.js"
-import type { Objects } from "./tcp-budget.js"
+import { admitTcp, type Objects } from "./tcp-budget.js"
 
 export { services }
 
@@ -84,10 +84,12 @@ export class Fleet {
   private readonly archive: Archive
   private readonly tcp: TcpSessions
   private readonly warm = new Map<string, ReturnType<typeof open>>()
+  private readonly budget: Objects
   constructor(
     private readonly ctx: DurableObjectState,
     env: { BUDGET: Objects } & ArchiveEnv,
   ) {
+    this.budget = env.BUDGET
     this.archive = new Archive(ctx.storage, env, `fleet/v1/${ctx.id.toString()}`)
     this.tcp = new TcpSessions(ctx, env.BUDGET, this.archive)
   }
@@ -356,6 +358,8 @@ export class Fleet {
       const until = usage.daily >= 2000 ? (day + 1) * DAY : (minute + 1) * 60_000
       const response = problem(429, "Fleet request limit reached")
       response.headers.set("retry-after", String(Math.ceil((until - now) / 1000)))
+      // Internal: lets the gateway cache this denial. Emulated vendor 429s lack it.
+      response.headers.set("x-mockingbird-limit", "fleet")
       return response
     }
     if (!usage.namespaces.includes(namespace)) {
@@ -369,11 +373,18 @@ export class Fleet {
       try {
         const shard = request.headers.get("x-mockingbird-shard")
         if (!shard || !/^tcp-[a-f0-9]$/.test(shard)) return problem(403, "Missing TCP admission")
-        return this.tcp.connect(
-          name,
-          shard,
-          Number(request.headers.get("x-mockingbird-tier") ?? 100),
-        )
+        const source = request.headers.get("x-mockingbird-source") ?? undefined
+        if (source !== undefined && !/^[a-f0-9]{16}$/.test(source))
+          return problem(403, "Invalid TCP source")
+        let tier = Number(request.headers.get("x-mockingbird-tier") ?? 100)
+        // Unsigned keys cannot be checked at the edge. Admit them only now that the
+        // fleet is known to exist, so guessed keys never spend the shared pool.
+        if (request.headers.get("x-mockingbird-admitted") !== "1") {
+          const decision = await admitTcp(this.budget, shard, source)
+          if (!decision.ok) return decision
+          tier = Number(decision.headers.get("x-tier") ?? 0)
+        }
+        return this.tcp.connect(name, shard, tier, source)
       } catch {
         return problem(503, "TCP service unavailable")
       }

@@ -4,6 +4,11 @@ import { EXTENDED, TCP_CALLS, TCP_SECONDS } from "./tcp-budget.js"
 
 const HOUR = 3600000
 const DAY = 24 * HOUR
+// One source (IPv4 address or IPv6 /48) may spend at most a tenth of any daily pool,
+// so no single actor, junk traffic included, can close the service for everyone.
+export const SHARE = 10
+// Owner status and deletion stay available a little past a spent share.
+export const CONTROL_HEADROOM = 100
 
 // Global HTTP admission and 16 independent TCP shards.
 // Synchronous SQLite keeps concurrent callers from spending the last slot twice.
@@ -49,6 +54,47 @@ export class Budget {
 
   private readonly seconds: number
 
+  // Per-source credits, reserved in SQLite before use exactly like the pools.
+  // Eviction can waste a partial block but never grants the same credit twice.
+  private shareDay = -1
+  private readonly shareCredits = new Map<string, number>()
+  private share(
+    key: string,
+    day: number,
+    limit: number,
+    count: number,
+    commit: boolean,
+    block = 16,
+  ) {
+    if (this.shareDay !== day) {
+      this.shareDay = day
+      this.shareCredits.clear()
+      this.sql.exec("DELETE FROM shares WHERE day<?", day)
+    }
+    const credits = this.shareCredits.get(key) ?? 0
+    if (credits >= count) {
+      if (commit) this.shareCredits.set(key, credits - count)
+      return true
+    }
+    const used =
+      this.sql
+        .exec<{ n: number }>("SELECT n FROM shares WHERE key=? AND day=?", key, day)
+        .toArray()[0]?.n ?? 0
+    const take = Math.min(Math.max(block, count), limit - used)
+    if (take + credits < count) return false
+    if (!commit) return true
+    this.sql.exec(
+      "INSERT INTO shares VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET day=excluded.day,n=excluded.n",
+      key,
+      day,
+      used + take,
+    )
+    // Bounded memory: forgetting credits only ever under-admits.
+    if (this.shareCredits.size >= 8192) this.shareCredits.clear()
+    this.shareCredits.set(key, credits + take - count)
+    return true
+  }
+
   constructor(ctx: DurableObjectState, env?: { FLEET_RETENTION_DAYS?: string }) {
     // With extended retention, leave 20% of included duration for HTTP,
     // admission, archiving, expiry and other non-session activity.
@@ -69,6 +115,9 @@ export class Budget {
     )
     this.sql.exec(
       "CREATE TABLE IF NOT EXISTS sources (hash TEXT PRIMARY KEY, hour INTEGER, n INTEGER)",
+    )
+    this.sql.exec(
+      "CREATE TABLE IF NOT EXISTS shares (key TEXT PRIMARY KEY, day INTEGER, n INTEGER)",
     )
   }
 
@@ -92,6 +141,7 @@ export class Budget {
         this.httpCredits = 0
         this.archiveCredits = { uploads: 0, activations: 0 }
         this.credits = { calls: 0, seconds: 0 }
+        this.shareCredits.clear()
       }
       return new Response(null, { status: 204 })
     }
@@ -174,17 +224,28 @@ export class Budget {
       })
     if ((this.percent === 0 && path !== "/control") || (source && this.percent <= 10))
       return deny(now + 60000)
+    const share = request.headers.get("share")
+    const denyShare = () => {
+      const response = deny((day + 1) * DAY)
+      response.headers.set("share-until", String((day + 1) * DAY))
+      return response
+    }
     if (
       path === "/tcp" ||
       path === "/seconds/1" ||
       path === "/seconds/5" ||
       path === "/seconds/15"
     ) {
-      const ok =
-        path === "/tcp"
-          ? this.spend(day, "calls", 1)
-          : this.spend(day, "seconds", Number(path.slice(9)))
-      return ok ? accepted() : deny(Math.min((day + 1) * DAY, now + 60000), true)
+      const kind = path === "/tcp" ? "calls" : "seconds"
+      const count = kind === "calls" ? 1 : Number(path.slice(9))
+      const pool = kind === "calls" ? TCP_CALLS : this.seconds
+      const limit = Math.floor((pool * this.percent) / 100 / SHARE)
+      const key = `${kind}/${share}`
+      const block = kind === "calls" ? 16 : 60
+      if (share && !this.share(key, day, limit, count, false, block)) return denyShare()
+      if (!this.spend(day, kind, count)) return deny(Math.min((day + 1) * DAY, now + 60000), true)
+      if (share) this.share(key, day, limit, count, true, block)
+      return accepted()
     }
     // Reserve before serving. Lose at most 15 HTTP calls on eviction.
     // Creation and source checks always go through SQLite.
@@ -192,9 +253,16 @@ export class Budget {
       this.httpDay = day
       this.httpCredits = 0
     }
+    const shareLimit = (300 * this.percent) / SHARE + (path === "/control" ? CONTROL_HEADROOM : 0)
+    const key = `http/${share}`
+    if (share && !this.share(key, day, shareLimit, 1, false)) return denyShare()
+    const admit = () => {
+      if (share) this.share(key, day, shareLimit, 1, true)
+      return accepted()
+    }
     if (!source && this.httpCredits) {
       this.httpCredits--
-      return accepted()
+      return admit()
     }
     const row = this.sql
       .exec<{ calls: number; creates: number }>("SELECT calls,creates FROM quota WHERE day=?", day)
@@ -228,6 +296,6 @@ export class Budget {
       source ? 1 : 0,
     )
     this.httpCredits += take - 1
-    return accepted()
+    return admit()
   }
 }

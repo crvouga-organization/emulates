@@ -64,7 +64,15 @@ type Saved = {
   frames: number
   idle: number
 }
-type Startup = { name: string; shard: string; created: number; active: boolean; saved?: Saved }
+// source: the 16-hex fair-share key of whoever opened the session, if known.
+type Startup = {
+  name: string
+  shard: string
+  created: number
+  active: boolean
+  source?: string
+  saved?: Saved
+}
 
 // Only pin a Fleet while some adapter has state it cannot restore. A single
 // reservation covers simultaneous queries, including across different services.
@@ -72,6 +80,8 @@ export class TcpSessions {
   readonly servers = new Map<string, Server>()
   private readonly sessions = new Map<Socket, Session>()
   private paidUntil = 0
+  // The shared clock is charged to the source whose input last needed it.
+  private source: string | undefined
   private credit = 0
   private creditDay = -1
   private active() {
@@ -106,7 +116,7 @@ export class TcpSessions {
     }
     this.credit = 0
     this.creditDay = day
-    this.renewal ??= reserve(this.budget, shard, this.active() ? 15 : 1)
+    this.renewal ??= reserve(this.budget, shard, this.active() ? 15 : 1, this.source)
     const request = this.renewal
     const until = await request
     if (this.renewal === request) {
@@ -133,7 +143,7 @@ export class TcpSessions {
     this.servers.clear()
   }
 
-  connect(name: string, shard: string, tier = 100) {
+  connect(name: string, shard: string, tier = 100, source?: string) {
     const now = Date.now()
     let count = 0
     for (const socket of this.ctx.getWebSockets()) {
@@ -149,7 +159,7 @@ export class TcpSessions {
     if (count >= (tier <= 10 ? 1 : tier <= 25 ? 2 : 3)) return new Response(null, { status: 429 })
     const { 0: client, 1: socket } = new WebSocketPair()
     this.ctx.acceptWebSocket(socket)
-    socket.serializeAttachment({ name, shard, created: now, active: false })
+    socket.serializeAttachment({ name, shard, created: now, active: false, source })
     return new Response(null, { status: 101, webSocket: client } as ResponseInit)
   }
 
@@ -185,7 +195,7 @@ export class TcpSessions {
   async message(socket: Socket, data: ArrayBuffer | string) {
     if (typeof data === "string" || data.byteLength > 256 * 1024) return this.disconnect(socket)
     const metadata = socket.deserializeAttachment() as Startup
-    const { name, created, shard, active, saved } = metadata
+    const { name, created, shard, active, saved, source } = metadata
     const service = tcpServices.get(name)
     const now = Date.now()
     if (
@@ -197,7 +207,8 @@ export class TcpSessions {
       return this.disconnect(socket)
     // Invalidate even a partial input before reusing its credit. The current
     // peer is restored from the local copy after the other peers.
-    if (saved || !active) socket.serializeAttachment({ name, shard, created, active: true })
+    if (saved || !active) socket.serializeAttachment({ name, shard, created, active: true, source })
+    this.source = source
     // A single socket can carry the unused slice across hibernation. Consume
     // once, before any await. Never keep a second spendable copy in memory.
     if (
@@ -235,8 +246,8 @@ export class TcpSessions {
   }
 
   private attach(socket: Socket, metadata: Startup, server: Server) {
-    const { name, shard, created, saved } = metadata
-    const live = { name, shard, created, active: true }
+    const { name, shard, created, saved, source } = metadata
+    const live = { name, shard, created, active: true, source }
     let remaining = saved?.remaining ?? 1024 * 1024
     let output = saved?.output ?? 4 * 1024 * 1024
     let frames = saved?.frames ?? 600

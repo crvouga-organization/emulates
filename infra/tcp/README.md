@@ -21,6 +21,9 @@ discards the control socket and connects directly to `/v1/<service>` with the
 capability in a header. This costs two Worker upgrades and additional handshake
 round trips. Steady-state traffic goes directly to the Fleet Durable Object.
 
+The data connection also carries the client's address in `x-mockingbird-client`.
+The Worker accepts it only from the relay's own address and charges that client's
+[fair share](../../sites/fleet/README.md#abuse-resistance) of each TCP shard.
 The Worker interprets the PostgreSQL SSLRequest and password. The Fleet object
 checks that the capability names a live fleet, then runs the emulator and stores
 its state. Credentials and data pass through the relay in memory. Never log

@@ -21,6 +21,8 @@ const send: Send = async (url, init) => {
 // dispatchFetch. Only connect to the loopback listener and restore edge metadata here.
 const credential = crypto.randomUUID().replaceAll("-", "").repeat(2)
 const webhookKey = crypto.randomUUID()
+const signingKey = crypto.randomUUID()
+const relay = "198.51.100.7"
 const frozen = Date.now()
 const edge = `
 import worker, { Fleet as FleetImpl, Budget as BudgetImpl } from "./index.js"
@@ -38,16 +40,26 @@ export class Budget extends DurableObject {
   fetch(request) { return this.impl.fetch(request) }
 }
 export default {
-  fetch(request, env, ctx) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url)
     const incoming = new Request("${api}" + url.pathname + url.search, request)
     incoming.headers.set("cf-connecting-ip", request.headers.get("x-test-source"))
     incoming.headers.delete("x-test-source")
     if(request.headers.has("x-test-alarm"))return env.FLEETS.getByName(request.headers.get("x-test-alarm")).fetch(incoming)
     if(request.headers.has("x-test-signed")) {
-      env.FLEET_SIGNING_KEY="${crypto.randomUUID()}"
+      env.FLEET_SIGNING_KEY="${signingKey}"
       env.TCP_ENABLED="1"
       env.FLEET_RETENTION_DAYS=request.headers.has("x-test-extended")?"45":"7"
+    }
+    if (request.headers.has("x-test-tight")) env.SOURCE_LIMIT = env.TIGHT_LIMIT
+    // A 101 cannot cross the loopback hop. Upgrade inside workerd and report the outcome.
+    if (request.headers.has("x-test-tcp")) {
+      const headers = new Headers(incoming.headers)
+      headers.set("upgrade", "websocket")
+      const response = await worker.fetch(new Request("${api}/v1/postgres", { headers }), {...env,RELAY_ADDRESSES:"${relay}"}, ctx)
+      response.webSocket?.accept()
+      response.webSocket?.close(1000)
+      return Response.json({ status: response.status, retry: response.headers.get("retry-after"), body: response.status === 101 ? "" : await response.text() })
     }
     const budget = request.headers.get("x-test-budget")
     if (budget) return env.BUDGET.getByName(budget).fetch(incoming)
@@ -82,6 +94,21 @@ beforeEach(async () => {
             FLEET_ARCHIVE: { type: "r2", name: "test-archive" },
             FLEETS: { type: "durable-object", worker: "fleet", exportName: "Fleet" },
             BUDGET: { type: "durable-object", worker: "fleet", exportName: "Budget" },
+            SOURCE_LIMIT: {
+              type: "rate-limit",
+              namespace: "41001",
+              simple: { limit: 600, period: 60 },
+            },
+            CREATE_LIMIT: {
+              type: "rate-limit",
+              namespace: "41002",
+              simple: { limit: 60, period: 60 },
+            },
+            TIGHT_LIMIT: {
+              type: "rate-limit",
+              namespace: "41003",
+              simple: { limit: 3, period: 60 },
+            },
           },
         },
       },
@@ -270,7 +297,15 @@ test("minute and daily call limits persist across eviction", async () => {
     const limited = await read()
     expect(limited.status).toBe(429)
     expect(Number(limited.headers.get("retry-after"))).toBeGreaterThan(0)
+    expect(limited.headers.has("x-mockingbird-limit")).toBe(false)
   }
+  // The gateway remembers the fleet's own denial, so lifting it behind the
+  // isolate's back still answers 429 without spending shared admission.
+  const budget = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name: "global" })
+  const before = await budget.exec("SELECT n FROM shares")
+  await storage.exec("UPDATE fleet SET usage=json_set(usage, '$.calls', 0, '$.daily', 0)")
+  expect((await read()).status).toBe(429)
+  expect(await budget.exec("SELECT n FROM shares")).toEqual(before)
   expect((await admin(send, fleet, "delete")).ok).toBe(true)
 })
 
@@ -1002,3 +1037,131 @@ test("extended first-use quota never blocks an existing signed fleet", async () 
   expect((await list(first)).status).toBe(200)
   expect((await admin(signed, first, "delete")).status).toBe(200)
 }, 30000)
+
+const day = Math.floor(frozen / 86_400_000)
+// The same derivation as src/source.ts, recomputed independently.
+const shareKey = (scope: string, source: string, key?: string) => {
+  const data = `source-v1/${scope}/${day}/${source}`
+  const digest = key
+    ? createHmac("sha256", key).update(data).digest()
+    : createHash("sha256").update(data).digest()
+  return digest.subarray(0, 8).toString("hex")
+}
+
+test("one source cannot drain the shared HTTP pool, and other sources keep working", async () => {
+  const fleet = await create(send)
+  const budget = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name: "global" })
+  const key = `http/${shareKey("http", "192.0.2.1")}`
+  const read = (source = "192.0.2.1") =>
+    send(`${fleet.urls.resend}/emails`, {
+      headers: { authorization: "Bearer re_test", "x-test-source": source },
+    })
+  expect((await read()).status).toBe(200)
+  expect((await budget.exec("SELECT key FROM shares")).map((r) => r.key)).toContain(key)
+  await budget.exec("UPDATE shares SET n=2999 WHERE key=?", key)
+  await mf.unsafeEvictDurableObject("fleet", "Budget", { name: "global" })
+  expect((await read()).status).toBe(200)
+  const spent = await read()
+  expect(spent.status).toBe(429)
+  expect(Number(spent.headers.get("retry-after"))).toBeGreaterThan(0)
+  // The isolate remembers the spent share without asking the Budget again.
+  await budget.exec("UPDATE shares SET n=0 WHERE key=?", key)
+  expect((await read()).status).toBe(429)
+  // The fleet, the pool and owner cleanup stay available.
+  expect((await read("192.0.2.2")).status).toBe(200)
+  expect((await read("2001:db8:1:2::9")).status).toBe(200)
+  expect((await admin(send, fleet, "status")).status).toBe(200)
+  const quota = (await budget.exec("SELECT calls FROM quota"))[0] as { calls: number }
+  expect(quota.calls).toBeLessThan(100)
+  expect((await admin(send, fleet, "delete")).ok).toBe(true)
+})
+
+test("an IPv6 /48 is one source, and edge limits reject floods before any object", async () => {
+  const fleet = await create(send)
+  const budget = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name: "global" })
+  const read = (source: string) =>
+    send(`${fleet.urls.resend}/emails`, {
+      headers: { authorization: "Bearer re_test", "x-test-source": source },
+    })
+  for (const source of ["2001:db8:5::1", "2001:0db8:0005:ffff::2", "2001:db8:5:1:2:3:4:5"])
+    expect((await read(source)).status).toBe(200)
+  const keys = (await budget.exec("SELECT key FROM shares")).map((r) => r.key)
+  expect(keys).toContain(`http/${shareKey("http", "2001:0db8:0005::/48")}`)
+  expect(keys).not.toContain(`http/${shareKey("http", "2001:db8:5::1")}`)
+  const before = await budget.exec("SELECT n FROM shares")
+  const tight = (source: string) =>
+    send(`${api}/healthz`, { headers: { "x-test-tight": "1", "x-test-source": source } })
+  const statuses = []
+  for (let i = 0; i < 5; i++) statuses.push((await tight("192.0.2.9")).status)
+  expect(statuses.slice(0, 3)).toEqual([200, 200, 200])
+  const limited = await tight("192.0.2.9")
+  expect(limited.status).toBe(429)
+  expect(limited.headers.get("retry-after")).toBe("60")
+  expect((await tight("192.0.2.10")).status).toBe(200)
+  expect(await budget.exec("SELECT n FROM shares")).toEqual(before)
+})
+
+const tcp = (key: string, source: string, client?: string) =>
+  send(`${api}/v1/postgres`, {
+    headers: {
+      "x-test-signed": "1",
+      "x-test-tcp": "1",
+      "x-test-source": source,
+      "x-mockingbird-fleet": key,
+      ...(client ? { "x-mockingbird-client": client } : {}),
+    },
+  }).then((r) => r.json() as Promise<{ status: number; retry: string | null }>)
+const shards = async () => {
+  const rows: Record<string, unknown>[] = []
+  for (const digit of "0123456789abcdef") {
+    const shard = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", {
+      name: `tcp-${digit}`,
+    })
+    const tables = await shard.exec("SELECT name FROM sqlite_master WHERE name='tcp'")
+    if (tables.length) rows.push(...(await shard.exec("SELECT calls FROM tcp")))
+  }
+  return rows
+}
+
+test("guessed TCP keys never spend shared admission, real unsigned fleets still connect", async () => {
+  // Create the unsigned fleet first: the shim's signed mode persists in the isolate.
+  const legacy = await create(send)
+  const password = object(legacy).name
+  for (let i = 0; i < 4; i++) {
+    const guess = createHash("sha256").update(`guess-${i}`).digest("hex")
+    expect((await tcp(guess, "192.0.2.1")).status).toBe(404)
+  }
+  expect(await shards()).toEqual([])
+  expect((await tcp(password, "192.0.2.1")).status).toBe(101)
+  expect(await shards()).toEqual([{ calls: 16 }])
+  expect((await admin(send, legacy, "delete")).ok).toBe(true)
+})
+
+test("only the relay may name a TCP client, and one client cannot drain a shard", async () => {
+  const signed: Send = (url, init) => {
+    const headers = new Headers(init?.headers)
+    headers.set("x-test-signed", "1")
+    return send(url, { ...init, headers })
+  }
+  const fleet = await create(signed)
+  const password = new URL(fleet.databaseUrl ?? "").password
+  const name = createHash("sha256").update(fleet.id).digest("hex")
+  const shard = `tcp-${name[0]}`
+  const storage = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name: shard })
+  const keys = async () => (await storage.exec("SELECT key FROM shares")).map((r) => r.key)
+  const of = (ip: string) => `calls/${shareKey("tcp", ip, signingKey)}`
+  expect((await tcp(password, relay, "203.0.113.9")).status).toBe(101)
+  expect((await tcp(password, "192.0.2.1", "203.0.113.50")).status).toBe(101)
+  expect(await keys()).toEqual(expect.arrayContaining([of("203.0.113.9"), of("192.0.2.1")]))
+  expect(await keys()).not.toContain(of("203.0.113.50"))
+  expect(await keys()).not.toContain(of(relay))
+  await storage.exec("UPDATE shares SET n=1638 WHERE key=?", of("203.0.113.9"))
+  await mf.unsafeEvictDurableObject("fleet", "Budget", { name: shard })
+  const spent = await tcp(password, relay, "203.0.113.9")
+  expect(spent.status).toBe(429)
+  expect(Number(spent.retry)).toBeGreaterThan(0)
+  // An older relay that names nobody, and every other client, are unaffected.
+  expect((await tcp(password, relay)).status).toBe(101)
+  expect((await tcp(password, relay, "203.0.113.10")).status).toBe(101)
+  expect((await admin(signed, fleet, "delete")).status).toBe(200)
+})

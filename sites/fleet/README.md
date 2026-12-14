@@ -60,11 +60,14 @@ custom response headers are filtered. Generated vendor links may require rebasin
 | --- | --- |
 | HTTP | 30,000 admitted calls including controls per UTC day, excluding signed URL issuance |
 | TCP | Up to 262,144 data upgrades and 345,600 active fleet-seconds per UTC day, split across 16 shards |
-| Creation | Signed URLs under fair use, 60 per minute per IP per isolate. Legacy fallback 10 per IP per UTC hour and 500 per day |
+| Per source | One tenth of each daily pool: 3,000 HTTP calls (plus 100 owner controls), and per TCP shard 1,638 upgrades and 2,160 active seconds. 600 requests per minute at each Cloudflare location |
+| Creation | Signed URLs, 60 per minute per source at each Cloudflare location. Legacy fallback 10 per IP per UTC hour and 500 per day |
 | Fleet | 120 vendor requests per minute, 2,000 per UTC day, 20 namespaces |
 | State | 5,000,000 bytes of serialized service snapshots in aggregate, seven idle days, three on newly signed limited-mode URLs |
 | Transport | 256 KiB upload within 10 seconds, 3 seconds to start answering, 3 seconds to read up to 1 MiB of response |
 
+A source is one IPv4 address or one IPv6 /48, since tunnel brokers hand out a /48
+for free. Per-source shares scale with the funding tier like the pools they divide.
 Limits use fixed windows. Timed 429 responses include `Retry-After` in seconds. A full
 namespace list requires a reset. A slow upload returns 408, a large request 413, an
 oversized response 502 and a state overflow 507. Failures can occur earlier at platform
@@ -192,6 +195,35 @@ To stop public access, remove the fleet custom domain in Workers & Pages and fro
 Keep the Worker for cleanup alarms. For a compatible rollback use the previous version in
 Deployments, or revert the change and deploy from main. Preserve the SQLite class names and
 migration history. A Worker rollback does not roll back persisted state.
+
+## Abuse resistance
+
+Every request is free and anonymous, so no single actor may be able to spend
+the shared pools. Each layer rejects before the next, more expensive, one.
+
+1. Two [Rate Limiting bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
+   (`SOURCE_LIMIT`, `CREATE_LIMIT`) count per source and location on the same
+   machine as the Worker, with no network hop and no Durable Object. They fail open,
+   because the quotas behind them still bound cost.
+2. Isolate-local negative caches remember a spent source share, a fleet over its own
+   minute or daily limit and a closed pool until their reset time.
+3. Signed keys are verified with HMAC before admission. An unsigned TCP key cannot be
+   checked at the edge, so its Fleet object admits it only after the fleet proves to
+   exist. Guessed keys cost one object request and never spend a shared pool.
+4. The Budget objects keep a keyed, daily-rotating 64-bit digest per source and
+   reserve its share in blocks of 16 calls or 60 seconds, like the pools themselves.
+   Eviction can only waste credits. Owner status and deletion get 100 calls of headroom.
+5. Global HTTP and per-shard TCP pools, then the account spending blocks, cap money.
+
+The relay forwards each client's address in `x-mockingbird-client`. The Worker trusts
+that header only from the relay's own address, the A record of `db.mockingbird.codes`
+resolved over DNS-over-HTTPS and cached for its 60-second TTL. A resolver failure keeps
+the last answer. Connections from a relay build without the header carry no source
+and stay bounded by the relay's own per-address limits. Set `RELAY_ADDRESSES` to a
+comma-separated list to bypass resolution, as the local harness does.
+
+A distributed attacker with many addresses can still consume the pools, but only
+at the rate of one tenth per address and never beyond the funded ceilings.
 
 ## Cost model
 

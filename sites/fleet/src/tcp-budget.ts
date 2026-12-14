@@ -8,27 +8,50 @@ export const shardFor = (id: string) => `tcp-${id.slice(0, 1)}`
 const origin = "https://fleet.mockingbird.codes"
 
 // Use a separate negative cache for each shard. No HTTP lockout on TCP exhaustion.
+// A spent per-source share is cached per source, never for the whole shard.
 const denied = new Map<string, number>()
-export async function admitTcp(objects: Objects, shard: string) {
+const sourceDenied = new Map<string, number>()
+const sourced = (share?: string): Record<string, string> => (share ? { share } : {})
+export async function admitTcp(objects: Objects, shard: string, share?: string) {
   const now = Date.now()
-  const until = denied.get(shard) ?? 0
+  const until = Math.max(
+    denied.get(shard) ?? 0,
+    share ? (sourceDenied.get(`${shard}/${share}`) ?? 0) : 0,
+  )
   if (now < until)
     return new Response(null, {
       status: 429,
       headers: { "retry-after": String(Math.ceil((until - now) / 1000)) },
     })
-  const response = await objects.getByName(shard).fetch(new Request(`${origin}/tcp`))
-  if (response.status === 429) denied.set(shard, Number(response.headers.get("closed-until")))
+  const response = await objects
+    .getByName(shard)
+    .fetch(new Request(`${origin}/tcp`, { headers: sourced(share) }))
+  if (response.status === 429) {
+    const closed = Number(response.headers.get("closed-until"))
+    if (closed) denied.set(shard, closed)
+    const spent = Number(response.headers.get("share-until"))
+    if (spent && share) {
+      if (sourceDenied.size >= 4096) sourceDenied.clear()
+      sourceDenied.set(`${shard}/${share}`, spent)
+    }
+  }
   return response
 }
 
 // One reservation covers all concurrent services/sockets on this Fleet DO.
 // Abandoned slices expire without refund. Fail closed on quota or RPC failure.
-export async function reserve(objects: Objects, shard: string, seconds: 1 | 5 | 15) {
+export async function reserve(
+  objects: Objects,
+  shard: string,
+  seconds: 1 | 5 | 15,
+  share?: string,
+) {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     const response = await Promise.race([
-      objects.getByName(shard).fetch(new Request(`${origin}/seconds/${seconds}`)),
+      objects
+        .getByName(shard)
+        .fetch(new Request(`${origin}/seconds/${seconds}`, { headers: sourced(share) })),
       new Promise<undefined>((resolve) => {
         timer = setTimeout(() => resolve(undefined), 2000)
       }),
