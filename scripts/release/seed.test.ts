@@ -17,7 +17,8 @@ async function dryRun(script: string, args: string[]) {
 printf '%s\\n' '${name}'" $*" >> "$TEST_RELEASE_CALLS"
 case '${name}'" $1" in
   'npm --version') echo '11.15.0';;
-  'npm view') echo '["1.0.0"]';;
+  'npm view')
+    if [ "$2" = "$TEST_MISSING_PACKAGE" ]; then echo '[]'; else echo '["1.0.0"]'; fi;;
   'gh run')
     case "$2" in
       list) echo '[{"databaseId":42,"status":"completed","conclusion":"failure"}]';;
@@ -35,6 +36,7 @@ esac
       ...process.env,
       PATH: `${dir}:${process.env.PATH}`,
       TEST_RELEASE_CALLS: calls,
+      TEST_MISSING_PACKAGE: args.includes("--reserve") ? "@crvouga/mockingbird-service-ecs" : "",
       GITHUB_ACTIONS: "false",
     }
     const registry = fakeRegistry(join(dir, "npm"), env)
@@ -54,6 +56,25 @@ esac
     rmSync(dir, { recursive: true, force: true })
   }
 }
+
+test("reserve dry run reports only missing names without publishing or waiting", async () => {
+  const result = await dryRun("scripts/release/publish.ts", [
+    "--local",
+    "--trust-only",
+    "--reserve",
+    "--dry-run",
+  ])
+  expect(result.code).toBe(0)
+  expect(result.calls.every((call) => call.startsWith("npm view "))).toBe(true)
+  expect(result.calls).toHaveLength(discoverPackages().filter((pkg) => pkg.isPublic).length)
+  expect(result.stdout).not.toContain(
+    "would verify and repair Trusted Publisher for @crvouga/mockingbird-service-ecs",
+  )
+  expect(result.stdout.split("\n").filter((line) => line.startsWith("would reserve"))).toEqual([
+    "would reserve @crvouga/mockingbird-service-ecs@0.0.0-reserved (dist-tag reserved)",
+  ])
+  expect(result.stdout).not.toContain("Waiting for npm to list")
+}, 15_000)
 
 test("publisher-only seed skips checkout, install, build, and login in a dry run", async () => {
   const result = await dryRun("scripts/release/seed.ts", ["--trust-only", "--dry-run"])

@@ -874,3 +874,25 @@ export async function unreservedPackages(
   await Promise.all(Array.from({ length: 16 }, worker))
   return { missing: missing.sort(), errors: errors.sort((a, b) => a.name.localeCompare(b.name)) }
 }
+
+/** Keep approvals consecutive, then check visibility before configuring trust. */
+export async function reserveNames(
+  names: string[],
+  publish: (name: string, index: number) => Promise<boolean>,
+  fail: (name: string, error: string) => void,
+  wait = waitForNpmVersion,
+): Promise<void> {
+  const accepted: string[] = []
+  for (const [index, name] of names.entries()) {
+    if (await publish(name, index)) accepted.push(name)
+    else fail(name, "npm publish of the name placeholder failed")
+  }
+  if (!accepted.length) return
+  log(
+    `Waiting for npm to list ${accepted.length} reservation(s). Trusted Publisher setup may need approval afterward.`,
+  )
+  await mapPool(accepted, 16, async (name) => {
+    const error = await wait(name, RESERVED_VERSION)
+    if (error) fail(name, error)
+  })
+}

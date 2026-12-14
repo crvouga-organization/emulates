@@ -8,7 +8,7 @@
  */
 
 /** Longer than a publish or trust change takes when nothing is asked of the maintainer. */
-const WAIT_MS = 20_000
+const WAIT_MS = 5_000
 const REPEAT_MS = 60_000
 
 function spawnQuiet(cmd: string[]): void {

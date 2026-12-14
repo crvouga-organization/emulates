@@ -446,7 +446,7 @@ export async function loadPackageTrust(
   names: string[],
   token: string,
   knownStatus?: ReadonlyMap<string, number>,
-  options: { interactive?: boolean } = {},
+  options: { interactive?: boolean; prompt?: typeof promptWebAuth } = {},
 ): Promise<PackageTrust[] | { error: string }> {
   const who = await registryGet("/-/whoami", token)
   if (!who.ok) {
@@ -480,7 +480,7 @@ export async function loadPackageTrust(
         throw new Error(
           "npm requires security-key approval; run bun run health -- trusted-publisher --interactive",
         )
-      return promptWebAuth(challenge, token, again)
+      return (options.prompt ?? promptWebAuth)(challenge, token, again)
     },
   )
 

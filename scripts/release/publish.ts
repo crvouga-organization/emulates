@@ -28,6 +28,7 @@ import { join } from "node:path"
 import { $ } from "bun"
 import { VERSION_PLACEHOLDER } from "../bundle-service-version.ts"
 import { loadPackageTrust, npmAuthToken, type PackageTrust } from "../health/trusted-publisher.ts"
+import { promptWebAuth } from "../health/web-auth.ts"
 import { alertIfWaiting } from "./attention.ts"
 import { restoreOriginals } from "./files.ts"
 import {
@@ -56,10 +57,12 @@ import {
   releaseNotes,
   reservationManifest,
   reservationReadme,
+  reserveNames,
   retiredPackages,
   root,
   seedSummary,
   tagName,
+  unreservedPackages,
   unresolvablePins,
   WORKFLOW_FILE,
   waitForNpmVersion,
@@ -198,14 +201,13 @@ function interactive<T>(work: () => Promise<T>): Promise<T> {
   return local ? interactiveLock(work) : work()
 }
 
-/** A seed is left running unattended, so a step that stalls on the maintainer's approval alerts. */
-function attended<T>(what: string, work: () => Promise<T>): Promise<T> {
-  if (!local) return work()
-  return alertIfWaiting(
-    `${what} is probably waiting for your npm approval (2FA) in this terminal or your browser`,
-    work,
+// The trust API exposes the actual challenge, so slow registry reads never trigger alerts.
+const prompt: typeof promptWebAuth = (...args) =>
+  alertIfWaiting(
+    "Approve the npm Trusted Publisher request in your browser",
+    () => promptWebAuth(...args),
+    { afterMs: 0 },
   )
-}
 
 /** Runs npm with inherited stdio so a local run can answer 2FA prompts. */
 async function npm(args: string[], cwd = root): Promise<number> {
@@ -217,7 +219,12 @@ async function npm(args: string[], cwd = root): Promise<number> {
       env: npmEnv,
       stdio: ["inherit", "inherit", "inherit"],
     })
-    const code = await attended(`npm ${args[0]}`, () => proc.exited)
+    const code = local
+      ? await alertIfWaiting(
+          `npm ${args[0]} may need your approval (2FA) in this terminal or your browser`,
+          () => proc.exited,
+        )
+      : await proc.exited
     debug(
       `npm ${args[0]} ${args[1] ?? ""} exited ${code} in ${((performance.now() - started) / 1000).toFixed(1)}s`,
     )
@@ -380,6 +387,8 @@ async function publish(release: Release): Promise<"visible" | "pending" | false>
 // Read the initial settings in a batch while npm's two-factor skip is active.
 // Consume each cached entry once so a post-mutation verification always reads npm again.
 let initialTrust: Promise<Map<string, PackageTrust>> | undefined
+// Reservations already checked every name, including visibility after a successful publish.
+let reservedStatus: Map<string, number> | undefined
 const trust = trustedPublisherReconciler({
   refresh: refreshPublishers,
   async list(name) {
@@ -387,23 +396,21 @@ const trust = trustedPublisherReconciler({
       throw new Error(localTrustToken?.error ?? "npm trusted publisher lookup is unavailable")
     }
     const token = localTrustToken
-    initialTrust ??= interactive(() =>
-      attended("the trusted publisher lookup", async () => {
-        const loaded = await loadPackageTrust(
-          trustPackages.map((pkg) => pkg.name),
-          token,
-        )
-        if (!Array.isArray(loaded)) throw new Error(loaded.error)
-        return new Map(loaded.map((pkg) => [pkg.name, pkg]))
-      }),
-    )
+    initialTrust ??= interactive(async () => {
+      const loaded = await loadPackageTrust(
+        reservedStatus ? [...reservedStatus.keys()] : trustPackages.map((pkg) => pkg.name),
+        token,
+        reservedStatus,
+        { prompt },
+      )
+      if (!Array.isArray(loaded)) throw new Error(loaded.error)
+      return new Map(loaded.map((pkg) => [pkg.name, pkg]))
+    })
     const snapshot = await initialTrust
     let pkg = snapshot.get(name)
     snapshot.delete(name)
     if (!pkg) {
-      const loaded = await interactive(() =>
-        attended("the trusted publisher verification", () => loadPackageTrust([name], token)),
-      )
+      const loaded = await interactive(() => loadPackageTrust([name], token, undefined, { prompt }))
       if (!Array.isArray(loaded)) throw new Error(loaded.error)
       pkg = loaded[0]
     }
@@ -591,38 +598,44 @@ async function deprecateRetiredPackages(): Promise<void> {
  * Publish a placeholder for every public package npm has never seen, so OIDC can publish its
  * first release after merge. Runs from any branch: the placeholder carries no code from it.
  */
-async function reserveNewPackages(): Promise<void> {
-  for (const pkg of trustPackages) {
-    const published = await npmVersions(pkg.name)
-    if (!Array.isArray(published)) {
-      fail(pkg.name, [`npm view: ${published.error}`])
-      continue
-    }
-    if (published.length > 0) continue
-    if (dryRun) {
-      console.log(`would reserve ${pkg.name}@${RESERVED_VERSION} (dist-tag ${RESERVED_DIST_TAG})`)
-      continue
-    }
-    const dir = mkdtempSync(join(packDir, "reserve-"))
-    writeFileSync(join(dir, "package.json"), reservationManifest(pkg.name))
-    writeFileSync(join(dir, "README.md"), reservationReadme(pkg.name))
-    console.log(`reserve ${pkg.name}@${RESERVED_VERSION}`)
-    const args = [
-      "publish",
-      dir,
-      "--access",
-      "public",
-      "--provenance=false",
-      "--tag",
-      RESERVED_DIST_TAG,
-    ]
-    if ((await npm(args, dir)) !== 0) {
-      fail(pkg.name, ["npm publish of the name placeholder failed"])
-      continue
-    }
-    const pending = await waitForNpmVersion(pkg.name, RESERVED_VERSION)
-    if (pending) fail(pkg.name, [pending])
+async function reserveNewPackages(): Promise<Map<string, number>> {
+  const { missing, errors } = await unreservedPackages(trustPackages.map((pkg) => pkg.name))
+  for (const { name, error } of errors) fail(name, [`npm view: ${error}`])
+  const published = new Map<string, number>()
+  for (const { name } of trustPackages) {
+    if (!failed.has(name)) published.set(name, 200)
   }
+  if (dryRun) {
+    for (const name of missing) {
+      published.delete(name)
+      console.log(`would reserve ${name}@${RESERVED_VERSION} (dist-tag ${RESERVED_DIST_TAG})`)
+    }
+    return published
+  }
+  await reserveNames(
+    missing,
+    async (name, index) => {
+      const dir = mkdtempSync(join(packDir, "reserve-"))
+      writeFileSync(join(dir, "package.json"), reservationManifest(name))
+      writeFileSync(join(dir, "README.md"), reservationReadme(name))
+      log(`reserve [${index + 1}/${missing.length}] ${name}@${RESERVED_VERSION}`)
+      const args = [
+        "publish",
+        dir,
+        "--access",
+        "public",
+        "--provenance=false",
+        "--tag",
+        RESERVED_DIST_TAG,
+      ]
+      return (await npm(args, dir)) === 0
+    },
+    (name, error) => {
+      published.delete(name)
+      fail(name, [error])
+    },
+  )
+  return published
 }
 
 let githubReleaseGaps = 0
@@ -683,7 +696,7 @@ async function finish(release: Release, visibility: "visible" | "pending"): Prom
 
 const finishing: Promise<boolean>[] = []
 try {
-  if (reserve) await reserveNewPackages()
+  if (reserve) reservedStatus = await reserveNewPackages()
   if (!trustOnly && maintenance) githubReleaseGaps += await repairMissingReleases()
   // A package that cannot release never stops the independent ones; its dependents are skipped.
   // A GitHub release failure does not: the package is already on npm, and dependents may pin it.
@@ -717,19 +730,23 @@ try {
   const reconcile = (local ? trustPackages : []).filter(
     (pkg) => pkg.isPublic && !failed.has(pkg.name),
   )
-  if (reconcile.length > 0)
-    log(`release:publish: checking Trusted Publishers for ${reconcile.length} package(s)`)
-  const reconcileVersions = await mapPool(reconcile, 16, (pkg) => npmVersions(pkg.name))
-  for (const [index, pkg] of reconcile.entries()) {
-    const published = reconcileVersions[index] as Awaited<ReturnType<typeof npmVersions>>
-    if (trustOnly && !Array.isArray(published)) {
-      fail(pkg.name, [`npm view: ${published.error}`])
-      continue
-    }
-    if (trustOnly && dryRun && Array.isArray(published) && published.length > 0) {
-      console.log(`would verify and repair Trusted Publisher for ${pkg.name}`)
-    }
-    if (Array.isArray(published) && published.length > 0) await ensureTrustedPublisher(pkg.name)
+  const checkCount = reservedStatus?.size ?? reconcile.length
+  if (checkCount > 0)
+    log(`release:publish: checking Trusted Publishers for ${checkCount} package(s)`)
+  const publishedNames = reservedStatus
+    ? [...reservedStatus.keys()]
+    : await mapPool(reconcile, 16, async ({ name }) => {
+        const versions = await npmVersions(name)
+        if (!Array.isArray(versions)) {
+          if (trustOnly) fail(name, [`npm view: ${versions.error}`])
+          return null
+        }
+        return versions.length ? name : null
+      })
+  for (const name of publishedNames) {
+    if (!name) continue
+    if (trustOnly && dryRun) console.log(`would verify and repair Trusted Publisher for ${name}`)
+    await ensureTrustedPublisher(name)
   }
   if (!trustOnly && maintenance) await deprecateRetiredPackages()
 } finally {
