@@ -58,9 +58,11 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: bun run deploy
+        run: bun run deploy --var "HOSTED_REVISION:$GITHUB_SHA"
 
       - name: Exercise deployed Durable Objects over HTTPS
+        env:
+          EXPECTED_HOSTED_REVISION: ${{ github.sha }}
         run: bun run --cwd sites/fleet smoke
 
       - name: Verify fleet creation and deletion from the public site

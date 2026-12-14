@@ -39,7 +39,12 @@ export {
   redisParticipant,
   snapshotParticipant,
 } from "./participants.js"
-export { type FleetPersistence, FleetStateTooLarge, type FleetStorage } from "./persistence.js"
+export {
+  type FleetPersistence,
+  FleetStateTooLarge,
+  type FleetStorage,
+  type ServiceState,
+} from "./persistence.js"
 
 /** Listener-free fleet host. All stateful traffic must pass through this coordinator. */
 export type InProcessRuntime = {

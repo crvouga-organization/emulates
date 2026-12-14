@@ -39,7 +39,7 @@ export default {
     incoming.headers.set("cf-connecting-ip", request.headers.get("x-test-source"))
     incoming.headers.delete("x-test-source")
     if (request.headers.has("x-test-no-fleets")) return worker.fetch(incoming, {BUDGET:env.BUDGET}, ctx)
-    return worker.fetch(incoming, env, ctx)
+    return worker.fetch(incoming, {...env,HOSTED_REVISION:"fixture"}, ctx)
   }
 }
 `
@@ -115,6 +115,7 @@ test("health checks both bindings without spending admission quota", async () =>
   const response = await send(health)
   expect(response.status).toBe(200)
   expect(response.headers.get("cache-control")).toContain("no-store")
+  expect(response.headers.get("x-mockingbird-revision")).toBe("fixture")
   const budget = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name: "global" })
   expect(await budget.exec("SELECT * FROM quota")).toHaveLength(0)
 })
@@ -159,6 +160,7 @@ test("browser access is restricted to the docs origin and vendor responses canno
   })
   expect(response.headers.get("set-cookie")).toBeNull()
   expect(response.headers.get("cache-control")).toContain("no-store")
+  expect(response.headers.get("x-mockingbird-revision")).toBeNull()
   expect(response.headers.get("content-security-policy")).toContain("sandbox")
   expect(response.headers.get("x-content-type-options")).toBe("nosniff")
   expect((await admin(send, fleet, "delete")).ok).toBe(true)
@@ -229,7 +231,9 @@ test("global admission closes before a new source or a fresh fleet can bypass it
   expect((await admin(send, fleet, "status")).status).toBe(200)
   await budget.exec("UPDATE quota SET calls=30000, creates=1")
   expect((await admin(send, fleet, "status")).status).toBe(429)
-  expect((await next()).status).toBe(429)
+  const cached = await next()
+  expect(cached.status).toBe(429)
+  expect(Number(cached.headers.get("retry-after"))).toBeGreaterThan(0)
 })
 
 test("minute and daily call limits persist across eviction", async () => {
@@ -248,7 +252,218 @@ test("minute and daily call limits persist across eviction", async () => {
       daily,
     )
     await evict(fleet)
-    expect((await read()).status).toBe(429)
+    const limited = await read()
+    expect(limited.status).toBe(429)
+    expect(Number(limited.headers.get("retry-after"))).toBeGreaterThan(0)
   }
   expect((await admin(send, fleet, "delete")).ok).toBe(true)
+})
+
+const inspect = (fleet: Fleet) => mf.unsafeGetDurableObjectStorage("fleet", "Fleet", object(fleet))
+const stripe = (fleet: Fleet, ns = "default", email?: string) =>
+  send(`${fleet.urls.stripe}/v1/customers`, {
+    headers: { authorization: "Bearer sk_test_mockingbird", [namespace]: ns },
+    ...(email ? { method: "POST", body: new URLSearchParams({ email }) } : {}),
+  })
+const customers = async (fleet: Fleet, ns = "default") => {
+  const response = await stripe(fleet, ns)
+  expect(response.status).toBe(200)
+  return ((await response.json()) as { data: { email: string }[] }).data.map((r) => r.email)
+}
+test("all public runtimes reopen the original production format and migrate independently", async () => {
+  const fleet = await create(send)
+  const sql = await inspect(fleet)
+  const fixtures = JSON.parse(
+    await readFile(join(import.meta.dir, "fixtures/hosted-v1.json"), "utf8"),
+  )
+  expect(Object.keys(fixtures).sort()).toEqual(
+    Object.keys(fleet.urls)
+      .map((s) => `default/${s}`)
+      .sort(),
+  )
+  await sql.exec(
+    "CREATE TABLE mockingbird_fleet (name TEXT, part INTEGER, bytes BLOB, PRIMARY KEY (name, part))",
+  )
+  const sizes: Record<string, number> = {}
+  for (const [key, doc] of Object.entries(fixtures)) {
+    const text = JSON.stringify(doc)
+    sizes[key] = new TextEncoder().encode(text).length
+    await sql.exec("INSERT INTO mockingbird_fleet VALUES (?,0,CAST(? AS BLOB))", key, text)
+  }
+  await sql.exec(
+    "UPDATE fleet SET usage=?",
+    JSON.stringify({
+      day: 0,
+      daily: 0,
+      minute: 0,
+      calls: 0,
+      writes: 6,
+      namespaces: ["default"],
+      sizes,
+    }),
+  )
+  await evict(fleet)
+  const check = async (
+    service: keyof Fleet["urls"],
+    path: string,
+    auth: string,
+    body?: unknown,
+  ) => {
+    const response = await send(fleet.urls[service] + path, {
+      headers: { authorization: `Bearer ${auth}`, "content-type": "application/json" },
+      ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
+    })
+    expect(response.status).toBe(200)
+    return response.json()
+  }
+  expect(await customers(fleet)).toEqual(["stored@example.com"])
+  expect(await check("resend", "/emails", "re_test")).toMatchObject({
+    data: [{ subject: "Fixture" }],
+  })
+  expect(
+    await check("slack", "/api/chat.update", "xoxb-test", {
+      channel: "C123",
+      ts: "1797225766.000001",
+      text: "updated",
+    }),
+  ).toMatchObject({ ok: true, text: "updated" })
+  expect(
+    await check("airtable", "/v0/appMockBase/tblMockTable", "mock_airtable_token", {
+      fields: { Name: "Second" },
+    }),
+  ).toMatchObject({ fields: { Name: "Second" } })
+  expect(
+    await check("expo-push", "/--/api/v2/push/getReceipts", "", { ids: ["ticketELmPmT9CSZmLhC"] }),
+  ).toMatchObject({ data: { ticketELmPmT9CSZmLhC: { status: "ok" } } })
+  expect(
+    await check("turnstile", "/turnstile/v0/siteverify", "", {
+      secret: "mock_secret",
+      response: "invalid",
+    }),
+  ).toMatchObject({ success: false, "error-codes": ["invalid-input-response"] })
+  expect((await stripe(fleet, "default", "new@example.com")).ok).toBe(true)
+  await evict(fleet)
+  expect((await customers(fleet)).sort()).toEqual(["new@example.com", "stored@example.com"])
+  const [index] = await (await inspect(fleet)).exec("SELECT usage FROM fleet")
+  const state = JSON.parse(String(index?.usage))
+  expect(state.format).toBe("mockingbird.hosted-fleet/v1")
+  expect(state.hashes["default/stripe"]).toMatch(/^[a-f0-9]{64}$/)
+  expect(state.hashes["default/resend"]).toBeNull()
+  expect(await check("resend", "/emails", "re_test")).toMatchObject({
+    data: [{ subject: "Fixture" }],
+  })
+}, 30000)
+
+test("missing and altered snapshots cannot be silently overwritten or poison other namespaces", async () => {
+  const fleet = await create(send)
+  for (const ns of ["missing", "altered", "unverified", "other"])
+    expect((await stripe(fleet, ns, "first@example.com")).status).toBe(200)
+  const sql = await inspect(fleet)
+  await sql.exec("DELETE FROM mockingbird_fleet WHERE name='missing/stripe'")
+  await sql.exec("UPDATE fleet SET usage=json_remove(usage,'$.hashes.unverified/stripe')")
+  await sql.exec(
+    "UPDATE mockingbird_fleet SET bytes=CAST(replace(CAST(bytes AS TEXT),'first@example.com','other@example.com') AS BLOB) WHERE name='altered/stripe'",
+  )
+  await evict(fleet)
+  for (const ns of ["missing", "altered", "unverified"]) {
+    expect((await stripe(fleet, ns)).status).toBe(503)
+    expect((await stripe(fleet, ns, "next@example.com")).status).toBe(503)
+    expect((await admin(send, fleet, "reset", ns)).ok).toBe(true)
+    expect(await customers(fleet, ns)).toEqual([])
+  }
+  expect(await customers(fleet, "other")).toEqual(["first@example.com"])
+})
+
+test("future fleet metadata is preserved and only the owner can discard it", async () => {
+  const fleet = await create(send)
+  const sql = await inspect(fleet)
+  await sql.exec("UPDATE fleet SET usage=json_set(usage,'$.format','future')")
+  expect((await stripe(fleet)).status).toBe(503)
+  expect((await admin(send, fleet, "reset")).status).toBe(503)
+  expect((await admin(send, { ...fleet, adminToken: "wrong" }, "delete")).status).toBe(401)
+  expect((await admin(send, fleet, "delete")).status).toBe(200)
+})
+
+test("a failed metadata write rolls the snapshot back and drops speculative memory", async () => {
+  const fleet = await create(send)
+  expect((await stripe(fleet, "default", "before@example.com")).ok).toBe(true)
+  const sql = await inspect(fleet)
+  await sql.exec(
+    "CREATE TRIGGER fail_save BEFORE UPDATE ON fleet BEGIN SELECT RAISE(ABORT, 'fixture'); END",
+  )
+  expect((await stripe(fleet, "default", "failed@example.com")).status).toBe(503)
+  await (await inspect(fleet)).exec("DROP TRIGGER fail_save")
+  expect(await customers(fleet)).toEqual(["before@example.com"])
+  await evict(fleet)
+  expect(await customers(fleet)).toEqual(["before@example.com"])
+  expect((await admin(send, fleet, "status")).ok).toBe(true)
+})
+
+test("concurrent writes survive LRU pressure and eviction without crossing namespaces", async () => {
+  const fleet = await create(send)
+  const responses = await Promise.all(
+    Array.from({ length: 24 }, (_, i) => stripe(fleet, `test-${i % 6}`, `${i}@example.com`)),
+  )
+  expect(responses.every((r) => r.status === 200)).toBe(true)
+  await evict(fleet)
+  for (let ns = 0; ns < 6; ns++)
+    expect((await customers(fleet, `test-${ns}`)).sort()).toEqual(
+      [0, 6, 12, 18].map((n) => `${n + ns}@example.com`).sort(),
+    )
+  expect(await (await admin(send, fleet, "status")).json()).toMatchObject({
+    writes: 24,
+    namespaces: 6,
+  })
+}, 30000)
+
+test("cold and warm reads leave a multi-part service document untouched", async () => {
+  const fleet = await create(send)
+  const headers = { authorization: "Bearer re_test", "content-type": "application/json" }
+  const url = `${fleet.urls.resend}/emails`
+  const result = await send(url, {
+    headers,
+    method: "POST",
+    body: JSON.stringify({
+      from: "sender@example.com",
+      to: ["user@example.com"],
+      subject: "Chunked",
+      text: "x".repeat(180000),
+    }),
+  })
+  expect(result.status).toBe(200)
+  const sql = await inspect(fleet)
+  expect(await sql.exec("SELECT part FROM mockingbird_fleet ORDER BY part")).toEqual([
+    { part: 0 },
+    { part: 1 },
+  ])
+  for (const op of ["INSERT", "UPDATE", "DELETE"])
+    await sql.exec(
+      `CREATE TRIGGER refuse_${op} BEFORE ${op} ON mockingbird_fleet BEGIN SELECT RAISE(ABORT, 'read rewrote snapshot'); END`,
+    )
+  await evict(fleet)
+  for (let i = 0; i < 2; i++) {
+    const response = await send(url, { headers })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ data: [{ subject: "Chunked" }] })
+  }
+})
+
+test("even correctly checksummed documents must match the service and schema", async () => {
+  const fleet = await create(send)
+  expect((await stripe(fleet, "default", "fixture@example.com")).ok).toBe(true)
+  const sql = await inspect(fleet)
+  const [row] = await sql.exec("SELECT CAST(bytes AS TEXT) AS doc FROM mockingbird_fleet")
+  const doc = JSON.parse(String(row?.doc))
+  doc.namespaces.default.service = "resend"
+  const encoded = JSON.stringify(doc)
+  await sql.exec("UPDATE mockingbird_fleet SET bytes=CAST(? AS BLOB)", encoded)
+  await sql.exec(
+    "UPDATE fleet SET usage=json_set(usage,'$.hashes.default/stripe',?,'$.sizes.default/stripe',?)",
+    createHash("sha256").update(encoded).digest("hex"),
+    Buffer.byteLength(encoded),
+  )
+  await evict(fleet)
+  expect((await stripe(fleet)).status).toBe(503)
+  expect((await admin(send, fleet, "reset")).ok).toBe(true)
+  expect(await customers(fleet)).toEqual([])
 })

@@ -530,3 +530,40 @@ test("restricted fetch only calls public https hosts that are allowed", async ()
   expect(called.map(({ redirect }) => redirect)).toEqual(["manual"])
   await expect(restricted("https://app.example.com/")).rejects.toThrow("too many")
 })
+
+test("validation gates save and restore with the same digest across encodings", async () => {
+  for (const compression of ["none", "gzip"] as const) {
+    const { storage, blobs } = memory()
+    let hash = ""
+    const first = host(storage, {
+      saves: {
+        compression,
+        async validateState(_name, _state, context) {
+          await Promise.resolve()
+          if (hash) throw Error("rejected change")
+          hash = context.sha256
+        },
+      },
+    })
+    await record(first, "SM1")
+    await first.flush()
+    expect(hash).toMatch(/^[a-f0-9]{64}$/)
+    const saved = blobs.get("twilio")
+    await record(first, "SM2")
+    await expect(first.flush()).rejects.toThrow("rejected change")
+    expect(blobs.get("twilio")).toBe(saved)
+    let restored = ""
+    const blocked = host(storage, {
+      saves: {
+        async validateState(_name, _state, context) {
+          await Promise.resolve()
+          restored = context.sha256
+          throw Error("rejected restore")
+        },
+      },
+    })
+    expect((await call(blocked, "twilio", "/__admin/health")).status).toBe(503)
+    expect(restored).toBe(hash)
+    expect(blobs.get("twilio")).toBe(saved)
+  }
+})

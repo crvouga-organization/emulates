@@ -18,6 +18,16 @@ export type FleetStorage = {
 
 export type FleetPersistence = {
   storage: FleetStorage
+  /** Validate the shared document before a write or before applying any restored
+   * settings. The digest covers uncompressed UTF-8, independent of storage encoding. */
+  validateState?(
+    name: string,
+    state: Readonly<ServiceState>,
+    context: {
+      phase: "save" | "restore"
+      sha256: string
+    },
+  ): Awaitable<void>
   /**
    * Save this long after a change. Default 1000 ms. Saving rewrites an emulator's whole state, so
    * a large one is saved less often: at most about 5% of the time goes to saving.
@@ -51,7 +61,7 @@ export class FleetStateTooLarge extends Error {
   }
 }
 
-type ServiceState = {
+export type ServiceState = {
   format: "mockingbird.service-state/v1"
   version: string
   namespaces: Record<string, unknown>
@@ -121,7 +131,7 @@ export function createStateStore(
   const delayMs = options.delayMs ?? 1000
   // Readers also accept the previous encoding when the host changes compression settings.
   const decode = (bytes: Uint8Array) =>
-    bytes[0] === 0x1f ? gunzip(bytes) : new TextDecoder().decode(bytes)
+    bytes[0] === 0x1f ? gunzip(bytes) : new TextDecoder("utf-8", { fatal: true }).decode(bytes)
   const saved = new Set<string>()
   const dirty = new Set<string>()
   const full = new Set<string>()
@@ -211,20 +221,24 @@ export function createStateStore(
     const release = await options.admit()
     const generation = forgotten.get(name)
     let text: string
+    let state: ServiceState | undefined
     const startedAt = Date.now()
     try {
       if (name === FLEET_RECORD) text = JSON.stringify(options.captureFleet())
       else {
         const instance = options.instance(name)
         if (!instance) return
-        text = JSON.stringify(captureService(name, instance))
+        state = captureService(name, instance)
+        text = JSON.stringify(state)
       }
     } finally {
       release()
     }
-    const digest = await sha256(text)
+    const raw = new TextEncoder().encode(text)
+    const digest = await sha256(raw)
     if (digests.get(name) === digest) return
-    const bytes = options.compression === "none" ? new TextEncoder().encode(text) : await gzip(text)
+    if (state) await options.validateState?.(name, state, { phase: "save", sha256: digest })
+    const bytes = options.compression === "none" ? raw : await gzip(text)
     // In a Worker the clock stands still while code runs, so the size has to tell.
     costMs = Math.max(costMs / 2, Date.now() - startedAt, text.length / CHARACTERS_PER_MS)
     if (options.maxBytes !== undefined && bytes.length > options.maxBytes) {
@@ -294,8 +308,20 @@ export function createStateStore(
     if (!bytes) return false
     const text = await decode(bytes)
     const state = JSON.parse(text) as ServiceState
-    if (state?.format !== "mockingbird.service-state/v1")
+    if (
+      state?.format !== "mockingbird.service-state/v1" ||
+      typeof state.version !== "string" ||
+      !isRecord(state.namespaces) ||
+      !isRecord(state.snapshots) ||
+      !Array.isArray(state.settings)
+    )
       throw new Error(`unsupported saved state: ${name}`)
+    const digest = await sha256(
+      bytes[0] !== 0x1f && bytes.buffer instanceof ArrayBuffer
+        ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+        : new TextEncoder().encode(text),
+    )
+    await options.validateState?.(name, state, { phase: "restore", sha256: digest })
     const adminKey = options.adminKey(name)
     // Settings first: a snapshot restored after them wins where the two overlap. One that names a
     // record is refused here, before the records are back; the snapshot holds its effect.
@@ -320,7 +346,7 @@ export function createStateStore(
         instance.snapshots.import?.(document as never, { name: id, namespace })
     logs.set(name, new SettingsLog(options.adminPrefix(name), state.settings))
     // Saving what was just read would write the same again.
-    digests.set(name, await sha256(text))
+    digests.set(name, digest)
     return true
   }
 
@@ -363,8 +389,8 @@ export function createStateStore(
   }
 }
 
-const sha256 = async (text: string): Promise<string> =>
-  [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))]
+const sha256 = async (bytes: Uint8Array<ArrayBuffer>): Promise<string> =>
+  [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))]
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("")
 

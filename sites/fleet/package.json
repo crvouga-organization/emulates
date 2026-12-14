@@ -6,7 +6,7 @@
     "build": "bun build.ts",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
-    "test": "bun test ./test/local.test.ts",
+    "test": "bun test ./test",
     "smoke": "bun test/live.ts"
   },
   "dependencies": {

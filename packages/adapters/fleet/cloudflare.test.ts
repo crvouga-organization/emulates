@@ -480,3 +480,26 @@ test("the catalog lists what a project depends on, and names what is missing", a
     await rm(project, { recursive: true, force: true })
   }
 })
+
+test("SQLite rechunks legacy blobs, updates only changed parts and rejects gaps", () => {
+  const { storage } = fakeStorage()
+  const legacy = durableObjectStorage(storage)
+  const small = durableObjectStorage(storage, { chunkBytes: 2 })
+  const data = Buffer.from("!abcdef!").subarray(1, 7)
+  legacy.write("one", data)
+  expect(new TextDecoder().decode(small.read("one"))).toBe("abcdef")
+  small.write("one", data)
+  storage.sql.exec("CREATE TABLE updates (part INTEGER)")
+  storage.sql.exec(
+    "CREATE TRIGGER changed AFTER UPDATE ON mockingbird_fleet BEGIN INSERT INTO updates VALUES(new.part); END",
+  )
+  data[3] = 88
+  small.write("one", data)
+  small.write("one", data)
+  expect([...storage.sql.exec("SELECT part FROM updates")]).toEqual([{ part: 1 }])
+  expect(new TextDecoder().decode(legacy.read("one"))).toBe("abcXef")
+  storage.sql.exec("DELETE FROM mockingbird_fleet WHERE part=1")
+  expect(() => small.read("one")).toThrow("Missing SQLite state chunk")
+  small.write("one", data.subarray(0, 1))
+  expect(new TextDecoder().decode(small.read("one"))).toBe("a")
+})

@@ -3,6 +3,7 @@ name: Hosted fleet health
 on:
   schedule:
     - cron: "7,22,37,52 * * * *"
+    - cron: "43 3,15 * * *"
   workflow_dispatch:
     inputs:
       check_credentials_only:
@@ -25,9 +26,31 @@ jobs:
       - name: Check both Durable Objects and the fleet page
         shell: bash
         run: |
-          curl -fsS --max-time 15 https://fleet.mockingbird.codes/healthz | jq -e '.ok == true'
-          curl -fsS --max-time 15 https://mockingbird.codes/fleet -o fleet.html
+          curl -fsS --max-time 15 --retry 2 --retry-connrefused https://fleet.mockingbird.codes/healthz | jq -e '.ok == true'
+          curl -fsS --max-time 15 --retry 2 --retry-connrefused https://mockingbird.codes/fleet -o fleet.html
           grep -q 'Create fleet' fleet.html
+
+  exercise:
+    if: github.event.schedule == '43 3,15 * * *'
+    needs: health
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          turbo-cache: "false"
+      - name: Exercise all six services and delete the synthetic fleets
+        run: |
+          # Give an in-flight main deployment time to complete.
+          if (( $(date +%s) - $(git show -s --format=%ct HEAD) >= 1800 )); then
+            export EXPECTED_HOSTED_REVISION="$GITHUB_SHA"
+          fi
+          bun run --cwd sites/fleet smoke
 
   credentials:
     if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || inputs.check_credentials_only)

@@ -1,5 +1,7 @@
 import { routeToFleet } from "@crvouga/mockingbird-fleet/cloudflare"
+import { readBounded } from "./body.js"
 import { services } from "./fleet.js"
+import { namespacePattern } from "./state.js"
 
 export { Budget } from "./budget.js"
 export { Fleet } from "./fleet.js"
@@ -7,10 +9,12 @@ export { Fleet } from "./fleet.js"
 type Objects = { getByName(id: string): { fetch(request: Request): Promise<Response> } }
 type Env = {
   ASSETS: { fetch(request: Request): Promise<Response> }
+  HOSTED_REVISION?: string
   FLEETS: Objects
   BUDGET: Objects
 }
-const origin = "https://fleet.mockingbird.codes"
+const hostname = "fleet.mockingbird.codes"
+const origin = `https://${hostname}`
 const names = Object.keys(services)
 const namespace = "x-mockingbird-namespace"
 const idPattern = /^[0-9a-f]{32}$/
@@ -21,7 +25,12 @@ const fail = (status: number) => Response.json({ error: "Request rejected" }, { 
 let closedUntil = 0
 
 async function admit(env: Env, source?: string) {
-  if (Date.now() < closedUntil) return fail(429)
+  const now = Date.now()
+  if (now < closedUntil) {
+    const response = fail(429)
+    response.headers.set("retry-after", String(Math.ceil((closedUntil - now) / 1000)))
+    return response
+  }
   const headers = new Headers()
   if (source) {
     const hour = Math.floor(Date.now() / 3600000)
@@ -41,19 +50,8 @@ async function readBody(request: Request) {
   if (!request.body) return null
   const limit = 256 * 1024
   if (Number(request.headers.get("content-length")) > limit) return false
-  const reader = request.body.getReader()
-  const chunks: Uint8Array[] = []
-  let size = 0
-  for (;;) {
-    const chunk = await reader.read()
-    if (chunk.done) return new Blob(chunks as BlobPart[])
-    size += chunk.value.byteLength
-    if (size > limit) {
-      void reader.cancel().catch(() => {})
-      return false
-    }
-    chunks.push(chunk.value)
-  }
+  const data = await readBounded(request.body, limit, 10_000)
+  return data === "oversize" ? false : data
 }
 
 async function gateway(request: Request, env: Env): Promise<Response> {
@@ -77,7 +75,7 @@ async function gateway(request: Request, env: Env): Promise<Response> {
   const path = /^\/f\/([0-9a-f]{32})\/([a-z0-9-]+)(\/.*)?$/.exec(url.pathname)
   const headers = new Headers(input)
   const ns = headers.get(namespace) ?? "default"
-  if (!/^[A-Za-z0-9_.-]{1,64}$/.test(ns)) return fail(400)
+  if (!namespacePattern.test(ns)) return fail(400)
   for (const name of [...headers.keys()]) {
     if (
       name.startsWith("x-mockingbird-") ||
@@ -116,6 +114,7 @@ async function gateway(request: Request, env: Env): Promise<Response> {
     vendorPath = path ? (path[3] ?? "/") : url.pathname
     if (/^\/[/%_]/.test(vendorPath) || /%(?:2f|5c|25)/i.test(vendorPath)) return fail(403)
     const content = await readBody(request)
+    if (content === "timeout") return fail(408)
     if (content === false) return fail(413)
     body = content
   }
@@ -135,7 +134,8 @@ async function gateway(request: Request, env: Env): Promise<Response> {
 
 export default {
   async fetch(request: Request, env: Env) {
-    if (new URL(request.url).origin !== origin) return env.ASSETS.fetch(request)
+    const url = new URL(request.url)
+    if (url.hostname !== hostname) return env.ASSETS.fetch(request)
     const response = await gateway(request, env).catch(() => fail(503))
     // Never let an emulator serve active content or set cookies on the parent domain.
     const headers = new Headers({
@@ -151,6 +151,8 @@ export default {
       "access-control-allow-headers":
         "authorization, content-type, x-mockingbird-namespace, x-mockingbird-fleet, x-mockingbird-service",
     })
+    if (url.pathname === "/healthz" && env.HOSTED_REVISION)
+      headers.set("x-mockingbird-revision", env.HOSTED_REVISION)
     for (const key of ["retry-after", "request-id", "stripe-version", "x-request-id"]) {
       const value = response.headers.get(key)
       if (value) headers.set(key, value)
