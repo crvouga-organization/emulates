@@ -113,9 +113,7 @@ if (pkg.bin) {
 // --- publish-only assertions ---
 if (isPublic) {
   if (!pkg.repository?.url) {
-    fail(
-      `${name}: the component is public but repository.url is missing (npm + GitHub need it)`,
-    )
+    fail(`${name}: the component is public but repository.url is missing (npm + GitHub need it)`)
   }
   if (!Array.isArray(pkg.files) || !pkg.files.includes("dist")) {
     fail(`${name}: package.json "files" must include "dist" so the tarball ships the build`)
