@@ -25,12 +25,20 @@ bun scripts/awareness/examples/verify.ts
 bun scripts/awareness/examples/verify.ts --record .awareness/checkout.webm
 ```
 
-Use the first command as a CI step. It starts two independent app instances on free loopback
-ports, checks the order, payment, stock and receipt in Chromium, verifies that resetting one
-instance preserves the other, and repeats checkout in parallel. Playwright uses the Storybook
-browser launcher, which installs Chromium if missing. The browser test fails on external
-requests. The second command adds captions and timed pauses to produce a one-minute WebM.
-The video duration includes these pauses and is unrelated to test performance.
+Both commands run the same Playwright checks in two browser sessions. The first
+round deliberately shares one app instance. A places an order and B resets the
+stack. The test verifies that the shared reset removes A’s order. That expected
+failure is the control in the recording.
+
+In the second round, B uses a separate app instance on another local port. After
+B resets, A reloads and must still have its order, stock count, payment and receipt.
+The test then runs ten pairs of concurrent checkouts with identical inputs.
+Playwright blocks requests outside the two local origins in both browser sessions.
+
+The optional WebM shows a report built from the two browsers’ rendered values.
+Its final timer includes resets, checkout clicks, assertions and, when recording,
+report updates. Browser and app startup and pauses for reading are excluded.
+The Storybook launcher installs Chromium if missing.
 
 ## Standalone side project
 

@@ -37,8 +37,9 @@ This covers the application’s email contents and verification logic. Keep actu
 ## Run the checkout example
 
 The [checkout demo](https://github.com/crvouga-organization/mockingbird/tree/main/scripts/awareness/examples)
-uses PostgreSQL, Redis, Stripe and Resend emulators. Playwright checks the receipt,
-resets one worker and verifies that the other still has its order.
+uses PostgreSQL, Redis, Stripe and Resend emulators. When two tests share the same stack,
+one test’s cleanup deletes the other’s order. Playwright repeats the same steps with a
+stack per test and checks that the order and receipt survive.
 
 From the repository root after `bun run setup` and installing Playwright Chromium, run
 
@@ -46,5 +47,6 @@ From the repository root after `bun run setup` and installing Playwright Chromiu
 bun scripts/awareness/examples/verify.ts
 ```
 
-[Watch the one-minute recording](https://mockingbird.codes/examples/parallel-checkout.webm).
-The recording pauses for captions. The verification command skips those pauses.
+[Watch the shared and isolated runs](https://mockingbird.codes/examples/parallel-checkout.webm).
+The final timer covers 20 checkouts across two browser sessions, including resets and assertions.
+It excludes startup and pauses for reading the report.
