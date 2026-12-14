@@ -64,3 +64,36 @@ errorParity(
   "UPDATE t SET active = true WHERE NOT active",
   "constraint_unique",
 );
+
+for (const fullIndex of [true, false]) {
+  const setup = [
+    "CREATE TABLE items(id int PRIMARY KEY, owner_id int, enabled boolean)",
+    ...(fullIndex ? ["CREATE INDEX all_ids ON items(owner_id)"] : []),
+    "CREATE UNIQUE INDEX enabled_ids ON items(owner_id) WHERE enabled = true",
+    "INSERT INTO items VALUES (1,7,false), (2,7,true)",
+  ];
+  const label = fullIndex ? "with a full index" : "without a full index";
+  const lookup = { sql: "SELECT id FROM items WHERE owner_id=$1 ORDER BY id", params: [7], query: true };
+  sequenceParity(
+    `#1254 partial unique index preserves out-of-scope matches ${label}`,
+    setup,
+    [
+      lookup,
+      { sql: "SELECT id FROM items WHERE owner_id=7 ORDER BY id", query: true },
+      { sql: "BEGIN" },
+      { sql: "UPDATE items SET owner_id=8 WHERE owner_id=$1", params: [7] },
+      { sql: "SELECT id FROM items WHERE owner_id=8 ORDER BY id", query: true },
+      { sql: "DELETE FROM items WHERE owner_id=8" },
+      { sql: "SELECT id FROM items ORDER BY id", query: true },
+      { sql: "ROLLBACK" },
+      lookup,
+    ],
+    { compareFinalState: true },
+  );
+  errorParity(
+    `#1254 partial uniqueness remains enforced ${label}`,
+    setup,
+    "INSERT INTO items VALUES (3,7,true)",
+    "constraint_unique",
+  );
+}
