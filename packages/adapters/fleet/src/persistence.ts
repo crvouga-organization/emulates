@@ -23,8 +23,12 @@ export type FleetPersistence = {
    * a large one is saved less often: at most about 5% of the time goes to saving.
    */
   delayMs?: number
+  /** Only save on explicit flush/dispose. Hosts must flush before acknowledging changes. */
+  manual?: boolean
+  /** Store raw UTF-8 JSON instead of gzip to trade storage for CPU. Default gzip. */
+  compression?: "gzip" | "none"
   /**
-   * Largest saved (compressed) state of one emulator. Past it the emulator answers `507` to
+   * Largest saved (encoded) state of one emulator. Past it the emulator answers `507` to
    * everything but its admin API, so a reset can empty it. Default: no limit.
    */
   maxBytes?: number
@@ -43,7 +47,7 @@ export type FleetPersistence = {
 export class FleetStateTooLarge extends Error {
   override readonly name = "FleetStateTooLarge"
   constructor(service: string, bytes: number, limit: number) {
-    super(`${service} holds ${bytes} bytes of compressed state; the limit is ${limit}`)
+    super(`${service} holds ${bytes} bytes of encoded state; the limit is ${limit}`)
   }
 }
 
@@ -115,6 +119,9 @@ export function createStateStore(
 ) {
   const { storage } = options
   const delayMs = options.delayMs ?? 1000
+  // Readers also accept the previous encoding when the host changes compression settings.
+  const decode = (bytes: Uint8Array) =>
+    bytes[0] === 0x1f ? gunzip(bytes) : new TextDecoder().decode(bytes)
   const saved = new Set<string>()
   const dirty = new Set<string>()
   const full = new Set<string>()
@@ -159,7 +166,7 @@ export function createStateStore(
       if (!bytes) return
       // Its checkpoints and clocks are worth less than the emulators that would not start.
       try {
-        options.restoreFleet(JSON.parse(await gunzip(bytes)))
+        options.restoreFleet(JSON.parse(await decode(bytes)))
       } catch (error) {
         report(error, { service: FLEET_RECORD, phase: "restore" })
       }
@@ -217,7 +224,7 @@ export function createStateStore(
     }
     const digest = await sha256(text)
     if (digests.get(name) === digest) return
-    const bytes = await gzip(text)
+    const bytes = options.compression === "none" ? new TextEncoder().encode(text) : await gzip(text)
     // In a Worker the clock stands still while code runs, so the size has to tell.
     costMs = Math.max(costMs / 2, Date.now() - startedAt, text.length / CHARACTERS_PER_MS)
     if (options.maxBytes !== undefined && bytes.length > options.maxBytes) {
@@ -265,7 +272,7 @@ export function createStateStore(
 
   /** Save after a while, unless a save is on its way. */
   const arm = (afterMs: number): void => {
-    if (timer !== undefined) return
+    if (options.manual || timer !== undefined) return
     timer = setTimeout(() => void flush().catch(() => {}), afterMs)
     options.waitUntil?.(
       new Promise<void>((resolve) => {
@@ -285,7 +292,7 @@ export function createStateStore(
     if (!saved.has(name)) return false
     const bytes = await storage.read(name)
     if (!bytes) return false
-    const text = await gunzip(bytes)
+    const text = await decode(bytes)
     const state = JSON.parse(text) as ServiceState
     if (state?.format !== "mockingbird.service-state/v1")
       throw new Error(`unsupported saved state: ${name}`)

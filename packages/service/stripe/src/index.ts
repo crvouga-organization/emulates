@@ -115,6 +115,8 @@ const PUBLISHABLE_KEY_FORBIDDEN =
   "This API call cannot be made with a publishable API key. Please use a secret API key. You can find a list of your API keys at https://dashboard.stripe.com/account/apikeys."
 
 export type StripeAPIOptions = APIOptions & {
+  /** Hosts can supply unique Request-Id values without advancing a persisted sequence on reads. */
+  requestId?: () => string
   /** Called with every event the mock records, so a server can deliver it. */
   onWebhook?: WebhookPublisher
   /** Which keys act as which account (shared across namespaces by the runtime). */
@@ -178,6 +180,7 @@ export class StripeAPI implements FetchAPI {
   /** Customers whose webhooks are held and whose lookups fail (`/__admin/payment-holds`). */
   readonly holds = new PaymentHolds()
   private readonly service: Service
+  private readonly requestId: () => string
   private readonly state: StripeState
   private readonly services: Services
   private readonly idempotency: IdempotencyStore
@@ -192,6 +195,7 @@ export class StripeAPI implements FetchAPI {
     const state = new StripeState(sqlite, namespace)
     this.adminWebhookEndpoints = new Collection(sqlite, namespace, "runtime_webhook_endpoints")
     this.state = state
+    this.requestId = options.requestId ?? (() => state.ids.next("req_"))
     this.now = options.now ?? (() => Date.now())
     this.settings = { ...DEFAULT_LIFECYCLE, ...options.lifecycle }
     this.corpus = options.corpus
@@ -339,7 +343,7 @@ export class StripeAPI implements FetchAPI {
   private decorate(response: Response, version: string, cors: boolean): Response {
     const headers = new Headers(response.headers)
     headers.delete(IDEMPOTENCY_UNSAVED)
-    headers.set("request-id", this.state.ids.next("req_"))
+    headers.set("request-id", this.requestId())
     headers.set("stripe-version", version)
     if (cors) for (const [name, value] of Object.entries(CORS_HEADERS)) headers.set(name, value)
     return new Response(response.body, { status: response.status, headers })
