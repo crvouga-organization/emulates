@@ -84,13 +84,18 @@ export function extractMetaCsp(html: string): string | undefined {
 }
 
 /** Rewrite a prerendered page's `<meta>` CSP to allow runtime `<style>` tags while keeping script hashes. */
-export function rewriteMetaCsp(html: string): string {
+export function rewriteMetaCsp(html: string, connectOrigin?: string): string {
   return html.replace(
     META_CSP_RE,
     (_full, prefix: string, doubleQuoted: string | undefined, singleQuoted: string | undefined) => {
       const quote = doubleQuoted !== undefined ? '"' : "'"
       const content = doubleQuoted ?? singleQuoted ?? ""
-      return `${prefix}${quote}${allowRuntimeStyles(content)}${quote}`
+      const policy = allowRuntimeStyles(content)
+      // Only /fleet may reach the fleet management API.
+      const result = connectOrigin
+        ? policy.replace("connect-src 'self'", `connect-src 'self' ${connectOrigin}`)
+        : policy
+      return `${prefix}${quote}${result}${quote}`
     },
   )
 }

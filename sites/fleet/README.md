@@ -1,0 +1,126 @@
+# Hosted fleets
+
+Open [Create a fleet](https://mockingbird.codes/fleet/) or use the following Node 22+ script.
+Use synthetic fixtures and fake vendor credentials only. Anyone with a base URL can read or
+modify the fleet's emulated data across namespaces and services. Keep the URLs and admin token
+in memory, out of source control, command lines, shared request logs, browser history and CI
+output. The token cannot be recovered. The service has no signup, backups for users or SLA.
+
+```js
+const api = "https://fleet.mockingbird.codes/v1/fleets"
+const created = await fetch(api, { method: "POST" })
+if (!created.ok) throw Error("Fleet creation failed")
+const { id, urls, adminToken } = await created.json()
+const headers = { "x-mockingbird-namespace": "worker-1" }
+const admin = { ...headers, authorization: "Bearer " + adminToken }
+try {
+  const result = await fetch(urls.stripe + "/v1/customers", {
+    method: "POST",
+    headers: { ...headers, authorization: "Bearer sk_test_mockingbird" },
+    body: new URLSearchParams({ email: "test@example.com" }),
+  })
+  if (!result.ok) throw Error("Customer creation failed")
+  const reset = await fetch(api + "/" + id + "/reset", { method: "POST", headers: admin })
+  if (!reset.ok) throw Error("Reset failed")
+} finally {
+  const deleted = await fetch(api + "/" + id, { method: "DELETE", headers: admin })
+  if (!deleted.ok) throw Error("Delete failed")
+}
+```
+
+Each returned URL ends in `/f/<id>/<service>`. Append the vendor path including its leading
+slash. A relative URL constructor with an absolute path drops the prefix. For SDKs requiring
+the path at the domain root, send both `x-mockingbird-fleet: <id>` and
+`x-mockingbird-service: <service>` to the same host. This also keeps the capability out of
+vendor request URLs. The admin token belongs only in the control Authorization header. See
+[the SDK smoke](test/smoke.ts) for a real Stripe client.
+
+The namespace defaults to `default` and accepts 1–64 ASCII letters, digits, dots, underscores
+or hyphens. A reset deletes that namespace across all services. GET the same admin URL with
+`/status` in place of `/reset` to inspect warm services, snapshot writes and persisted bytes.
+DELETE removes the entire fleet. The internal admin tree, including its namespace URL aliases,
+is unavailable. Namespace separation is for concurrent tests. Create separate fleets for
+independent trust boundaries.
+
+## Scope and limits
+
+The public allowlist is Airtable, Expo Push, Resend, Slack, Stripe v1 and Turnstile. These are
+the repository's HTTP emulators with their existing operation coverage. No scaffolds, native
+Postgres or Redis sockets, streaming, WebSockets, Slack Socket Mode, interactive pages, upstream
+proxying or outbound delivery. A database bridge would require its own connection and idle
+limits. The hosted Worker accepts zero such connections. Cookies, redirects, active HTML and
+custom response headers are filtered. Generated vendor links may require rebasing.
+
+| Scope | Fixed limits |
+| --- | --- |
+| Service | 30,000 admitted calls including controls per UTC day, 500 creations per UTC day |
+| Creation | 10 per connecting IP per UTC hour, including deleted fleets |
+| Fleet | 120 vendor requests per minute, 2,000 per UTC day, 20 namespaces |
+| State | 5,000,000 bytes of serialized service snapshots in aggregate, 48 hours idle |
+| Transport | 256 KiB request body, 1 MiB response, 3 seconds to start answering |
+
+Limits use fixed windows. An over-limit request can return 429, a large request 413, an
+oversized response 502 and a state overflow 507. Failures can occur earlier at platform
+CPU, memory or account limits. The free service prioritizes small test suites. Delete
+fleets promptly. Expired objects are erased by an alarm or on next access. SQLite point-in-time
+recovery and provider retention can outlive logical deletion.
+
+## Operation
+
+The docs Worker still serves static assets. [Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)
+require exact hostnames. A separate domain avoids taking over unrelated hosts with a zone-wide
+wildcard. The gateway strips routing overrides, reserves controls, hashes the fleet capability
+to name one SQLite Durable Object, and forwards vendor credentials unchanged. The object stores
+an admin token digest. A separate singleton handles global admission and hourly hashed IP
+counters. No queue, cron, user DNS updates or user-bound secrets are required.
+
+From the repository root run
+
+```sh
+bun run setup
+bunx turbo run build test typecheck lint --filter=@crvouga/mockingbird-hosted
+(cd sites/fleet && bunx wrangler deploy --dry-run)
+bun run --cwd sites/fleet smoke
+LIVE_FLEET=1 bun test ./sites/docs/e2e/fleet.e2e.ts
+```
+
+A local workerd run measured 60.7 ms for three parallel first Stripe creates, 3.2 ms for a
+warm SDK retrieve, two snapshot writes (7,966 bytes) for two namespaces in the first fleet
+and no snapshot rewrite on retrieval. Wrangler reported 771.40 KiB compressed across the
+entry point and 15 split modules. These are local observations, not edge latency guarantees.
+
+The last two commands use live synthetic data. The local suite runs the split production
+modules in workerd and uses test-only SQLite inspection for eviction and time boundaries.
+The deployment workflow runs on main for hosted Worker and fleet adapter changes. Dispatch
+it on main after unrelated emulator changes. Only the deploy step receives the two existing
+Cloudflare secrets. Before publishing, the deploy script submits a uniquely named,
+unrouted 404 script with a custom CPU limit. Only an explicit Workers Free rejection
+(100328) allows deployment. If accepted, the script is deleted and deployment stops.
+This avoids a billing-read permission or changing shared account settings. Before upgrading
+the account, disable the domain and review ingress spend controls.
+To stop public access, remove the fleet custom domain in Workers & Pages.
+Keep the Worker for cleanup alarms. For a compatible rollback use the previous version in
+Deployments, or revert the change and deploy from main. Preserve the SQLite class names and
+migration history. A Worker rollback does not roll back persisted state.
+
+## Cost model
+
+Each admitted vendor call uses one Worker invocation, one shared admission call and one
+fleet call. Warm reads still save quota metadata. Snapshot writes count changed partitions,
+not SQLite billing rows. Four warm partitions per object bound retained service instances.
+Code loads through dynamic imports. The API-only build removes browser and admin bundles.
+There are no background flush timers. Namespace reset deletes stored partitions directly.
+
+At 10,000 admitted calls per day over 30 days, allow about 300,000 Worker requests and
+600,000 object requests plus alarms. At 100 ms active per object invocation this is about
+7,680 GB-s at 128 MB. At ten rows written per call this is 3 million rows. These assumptions
+fit within the $5 Workers Paid base inclusions in an otherwise idle account. Free has daily
+limits, including 100,000 SQLite rows written, so writes can exhaust the allowance before
+the application caps. Watch actual requests, CPU, duration, rows and storage in the dashboard.
+Rejected traffic still invokes the edge and can reach the admission object. Application
+quotas are not a dollar cap. Account-wide spending controls affect other Workers and exclude
+Durable Objects. Reassess before changing the plan or raising limits.
+
+See [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/),
+[Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)
+and [spending limits](https://developers.cloudflare.com/workers/platform/spend-management/).

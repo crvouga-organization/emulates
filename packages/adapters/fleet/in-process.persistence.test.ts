@@ -159,6 +159,26 @@ test("saves by itself shortly after a change, and not when nothing changed", asy
   expect(writes).toEqual(["twilio", "twilio"])
 })
 
+test("manual flush schedules no timer and raw JSON and gzip survive encoding changes", async () => {
+  const { storage, writes, blobs } = memory()
+  const kept: Promise<unknown>[] = []
+  const first = host(storage, {
+    saves: { manual: true, compression: "none", waitUntil: (work) => kept.push(work) },
+  })
+  await record(first, "SM1")
+  expect(kept).toHaveLength(0)
+  expect(writes).toHaveLength(0)
+  await first.flush()
+  expect(blobs.get("twilio")?.[0]).toBe(0x7b)
+  const second = host(storage)
+  expect(await records(second)).toEqual(["SM1"])
+  await record(second, "SM2")
+  await second.flush()
+  expect(blobs.get("twilio")?.[0]).toBe(0x1f)
+  const third = host(storage, { saves: { compression: "none" } })
+  expect((await records(third)).sort()).toEqual(["SM1", "SM2"])
+})
+
 test("disposing saves first", async () => {
   const { storage } = memory()
   const fleet = host(storage)

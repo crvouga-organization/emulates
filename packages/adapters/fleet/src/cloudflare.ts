@@ -52,10 +52,13 @@ export function durableObjectStorage(storage: Pick<DurableStorage, "sql" | "tran
     },
     write(name, bytes) {
       storage.transactionSync(() => {
-        exec("DELETE FROM mockingbird_fleet WHERE name = ?", name)
-        for (let part = 0; part === 0 || part * CHUNK_BYTES < bytes.length; part++)
+        const parts = Math.max(1, Math.ceil(bytes.length / CHUNK_BYTES))
+        exec("DELETE FROM mockingbird_fleet WHERE name = ? AND part >= ?", name, parts)
+        for (let part = 0; part < parts; part++)
           exec(
-            "INSERT INTO mockingbird_fleet VALUES (?, ?, ?)",
+            `INSERT INTO mockingbird_fleet VALUES (?, ?, ?)
+             ON CONFLICT(name, part) DO UPDATE SET bytes = excluded.bytes
+             WHERE bytes != excluded.bytes`,
             name,
             part,
             bytes.slice(part * CHUNK_BYTES, (part + 1) * CHUNK_BYTES).buffer as ArrayBuffer,
@@ -167,7 +170,8 @@ export type DurableFleetOptions<S extends Record<string, InProcessService>> = Om
   InProcessFleetOptions<S>,
   "persistence"
 > & {
-  persistence?: Omit<FleetPersistence, "storage" | "waitUntil">
+  /** Optionally scope storage to a partition of the object's database. */
+  persistence?: Omit<FleetPersistence, "storage" | "waitUntil"> & { storage?: FleetStorage }
   /** Delete everything after this long without use. Default 7 days; 0 keeps it for good. */
   idleMs?: number
   /** Longest an emulator may take to start answering, simulated latency included. Default 60 s. */
@@ -223,7 +227,7 @@ export function createDurableFleet<S extends Record<string, InProcessService>>(
       ...(fleetOptions as InProcessFleetOptions<S>),
       persistence: {
         ...persistence,
-        storage: durableObjectStorage(ctx.storage),
+        storage: persistence?.storage ?? durableObjectStorage(ctx.storage),
         waitUntil: (work) => ctx.waitUntil(work),
       },
     })

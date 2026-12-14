@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "types": ["bun"], "declaration": false, "declarationMap": false },
+  "include": ["src", "build.ts", "check-plan.ts", "test"]
+}

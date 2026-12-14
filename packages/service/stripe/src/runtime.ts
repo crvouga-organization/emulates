@@ -146,6 +146,8 @@ export const STRIPE_PRESETS: Record<string, FaultPreset> = {
 }
 
 export type StripeRuntimeOptions = {
+  /** Override the persistent request number sequence on hosts where a GET should be read-only. */
+  requestId?: () => string
   sqlite?: SqliteClient
   clock?: Clock | Pick<Clock, "now">
   /** Seeds every random choice the runtime makes (fault rates). */
@@ -659,6 +661,7 @@ export const createRuntime = (options: StripeRuntimeOptions = {}): StripeRuntime
             }
           : {}),
         ...(options.webhookApiVersion ? { webhookApiVersion: options.webhookApiVersion } : {}),
+        ...(options.requestId ? { requestId: options.requestId } : {}),
         ...(options.lifecycle ? { lifecycle: options.lifecycle } : {}),
         pendingWebhooks: (account, type) =>
           hub

@@ -43,6 +43,19 @@ const harness = () => {
 }
 
 describe("service contract", () => {
+  test("a host can generate unique Request-Id headers without persisting a counter on reads", async () => {
+    let next = 0
+    const runtime = createRuntime({ requestId: () => `req_host_${++next}` })
+    const list = () =>
+      runtime.fetch(
+        new Request(`${API}/v1/customers`, { headers: { authorization: `Bearer ${KEY}` } }),
+      )
+    expect((await list()).headers.get("request-id")).toBe("req_host_1")
+    const before = runtime.snapshot()
+    expect((await list()).headers.get("request-id")).toBe("req_host_2")
+    expect(runtime.snapshot()).toEqual(before)
+  })
+
   test("blank marketing feature names are rejected before products are created or updated", async () => {
     const { call } = harness()
     const headers = { authorization: `Bearer ${KEY}` }

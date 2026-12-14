@@ -8,6 +8,7 @@ import {
   rewriteMetaCsp,
   STORYBOOK_PATH,
 } from "../src/lib/headers.ts"
+import { FLEETS_API } from "../src/lib/hosted-fleet.ts"
 
 function walkHtml(dir: string, skipDir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -39,7 +40,10 @@ export function staticHeaders(): AstroIntegration {
         let rewritten = 0
         for (const full of walkHtml(outDir, storybookDir)) {
           const before = readFileSync(full, "utf8")
-          const after = rewriteMetaCsp(before)
+          const after = rewriteMetaCsp(
+            before,
+            full === join(outDir, "fleet.html") ? new URL(FLEETS_API).origin : undefined,
+          )
           if (after !== before) {
             writeFileSync(full, after)
             rewritten++
