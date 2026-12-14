@@ -187,7 +187,7 @@ See [capacity and costs](../../sites/fleet/OPERATIONS.md) for assumptions and li
 ### Cost protection before upstream connection
 
 Every listener shares a monotonic token bucket with a 12,000-connection burst
-and two new attempts per second sustained. Each source can burst to 48 and
+and one new attempt per second sustained. Each source can burst to 48 and
 refills at one per second, subject to the 16 simultaneous socket limit.
 The bounded source table prunes lazily. Shared NAT users can encounter a limit
 together. A connection must pass before TLS or a Worker upgrade.

@@ -1,7 +1,8 @@
 import type { DurableObjectState, WebSocket as Socket } from "@cloudflare/workers-types"
 import type { Archive } from "./archive.js"
+import type { Charge } from "./postgres.js"
 import { openPostgres } from "./postgres.js"
-import { type Objects, reserve } from "./tcp-budget.js"
+import { MESSAGE_CPU_MS, type Objects, reserve } from "./tcp-budget.js"
 import routes from "./tcp-routes.json" with { type: "json" }
 
 declare const WebSocketPair: new () => { 0: unknown; 1: Socket }
@@ -17,7 +18,7 @@ type Server = {
 }
 
 type TcpService = {
-  open(ctx: DurableObjectState, archive?: Archive): Promise<Server>
+  open(ctx: DurableObjectState, archive?: Archive, charge?: Charge): Promise<Server>
   url(id: string, authority: string): string
 }
 
@@ -80,8 +81,9 @@ export class TcpSessions {
   readonly servers = new Map<string, Server>()
   private readonly sessions = new Map<Socket, Session>()
   private paidUntil = 0
-  // The shared clock is charged to the source whose input last needed it.
-  private source: string | undefined
+  // The shared clock and commits are charged to the source whose input last needed it.
+  source: string | undefined
+  shard: string | undefined
   private credit = 0
   private creditDay = -1
   private active() {
@@ -105,14 +107,14 @@ export class TcpSessions {
   private renewal: Promise<number> | undefined
   // A frame can arrive while the shared wakeup is awaiting a reservation.
   // Join that request instead of charging twice or processing unbudgeted input.
-  private async cover(shard: string) {
+  private async cover(shard: string, need = 0) {
     const now = Date.now()
-    if (now < this.paidUntil) return true
+    if (now + need < this.paidUntil) return true
     const day = Math.floor(now / 86400000)
     if (this.creditDay === day && this.credit > 0) {
-      this.paidUntil = now + this.credit
+      this.paidUntil = Math.max(this.paidUntil, now + this.credit)
       this.credit = 0
-      return true
+      if (now + need < this.paidUntil) return true
     }
     this.credit = 0
     this.creditDay = day
@@ -123,12 +125,13 @@ export class TcpSessions {
       this.renewal = undefined
       this.paidUntil = until
     }
-    return this.paidUntil > Date.now()
+    return this.paidUntil > Date.now() + need
   }
   constructor(
     private ctx: DurableObjectState,
     private budget: Objects,
     private archive?: Archive,
+    private charge?: Charge,
   ) {}
 
   close() {
@@ -209,6 +212,7 @@ export class TcpSessions {
     // peer is restored from the local copy after the other peers.
     if (saved || !active) socket.serializeAttachment({ name, shard, created, active: true, source })
     this.source = source
+    this.shard = shard
     // A single socket can carry the unused slice across hibernation. Consume
     // once, before any await. Never keep a second spendable copy in memory.
     if (
@@ -220,12 +224,15 @@ export class TcpSessions {
       this.creditDay = saved.day
       this.credit = saved.credit
     }
-    if (this.paidUntil <= now && !(await this.cover(shard))) return this.close()
+    // The clock stands still while code runs, so pay up front for the most CPU one
+    // message may use. Unused time stays on the clock for the next message.
+    if (!(await this.cover(shard, MESSAGE_CPU_MS))) return this.close()
+    this.paidUntil -= MESSAGE_CPU_MS
     try {
       // Restore peers before allocating a new backend ID or inspecting live sessions.
       let server = this.servers.get(name)
       if (!server) {
-        server = await service.open(this.ctx, this.archive)
+        server = await service.open(this.ctx, this.archive, this.charge)
         this.servers.set(name, server)
         for (const other of this.ctx.getWebSockets()) {
           if (other === socket || other.readyState !== 1) continue

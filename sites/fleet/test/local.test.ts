@@ -5,6 +5,7 @@ import { join } from "node:path"
 import { Miniflare } from "miniflare"
 import { verifyLimits } from "../limits.js"
 import { calculate } from "../pressure.js"
+import { EXTENDED, ROWS, TCP_CALLS, TCP_SECONDS } from "../src/tcp-budget.js"
 import { verifyRollback } from "./rollback.js"
 import { admin, api, create, endpoint, type Fleet, namespace, type Send, smoke } from "./smoke.js"
 
@@ -721,13 +722,13 @@ test("TCP reservations isolate HTTP and other shards, persist before use and res
   for (let i = 0; i < 4; i++) expect((await admit("/seconds/15")).status).toBe(204)
   const read = async () => (await storage.exec("SELECT calls,seconds FROM tcp"))[0]
   expect(await read()).toMatchObject({ calls: 16, seconds: 60 })
-  await storage.exec("UPDATE tcp SET calls=16383,seconds=21595")
+  await storage.exec("UPDATE tcp SET calls=?,seconds=?", TCP_CALLS - 1, TCP_SECONDS - 5)
   await restart()
   const race = await Promise.all([admit("/tcp"), admit("/tcp")])
   expect(race.map((r) => r.status).sort()).toEqual([204, 429])
   expect((await admit("/seconds/15")).status).toBe(429)
   expect((await admit("/seconds/5")).status).toBe(204)
-  expect(await read()).toMatchObject({ calls: 16384, seconds: 21600 })
+  expect(await read()).toMatchObject({ calls: TCP_CALLS, seconds: TCP_SECONDS })
   await restart()
   const denied = await admit("/seconds/5")
   expect(denied.status).toBe(429)
@@ -962,7 +963,7 @@ test("archive reservations survive eviction, contention and UTC rollover", async
   const reset = () => mf.unsafeEvictDurableObject("fleet", "Budget", { name })
   expect((await reserve()).status).toBe(204)
   const storage = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name })
-  await storage.exec("UPDATE uploads SET n=1785")
+  await storage.exec("UPDATE uploads SET n=?", EXTENDED.uploads - 15)
   await reset()
   const race = await Promise.all(Array.from({ length: 20 }, reserve))
   expect(race.filter((r) => r.status === 204)).toHaveLength(15)
@@ -1029,7 +1030,7 @@ test("extended first-use quota never blocks an existing signed fleet", async () 
     const setup = await send(`${api}/activate`, { headers: { "x-test-budget": name } })
     expect(setup.status).toBe(204)
     const db = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name })
-    await db.exec("UPDATE activations SET n=1560")
+    await db.exec("UPDATE activations SET n=?", EXTENDED.activations)
     await mf.unsafeEvictDurableObject("fleet", "Budget", { name })
   }
   const second = await create(signed)
@@ -1040,8 +1041,8 @@ test("extended first-use quota never blocks an existing signed fleet", async () 
 
 const day = Math.floor(frozen / 86_400_000)
 // The same derivation as src/source.ts, recomputed independently.
-const shareKey = (scope: string, source: string, key?: string) => {
-  const data = `source-v1/${scope}/${day}/${source}`
+const shareKey = (source: string, key?: string) => {
+  const data = `source-v1/${day}/${source}`
   const digest = key
     ? createHmac("sha256", key).update(data).digest()
     : createHash("sha256").update(data).digest()
@@ -1051,7 +1052,7 @@ const shareKey = (scope: string, source: string, key?: string) => {
 test("one source cannot drain the shared HTTP pool, and other sources keep working", async () => {
   const fleet = await create(send)
   const budget = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name: "global" })
-  const key = `http/${shareKey("http", "192.0.2.1")}`
+  const key = `http/${shareKey("192.0.2.1")}`
   const read = (source = "192.0.2.1") =>
     send(`${fleet.urls.resend}/emails`, {
       headers: { authorization: "Bearer re_test", "x-test-source": source },
@@ -1086,8 +1087,8 @@ test("an IPv6 /48 is one source, and edge limits reject floods before any object
   for (const source of ["2001:db8:5::1", "2001:0db8:0005:ffff::2", "2001:db8:5:1:2:3:4:5"])
     expect((await read(source)).status).toBe(200)
   const keys = (await budget.exec("SELECT key FROM shares")).map((r) => r.key)
-  expect(keys).toContain(`http/${shareKey("http", "2001:0db8:0005::/48")}`)
-  expect(keys).not.toContain(`http/${shareKey("http", "2001:db8:5::1")}`)
+  expect(keys).toContain(`http/${shareKey("2001:0db8:0005::/48")}`)
+  expect(keys).not.toContain(`http/${shareKey("2001:db8:5::1")}`)
   const before = await budget.exec("SELECT n FROM shares")
   const tight = (source: string) =>
     send(`${api}/healthz`, { headers: { "x-test-tight": "1", "x-test-source": source } })
@@ -1149,13 +1150,13 @@ test("only the relay may name a TCP client, and one client cannot drain a shard"
   const shard = `tcp-${name[0]}`
   const storage = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name: shard })
   const keys = async () => (await storage.exec("SELECT key FROM shares")).map((r) => r.key)
-  const of = (ip: string) => `calls/${shareKey("tcp", ip, signingKey)}`
+  const of = (ip: string) => `calls/${shareKey(ip, signingKey)}`
   expect((await tcp(password, relay, "203.0.113.9")).status).toBe(101)
   expect((await tcp(password, "192.0.2.1", "203.0.113.50")).status).toBe(101)
   expect(await keys()).toEqual(expect.arrayContaining([of("203.0.113.9"), of("192.0.2.1")]))
   expect(await keys()).not.toContain(of("203.0.113.50"))
   expect(await keys()).not.toContain(of(relay))
-  await storage.exec("UPDATE shares SET n=1638 WHERE key=?", of("203.0.113.9"))
+  await storage.exec("UPDATE shares SET n=409 WHERE key=?", of("203.0.113.9"))
   await mf.unsafeEvictDurableObject("fleet", "Budget", { name: shard })
   const spent = await tcp(password, relay, "203.0.113.9")
   expect(spent.status).toBe(429)
@@ -1164,4 +1165,135 @@ test("only the relay may name a TCP client, and one client cannot drain a shard"
   expect((await tcp(password, relay)).status).toBe(101)
   expect((await tcp(password, relay, "203.0.113.10")).status).toBe(101)
   expect((await admin(signed, fleet, "delete")).status).toBe(200)
+})
+
+const meteredShard = async () => {
+  for (const digit of "0123456789abcdef") {
+    const name = `tcp-${digit}`
+    const shard = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name })
+    if ((await shard.exec("SELECT name FROM sqlite_master WHERE name='meters'")).length)
+      if ((await shard.exec("SELECT 1 FROM meters")).length) return { name, shard }
+  }
+  throw new Error("No shard metered the write")
+}
+
+test("every write is paid for in rows and leased bytes before it lands", async () => {
+  const fleet = await create(send)
+  const emails = `${fleet.urls.resend}/emails`
+  const headers = { authorization: "Bearer re_test", "content-type": "application/json" }
+  const write = (text = "hello") =>
+    send(emails, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        from: "sender@example.com",
+        to: ["user@example.com"],
+        subject: "Synthetic",
+        text,
+      }),
+    })
+  const read = () => send(emails, { headers })
+  expect((await write()).status).toBe(200)
+  const { name, shard } = await meteredShard()
+  const storage = await inspect(fleet)
+  const usage = async () =>
+    JSON.parse(((await storage.exec("SELECT usage FROM fleet"))[0] as { usage: string }).usage)
+  const held = (await usage()).lease as { bytes: number; until: number }
+  expect(held.bytes).toBeGreaterThan(0)
+  expect(held.until).toBeGreaterThan(day + 7)
+  const live = async () =>
+    ((await shard.exec("SELECT coalesce(sum(bytes),0) AS n FROM leases"))[0] as { n: number }).n
+  expect(await live()).toBe(held.bytes)
+  const reload = async () => {
+    await mf.unsafeEvictDurableObject("fleet", "Budget", { name })
+    await evict(fleet)
+  }
+
+  // A spent row pool refuses writes for the rest of the UTC day; reads keep working.
+  await shard.exec("UPDATE meters SET n=? WHERE kind='rows'", ROWS)
+  await reload()
+  const refused = await write()
+  expect(refused.status).toBe(429)
+  expect(await refused.text()).toContain("write capacity")
+  expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0)
+  expect((await read()).status).toBe(200)
+  await shard.exec("UPDATE meters SET n=0")
+
+  // A full storage ceiling refuses growth with 507, yet bytes already held still renew.
+  await shard.exec("INSERT INTO leases VALUES(?, 225000000)", day + 40)
+  await reload()
+  expect((await write()).status).toBe(200)
+  const full = await write("a".repeat(220_000))
+  expect(full.status).toBe(507)
+  expect(Number(full.headers.get("retry-after"))).toBeGreaterThan(0)
+  expect((await usage()).lease).toEqual(held)
+  await shard.exec("DELETE FROM leases WHERE day=?", day + 40)
+
+  // A lost release only holds capacity until the lease ends, then it is forgotten.
+  await shard.exec("UPDATE leases SET day=? WHERE day=?", day - 1, held.until)
+  await reload()
+  expect((await write("b".repeat(220_000))).status).toBe(200)
+  const grown = (await usage()).lease as { bytes: number }
+  expect(grown.bytes).toBeGreaterThan(held.bytes)
+  expect(await live()).toBe(grown.bytes)
+
+  // Deleting a fleet gives its bytes back at once.
+  expect((await admin(send, fleet, "delete")).ok).toBe(true)
+  expect(await live()).toBe(0)
+}, 30_000)
+
+test("a fleet that keeps one source writing stops at its share of the row pool", async () => {
+  const fleet = await create(send)
+  const write = (source: string) =>
+    send(`${fleet.urls.resend}/emails`, {
+      method: "POST",
+      headers: {
+        authorization: "Bearer re_test",
+        "content-type": "application/json",
+        "x-test-source": source,
+      },
+      body: JSON.stringify({
+        from: "a@example.com",
+        to: ["b@example.com"],
+        subject: "s",
+        text: "t",
+      }),
+    })
+  expect((await write("192.0.2.1")).status).toBe(200)
+  const { name, shard } = await meteredShard()
+  const key = `rows/${shareKey("192.0.2.1")}`
+  expect((await shard.exec("SELECT key FROM shares")).map((r) => r.key)).toContain(key)
+  await shard.exec("UPDATE shares SET n=? WHERE key=?", ROWS / 10, key)
+  await mf.unsafeEvictDurableObject("fleet", "Budget", { name })
+  await evict(fleet)
+  expect((await write("192.0.2.1")).status).toBe(429)
+  expect((await write("192.0.2.2")).status).toBe(200)
+  expect((await admin(send, fleet, "delete")).ok).toBe(true)
+}, 30_000)
+
+test("a new fleet cannot exist without a storage lease, and existing fleets keep working", async () => {
+  const signed: Send = (url, init) => {
+    const headers = new Headers(init?.headers)
+    headers.set("x-test-signed", "1")
+    return send(url, { ...init, headers })
+  }
+  const existing = await create(signed)
+  const read = (fleet: Fleet) =>
+    signed(`${fleet.urls.resend}/emails`, { headers: { authorization: "Bearer re_test" } })
+  expect((await read(existing)).status).toBe(200)
+  for (const digit of "0123456789abcdef") {
+    const name = `tcp-${digit}`
+    const shard = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name })
+    expect((await send(`${api}/healthz`, { headers: { "x-test-budget": name } })).status).toBe(204)
+    await shard.exec("INSERT INTO leases VALUES(?, 225000000)", day + 40)
+  }
+  const fresh = await create(signed)
+  const scope = { name: `signed-${object(fresh).name}` }
+  const store = await mf.unsafeGetDurableObjectStorage("fleet", "Fleet", scope)
+  const full = await read(fresh)
+  expect(full.status).toBe(507)
+  expect(Number(full.headers.get("retry-after"))).toBeGreaterThan(0)
+  expect(await store.exec("SELECT name FROM sqlite_master WHERE name='fleet'")).toHaveLength(0)
+  expect((await read(existing)).status).toBe(200)
+  expect((await admin(signed, existing, "delete")).status).toBe(200)
 })

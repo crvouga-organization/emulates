@@ -268,7 +268,7 @@ async function gateway(request: Request, env: Env): Promise<Response> {
     const source = client ? sourceOf(client) : undefined
     if (source && (await limited(env.SOURCE_LIMIT, source))) return slow()
     const share = source
-      ? await sourceKey(env.FLEET_SIGNING_KEY, `tcp/${today()}`, source)
+      ? await sourceKey(env.FLEET_SIGNING_KEY, String(today()), source)
       : undefined
     const grant = await verify(env.FLEET_SIGNING_KEY, key, true)
     const target = grant
@@ -381,9 +381,11 @@ async function gateway(request: Request, env: Env): Promise<Response> {
     const known = cachedDenial(fleetDenied, id)
     if (known) return known
   }
+  // One key per source and UTC day, shared by every pool that source spends.
+  const share = await sourceKey(env.FLEET_SIGNING_KEY, String(today()), source)
   const decision = await admit(
     env,
-    await sourceKey(env.FLEET_SIGNING_KEY, `http/${today()}`, source),
+    share,
     create ? (input.get("cf-connecting-ip") ?? "unknown") : undefined,
     !!control && vendorPath !== "/__admin/reset",
   )
@@ -393,6 +395,9 @@ async function gateway(request: Request, env: Env): Promise<Response> {
     { services: names, objectPer: "key" },
   )
   if (route instanceof Response) return route
+  // The Fleet pays for its writes and storage from the same shard as its TCP sessions.
+  route.request.headers.set("x-mockingbird-shard", shardFor(route.id))
+  route.request.headers.set("x-mockingbird-source", share)
   if (grant) {
     authorize(route.request.headers, grant)
     route.request.headers.set("x-mockingbird-tier", decision.headers.get("x-tier") ?? "0")

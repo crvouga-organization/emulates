@@ -1,6 +1,6 @@
 import type { DurableObjectState } from "@cloudflare/workers-types"
-
-import { EXTENDED, TCP_CALLS, TCP_SECONDS } from "./tcp-budget.js"
+import { METER_BLOCK } from "./meter.js"
+import { EXTENDED, ROWS, STORAGE, TCP_CALLS, TCP_SECONDS } from "./tcp-budget.js"
 
 const HOUR = 3600000
 const DAY = 24 * HOUR
@@ -9,6 +9,8 @@ const DAY = 24 * HOUR
 export const SHARE = 10
 // Owner status and deletion stay available a little past a spent share.
 export const CONTROL_HEADROOM = 100
+// Admitted HTTP calls per UTC day at full funding, controls included.
+export const HTTP_CALLS = 30_000
 
 // Global HTTP admission and 16 independent TCP shards.
 // Synchronous SQLite keeps concurrent callers from spending the last slot twice.
@@ -53,6 +55,81 @@ export class Budget {
   }
 
   private readonly seconds: number
+
+  // Metered rows, persisted in blocks of at least 512 before use.
+  private rowsDay = -1
+  private rowsCredits = 0
+  private rows(day: number, count: number) {
+    if (day !== this.rowsDay) {
+      this.rowsDay = day
+      this.rowsCredits = 0
+    }
+    if (this.rowsCredits < count) {
+      const limit = Math.floor((ROWS * this.percent) / 100)
+      const used =
+        this.sql
+          .exec<{ n: number }>("SELECT n FROM meters WHERE kind='rows' AND day=?", day)
+          .toArray()[0]?.n ?? 0
+      const take = Math.min(Math.max(512, count), limit - used)
+      if (take + this.rowsCredits < count) return false
+      this.sql.exec(
+        "INSERT INTO meters VALUES('rows',?,?) ON CONFLICT(kind) DO UPDATE SET day=excluded.day,n=excluded.n",
+        day,
+        used + take,
+      )
+      this.rowsCredits += take
+    }
+    this.rowsCredits -= count
+    return true
+  }
+
+  // Stored bytes are leased until a UTC day, never owned. A Fleet renews its lease
+  // while it lives and shrinks it on reset or deletion. A lost release, an expired
+  // fleet or a crashed writer is forgotten when its lease ends, so the ceiling can
+  // never leak away for good. Renewing bytes already held is always granted.
+  private leaseDay = -1
+  private lease(day: number, path: string, share: string | null) {
+    const match = /^\/lease\/(\d{1,10})\/(\d{1,6})\/(\d{1,10})\/(\d{1,6})$/.exec(path)
+    if (!match) return
+    const [bytes, until, prev, prevUntil] = match.slice(1).map(Number) as [
+      number,
+      number,
+      number,
+      number,
+    ]
+    if (bytes > STORAGE || prev > STORAGE || (bytes && (until < day || until > day + 64)))
+      return new Response(null, { status: 400 })
+    if (this.leaseDay !== day) {
+      this.leaseDay = day
+      this.sql.exec("DELETE FROM leases WHERE day<?", day)
+    }
+    const held = prevUntil >= day ? prev : 0
+    const growth = bytes - held
+    const shareLimit = STORAGE / SHARE
+    if (growth > 0) {
+      const live =
+        this.sql
+          .exec<{ n: number }>("SELECT coalesce(sum(bytes),0) AS n FROM leases WHERE day>=?", day)
+          .toArray()[0]?.n ?? 0
+      // Growth spends a meter block, which bounds lease calls like row calls.
+      if (this.percent === 0 || live + growth > STORAGE || !this.rows(day, METER_BLOCK))
+        return new Response(null, { status: 429, headers: { "retry-after": "3600" } })
+      if (share && !this.share(`bytes/${share}`, day, shareLimit, growth, false, growth))
+        return new Response(null, {
+          status: 429,
+          headers: { "retry-after": String(Math.ceil(((day + 1) * DAY - Date.now()) / 1000)) },
+        })
+    }
+    if (held) this.sql.exec("UPDATE leases SET bytes=max(0,bytes-?) WHERE day=?", held, prevUntil)
+    if (bytes)
+      this.sql.exec(
+        "INSERT INTO leases VALUES(?,?) ON CONFLICT(day) DO UPDATE SET bytes=bytes+excluded.bytes",
+        until,
+        bytes,
+      )
+    if (growth > 0 && share) this.share(`bytes/${share}`, day, shareLimit, growth, true, growth)
+    return new Response(null, { status: 204 })
+  }
 
   // Per-source credits, reserved in SQLite before use exactly like the pools.
   // Eviction can waste a partial block but never grants the same credit twice.
@@ -119,6 +196,10 @@ export class Budget {
     this.sql.exec(
       "CREATE TABLE IF NOT EXISTS shares (key TEXT PRIMARY KEY, day INTEGER, n INTEGER)",
     )
+    this.sql.exec(
+      "CREATE TABLE IF NOT EXISTS meters (kind TEXT PRIMARY KEY, day INTEGER, n INTEGER)",
+    )
+    this.sql.exec("CREATE TABLE IF NOT EXISTS leases (day INTEGER PRIMARY KEY, bytes INTEGER)")
   }
 
   async fetch(request: Request) {
@@ -141,6 +222,7 @@ export class Budget {
         this.httpCredits = 0
         this.archiveCredits = { uploads: 0, activations: 0 }
         this.credits = { calls: 0, seconds: 0 }
+        this.rowsCredits = 0
         this.shareCredits.clear()
       }
       return new Response(null, { status: 204 })
@@ -177,8 +259,8 @@ export class Budget {
         percent: this.percent,
         dirty,
         sampled: now,
-        httpRemaining: Math.max(0, 300 * this.percent - used),
-        httpLimit: 300 * this.percent,
+        httpRemaining: Math.max(0, (HTTP_CALLS * this.percent) / 100 - used),
+        httpLimit: (HTTP_CALLS * this.percent) / 100,
         tcpSeconds: 16 * Math.floor((this.seconds * this.percent) / 100),
         tcpLimit: 16 * Math.floor((TCP_CALLS * this.percent) / 100),
       })
@@ -187,8 +269,8 @@ export class Budget {
     if (path === "/archive" || path === "/activate") {
       const kind = path === "/archive" ? "uploads" : "activations"
       const limit = EXTENDED[kind]
-      // 16 shards x 1800 grants x 31 days leaves 107,200 PUTs for
-      // other account traffic. Persist blocks before issuing permits.
+      // 16 shards x 900 grants x 31 days stays well inside the 1M free R2 PUTs.
+      // Persist blocks before issuing permits.
       if (this.percent <= 10) return new Response(null, { status: 429 })
       if (this.archiveDay !== day) {
         this.archiveDay = day
@@ -222,13 +304,23 @@ export class Budget {
           ...(global ? { "closed-until": String(until) } : {}),
         },
       })
+    const share = request.headers.get("share")
+    if (path.startsWith("/lease/")) return this.lease(day, path, share) ?? deny(now + 60000)
     if ((this.percent === 0 && path !== "/control") || (source && this.percent <= 10))
       return deny(now + 60000)
-    const share = request.headers.get("share")
     const denyShare = () => {
       const response = deny((day + 1) * DAY)
       response.headers.set("share-until", String((day + 1) * DAY))
       return response
+    }
+    const rows = /^\/rows\/([1-9]\d{0,3})$/.exec(path)
+    if (rows) {
+      const count = Number(rows[1])
+      const limit = Math.floor((ROWS * this.percent) / 100 / SHARE)
+      if (share && !this.share(`rows/${share}`, day, limit, count, false, 512)) return denyShare()
+      if (!this.rows(day, count)) return deny((day + 1) * DAY)
+      if (share) this.share(`rows/${share}`, day, limit, count, true, 512)
+      return accepted()
     }
     if (
       path === "/tcp" ||
@@ -253,7 +345,8 @@ export class Budget {
       this.httpDay = day
       this.httpCredits = 0
     }
-    const shareLimit = (300 * this.percent) / SHARE + (path === "/control" ? CONTROL_HEADROOM : 0)
+    const shareLimit =
+      (HTTP_CALLS * this.percent) / 100 / SHARE + (path === "/control" ? CONTROL_HEADROOM : 0)
     const key = `http/${share}`
     if (share && !this.share(key, day, shareLimit, 1, false)) return denyShare()
     const admit = () => {
@@ -268,9 +361,9 @@ export class Budget {
       .exec<{ calls: number; creates: number }>("SELECT calls,creates FROM quota WHERE day=?", day)
       .toArray()[0]
     if (!row) this.sql.exec("DELETE FROM quota")
-    if (row && row.calls >= 30000 && !this.httpCredits) return deny((day + 1) * DAY, true)
+    if (row && row.calls >= HTTP_CALLS && !this.httpCredits) return deny((day + 1) * DAY, true)
     // Keep administrative cleanup available up to the original global ceiling.
-    const cap = 300 * this.percent
+    const cap = (HTTP_CALLS * this.percent) / 100
     if (path !== "/control" && row && row.calls >= cap)
       return deny(Math.min((day + 1) * DAY, now + 60000))
     if (source) {

@@ -1,6 +1,7 @@
 import type { DurableObjectState } from "@cloudflare/workers-types"
 import { readDurableJournal } from "@crvouga/mockingbird-core"
 import { type Archive, COLD_AFTER } from "./archive.js"
+import { JOURNAL_ROWS, rowsFor } from "./meter.js"
 import { bytes, documents, MAX_STATE, readState } from "./state.js"
 
 function fields(value: unknown, names: string[]) {
@@ -52,7 +53,10 @@ const encode = (data: Uint8Array) => {
 }
 // The native wire server waits for durable.write before acknowledging a commit.
 // Use the fleet's native Postgres envelope, chunk table, integrity index and budget.
-export async function openPostgres(ctx: DurableObjectState, archive?: Archive) {
+// Reserve hosting capacity for a commit before writing it. Throws with ENOSPC
+// (53100 disk_full to the client) when the daily or storage ceiling is reached.
+export type Charge = (totalBytes: number, rows: number) => Promise<void>
+export async function openPostgres(ctx: DurableObjectState, archive?: Archive, charge?: Charge) {
   const { createWireServer } = await import("@crvouga/mockingbird-service-postgres/transport")
   const { storage } = ctx
   const blobs = documents(storage)
@@ -141,6 +145,9 @@ export async function openPostgres(ctx: DurableObjectState, archive?: Archive) {
           throw Object.assign(Error("Fleet storage full"), { code: "ENOSPC" })
         const hash = await digest(data as Uint8Array<ArrayBuffer>)
         if (closed) throw Error("Fleet reset")
+        const before = index()
+        await charge?.(bytes(before) - (before.sizes[key] ?? 0) + data.length, rowsFor(data.length))
+        if (closed) throw Error("Fleet reset")
         if (archivedAtOpen) await storage.setAlarm(Date.now() + COLD_AFTER)
         if (closed) throw Error("Fleet reset")
         storage.transactionSync(() => {
@@ -172,6 +179,8 @@ export async function openPostgres(ctx: DurableObjectState, archive?: Archive) {
         if (name !== "postgres" || !part) return false
         if (!previous) throw Error("Missing checkpoint")
         const hash = await extend(previous, frame)
+        if (closed) throw Error("Fleet reset")
+        await charge?.(bytes(index()) + frame.length, JOURNAL_ROWS)
         if (closed) throw Error("Fleet reset")
         const combine = tail > 0 && tail + frame.length <= 16384
         const ok = storage.transactionSync(() => {
