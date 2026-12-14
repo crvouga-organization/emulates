@@ -1,5 +1,5 @@
 /*! Adapted from vercel-labs/emulate (Apache-2.0), modified for Mockingbird. See port.json, LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
-import type { RouteContext, AuthUser } from "../../core/index.js";
+import type { RouteContext, AuthUser, Handler, AppEnv } from "../../core/index.js";
 import { ApiError, forbidden, parseJsonBody, parsePagination, setLinkHeader, unauthorized } from "../../core/index.js";
 import { getGitHubStore } from "../store.js";
 import type { GitHubStore } from "../store.js";
@@ -13,10 +13,10 @@ import type {
   GitHubWorkflow,
   GitHubWorkflowRun,
 } from "../entities.js";
-import { formatRepo, formatUser, generateNodeId, generateSha, lookupRepo, timestamp } from "../helpers.js";
+import { formatRepo, formatUser, generateNodeId, lookupRepo, timestamp } from "../helpers.js";
 import {
-  assertAuthenticatedActor,
   assertRepoAdmin,
+  assertAutomationWrite,
   assertRepoPermission,
   getActorUser,
   notFoundResponse,
@@ -79,7 +79,9 @@ function resolveRefToBranchAndSha(gh: GitHubStore, repo: GitHubRepo, ref: string
   const name = ref.replace(/^refs\/heads\//, "").replace(/^refs\/tags\//, "");
   const branch = gh.branches.findBy("repo_id", repo.id).find((b) => b.name === name);
   if (branch) return { branch: branch.name, sha: branch.sha };
-  return { branch: name, sha: generateSha() };
+  const tag = gh.refs.findBy("repo_id", repo.id).find((row) => row.ref === `refs/tags/${name}`);
+  if (tag) return {branch:name, sha:tag.sha};
+  throw new ApiError(422, "No ref found for: " + ref);
 }
 
 function nextRunNumber(gh: GitHubStore, workflowId: number, repoId: number): number {
@@ -115,30 +117,15 @@ function deleteArtifactsForRun(gh: GitHubStore, runId: number) {
   }
 }
 
-function seedStubJobs(gh: GitHubStore, repo: GitHubRepo, run: GitHubWorkflowRun) {
-  const job = gh.jobs.insert({
-    node_id: "",
-    repo_id: repo.id,
-    run_id: run.id,
-    name: "build",
-    status: run.status === "completed" ? "completed" : "in_progress",
-    conclusion: run.status === "completed" ? run.conclusion : null,
-    started_at: run.run_started_at,
-    completed_at: run.status === "completed" ? run.updated_at : null,
-    runner_id: 1,
-    runner_name: "Hosted Agent",
-    steps: [
-      {
-        name: "Set up job",
-        status: run.status === "completed" ? "completed" : "in_progress",
-        conclusion: run.status === "completed" ? run.conclusion : null,
-        number: 1,
-        started_at: run.run_started_at,
-        completed_at: run.status === "completed" ? run.updated_at : null,
-      },
-    ],
-  } as Omit<GitHubJob, "id" | "created_at" | "updated_at">);
-  gh.jobs.update(job.id, { node_id: generateNodeId("Job", job.id) });
+function queueJobs(gh: GitHubStore, run: GitHubWorkflowRun, jobs: GitHubWorkflow["jobs"] = []) {
+  for (const {name} of jobs) {
+    const job = gh.jobs.insert({
+      node_id: "", repo_id: run.repo_id, run_id: run.id, run_attempt: run.run_attempt, name,
+      status: "queued", conclusion: null, started_at: null, completed_at: null,
+      runner_id: null, runner_name: null, steps: [],
+    });
+    gh.jobs.update(job.id, { node_id: generateNodeId("Job", job.id) });
+  }
 }
 
 function formatWorkflow(w: GitHubWorkflow, repo: GitHubRepo, gh: GitHubStore, baseUrl: string) {
@@ -191,7 +178,7 @@ function formatWorkflowRun(run: GitHubWorkflowRun, repo: GitHubRepo, gh: GitHubS
     repository: formatRepo(repo, gh, baseUrl),
     head_commit: {
       id: run.head_sha,
-      tree_id: generateSha(),
+      tree_id: gh.commits.findBy("repo_id", repo.id).find((commit) => commit.sha === run.head_sha)?.tree_sha ?? "0".repeat(40),
       message: "Workflow run",
       timestamp: run.created_at,
       author: actor
@@ -208,6 +195,7 @@ function formatJob(job: GitHubJob, repo: GitHubRepo, gh: GitHubStore, baseUrl: s
   return {
     id: job.id,
     run_id: job.run_id,
+    run_attempt: job.run_attempt,
     workflow_name: run?.name ?? "workflow",
     head_branch: run?.head_branch ?? "",
     run_url: `${repoUrl}/actions/runs/${job.run_id}`,
@@ -261,9 +249,9 @@ function formatArtifact(a: GitHubArtifact, repo: GitHubRepo, gh: GitHubStore, ba
 function filterRuns(
   gh: GitHubStore,
   runs: GitHubWorkflowRun[],
-  q: { actor?: string; branch?: string; event?: string; status?: string },
+  q: { head_sha?: string; actor?: string; branch?: string; event?: string; status?: string },
 ) {
-  let out = runs;
+  let out = q.head_sha ? runs.filter((run) => run.head_sha === q.head_sha) : runs;
   if (q.actor) {
     const u = gh.users.findOneBy("login", q.actor);
     out = u ? out.filter((r) => r.actor_id === u.id) : [];
@@ -337,8 +325,7 @@ export function actionsRoutes({ app, store, webhooks, baseUrl }: RouteContext): 
     const repo = lookupRepo(gh, owner, repoName);
     if (!repo) throw notFoundResponse();
     const authUser = c.get("authUser");
-    assertRepoPermission(gh, authUser, repo, "actions", "write");
-    const actor = assertAuthenticatedActor(gh, authUser);
+    const actor = assertAutomationWrite(gh, authUser, repo, "actions");
     const w = resolveWorkflow(gh, repo.id, c.req.param("workflow_id")!);
     if (!w) throw notFoundResponse();
     if (w.state !== "active") {
@@ -366,7 +353,7 @@ export function actionsRoutes({ app, store, webhooks, baseUrl }: RouteContext): 
     } as Omit<GitHubWorkflowRun, "id" | "created_at" | "updated_at">);
     gh.workflowRuns.update(run.id, { node_id: generateNodeId("WorkflowRun", run.id) });
     const created = gh.workflowRuns.get(run.id)!;
-    seedStubJobs(gh, repo, created);
+    queueJobs(gh, created, w.jobs);
     const ownerLogin = ownerLoginOf(gh, repo);
     void webhooks.dispatch(
       "workflow_dispatch",
@@ -392,7 +379,16 @@ export function actionsRoutes({ app, store, webhooks, baseUrl }: RouteContext): 
       ownerLogin,
       repo.name,
     );
-    return c.body(null, 204);
+    // Legacy installations can seed a workflow without a job script. Keep their
+    // empty dispatch response unless run details were explicitly requested.
+    if (!w.jobs && body.return_run_details !== true && c.req.header("x-github-api-version") !== "2026-03-10") {
+      return c.body(null, 204);
+    }
+    return c.json({
+      workflow_run_id: created.id,
+      run_url: `${baseUrl}/repos/${repo.full_name}/actions/runs/${created.id}`,
+      html_url: `${baseUrl}/${repo.full_name}/actions/runs/${created.id}`,
+    });
   });
 
   app.get("/repos/:owner/:repo/actions/runs", (c) => {
@@ -407,7 +403,7 @@ export function actionsRoutes({ app, store, webhooks, baseUrl }: RouteContext): 
     const event = c.req.query("event") ?? undefined;
     const status = c.req.query("status") ?? undefined;
     const all = gh.workflowRuns.findBy("repo_id", repo.id);
-    const filtered = filterRuns(gh, all, { actor, branch, event, status });
+    const filtered = filterRuns(gh, all, { actor, branch, event, status, head_sha: c.req.query("head_sha") });
     const total = filtered.length;
     const slice = filtered.slice((page - 1) * per_page, (page - 1) * per_page + per_page);
     setLinkHeader(c, total, page, per_page);
@@ -443,7 +439,7 @@ export function actionsRoutes({ app, store, webhooks, baseUrl }: RouteContext): 
     const event = c.req.query("event") ?? undefined;
     const status = c.req.query("status") ?? undefined;
     const all = gh.workflowRuns.findBy("repo_id", repo.id).filter((r) => r.workflow_id === w.id);
-    const filtered = filterRuns(gh, all, { actor, branch, event, status });
+    const filtered = filterRuns(gh, all, { actor, branch, event, status, head_sha: c.req.query("head_sha") });
     const total = filtered.length;
     const slice = filtered.slice((page - 1) * per_page, (page - 1) * per_page + per_page);
     setLinkHeader(c, total, page, per_page);
@@ -480,37 +476,29 @@ export function actionsRoutes({ app, store, webhooks, baseUrl }: RouteContext): 
     return c.body(null, 202);
   });
 
-  app.post("/repos/:owner/:repo/actions/runs/:run_id/rerun", (c) => {
-    const owner = c.req.param("owner")!;
-    const repoName = c.req.param("repo")!;
-    const repo = lookupRepo(gh, owner, repoName);
+  const rerun = (failedOnly: boolean): Handler<AppEnv> => (c) => {
+    const repo = lookupRepo(gh, c.req.param("owner")!, c.req.param("repo")!);
     if (!repo) throw notFoundResponse();
-    assertRepoPermission(gh, c.get("authUser"), repo, "actions", "write");
-    const runId = parseInt(c.req.param("run_id")!, 10);
-    const parent = gh.workflowRuns.get(runId);
+    assertAutomationWrite(gh, c.get("authUser"), repo, "actions");
+    const parent = gh.workflowRuns.get(Number(c.req.param("run_id")));
     if (!parent || parent.repo_id !== repo.id) throw notFoundResponse();
     const wf = gh.workflows.get(parent.workflow_id);
     if (!wf) throw notFoundResponse();
-    const now = timestamp(store.now);
-    const runNumber = nextRunNumber(gh, wf.id, repo.id);
-    const run = gh.workflowRuns.insert({
-      node_id: "",
-      repo_id: repo.id,
-      workflow_id: wf.id,
-      name: parent.name,
-      head_branch: parent.head_branch,
-      head_sha: parent.head_sha,
-      run_number: runNumber,
-      event: parent.event,
-      status: "queued",
-      conclusion: null,
-      actor_id: parent.actor_id,
-      run_attempt: parent.run_attempt + 1,
-      run_started_at: now,
-    } as Omit<GitHubWorkflowRun, "id" | "created_at" | "updated_at">);
-    gh.workflowRuns.update(run.id, { node_id: generateNodeId("WorkflowRun", run.id) });
-    const created = gh.workflowRuns.get(run.id)!;
-    seedStubJobs(gh, repo, created);
+    if (parent.status !== "completed") throw new ApiError(403, "Run is not complete");
+    let jobs = wf.jobs ?? [];
+    if (failedOnly) {
+      const retry = new Set(gh.jobs.findBy("run_id", parent.id)
+        .filter((job) => job.run_attempt === parent.run_attempt && job.conclusion === "failure")
+        .map((job) => job.name));
+      if (!retry.size) throw new ApiError(403, "No failed jobs");
+      // Fixture jobs are in dependency order, including transitive dependents.
+      for (const job of jobs) if (job.needs.some((name) => retry.has(name))) retry.add(job.name);
+      jobs = jobs.filter((job) => retry.has(job.name));
+    }
+    const created = gh.workflowRuns.update(parent.id, {
+      status: "queued", conclusion: null, run_attempt: parent.run_attempt + 1, run_started_at: timestamp(store.now),
+    })!;
+    queueJobs(gh, created, jobs);
     const ownerLogin = ownerLoginOf(gh, repo);
     const actor = gh.users.get(created.actor_id);
     void webhooks.dispatch(
@@ -524,8 +512,10 @@ export function actionsRoutes({ app, store, webhooks, baseUrl }: RouteContext): 
       ownerLogin,
       repo.name,
     );
-    return c.json(formatWorkflowRun(created, repo, gh, baseUrl), 201);
-  });
+    return c.json({}, 201);
+  };
+  app.post("/repos/:owner/:repo/actions/runs/:run_id/rerun", rerun(false));
+  app.post("/repos/:owner/:repo/actions/runs/:run_id/rerun-failed-jobs", rerun(true));
 
   app.delete("/repos/:owner/:repo/actions/runs/:run_id", (c) => {
     const owner = c.req.param("owner")!;
@@ -565,7 +555,7 @@ export function actionsRoutes({ app, store, webhooks, baseUrl }: RouteContext): 
     const runId = parseInt(c.req.param("run_id")!, 10);
     const run = gh.workflowRuns.get(runId);
     if (!run || run.repo_id !== repo.id) throw notFoundResponse();
-    const jobs = gh.jobs.findBy("run_id", runId).filter((j) => j.repo_id === repo.id);
+    const jobs = gh.jobs.findBy("run_id", runId).filter((j) => j.repo_id === repo.id && (c.req.query("filter") === "all" || j.run_attempt === run.run_attempt));
     return c.json({
       total_count: jobs.length,
       jobs: jobs.map((j) => formatJob(j, repo, gh, baseUrl)),

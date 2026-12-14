@@ -581,6 +581,30 @@
         "fast-check": "4.9.0",
       },
     },
+    "packages/service/anthropic": {
+      "name": "@crvouga/mockingbird-service-anthropic",
+      "version": "0.0.0-development",
+      "bin": {
+        "mockingbird-anthropic": "./dist/cli.js",
+      },
+      "dependencies": {
+        "@crvouga/mockingbird-runtime": "workspace:*",
+        "@crvouga/mockingbird-service-sqlite": "workspace:*",
+      },
+      "devDependencies": {
+        "@crvouga/mockingbird-adapter-node": "workspace:*",
+        "@crvouga/mockingbird-core": "workspace:*",
+        "@crvouga/mockingbird-credentials": "workspace:*",
+        "@crvouga/mockingbird-openapi": "workspace:*",
+        "@crvouga/mockingbird-openapi-codegen": "workspace:*",
+        "@crvouga/mockingbird-openapi-metadata": "workspace:*",
+        "@crvouga/mockingbird-parity": "workspace:*",
+        "@crvouga/mockingbird-service": "workspace:*",
+        "@crvouga/mockingbird-sqlite": "workspace:*",
+        "@crvouga/mockingbird-testing": "workspace:*",
+        "fast-check": "4.9.0",
+      },
+    },
     "packages/service/apigateway": {
       "name": "@crvouga/mockingbird-service-apigateway",
       "version": "0.0.0-development",
@@ -1052,6 +1076,7 @@
         "@crvouga/mockingbird-service-acm": "workspace:*",
         "@crvouga/mockingbird-service-aha": "workspace:*",
         "@crvouga/mockingbird-service-airtable": "workspace:*",
+        "@crvouga/mockingbird-service-anthropic": "workspace:*",
         "@crvouga/mockingbird-service-apigateway": "workspace:*",
         "@crvouga/mockingbird-service-app-store-connect": "workspace:*",
         "@crvouga/mockingbird-service-apple": "workspace:*",
@@ -1083,6 +1108,8 @@
         "@crvouga/mockingbird-service-elevenlabs": "workspace:*",
         "@crvouga/mockingbird-service-emqx": "workspace:*",
         "@crvouga/mockingbird-service-eventbridge": "workspace:*",
+        "@crvouga/mockingbird-service-expo-push": "workspace:*",
+        "@crvouga/mockingbird-service-fal": "workspace:*",
         "@crvouga/mockingbird-service-fcm": "workspace:*",
         "@crvouga/mockingbird-service-firehose": "workspace:*",
         "@crvouga/mockingbird-service-firstpromoter": "workspace:*",
@@ -1099,6 +1126,8 @@
         "@crvouga/mockingbird-service-google-maps": "workspace:*",
         "@crvouga/mockingbird-service-healthie": "workspace:*",
         "@crvouga/mockingbird-service-hermes": "workspace:*",
+        "@crvouga/mockingbird-service-higgsfield": "workspace:*",
+        "@crvouga/mockingbird-service-hugging-face": "workspace:*",
         "@crvouga/mockingbird-service-iam": "workspace:*",
         "@crvouga/mockingbird-service-infisical": "workspace:*",
         "@crvouga/mockingbird-service-intercom": "workspace:*",
@@ -1108,6 +1137,7 @@
         "@crvouga/mockingbird-service-klaviyo": "workspace:*",
         "@crvouga/mockingbird-service-kms": "workspace:*",
         "@crvouga/mockingbird-service-lambda": "workspace:*",
+        "@crvouga/mockingbird-service-langfuse": "workspace:*",
         "@crvouga/mockingbird-service-lifefile": "workspace:*",
         "@crvouga/mockingbird-service-lifefile-v2": "workspace:*",
         "@crvouga/mockingbird-service-linear": "workspace:*",
@@ -1527,6 +1557,54 @@
       },
       "devDependencies": {
         "@aws-sdk/client-eventbridge": "3.1132.0",
+        "@crvouga/mockingbird-adapter-node": "workspace:*",
+        "@crvouga/mockingbird-core": "workspace:*",
+        "@crvouga/mockingbird-credentials": "workspace:*",
+        "@crvouga/mockingbird-openapi": "workspace:*",
+        "@crvouga/mockingbird-openapi-codegen": "workspace:*",
+        "@crvouga/mockingbird-openapi-metadata": "workspace:*",
+        "@crvouga/mockingbird-parity": "workspace:*",
+        "@crvouga/mockingbird-service": "workspace:*",
+        "@crvouga/mockingbird-sqlite": "workspace:*",
+        "@crvouga/mockingbird-testing": "workspace:*",
+        "fast-check": "4.9.0",
+      },
+    },
+    "packages/service/expo-push": {
+      "name": "@crvouga/mockingbird-service-expo-push",
+      "version": "0.0.0-development",
+      "bin": {
+        "mockingbird-expo-push": "./dist/cli.js",
+      },
+      "dependencies": {
+        "@crvouga/mockingbird-runtime": "workspace:*",
+        "@crvouga/mockingbird-service-sqlite": "workspace:*",
+      },
+      "devDependencies": {
+        "@crvouga/mockingbird-adapter-node": "workspace:*",
+        "@crvouga/mockingbird-core": "workspace:*",
+        "@crvouga/mockingbird-credentials": "workspace:*",
+        "@crvouga/mockingbird-openapi": "workspace:*",
+        "@crvouga/mockingbird-openapi-codegen": "workspace:*",
+        "@crvouga/mockingbird-openapi-metadata": "workspace:*",
+        "@crvouga/mockingbird-parity": "workspace:*",
+        "@crvouga/mockingbird-service": "workspace:*",
+        "@crvouga/mockingbird-sqlite": "workspace:*",
+        "@crvouga/mockingbird-testing": "workspace:*",
+        "fast-check": "4.9.0",
+      },
+    },
+    "packages/service/fal": {
+      "name": "@crvouga/mockingbird-service-fal",
+      "version": "0.0.0-development",
+      "bin": {
+        "mockingbird-fal": "./dist/cli.js",
+      },
+      "dependencies": {
+        "@crvouga/mockingbird-runtime": "workspace:*",
+        "@crvouga/mockingbird-service-sqlite": "workspace:*",
+      },
+      "devDependencies": {
         "@crvouga/mockingbird-adapter-node": "workspace:*",
         "@crvouga/mockingbird-core": "workspace:*",
         "@crvouga/mockingbird-credentials": "workspace:*",
@@ -1989,6 +2067,54 @@
         "@crvouga/mockingbird-testing": "workspace:*",
       },
     },
+    "packages/service/higgsfield": {
+      "name": "@crvouga/mockingbird-service-higgsfield",
+      "version": "0.0.0-development",
+      "bin": {
+        "mockingbird-higgsfield": "./dist/cli.js",
+      },
+      "dependencies": {
+        "@crvouga/mockingbird-runtime": "workspace:*",
+        "@crvouga/mockingbird-service-sqlite": "workspace:*",
+      },
+      "devDependencies": {
+        "@crvouga/mockingbird-adapter-node": "workspace:*",
+        "@crvouga/mockingbird-core": "workspace:*",
+        "@crvouga/mockingbird-credentials": "workspace:*",
+        "@crvouga/mockingbird-openapi": "workspace:*",
+        "@crvouga/mockingbird-openapi-codegen": "workspace:*",
+        "@crvouga/mockingbird-openapi-metadata": "workspace:*",
+        "@crvouga/mockingbird-parity": "workspace:*",
+        "@crvouga/mockingbird-service": "workspace:*",
+        "@crvouga/mockingbird-sqlite": "workspace:*",
+        "@crvouga/mockingbird-testing": "workspace:*",
+        "fast-check": "4.9.0",
+      },
+    },
+    "packages/service/hugging-face": {
+      "name": "@crvouga/mockingbird-service-hugging-face",
+      "version": "0.0.0-development",
+      "bin": {
+        "mockingbird-hugging-face": "./dist/cli.js",
+      },
+      "dependencies": {
+        "@crvouga/mockingbird-runtime": "workspace:*",
+        "@crvouga/mockingbird-service-sqlite": "workspace:*",
+      },
+      "devDependencies": {
+        "@crvouga/mockingbird-adapter-node": "workspace:*",
+        "@crvouga/mockingbird-core": "workspace:*",
+        "@crvouga/mockingbird-credentials": "workspace:*",
+        "@crvouga/mockingbird-openapi": "workspace:*",
+        "@crvouga/mockingbird-openapi-codegen": "workspace:*",
+        "@crvouga/mockingbird-openapi-metadata": "workspace:*",
+        "@crvouga/mockingbird-parity": "workspace:*",
+        "@crvouga/mockingbird-service": "workspace:*",
+        "@crvouga/mockingbird-sqlite": "workspace:*",
+        "@crvouga/mockingbird-testing": "workspace:*",
+        "fast-check": "4.9.0",
+      },
+    },
     "packages/service/iam": {
       "name": "@crvouga/mockingbird-service-iam",
       "version": "0.0.0-development",
@@ -2208,6 +2334,30 @@
       "devDependencies": {
         "@crvouga/mockingbird-adapter-node": "workspace:*",
         "@crvouga/mockingbird-core": "workspace:*",
+        "@crvouga/mockingbird-openapi": "workspace:*",
+        "@crvouga/mockingbird-openapi-codegen": "workspace:*",
+        "@crvouga/mockingbird-openapi-metadata": "workspace:*",
+        "@crvouga/mockingbird-parity": "workspace:*",
+        "@crvouga/mockingbird-service": "workspace:*",
+        "@crvouga/mockingbird-sqlite": "workspace:*",
+        "@crvouga/mockingbird-testing": "workspace:*",
+        "fast-check": "4.9.0",
+      },
+    },
+    "packages/service/langfuse": {
+      "name": "@crvouga/mockingbird-service-langfuse",
+      "version": "0.0.0-development",
+      "bin": {
+        "mockingbird-langfuse": "./dist/cli.js",
+      },
+      "dependencies": {
+        "@crvouga/mockingbird-runtime": "workspace:*",
+        "@crvouga/mockingbird-service-sqlite": "workspace:*",
+      },
+      "devDependencies": {
+        "@crvouga/mockingbird-adapter-node": "workspace:*",
+        "@crvouga/mockingbird-core": "workspace:*",
+        "@crvouga/mockingbird-credentials": "workspace:*",
         "@crvouga/mockingbird-openapi": "workspace:*",
         "@crvouga/mockingbird-openapi-codegen": "workspace:*",
         "@crvouga/mockingbird-openapi-metadata": "workspace:*",
@@ -4275,6 +4425,7 @@
         "@crvouga/mockingbird-service-acm": "workspace:*",
         "@crvouga/mockingbird-service-aha": "workspace:*",
         "@crvouga/mockingbird-service-airtable": "workspace:*",
+        "@crvouga/mockingbird-service-anthropic": "workspace:*",
         "@crvouga/mockingbird-service-apigateway": "workspace:*",
         "@crvouga/mockingbird-service-app-store-connect": "workspace:*",
         "@crvouga/mockingbird-service-aws-iot": "workspace:*",
@@ -4303,6 +4454,8 @@
         "@crvouga/mockingbird-service-elevenlabs": "workspace:*",
         "@crvouga/mockingbird-service-emqx": "workspace:*",
         "@crvouga/mockingbird-service-eventbridge": "workspace:*",
+        "@crvouga/mockingbird-service-expo-push": "workspace:*",
+        "@crvouga/mockingbird-service-fal": "workspace:*",
         "@crvouga/mockingbird-service-fcm": "workspace:*",
         "@crvouga/mockingbird-service-firehose": "workspace:*",
         "@crvouga/mockingbird-service-firstpromoter": "workspace:*",
@@ -4316,6 +4469,8 @@
         "@crvouga/mockingbird-service-google-maps": "workspace:*",
         "@crvouga/mockingbird-service-healthie": "workspace:*",
         "@crvouga/mockingbird-service-hermes": "workspace:*",
+        "@crvouga/mockingbird-service-higgsfield": "workspace:*",
+        "@crvouga/mockingbird-service-hugging-face": "workspace:*",
         "@crvouga/mockingbird-service-iam": "workspace:*",
         "@crvouga/mockingbird-service-infisical": "workspace:*",
         "@crvouga/mockingbird-service-intercom": "workspace:*",
@@ -4325,6 +4480,7 @@
         "@crvouga/mockingbird-service-klaviyo": "workspace:*",
         "@crvouga/mockingbird-service-kms": "workspace:*",
         "@crvouga/mockingbird-service-lambda": "workspace:*",
+        "@crvouga/mockingbird-service-langfuse": "workspace:*",
         "@crvouga/mockingbird-service-lifefile": "workspace:*",
         "@crvouga/mockingbird-service-lifefile-v2": "workspace:*",
         "@crvouga/mockingbird-service-livekit": "workspace:*",
@@ -4926,6 +5082,8 @@
 
     "@crvouga/mockingbird-service-airtable": ["@crvouga/mockingbird-service-airtable@workspace:packages/service/airtable"],
 
+    "@crvouga/mockingbird-service-anthropic": ["@crvouga/mockingbird-service-anthropic@workspace:packages/service/anthropic"],
+
     "@crvouga/mockingbird-service-apigateway": ["@crvouga/mockingbird-service-apigateway@workspace:packages/service/apigateway"],
 
     "@crvouga/mockingbird-service-app-store-connect": ["@crvouga/mockingbird-service-app-store-connect@workspace:packages/service/app-store-connect"],
@@ -4990,6 +5148,10 @@
 
     "@crvouga/mockingbird-service-eventbridge": ["@crvouga/mockingbird-service-eventbridge@workspace:packages/service/eventbridge"],
 
+    "@crvouga/mockingbird-service-expo-push": ["@crvouga/mockingbird-service-expo-push@workspace:packages/service/expo-push"],
+
+    "@crvouga/mockingbird-service-fal": ["@crvouga/mockingbird-service-fal@workspace:packages/service/fal"],
+
     "@crvouga/mockingbird-service-fcm": ["@crvouga/mockingbird-service-fcm@workspace:packages/service/fcm"],
 
     "@crvouga/mockingbird-service-firehose": ["@crvouga/mockingbird-service-firehose@workspace:packages/service/firehose"],
@@ -5022,6 +5184,10 @@
 
     "@crvouga/mockingbird-service-hermes": ["@crvouga/mockingbird-service-hermes@workspace:packages/service/hermes"],
 
+    "@crvouga/mockingbird-service-higgsfield": ["@crvouga/mockingbird-service-higgsfield@workspace:packages/service/higgsfield"],
+
+    "@crvouga/mockingbird-service-hugging-face": ["@crvouga/mockingbird-service-hugging-face@workspace:packages/service/hugging-face"],
+
     "@crvouga/mockingbird-service-iam": ["@crvouga/mockingbird-service-iam@workspace:packages/service/iam"],
 
     "@crvouga/mockingbird-service-infisical": ["@crvouga/mockingbird-service-infisical@workspace:packages/service/infisical"],
@@ -5039,6 +5205,8 @@
     "@crvouga/mockingbird-service-kms": ["@crvouga/mockingbird-service-kms@workspace:packages/service/kms"],
 
     "@crvouga/mockingbird-service-lambda": ["@crvouga/mockingbird-service-lambda@workspace:packages/service/lambda"],
+
+    "@crvouga/mockingbird-service-langfuse": ["@crvouga/mockingbird-service-langfuse@workspace:packages/service/langfuse"],
 
     "@crvouga/mockingbird-service-lifefile": ["@crvouga/mockingbird-service-lifefile@workspace:packages/service/lifefile"],
 

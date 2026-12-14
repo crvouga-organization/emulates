@@ -29,7 +29,7 @@ import {
   lookupRepo,
   timestamp,
 } from "../helpers.js";
-import { findOrCreateCommit } from "../git-helpers.js";
+import { findOrCreateCommit, pullCommitShas } from "../git-helpers.js";
 
 function findPull(gh: GitHubStore, repoId: number, pullNumber: number): GitHubPullRequest | undefined {
   return gh.pullRequests.findBy("repo_id", repoId).find((p) => p.number === pullNumber);
@@ -133,18 +133,8 @@ function countCommitsBetween(gh: GitHubStore, repo: GitHubRepo, headSha: string,
 }
 
 function walkCommitsToBase(gh: GitHubStore, repo: GitHubRepo, headSha: string, baseSha: string): GitHubCommit[] {
-  const out: GitHubCommit[] = [];
-  const seen = new Set<string>();
-  let cur: string | undefined = headSha;
-  while (cur && !seen.has(cur)) {
-    seen.add(cur);
-    const commit = gh.commits.findBy("repo_id", repo.id).find((c) => c.sha === cur);
-    if (!commit) break;
-    out.push(commit);
-    if (cur === baseSha) break;
-    cur = commit.parent_shas[0];
-  }
-  return out.reverse();
+  const commits = new Map(gh.commits.findBy("repo_id", repo.id).map((commit) => [commit.sha, commit]));
+  return pullCommitShas(headSha, baseSha, (sha) => commits.get(sha)?.parent_shas).map((sha) => commits.get(sha)!);
 }
 
 function insertCommit(
@@ -612,6 +602,15 @@ export function pullsRoutes({ app, store, webhooks, baseUrl }: RouteContext): vo
     return c.json(prFmt);
   });
 
+  app.get("/repos/:owner/:repo/pulls/:pull_number/merge", (c) => {
+    const repo = lookupRepo(gh, c.req.param("owner")!, c.req.param("repo")!);
+    if (!repo) throw notFoundResponse();
+    assertRepoPermission(gh, c.get("authUser"), repo, "pull_requests");
+    const pr = findPull(gh, repo.id, Number(c.req.param("pull_number")));
+    if (!pr?.merged) throw notFoundResponse();
+    return c.body(null, 204);
+  });
+
   app.put("/repos/:owner/:repo/pulls/:pull_number/merge", async (c) => {
     const owner = c.req.param("owner")!;
     const repoName = c.req.param("repo")!;
@@ -633,7 +632,7 @@ export function pullsRoutes({ app, store, webhooks, baseUrl }: RouteContext): vo
 
     const body = await parseJsonBody(c);
     if (typeof body.sha === "string" && body.sha !== pr.head_sha) {
-      throw new ApiError(422, "Head sha is out of date");
+      throw new ApiError(409, "Head sha is out of date");
     }
 
     const mergeMethod = body.merge_method === "squash" || body.merge_method === "rebase" ? body.merge_method : "merge";
@@ -755,7 +754,7 @@ export function pullsRoutes({ app, store, webhooks, baseUrl }: RouteContext): vo
     const headRepo = gh.repos.get(pr.head_repo_id);
     if (!headRepo) throw notFoundResponse();
 
-    const chain = walkCommitsToBase(gh, headRepo, pr.head_sha, pr.base_sha);
+    const chain = walkCommitsToBase(gh, headRepo, pr.head_sha, pr.base_sha).slice(0, 250);
     const { page, per_page } = parsePagination(c);
     const total = chain.length;
     setLinkHeader(c, total, page, per_page);
@@ -779,26 +778,28 @@ export function pullsRoutes({ app, store, webhooks, baseUrl }: RouteContext): vo
     if (!pr) throw notFoundResponse();
 
     const { page, per_page } = parsePagination(c);
-    const n = pr.changed_files;
-    const stubNames = Array.from({ length: n }, (_, i) => `file${i + 1}.ts`);
-    const total = stubNames.length;
+    const files = gh.commits.findBy("repo_id", pr.head_repo_id).find((row) => row.sha === pr.head_sha)?.files ?? [];
+    const total = files.length;
     setLinkHeader(c, total, page, per_page);
     const start = (page - 1) * per_page;
-    const pageNames = stubNames.slice(start, start + per_page);
+    const pageFiles = files.slice(start, start + per_page);
 
     return c.json(
-      pageNames.map((filename, i) => ({
-        sha: generateSha(),
+      pageFiles.map(({filename, patch}) => {
+        const additions = patch.match(/^\+/gm)?.length ?? 0;
+        const deletions = patch.match(/^-/gm)?.length ?? 0;
+        return {
+        sha: pr.head_sha,
         filename,
         status: "modified",
-        additions: 1,
-        deletions: 0,
-        changes: 1,
+        additions,
+        deletions,
+        changes: additions + deletions,
         blob_url: `${baseUrl}/${repo.full_name}/blob/${pr.head_sha}/${filename}`,
         raw_url: `${baseUrl}/${repo.full_name}/raw/${pr.head_sha}/${filename}`,
         contents_url: `${baseUrl}/repos/${repo.full_name}/contents/${encodeURIComponent(filename)}?ref=${pr.head_ref}`,
-        patch: "",
-      })),
+        patch,
+      }}),
     );
   });
 

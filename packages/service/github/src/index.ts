@@ -12,9 +12,12 @@ import {
   type APIOptions,
   bootSqlite,
   createService,
+  DroppedConnectionError,
   defineOperations,
+  faultEffect,
   forwardRequestContext,
   jsonRes,
+  markMutationAccepted,
   type Service,
 } from "@crvouga/mockingbird-service"
 import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
@@ -24,6 +27,7 @@ import { document } from "./generated/openapi.js"
 import { type NativeOperationId, nativeOperationIds } from "./native-operations.js"
 import { GitHubPulls, pullHandlers } from "./pulls.js"
 import { refHandlers } from "./refs.js"
+import { scenario } from "./scenarios.js"
 
 export type { PullRequest } from "./pulls.js"
 
@@ -128,6 +132,9 @@ export class GitHubAPI implements FetchAPI {
     }
     this.app = new Hono().all("*", (c) => this.fetch(c.req.raw))
   }
+  applyScenario(body: unknown) {
+    return this.sqlite.transaction(() => scenario(this.state, this.expansion, body))
+  }
   fetch(request: Request): Promise<Response> {
     const result = this.tail.then(
       () => this.handleFetch(request),
@@ -155,6 +162,15 @@ export class GitHubAPI implements FetchAPI {
     syncToExpanded(this.state, this.expansion, expanded)
     const raw = await this.expansion.fetch(request)
     if (expanded) syncFromExpanded(this.state, this.expansion)
+    if (request.method === "PUT" && raw.ok && faultEffect(request, "github.accepted_drop")) {
+      const merge = /^\/repos\/[^/]+\/[^/]+\/pulls\/(\d+)\/merge\/?$/.exec(
+        new URL(request.url).pathname,
+      )
+      if (merge?.[1]) {
+        markMutationAccepted(request, { ids: { pullNumber: merge[1] } })
+        throw new DroppedConnectionError()
+      }
+    }
     const response = await this.protocol.finalize(request, raw, this.expansion.store)
     response.headers.set("x-github-api-version-selected", GITHUB_API_VERSION)
     return response

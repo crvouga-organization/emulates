@@ -106,9 +106,9 @@ export const slackCoverageMatrix: SlackCoverageEntry[] = [
   {
     family: "conversations",
     method: "conversations.info",
-    route: "POST /api/conversations.info",
+    route: ["GET /api/conversations.info", "POST /api/conversations.info"],
     status: "supported",
-    testedBy: ["slack.test.ts", "slack-sdk.test.ts"],
+    testedBy: ["slack.interactions.test.ts", "slack.test.ts", "slack-sdk.test.ts"],
     notes: "Returns seeded channel metadata.",
   },
   {
@@ -167,17 +167,17 @@ export const slackCoverageMatrix: SlackCoverageEntry[] = [
   {
     family: "conversations",
     method: "conversations.history",
-    route: "POST /api/conversations.history",
+    route: ["GET /api/conversations.history", "POST /api/conversations.history"],
     status: "partial",
-    testedBy: ["slack.test.ts", "slack-sdk.test.ts"],
+    testedBy: ["slack.interactions.test.ts", "slack.test.ts", "slack-sdk.test.ts"],
     notes: "Returns top level messages for a channel, including rich message fields. Time filtering is future work.",
   },
   {
     family: "conversations",
     method: "conversations.replies",
-    route: "POST /api/conversations.replies",
+    route: ["GET /api/conversations.replies", "POST /api/conversations.replies"],
     status: "partial",
-    testedBy: ["slack.test.ts", "slack-sdk.test.ts"],
+    testedBy: ["slack.interactions.test.ts", "slack.test.ts", "slack-sdk.test.ts"],
     notes: "Returns parent and replies for a thread, including rich message fields.",
   },
   {
@@ -199,9 +199,9 @@ export const slackCoverageMatrix: SlackCoverageEntry[] = [
   {
     family: "conversations",
     method: "conversations.members",
-    route: "POST /api/conversations.members",
+    route: ["GET /api/conversations.members", "POST /api/conversations.members"],
     status: "partial",
-    testedBy: ["slack.test.ts", "slack-sdk.test.ts"],
+    testedBy: ["slack.interactions.test.ts", "slack.test.ts", "slack-sdk.test.ts"],
     notes: "Returns channel member ids with empty next cursor.",
   },
   {
@@ -248,9 +248,9 @@ export const slackCoverageMatrix: SlackCoverageEntry[] = [
   {
     family: "users",
     method: "users.list",
-    route: "POST /api/users.list",
+    route: ["GET /api/users.list", "POST /api/users.list"],
     status: "partial",
-    testedBy: ["slack.test.ts", "slack-sdk.test.ts"],
+    testedBy: ["slack.interactions.test.ts", "slack.test.ts", "slack-sdk.test.ts"],
     notes: "Lists active users with simple cursor pagination.",
   },
   {

@@ -225,6 +225,7 @@ paths:
         incremental sync via syncToken (410 fullSyncRequired when it is no longer valid).'
       x-mockingbird:
         supported: true
+        reason: "Bounded DAILY/WEEKLY expansion, zoned times, attendee and tag filters, and timeRangeEmpty — best guess, not oracle-verified."
         parity:
           enabled: true
           safe: true
@@ -317,6 +318,18 @@ paths:
           - EMR-local-
           - Standup
           - nothing
+      - name: privateExtendedProperty
+        in: query
+        description: Repeat key=value for alternatives within private properties.
+        schema:
+          type: string
+          examples: [tag=A]
+      - name: sharedExtendedProperty
+        in: query
+        description: Repeat key=value for alternatives within shared properties.
+        schema:
+          type: string
+          examples: [group=1]
       - name: showDeleted
         in: query
         required: false
@@ -341,6 +354,7 @@ paths:
       description: Create an event.
       x-mockingbird:
         supported: true
+        reason: "Time and address validation, guest permissions and scripted Meet — best guess, not oracle-verified."
         parity:
           enabled: true
           safe: false
@@ -454,6 +468,7 @@ paths:
       description: Replace an event.
       x-mockingbird:
         supported: true
+        reason: "Time and address validation, guest permissions, If-Match and scripted Meet — best guess, not oracle-verified."
         parity:
           enabled: true
           safe: false
@@ -488,6 +503,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/GoogleError'
+        '412':
+          description: If-Match failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoogleError'
         '429':
           description: Too many requests
           content:
@@ -500,6 +521,64 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/EventInput'
+    patch:
+      operationId: EventsPatch
+      description: Update supplied fields only. Arrays replace, null clears optional fields.
+      x-mockingbird:
+        supported: true
+        reason: "Field clearing, If-Match and scripted Meet — best guess, not oracle-verified."
+        parity:
+          enabled: true
+          safe: false
+      responses:
+        '200':
+          description: Event
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Event'
+        '400':
+          description: Missing or empty time range
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoogleError'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoogleError'
+        '401':
+          description: Missing, invalid or expired access token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoogleError'
+        '403':
+          description: Rate limit, disabled API or insufficient scopes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoogleError'
+        '412':
+          description: If-Match failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoogleError'
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoogleError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
     delete:
       operationId: EventsDelete
       description: Delete an event (it stays visible as cancelled to incremental sync).
@@ -511,6 +590,12 @@ paths:
       responses:
         '204':
           description: Deleted
+        '412':
+          description: If-Match failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GoogleError'
         '404':
           description: Not found
           content:
@@ -899,6 +984,15 @@ components:
           - confirmed
           - tentative
           - cancelled
+        guestsCanModify:
+          type: boolean
+          default: false
+        guestsCanInviteOthers:
+          type: boolean
+          default: true
+        guestsCanSeeOtherGuests:
+          type: boolean
+          default: true
         start:
           type: object
           properties:

@@ -3,6 +3,7 @@ import {
   type Clock,
   createRuntime as createServiceRuntime,
   type FaultPreset,
+  HttpError,
   type MockControls,
   type RequestLog,
   type ServiceRuntime,
@@ -11,6 +12,7 @@ import {
 import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
 import { document } from "./generated/openapi.js"
 import { apiKeyCredential, PLANE_NAMESPACE, PlaneAPI } from "./index.js"
+import type { PlaneInstallation } from "./installations.js"
 import type { Settings, WorkItemTypeSeed } from "./state.js"
 
 const API = "/api/v1/workspaces/"
@@ -109,6 +111,7 @@ export const PLANE_PRESETS: Record<string, FaultPreset> = {
 }
 
 export type PlaneRuntimeOptions = {
+  installations?: readonly PlaneInstallation[]
   sqlite?: SqliteClient
   clock?: Clock | Pick<Clock, "now">
   seed?: number | string
@@ -162,6 +165,16 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
 const adminRoutes = (runtime: ServiceRuntime<PlaneAPI>): AdminRoutes => ({
+  "POST /plane/wiki/:slug": ({ namespace, params, body }) => {
+    try {
+      const result = runtime.instance(namespace).wiki.seed(params.slug ?? "", body)
+      runtime.checkpoint(namespace)
+      return json(200, result)
+    } catch (error) {
+      if (error instanceof HttpError) return error.toResponse()
+      throw error
+    }
+  },
   "GET /work-items/:id/attachments": ({ params, namespace }) =>
     json(
       200,
@@ -296,6 +309,7 @@ export const createRuntime = (options: PlaneRuntimeOptions = {}): PlaneRuntime =
         publicNamespace,
         adminPrefix,
         now: clock.now,
+        installations: options.installations ?? [],
         ...(options.settings ? { settings: options.settings } : {}),
       }),
     admin: adminRoutes,

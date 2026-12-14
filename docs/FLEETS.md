@@ -791,8 +791,24 @@ for the exact allowlist shape.
 holds a verified baseline plus bounded HTTP observations, response hashes and supported clock/reset
 controls. Body capture requires `includeBodies:true`; sensitive JSON/form/query fields and
 credentials are omitted. Limits are 200 events/1 MiB per trace, 64 KiB captured bodies and four
-retained traces; overflow/truncation and unsupported controls are explicit limitations. Streams,
-concurrent order and unrecorded protocol/external effects cannot claim complete serial replay.
+retained traces. By default streams, overlapping requests and unrecorded protocol or external
+effects leave replay incomplete.
+
+For synthetic fixtures, pass `streams:true` to trace start. Capture follows application reads
+up to 64 KiB per stream. Lower this limit with `streamBytes`. Set `chunks:true` to record
+chunk lengths for diagnostics. Replay compares frames across transport chunking differences.
+Frames include their SHA-256, length, relative logical time and comment
+marker. No SSE text is stored. Replay requires the destination service to supply the same
+script. It compares the prefix, trailing bytes and termination (EOF, cancellation or transport
+error), and reports the zero-based `firstDivergence`. Open and truncated streams stay incomplete.
+Stopping observation leaves the application stream usable.
+
+Use `barriers:true` for overlapping synthetic requests. The request sequence is its stable ID.
+Begin and finish counters specify when to dispatch requests and release responses. The scheduler
+can hold the first result until the second finishes. It does not infer internal mutation order.
+Replay carries synthetic If-Match values and accepts `verifyState` for a final assertion,
+`signal` for cancellation and `timeoutMs` for a per-request deadline (default 5000).
+Controls during overlapping requests are unsupported.
 
 `replayFleetTrace` restores into a distinct explicitly supplied synthetic fleet and checks response
 hashes. It rejects replay into its source fleet, admin-path requests and undeclared/live destinations.

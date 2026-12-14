@@ -2,7 +2,7 @@
 import { signingKeyPair } from "../../core/signing-keys.js";
 import { createHash, randomBytes } from "../../core/crypto.js";
 import { SignJWT, exportJWK } from "jose";
-import type { RouteContext } from "../../core/index.js";
+import type { AppEnv, Handler, RouteContext } from "../../core/index.js";
 import {
   renderErrorPage,
   renderSignInPage,
@@ -19,6 +19,7 @@ import type { GoogleUser } from "../entities.js";
 const KID = "emulate-google-1";
 
 type PendingCode = {
+  authTime?: number | null;
   email: string;
   scope: string;
   redirectUri: string;
@@ -32,6 +33,7 @@ type PendingCode = {
 const PENDING_CODE_TTL_MS = 10 * 60 * 1000;
 
 type RefreshTokenRecord = {
+  authTime?: number | null;
   email: string;
   scope: string;
   clientId: string;
@@ -67,7 +69,7 @@ async function createIdToken(
   clientId: string,
   nonce: string | null,
   baseUrl: string,
-  clockNow:()=>number=Date.now,
+  authTime?: number | null,
 ): Promise<string> {
   const { privateKey } = await signingKeyPair(store, "google");
 
@@ -82,12 +84,13 @@ async function createIdToken(
     locale: user.locale,
     ...(user.hd ? { hd: user.hd } : {}),
     ...(nonce ? { nonce } : {}),
+    ...(authTime != null ? { auth_time: authTime } : {}),
   })
     .setProtectedHeader({ alg: "RS256", kid: KID, typ: "JWT" })
     .setIssuer(baseUrl)
     .setAudience(clientId)
-    .setIssuedAt(Math.floor(clockNow()/1000))
-    .setExpirationTime(Math.floor(clockNow()/1000)+3600);
+    .setIssuedAt(Math.floor(store.now()/1000))
+    .setExpirationTime(Math.floor(store.now()/1000)+3600);
 
   return builder.sign(privateKey);
 }
@@ -196,6 +199,7 @@ export function oauthRoutes({ app, store, baseUrl, tokenMap }: RouteContext): vo
             client_id,
             code_challenge,
             code_challenge_method,
+            claims: c.req.query("claims") ?? "",
           },
         };
       });
@@ -216,9 +220,29 @@ export function oauthRoutes({ app, store, baseUrl, tokenMap }: RouteContext): vo
     const code_challenge = bodyStr(body.code_challenge);
     const code_challenge_method = bodyStr(body.code_challenge_method);
 
+    let requested = false;
+    const claims = bodyStr(body.claims);
+    if (claims) {
+      try {
+        const idToken = JSON.parse(claims)?.id_token;
+        requested = idToken != null && Object.hasOwn(idToken, "auth_time");
+      } catch {
+        return c.json({ error: "invalid_request", error_description: "Invalid claims JSON." }, 400);
+      }
+    }
+    // Only the emulator control or the first sign-in determines the instant.
+    // A client can request a claim but cannot choose its value.
+    const sessionKey = `google.oauth.session:${email}`;
+    let session = store.meta.get(sessionKey) as { authTime: number | null } | undefined;
+    if (!session && gs.users.findOneBy("email", email)) {
+      session = { authTime: Math.floor(store.now() / 1000) };
+      store.meta.insert(sessionKey, session);
+    }
+
     const code = randomBytes(20).toString("hex");
 
     getPendingCodes(store).set(code, {
+      ...(requested && session ? { authTime: session.authTime } : {}),
       email,
       scope,
       redirectUri: redirect_uri,
@@ -240,7 +264,7 @@ export function oauthRoutes({ app, store, baseUrl, tokenMap }: RouteContext): vo
 
   // ---------- Token exchange ----------
 
-  app.post("/oauth2/token", async (c) => {
+  const exchange: Handler<AppEnv> = async (c) => {
     const contentType = c.req.header("Content-Type") ?? "";
     const rawText = await c.req.text();
 
@@ -296,6 +320,9 @@ export function oauthRoutes({ app, store, baseUrl, tokenMap }: RouteContext): vo
       }
 
       return c.json({
+        ...(record.authTime !== undefined ? {
+          id_token: await createIdToken(store, user, record.clientId, null, baseUrl, record.authTime),
+        } : {}),
         access_token: accessToken,
         token_type: "Bearer",
         expires_in: 3600,
@@ -357,12 +384,13 @@ export function oauthRoutes({ app, store, baseUrl, tokenMap }: RouteContext): vo
       tokenMap.set(accessToken, { login: user.email, id: user.id, scopes });
     }
     getRefreshTokens(store).set(refreshToken, {
+      authTime: pending.authTime,
       email: user.email,
       scope: pending.scope,
       clientId: pending.clientId,
     });
 
-    const idToken = await createIdToken(store, user, pending.clientId, pending.nonce, baseUrl,store.now);
+    const idToken = await createIdToken(store, user, pending.clientId, pending.nonce, baseUrl, pending.authTime);
 
     debug("google.oauth", `[Google token] issued token for ${user.email}`);
 
@@ -374,7 +402,9 @@ export function oauthRoutes({ app, store, baseUrl, tokenMap }: RouteContext): vo
       expires_in: 3600,
       scope: pending.scope || "openid email profile",
     });
-  });
+  };
+  app.post("/token", exchange);
+  app.post("/oauth2/token", exchange);
 
   // ---------- User info ----------
 

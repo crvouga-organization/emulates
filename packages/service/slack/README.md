@@ -66,7 +66,7 @@ await server.close()
 | --- | --- |
 | `POST /services/{T}/{B}/{X}` | Incoming webhook. JSON `{text, blocks?, attachments?, thread_ts?}` (or form `payload=<json>`) → `200 ok` (text/plain). `400 invalid_payload` (not a JSON object), `400 no_text` (no text, blocks or attachments), `400 invalid_blocks` (structure and Block Kit limits, also inside `attachments[].blocks`; see below), `400 too_many_attachments`, `404 no_service` (unregistered hook, once any hook is registered), `404 channel_not_found`, `410 channel_is_archived`. |
 | `POST /api/chat.postMessage` | `{channel, text?, blocks?, attachments?, thread_ts?, unfurl_links?}` → `{ok, channel, ts, message}`. `channel` is an id or `#name`; unknown channels are created on first use unless `strictChannels`. The outbox keeps `text`, `blocks`, `unfurl_links`, `thread_ts`, and `workspace` (the team id). Errors: `channel_not_found`, `no_text`, `invalid_blocks`, `invalid_blocks_format`, `msg_too_long`, `is_archived`. |
-| `POST /api/chat.update` | `{channel, ts, text?, blocks?}` → `{ok, channel, ts, text, message}` with `edited`; `message_not_found`, `cant_update_message` (webhook posts). Omitted blocks are kept. |
+| `POST /api/chat.update` | `{channel, ts, text?, blocks?}` → `{ok, channel, ts, text, message}` with `edited`; `message_not_found`, `cant_update_message` (webhook posts). [Text-only edits clear previous blocks](https://docs.slack.dev/reference/methods/chat.update/). Attachment-only edits preserve blocks. An explicit array replaces them, including an empty array to clear them. |
 | `POST /api/chat.postEphemeral` | `{channel, user, text}` → `{ok, message_ts}`; `user_not_found`. Recorded in the outbox with `ephemeral: true`. |
 | `GET\|POST /api/chat.getPermalink` | `channel`, `message_ts` → `{ok, channel, permalink}` (`https://<domain>.slack.com/archives/C…/p…`); `message_not_found`. |
 | `POST /api/reactions.add`, `/reactions.remove`, `GET\|POST /api/reactions.get` | Per message (`channel`, `timestamp`, `name`); `already_reacted`, `no_reaction`, `message_not_found`, `no_item_specified`. `reactions.get` answers `{ok, type: "message", channel, message}` with `reactions[{name, users, count}]`. |
@@ -91,7 +91,7 @@ a JSON post without `charset` succeeds with Slack's `missing_charset` warning.
 | `GET /__admin/outbox?webhook=<path>&channel=<id\|#name>&thread_ts=&source=webhook\|api&since=&limit=` | Every message sent, oldest first: `text`, `blocks`, `attachments`, `thread_ts`, `ts`, `channel`, `webhook`, `method`, `ephemeral`, `edited`, `reactions`, `unfurl_links`, `workspace`. `webhook` takes `/services/T/B/X`, `T/B/X` or a full URL. `GET /__admin/outbox/:id` reads one. |
 | `POST /__admin/hooks` | `{path, channel?}` or `{hooks: [...]}`: register webhooks (and route them to a channel). Once any hook exists, unknown hooks answer `404 no_service`. `GET` lists, `DELETE [?path=]` removes. |
 | `POST /__admin/channels`, `/users`, `/files` | Seed workspace records (`{id?, name, is_private?, is_archived?, is_member?}`, `{id, name?, real_name?, email?}`, `{id, name?, mimetype?, size?}`). `GET /__admin/channels`, `/users`, `/views` list them. |
-| `PUT /__admin/settings` | `{teamId?, teamName?, teamDomain?, botUserId?, botId?, appId?, tokens?, appTokens?, revokedAppTokens?, socketLifetimeMs?, strictChannels?}` for the calling namespace. `socketLifetimeMs` closes an open Socket Mode connection with `reason: "warning"`. |
+| `PUT /__admin/settings` | `{teamId?, teamName?, teamDomain?, botUserId?, botId?, appId?, tokens?, appTokens?, revokedAppTokens?, socketLifetimeMs?, strictChannels?, strictThreads?}` for the calling namespace. `socketLifetimeMs` closes an open Socket Mode connection with `reason: "warning"`. |
 | `GET /__admin/socket/connections` | Open and closed Socket Mode sockets for the calling namespace: `namespace`, `appId`, `ticket`, `connectedAt`, `state`, `reconnectCount`. Never tokens. |
 | `POST /__admin/socket/disconnect` | `{reason?: "warning"\|"refresh_requested"\|"link_disabled", code?: 1000}`. Sends Slack's `disconnect` envelope, then closes. `code: 1006` drops the TCP connection instead. |
 
@@ -118,9 +118,65 @@ Fault presets (`POST /__admin/faults {"preset": "<name>", "count"?: n, "params"?
 credential: `PUT /__admin/credentials {"credentials": {"xoxb-worker-a": "a", "T000/B000/XXXX": "b"}}`
 maps a bot token or a webhook's `T/B/X` path to a namespace.
 
+### Human message fixtures
+
+`POST /__admin/messages` inserts one received message in the selected workspace. Use an existing
+human user and channel, or the DM ID returned by
+[conversations.open](https://docs.slack.dev/reference/methods/conversations.open/).
+
+```json
+{"channel":"C0GENERAL","user":"U0ADA","ts":"1699999999.000001","text":"Review this","client_msg_id":"request-id"}
+```
+
+Set optional thread_ts to a root timestamp in the same channel. Timestamps use seconds and six
+fractional digits. Duplicate timestamps within one channel return 409. Fixtures appear in history
+and thread reads and disappear on reset. They stay out of the sending outbox. The bot API still
+posts as the configured bot and cannot edit these messages. Validation is a local fixture contract,
+a **best guess, not oracle-verified**.
+
+### Conversation reads and scripted interactions
+
+`conversations.history`, `conversations.replies`, `conversations.info`, `conversations.members`
+and `users.list` accept GET query parameters or POST. [History](https://docs.slack.dev/reference/methods/conversations.history/)
+lists top-level messages newest first. [Replies](https://docs.slack.dev/reference/methods/conversations.replies/)
+includes the parent, oldest first. Both filter by oldest/latest before paging, exclude equal
+timestamps unless inclusive is true and return an empty next_cursor at the end. Use the same
+time window on each page. Unknown or deleted parents return thread_not_found.
+[Thread parents](https://docs.slack.dev/messaging/retrieving-messages/) show reply_count and latest_reply
+from the entire thread, excluding deleted and ephemeral messages. When the final reply is deleted,
+the parent keeps thread_ts with a count of zero and no latest_reply.
+
+By default [chat.postMessage](https://docs.slack.dev/reference/methods/chat.postMessage/) accepts a
+standalone thread_ts. Use `createRuntime({settings:{strictThreads:true}})` or set strictThreads on
+`PUT /__admin/settings` to require a live root in the same channel. A missing, deleted, cross-channel
+or nested parent returns thread_not_found without recording a message. This strict fixture error
+is a **best guess, not oracle-verified**.
+
+```ts
+const runtime = createRuntime({
+  interactions: { signingSecret: "fixture", sink: request => receiver.fetch(request) },
+})
+const controls = runtime.instance().interactions
+const action = await controls.click({channel, ts, actionId:"approve", userId:"U1"})
+// The receiver calls views.open using the trigger_id from the form-encoded payload.
+await controls.submit({viewId, userId:"U1", values:{notes:{input:{type:"plain_text_input",value:"ok"}}}})
+await controls.replay(action.id, "U2")
+console.log(controls.history().map(item => item.ack))
+```
+
+The local sink receives a [signed request](https://docs.slack.dev/authentication/verifying-requests-from-slack/)
+containing [block_actions](https://docs.slack.dev/reference/interaction-payloads/block_actions-payload/)
+or [view_submission](https://docs.slack.dev/reference/interaction-payloads/view-interactions-payload/).
+Use `runtime.instance(namespace)` to select the workspace. Optional teamId must match it.
+Clicks resolve buttons in the current message. Replay uses a saved payload, including stale
+blocks, with a fresh single-use trigger valid for three seconds on the workspace clock.
+With interactions enabled, views.open requires one of those triggers.
+The local cursor format, deleted-parent behavior and scripted controls are a
+**best guess, not oracle-verified**.
+
 ### Deliberately not modelled
 
-- Inbound Events API and interactivity delivery. Socket Mode's connection lifecycle is
+- Inbound Events API and remote interactivity delivery. Socket Mode's connection lifecycle is
   modelled (`apps.connections.open`, `hello`, ping/pong, `disconnect`) so Bolt can boot and
   shut down; the emulator does not push events on connect. A `disconnect` envelope has no
   reconnect URL, matching Slack's documented shape and `@slack/socket-mode@2.0.4`, which
@@ -129,7 +185,7 @@ maps a bot token or a webhook's `T/B/X` path to a namespace.
   are not served.
 - Real per-method rate-limit tiers: 429s come only from the `rate_limited` preset.
 - Channel membership rules for posting (`not_in_channel`), `chat:write.public` scopes, and
-  trigger-id expiry for `views.open`.
+  trigger-id expiry for `views.open` outside scripted interactions.
 - Message formatting (mrkdwn parsing, link unfurling, mention resolution): text and blocks are
   stored verbatim.
 - Block Kit limits are a **best guess, not oracle-verified** (from the per-block pages on

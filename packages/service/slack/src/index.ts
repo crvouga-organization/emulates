@@ -28,6 +28,10 @@ import { Hono } from "hono"
 import { attachmentBlockIssues, blockIssues } from "./blocks.js"
 import { syncFromExpanded, syncToExpanded } from "./expanded-state.js"
 import { document } from "./generated/openapi.js"
+import { type InteractionOptions, SlackInteractions } from "./interactions.js"
+
+export type { InteractionOptions, SlackInteractions } from "./interactions.js"
+
 import { type NativeOperationId, nativeOperationIds } from "./native-operations.js"
 import { closeSocketNamespace, issueSocketTicket } from "./sockets.js"
 import {
@@ -58,6 +62,7 @@ export const SLACK_NAMESPACE = "slack"
 
 export type SlackAPIOptions = APIOptions &
   Pick<ProviderOptions, "tokens" | "baseUrl" | "publicNamespace" | "adminPrefix" | "random"> & {
+    interactions?: InteractionOptions
     fixtures?: SlackSeedConfig
     /** Initial per-namespace settings (workspace identity, accepted tokens, strict channels). */
     settings?: Partial<Settings>
@@ -196,6 +201,7 @@ export class SlackAPI implements FetchAPI {
   readonly app: Hono
   readonly sqlite: SqliteClient
   readonly state: SlackState
+  readonly interactions: SlackInteractions
   private tail: Promise<unknown> = Promise.resolve()
   private readonly expansion: ProviderExpansion
   private readonly service: Service
@@ -208,6 +214,14 @@ export class SlackAPI implements FetchAPI {
     this.namespaceName = options.publicNamespace ?? "default"
     this.now = options.now ?? (() => Date.now())
     this.state = new SlackState(sqlite, namespace, { settings: options.settings ?? {} })
+    this.interactions = new SlackInteractions(
+      sqlite,
+      namespace,
+      this.state,
+      this.now,
+      options.interactions,
+      (message) => this.messageBody(message),
+    )
     const api =
       (fn: (args: Args, context: OperationContext) => Reply) => (context: OperationContext) => {
         try {
@@ -366,6 +380,14 @@ export class SlackAPI implements FetchAPI {
   }
   private async handleFetch(request: Request): Promise<Response> {
     if (this.expansion.handles(request)) {
+      const limited = faultEffect(request, "rate_limited")
+      if (limited)
+        return jsonRes(
+          429,
+          { ok: false, error: "ratelimited" },
+          { "retry-after": String(limited.retryAfter ?? 1) },
+        )
+      if (faultEffect(request, "invalid_auth")) return fail("invalid_auth")
       syncToExpanded(this.state, this.expansion)
       const path = new URL(request.url).pathname
       if (path.startsWith("/api/") && !path.includes("oauth")) {
@@ -478,10 +500,14 @@ export class SlackAPI implements FetchAPI {
     return {
       type: "message" as const,
       ...(message.text !== null ? { text: message.text } : { text: "" }),
-      user: settings.botUserId,
-      bot_id: settings.botId,
-      app_id: settings.appId,
-      team: settings.teamId,
+      user: message.user ?? settings.botUserId,
+      ...(message.source === "fixture"
+        ? { client_msg_id: message.client_msg_id }
+        : {
+            bot_id: message.bot_id ?? settings.botId,
+            app_id: message.app_id ?? settings.appId,
+          }),
+      team: message.workspace,
       ts: message.ts,
       ...(message.thread_ts !== null ? { thread_ts: message.thread_ts } : {}),
       ...(message.blocks !== null ? { blocks: message.blocks } : {}),
@@ -499,6 +525,8 @@ export class SlackAPI implements FetchAPI {
       createdAt: this.iso(),
       reactions: [],
       workspace: this.settings().teamId,
+      bot_id: this.settings().botId,
+      app_id: this.settings().appId,
     }
     return this.state.outbox.record(stored)
   }
@@ -537,8 +565,8 @@ export class SlackAPI implements FetchAPI {
     if (!messageText && !blocks && !attachments) return text(400, "no_text")
     const channel = hook ? this.state.findChannel(hook.channel) : undefined
     if (channel?.is_archived) return text(410, "channel_is_archived")
-    const ts = this.state.nextTs(this.now())
     const target = channel?.id ?? hook?.channel ?? webhook
+    const ts = this.state.nextTs(this.now(), target)
     const message = this.record({
       to: [webhook, ...(channel ? [channel.id, `#${channel.name}`] : hook ? [hook.channel] : [])],
       source: "webhook",
@@ -561,6 +589,13 @@ export class SlackAPI implements FetchAPI {
   private postMessage(args: Args, context: OperationContext): Reply {
     const channel = this.channel(args.channel, context)
     if (channel.is_archived) throw new SlackError("is_archived")
+    const thread = str(args.thread_ts)
+    if (thread && this.settings().strictThreads) {
+      const parent = this.state.findMessage(channel.id, thread)
+      if (!parent || (parent.thread_ts && parent.thread_ts !== parent.ts)) {
+        throw new SlackError("thread_not_found")
+      }
+    }
     const blocks = checkBlocks(args.blocks)
     const attachments = checkAttachments(args.attachments)
     const messageText = typeof args.text === "string" ? args.text : null
@@ -575,8 +610,8 @@ export class SlackAPI implements FetchAPI {
       text: messageText,
       blocks,
       attachments,
-      thread_ts: str(args.thread_ts) ?? null,
-      ts: this.state.nextTs(this.now()),
+      thread_ts: thread ?? null,
+      ts: this.state.nextTs(this.now(), channel.id),
       user: this.settings().botUserId,
       ephemeral: false,
       edited: null,
@@ -600,15 +635,21 @@ export class SlackAPI implements FetchAPI {
     if (!message) throw new SlackError("message_not_found")
     if (message.source !== "api") throw new SlackError("cant_update_message")
     const blocks = checkBlocks(args.blocks)
-    checkAttachments(args.attachments)
+    const attachments = checkAttachments(args.attachments)
     const messageText = typeof args.text === "string" ? args.text : null
-    if (!messageText && !blocks && args.blocks === undefined) throw new SlackError("no_text")
+    if (!messageText && !blocks && !attachments && args.blocks === undefined)
+      throw new SlackError("no_text")
     const next: SlackMessage = {
       ...message,
       text: messageText ?? message.text,
-      // Omitted blocks are retained, as Slack documents; `[]` clears them.
-      blocks:
-        Array.isArray(args.blocks) && args.blocks.length === 0 ? null : (blocks ?? message.blocks),
+      blocks: blocks
+        ? blocks.length
+          ? blocks
+          : null
+        : messageText === null
+          ? message.blocks
+          : null,
+      attachments: attachments ?? message.attachments,
       edited: { user: this.settings().botUserId, ts: this.state.nextTs(this.now()) },
     }
     this.state.outbox.update(message.id, next)
@@ -643,7 +684,7 @@ export class SlackAPI implements FetchAPI {
       blocks,
       attachments: null,
       thread_ts: str(args.thread_ts) ?? null,
-      ts: this.state.nextTs(this.now()),
+      ts: this.state.nextTs(this.now(), channel.id),
       user: user.id,
       ephemeral: true,
       edited: null,
@@ -693,7 +734,8 @@ export class SlackAPI implements FetchAPI {
       existing.users = existing.users.filter((u) => u !== bot)
       existing.count = existing.users.length
     }
-    this.state.outbox.update(message.id, {
+    const messages = message.source === "fixture" ? this.state.incoming : this.state.outbox
+    messages.update(message.id, {
       ...message,
       reactions: reactions.filter((r) => r.count > 0),
     })
@@ -886,6 +928,7 @@ export class SlackAPI implements FetchAPI {
       })
     }
     const settings = this.settings()
+    if (!this.interactions.consume(String(args.trigger_id))) throw new SlackError("invalid_trigger")
     const seq = this.state.views.nextSequence()
     const id = `V${opaqueToken(`view:${seq}`, 10).toUpperCase()}`
     const stored = {

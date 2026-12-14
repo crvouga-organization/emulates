@@ -116,9 +116,70 @@ never retried.
 `x-mockingbird-namespace`, a `/__admin/ns/<name>` prefix on the base URL, or by API key:
 `PUT /__admin/credentials {"credentials": {"<PLANE_ACCESS_TOKEN>": "<namespace>"}}`.
 
+### Wiki and installation fixtures
+
+These extensions are a **best guess, not oracle-verified** based on the Plane
+v1 reference and synthetic consumer requirements. Context7 was unavailable.
+The fixtures use the same namespace, clock, reset and Timeline controls as
+work items. There is no network connection to a real workspace.
+
+POST a synthetic batch to `/__admin/plane/wiki/{slug}`. All three lists are
+optional. Repeating a page ID updates supplied fields and advances `updated_at`
+by at least one millisecond. Use this to simulate remote edits or moves.
+
+```json
+{
+  "collections": [{"id":"one","name":"Handbook"},{"id":"two","name":"Archive"}],
+  "pages": [
+    {"id":"root","name":"Welcome","collection_id":"one","description_html":"<p>Hello</p>"},
+    {"id":"child","name":"Notes","parent_id":"root","collection_id":"one","access":1},
+    {"id":"old","name":"History","collection_id":"two","archived_at":"2026-01-01T00:00:00Z"},
+    {"id":"project-note","name":"Project notes","project_id":"33333333-3333-4333-8333-333333333333"}
+  ]
+}
+```
+
+Under `/api/v1/workspaces/{slug}/`, GET `pages/` or
+`projects/{project_id}/pages/` with `per_page` and `cursor`. Both use the
+existing Plane cursor envelope. Append `{page_id}/` to GET the HTML body.
+The [v1 update operation](https://developers.plane.so/api-reference/page/update-workspace-page)
+uses PUT with `name`, `description_html`, or both. The additional PATCH
+fixture accepts only `description_html`. Archived pages reject writes.
+Private and archived rows remain available for sync testing. Use a one-shot
+fault for `GetWorkspacePage` (403) or `ListWorkspacePages` (429) to simulate
+an inaccessible detail or a failed page of results.
+
+[GET collections/](https://developers.plane.so/api-reference/collection/list-collections)
+returns an array. [GET collections/{id}/pages/](https://developers.plane.so/api-reference/collection/list-collection-pages)
+returns paginated roots wrapped as `{page,collection_id}`. Set `wrapped:false`
+on a collection to exercise flat rows. Nested pages remain in the workspace
+index. Target `ListCollectionPages` with a fault to deny membership reads
+independently. The fixture does not simulate the editor or a permission engine.
+
+Seed an `assets` array with `id`, `name`, `content_type`, base64-encoded
+`base64`, optional `ttl_s` (default 300) and optional HTTPS `redirect`.
+Reference the ID explicitly in page HTML. [GET assets/{id}/](https://developers.plane.so/api-reference/assets/get-workspace-asset)
+returns `id`, `name`, `type`, `asset_url` and a consumer alias `asset_name`.
+Pass the returned HTTPS URL on `assets.plane.mock` directly to
+`runtime.fetch(new Request(asset_url))` without credentials. The runtime
+serves the supplied bytes or a scripted 302. The deterministic signature
+only models expiry and URL matching. It provides no real access protection.
+
+Pass `installations` to `createRuntime`, `createServer` or `PlaneAPI` as an
+array of synthetic `{clientId,clientSecret,installationId,workspace}` entries.
+Optional `disabled` and `expiresIn` (seconds, default 86400) control access.
+Follow [Plane's bot flow](https://developers.plane.so/dev-tools/build-plane-app/choose-token-flow)
+with HTTP Basic and a form-encoded POST to `/auth/o/token/` containing
+`grant_type=client_credentials` and `app_installation_id`. Send the returned
+bearer token on requests to the configured workspace. The fixture enforces
+workspace ownership and expiry, without granular OAuth permissions.
+`X-API-Key` continues to work independently. Count attempts with
+`runtime.journal.list({operationId:"InstallationToken"})` or target that
+operation with a 503 fault. The journal retains neither Basic nor bearer values.
+
 ### Deliberately not modelled
 
-- Plane webhooks (our app polls), cycle editing/deletion and non-UTC project timezones, modules, pages, intake, members,
+- Plane webhooks (our app polls), cycle editing/deletion and non-UTC project timezones, modules, collaborative editing, intake, members,
   estimates, worklogs, and `expand=`.
 - Deleting work items, comments, links or labels; archiving.
 - Vendor work-item type administration, custom type schemas, epics and cross-project type sharing. Seed types with the admin control for this list/assignment surface.

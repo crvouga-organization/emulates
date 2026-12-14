@@ -416,3 +416,36 @@ one-hour cache and24-hour durable boundaries, GET without durable pruning,
 expiry/re-admission and404 after pruning plus sweep. This establishes that matrix,
 not inference, hosted rooms, whole-gateway startup, production auth, automatic
 capacity, power-loss durability or arbitrary malformed-input compatibility.
+
+## Additional synthetic fixtures
+
+These extensions are a **best guess, not oracle-verified**. Context7 was unavailable
+for this refresh. Direct inspection of the versioned public handlers established
+the following boundaries.
+
+- [v2026.9.24 runs](https://github.com/NousResearch/hermes-agent/blob/v2026.9.24/gateway/platforms/api_server_runs.py)
+  gates steer on running state and returns `hermes.run.steer`. It carries
+  undelivered guidance into terminal results. Its event queue writes keepalive
+  and stream-closed comments. Splitting, loss and the tool boundary are test controls.
+- [v0.22.5 authority runs](https://github.com/NousResearch/hermes-agent/blob/v0.22.5/gateway/platforms/api_server_authority_runs.py)
+  exposes generation, admission and pending prompts. It checks exact parameter
+  sets and matching control kind, ID and generation. Mockingbird scripts the
+  control lifecycle, timeout and stranded turn. It does not run an authority
+  process or implement receipt replay for repeated unknown resolution.
+- [v0.22.5 API server](https://github.com/NousResearch/hermes-agent/blob/v0.22.5/gateway/platforms/api_server.py)
+  defines the job routes, session envelopes and message pagination. The additional
+  `has_more` field, scoped fixtures, limited job schedules and immediate scripted
+  outcomes are consumer test conventions.
+  Its `_handle_list_sessions` filters by source and orders by last activity.
+  Compaction filtering, stable tie order, explicit job IDs and exact remaining-row
+  detection are synthetic extensions. `_handle_delete_session` checks existence
+  before returning a boolean deletion receipt. The fixture models disappearance
+  between those operations without a real session database or active write guards.
+- [v0.22.5 run fields](https://github.com/NousResearch/hermes-agent/blob/v0.22.5/gateway/platforms/api_server_runs.py)
+  include cache token counts. The fixture permits additional routing, cost and
+  partial-result combinations from the consumer reports. In particular the upstream
+  mapper can classify partial completion as a failure. Retaining a scripted
+  completed status with a partial marker is intentional.
+- Capacity ordering follows the v2026.8.31 sources above. Per-request bearer labels
+  are a test-only selector for the synthetic scope digest. They are independent
+  of any real gateway authentication mechanism.

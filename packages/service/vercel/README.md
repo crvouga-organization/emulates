@@ -41,6 +41,35 @@ console.log(domains.map((each) => each.name)) // ["fixture.example.com"]
 user, team and deployment-list calls pass; `createProject`, `getProjects`, `filterProjectEnvs`,
 `createProjectEnv` and `createDeployment` reach the emulator but fail the SDK's response validation.
 
+## Failed deployment fixtures
+
+```ts
+const runtime = createRuntime({
+  deploymentWebhook: {
+    signingSecret: "fixture",
+    sink: request => receiver.fetch(request),
+  },
+})
+const api = runtime.instance()
+api.failNextDeployment({ errorCode:"BUILD_FAILED", errorMessage:"fixture error", errorStep:"build" })
+// Create the deployment through POST /v13/deployments. It stays BUILDING.
+const eventId = await api.finishDeployment(deployment.id)
+await api.redeliver(eventId)
+```
+
+The next successful create consumes the failure. Finishing updates the deployment and build
+to ERROR and sends [deployment.error](https://vercel.com/docs/webhooks/webhooks-api#deployment.error)
+to the configured in-process sink. Register a team-specific destination with
+`POST /v1/webhooks?teamId=…` and `{url,events:["deployment.error"]}`. The URL identifies the
+request passed to the sink. The emulator never fetches it. Without registrations the sink
+receives one request at a synthetic URL. The [signature](https://vercel.com/docs/webhooks)
+is hex HMAC-SHA1 over the JSON body. Redelivery keeps the original bytes and event ID.
+Use `runtime.applyPreset("deployment_read_forbidden","default",{count:1})` to inject a 403 on the
+next deployment detail GET. Reads use the same teamId as creation.
+
+The registration subset, build transitions and error fixtures are a
+**best guess, not oracle-verified**. No build or external delivery takes place.
+
 ## API
 
 - `VercelAPI`: portable provider instance; accepts SQLite, namespace, clock, fixtures and baseUrl.

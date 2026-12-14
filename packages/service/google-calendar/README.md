@@ -111,7 +111,7 @@ await google.close()
 | `GET /calendar/v3/users/me/calendarList` | The account's primary calendar (id = email) and its secondary calendars. |
 | `POST /calendar/v3/calendars` | Create a secondary calendar (`…@group.calendar.google.com`). |
 | `GET /calendar/v3/calendars/{id}/events` | `timeMin`/`timeMax` (overlap), `q`, `showDeleted`, `singleEvents`, `orderBy` (`startTime` needs `singleEvents`), `updatedMin`, `maxResults` (≤ 2500) with `nextPageToken`; the last page carries `nextSyncToken` (not with `q`/`orderBy`/`updatedMin`). `syncToken` returns only changes since, deletions as `{id, status: "cancelled"}`; combined with a window or `q` it is 400; invalid or invalidated it is 410 `fullSyncRequired`. |
-| `POST …/events`, `GET/PUT/DELETE …/events/{eventId}` | Base32hex ids (client ids allowed; duplicates 409). Missing start/end 400, an empty range 400 `timeRangeEmpty`. `PUT` replaces (sequence +1 when the time moves). `DELETE` 204, again 410 `deleted`. |
+| `POST …/events`, `GET/PUT/PATCH/DELETE …/events/{eventId}` | Base32hex ids (client ids allowed; duplicates 409). Missing start/end 400, an empty range 400 `timeRangeEmpty`. `PUT` replaces (sequence +1 when the time moves). `DELETE` 204, again 410 `deleted`. |
 | `POST …/events/watch` | `{id, type: "web_hook", address, token?, expiration?}` → `{kind: "api#channel", id, resourceId, resourceUri, expiration}` (capped at 30 days). A `sync` push follows immediately. Duplicate live channel ids are 400. |
 | `POST /calendar/v3/channels/stop` | `{id, resourceId}` → 204; unknown 404. |
 
@@ -161,10 +161,63 @@ The tests drive the real client stack of `googleapis@149`: `@googleapis/calendar
 generated calendar module over googleapis-common 7 / gaxios 6; the full `googleapis` package is
 ~125 MB unpacked, so only the module is installed) and `google-auth-library@9.15.0`.
 
+### Event search and time windows
+
+[Events.list](https://developers.google.com/workspace/calendar/api/v3/reference/events/list)
+matches `q` case-insensitively against each summary, description, location and attendee or
+organizer email/display name. Search and overlap checks precede pagination. Offset-free
+event dateTimes require an [IANA zone](https://developers.google.com/workspace/calendar/api/v3/reference/events)
+and follow its daylight saving rules. Use RFC3339 bounds with explicit offsets.
+timeMax must be later than timeMin. Equal or reversed instants return HTTP 400. The exact
+`timeRangeEmpty` reason follows the emulator's write errors and is a **best guess, not oracle-verified**.
+
+[Extended property filters](https://developers.google.com/workspace/calendar/api/guides/extended-properties)
+use `privateExtendedProperty=key%3Dvalue` or `sharedExtendedProperty=key%3Dvalue`.
+Repeated constraints within one scope are alternatives. When both scopes appear, both must
+match. This follows the guide's examples. The list reference instead describes repeated terms
+as all required, so this choice is a **best guess, not oracle-verified**. Both filters conflict
+with syncToken.
+
+### Event input validation and guest controls
+
+[Calendar v3 event fields](https://developers.google.com/workspace/calendar/api/v3/reference/events)
+accept a pair of dates or a pair of dateTimes. Unknown time zones, mixed endpoint types, and
+floating dateTimes without an explicit zone return 400 before a write. Each attendee needs
+an email address. Validation accepts plain dot-atom addresses with DNS-style domains and omits
+uncommon quoted local parts and address literals. The 400 error reason `invalid` and exact
+validation boundaries are a **best guess, not oracle-verified**.
+
+Guest permissions are independent event fields. On insert or full replacement, guestsCanModify
+defaults to false, while guestsCanInviteOthers and guestsCanSeeOtherGuests default to true.
+PATCH keeps omitted values. These controls do not send invitations or enforce calendar ACLs.
+
+### Conditional edits, recurring events and Meet
+
+[Calendar v3 version checks](https://developers.google.com/workspace/calendar/api/guides/version-resources)
+apply to PUT, PATCH and DELETE. A stale If-Match returns 412 before any change, sync entry or push.
+[PATCH](https://developers.google.com/workspace/calendar/api/v3/reference/events/patch)
+replaces supplied top-level fields (including whole arrays), keeps omitted fields and accepts
+null to clear optional fields. Required times are checked after applying edits.
+
+[Single-event lists](https://developers.google.com/workspace/calendar/api/v3/reference/events/list)
+expand one RRULE beginning with FREQ=DAILY or FREQ=WEEKLY, with optional INTERVAL, COUNT and
+separate EXDATE lines. Specify timeMax or COUNT. Expansion uses the start time zone and precedes
+overlap filtering, ordering and paging. Unsupported rules and expansions beyond 10,000 occurrences
+per series return 400. Incremental sync still reports parent changes. Instance edits are unsupported.
+
+For [Meet requests](https://developers.google.com/workspace/calendar/api/guides/create-events#conferencing)
+use `createRuntime({settings:{meet:{delayMs:100,failRequestIds:["fail"]}}})` and
+`conferenceDataVersion=1` on insert, PUT or PATCH. Submit
+`conferenceData.createRequest` with a requestId and `conferenceSolutionKey.type = "hangoutsMeet"`.
+The first GET or list after the delay resolves pending requests. Failed IDs have no video link.
+Retry with a fresh ID on the same event. Duplicate IDs reuse the same deterministic conference
+within a calendar. All video URLs use meet.invalid.
+
+These local fixture choices are a **best guess, not oracle-verified**.
+
 ### Deliberately not modelled
 
-- Recurring events (`recurrence` is stored, never expanded), attendees' responses and email
-  invitations, Meet links, free/busy, ACLs, colors and settings.
+- Attendees' responses, invitations, real Meet sessions, free/busy, ACLs, colors and settings.
 - Real Google identity: `id_token`s are JWT-shaped but not signed with Google's keys.
 - `X-Goog-Changed` (Google omits it for calendar event channels) and `not_exists` states.
 

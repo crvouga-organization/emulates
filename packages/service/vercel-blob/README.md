@@ -52,13 +52,13 @@ preserves raw `Uint8Array` request bodies as well as strings and arbitrary binar
 
 | Operation | SDK wire endpoint | Behavior |
 | --- | --- | --- |
-| PutBlob | `PUT /api/blob/?pathname=…` | Raw bytes; public access, content type, cache TTL, optional random suffix, overwrite and ETag preconditions |
+| PutBlob | `PUT /api/blob/?pathname=…` | Raw bytes; public or private access, content type, cache TTL, optional random suffix, overwrite and ETag preconditions |
 | ReadBlobStore | `GET /api/blob?url=…` | `head()` metadata, size, ETag and upload timestamp |
 | ReadBlobStore | `GET /api/blob?prefix=…&limit=…&cursor=…&mode=…` | `list()` with lexical pathname ordering and expanded/folded folders |
 | CopyBlob | `PUT /api/blob?pathname=…&fromUrl=…` | Same-store copy; destination content type inferred independently unless supplied |
 | DeleteBlobs | `POST /api/blob/delete` | `{ urls: [...] }`; accepts own returned URL or pathname; missing blobs are ignored |
 | MultipartUpload | `POST /api/blob/mpu?pathname=…` | `x-mpu-action: create/upload/complete`, SDK key/upload-ID/part-number headers |
-| DownloadBlob / HeadDownload | `GET /__admin/blobs/{id}` / `HEAD` | Synthetic public byte transport; exact bytes, ETag, Content-Length/Type, cache and download disposition |
+| DownloadBlob / HeadDownload | `GET /__admin/blobs/{id}` / `HEAD` | Synthetic byte transport; exact bytes, ETag, Content-Length/Type, cache and download disposition |
 
 `put()` and `copy()` return `{ pathname, url, downloadUrl, contentType, contentDisposition, etag }`.
 The upload reply does **not** contain size; `head()` and list metadata contain it. A duplicate
@@ -86,7 +86,49 @@ work through plain `fetch` over the served listener or in-process `emulator.fetc
 `adminPrefix`, the byte URLs and every control route relocate together. A Timeline branch caller
 must also forward `x-mockingbird-branch` when fetching its public URL. Conditional public reads
 support `If-None-Match` / 304. This local URL transport is a stand-in, not a Vercel CDN hostname.
-The SDK's `get()` validates the production hostname, so use plain `fetch` for local downloads.
+Use plain `fetch` for local public downloads.
+
+### Public media ranges
+
+`createRuntime({byteRanges:true})` and `createServer({byteRanges:true})` enable
+[single byte ranges](https://www.rfc-editor.org/rfc/rfc9110.html#section-14) on public URLs.
+GET supports closed, open-ended and suffix ranges with 206 and Content-Range.
+Unsatisfiable ranges return 416. Multipart and malformed ranges receive a full response.
+If-None-Match takes precedence, and If-Range supports strong ETags. The default remains
+full-body delivery. This local behavior is a **best guess, not oracle-verified**.
+
+### Private stores
+
+Choose store IDs with `privateStores` and map tokens to IDs with `tokens`. Other stores stay public.
+Fixtures use their `storeId` to select the access policy. A private URL (GET or HEAD) requires
+the matching bearer even with a grant. Pass a previous ETag as `ifMatch` for conditional PUT.
+The [SDK](https://vercel.com/docs/vercel-blob/private-storage) constructs a CDN hostname for
+`get(pathname)` independently of its API override. Install the local fetch transport just for
+the read in an isolated test and restore it before other requests.
+
+```ts
+import { createRequire } from "node:module"
+const server = await createServer({ privateStores: ["fixture"], fixtures:[{pathname:"record.json",bytes:"{}"}] })
+// Use the same undici installation as the SDK in a Node test.
+const { getGlobalDispatcher, setGlobalDispatcher } = createRequire(import.meta.resolve("@vercel/blob"))("undici")
+const original = getGlobalDispatcher()
+try {
+  setGlobalDispatcher({ dispatch(options, handler) {
+    const url = new URL(options.path, options.origin)
+    if (url.origin !== "https://fixture.private.blob.vercel-storage.com") throw Error("Unexpected origin")
+    const query = new URLSearchParams({storeId:"fixture", pathname:decodeURIComponent(url.pathname.slice(1))})
+    return original.dispatch({...options, origin:server.url, path:"/__admin/blobs/private?"+query},handler)
+  }})
+  const record = await get("record.json", { access:"private", token:DEFAULT_TOKEN, useCache:false })
+} finally {
+  setGlobalDispatcher(original)
+  await server.close()
+}
+```
+
+Seed or upload the record before installing the transport. Use a fixture token shaped like
+`vercel_blob_rw_<storeId>_fixture`. The adapter rejects all other origins locally. The access
+errors and cache policy are a **best guess, not oracle-verified**.
 
 ## Controls and failures
 
@@ -141,8 +183,8 @@ store. Missing credentials or a nonempty/inaccessible store exit 2, never a pass
 
 ## Deliberately not modelled
 
-Private stores and their authorization, client upload token signing, production CDN/domain
-routing, SDK `get()` production-host validation bypass, range requests, image optimization,
+Client upload token signing, production CDN/domain
+routing, SDK `get()` production-host validation bypass, multipart ranges, image optimization,
 provider quotas, cross-store copies, real billing and dashboards, production opaque cursor
 encoding and undocumented request-ID deduplication are not modelled. Grants are synthetic
 clock controls. This package never contacts Vercel during normal operation; only the explicit

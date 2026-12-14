@@ -276,6 +276,7 @@ export interface GitHubRef extends Entity {
 }
 
 export interface GitHubCommit extends Entity {
+  files?: { filename: string; patch: string }[];
   repo_id: number;
   sha: string;
   node_id: string;
@@ -341,6 +342,7 @@ export interface GitHubRelease extends Entity {
 }
 
 export interface GitHubReleaseAsset extends Entity {
+  content_base64: string;
   node_id: string;
   release_id: number;
   repo_id: number;
@@ -373,6 +375,7 @@ export interface GitHubWebhook extends Entity {
 }
 
 export interface GitHubWorkflow extends Entity {
+  jobs?: { name: string; needs: string[]; conclusion: "success" | "failure" | "skipped" }[];
   node_id: string;
   repo_id: number;
   name: string;
@@ -398,6 +401,7 @@ export interface GitHubWorkflowRun extends Entity {
 }
 
 export interface GitHubJob extends Entity {
+  run_attempt: number;
   node_id: string;
   repo_id: number;
   run_id: number;
@@ -531,4 +535,28 @@ export interface GitHubOAuthGrant extends Entity {
   client_id: string;
   scopes: string[];
   org_access: Record<string, "granted" | "denied" | "requested">;
+}
+
+export interface GitHubReviewThread extends Entity {
+  repo_id: number;
+  pull_number: number;
+  path: string;
+  line: number;
+  resolved: boolean;
+  comments: { body: string; login: string }[];
+}
+
+export interface GitHubCommitStatus extends Entity {
+  repo_id: number;
+  sha: string;
+  context: string;
+  state: "success" | "error" | "failure" | "pending";
+  target_url: string | null;
+}
+
+export interface GitHubDeployment extends Entity {
+  repo_id: number;
+  sha: string;
+  environment: string;
+  latestStatus: { state: "PENDING" | "SUCCESS" | "FAILURE" | "ERROR" | "IN_PROGRESS" | "QUEUED" | "INACTIVE"; environmentUrl: string | null } | null;
 }

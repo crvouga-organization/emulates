@@ -31,6 +31,20 @@ export const createRuntime = (options: GitHubRuntimeOptions = {}): GitHubRuntime
     document,
     presets,
     admin: (runtime) => ({
+      "POST /github/scenarios": ({ body, namespace }) => {
+        try {
+          const result = runtime.instance(namespace).applyScenario(body)
+          runtime.checkpoint(namespace)
+          return jsonRes(200, { ...result, simulated: true })
+        } catch (error) {
+          if (error instanceof SeedError)
+            return jsonRes(error.status, {
+              message: error.message,
+              code: "mockingbird_control_invalid",
+            })
+          throw error
+        }
+      },
       "POST /github/refs/move": ({ body, namespace }) => {
         if (
           !record(body) ||

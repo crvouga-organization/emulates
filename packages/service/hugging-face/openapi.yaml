@@ -1,0 +1,53 @@
+openapi: 3.1.0
+info:
+  title: Hugging Face Hub
+  version: "1"
+servers:
+  - url: https://huggingface.co
+paths:
+  "/{owner}/{repo}/resolve/{revision}/{filename}":
+    get:
+      operationId: Resolve
+      x-mockingbird:
+        supported: true
+        parity:
+          enabled: false
+          reason: Scripted synthetic fixtures only
+      responses:
+        "200":
+          description: Revision-pinned public file downloads and transfer faults
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+        "302":
+          description: Local redirect
+        "404":
+          description: Fixture error
+        "503":
+          description: Fixture error
+      parameters:
+        - name: owner
+          in: path
+          required: true
+          schema:
+            type: string
+            example: fixture
+        - name: repo
+          in: path
+          required: true
+          schema:
+            type: string
+            example: whisper
+        - name: revision
+          in: path
+          required: true
+          schema:
+            type: string
+            example: main
+        - name: filename
+          in: path
+          required: true
+          schema:
+            type: string
+            example: model.bin

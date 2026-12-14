@@ -426,6 +426,10 @@ paths:
           enabled: true
           safe: true
       parameters:
+        - name: search
+          in: query
+          description: Case-insensitive flag key, name or linked experiment search before pagination
+          schema: { type: string, maxLength: 200 }
         - name: limit
           in: query
           schema:
@@ -445,6 +449,10 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/FeatureFlagPage"
+        "400":
+          description: Search term too long
+        "404":
+          description: Unknown project in scoped mode
         "401":
           description: No personal API key
           content:

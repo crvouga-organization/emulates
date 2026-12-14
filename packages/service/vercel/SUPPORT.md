@@ -2,8 +2,8 @@
 
 Generated from `openapi.yaml`; do not edit by hand.
 
-- operations in spec: **52**
-- supported by the emulator: **52**
+- operations in spec: **53**
+- supported by the emulator: **53**
 - parity enabled: **0**
 
 | operationId | route | emulator | parity | notes |
@@ -60,3 +60,4 @@ Generated from `openapi.yaml`; do not edit by hand.
 | `POST /v13/deployments` | `POST /v13/deployments` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
 | `POST /v2/files` | `POST /v2/files` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
 | `POST /v9/projects/:idOrName/domains/:domain/verify` | `POST /v9/projects/{idOrName}/domains/{domain}/verify` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
+| `POST /v1/webhooks` | `POST /v1/webhooks` | ✅ supported | ❌ disabled | In-process deployment.error delivery only. Best guess, not oracle-verified. |

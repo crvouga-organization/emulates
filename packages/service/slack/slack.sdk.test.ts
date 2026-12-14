@@ -65,8 +65,7 @@ describe("@slack/web-api drop-in", () => {
       ["deploy done (edited)", null],
       ["details", ts],
     ])
-    // chat.update without blocks keeps the original blocks.
-    expect(messages[0]?.blocks).toEqual(blocks)
+    expect(messages[0]?.blocks).toBeNull()
   })
 
   test("auth.test, conversations.join, users, files, ephemeral and views.open", async () => {

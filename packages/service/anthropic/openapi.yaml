@@ -1,0 +1,112 @@
+openapi: 3.1.0
+info:
+  title: Anthropic
+  version: 2023-06-01
+servers:
+  - url: https://api.anthropic.com
+paths:
+  /v1/messages:
+    post:
+      operationId: Messages
+      x-mockingbird:
+        supported: true
+        parity:
+          enabled: false
+          reason: Scripted synthetic fixtures only
+      responses:
+        "200":
+          description: Messages tool streams and scripted rate limits
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "400":
+          description: Fixture error
+        "401":
+          description: Fixture error
+        "429":
+          description: Fixture error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                model:
+                  type: string
+                  example: fixture
+                messages:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      role:
+                        type: string
+                        example: user
+                      content:
+                        type: string
+                        example: test
+                    required:
+                      - role
+                      - content
+                    example:
+                      role: user
+                      content: test
+                  minItems: 1
+                  example:
+                    - role: user
+                      content: test
+                max_tokens:
+                  type: integer
+                  example: 256
+                stream:
+                  type: boolean
+                  example: true
+                tools:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                        example: StructuredOutput
+                      input_schema:
+                        type: object
+                        properties:
+                          type:
+                            type: string
+                            example: object
+                        required:
+                          - type
+                        example:
+                          type: object
+                    required:
+                      - name
+                      - input_schema
+                    example:
+                      name: StructuredOutput
+                      input_schema:
+                        type: object
+                  minItems: 1
+                  example:
+                    - name: StructuredOutput
+                      input_schema:
+                        type: object
+              required:
+                - model
+                - messages
+                - max_tokens
+                - stream
+                - tools
+              example:
+                model: fixture
+                messages:
+                  - role: user
+                    content: test
+                max_tokens: 256
+                stream: true
+                tools:
+                  - name: StructuredOutput
+                    input_schema:
+                      type: object

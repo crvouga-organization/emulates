@@ -130,6 +130,7 @@ export interface VercelDeployment extends Entity {
   canceledAt: number | null;
   errorCode: string | null;
   errorMessage: string | null;
+  errorStep?: string;
   regions: string[];
   functions: Record<string, unknown> | null;
   routes: unknown[] | null;

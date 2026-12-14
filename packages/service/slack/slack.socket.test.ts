@@ -472,7 +472,7 @@ describe("Socket Mode", () => {
       ])
       expect(outbox.messages[0]).toMatchObject({
         text: "desk alert edited",
-        blocks,
+        blocks: null,
         unfurl_links: false,
         workspace: "T0A",
         thread_ts: null,
@@ -519,7 +519,7 @@ describe("Socket Mode", () => {
     }
   }, 20_000)
 
-  test("chat.postMessage and chat.update keep blocks, threads, and logical errors", async () => {
+  test("chat.update clears blocks on text edits and keeps replies and logical errors", async () => {
     const runtime = createRuntime()
     const api = async (path: string, body: unknown, token: string | null = BOT) => {
       const headers: Record<string, string> = {
@@ -571,7 +571,7 @@ describe("Socket Mode", () => {
     expect(outbox.messages[0]).toMatchObject({
       ts: parent.ts,
       text: "paged",
-      blocks,
+      blocks: null,
       unfurl_links: false,
       workspace: "T0MOCKBIRD",
       thread_ts: null,

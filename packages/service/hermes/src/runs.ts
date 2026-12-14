@@ -1,7 +1,9 @@
 import { Collection, IdSequence } from "@crvouga/mockingbird-service"
 import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
 
+import type { Prompt } from "./controls.js"
 export const runStatuses = [
+  "unknown",
   "queued",
   "running",
   "waiting_for_approval",
@@ -12,7 +14,48 @@ export const runStatuses = [
   "interrupted",
 ] as const
 export type RunStatus = (typeof runStatuses)[number]
-export type RunUsage = { input_tokens: number; output_tokens: number; total_tokens: number }
+export type RunUsage = {
+  input_tokens: number
+  output_tokens: number
+  total_tokens: number
+  cache_read_tokens?: number
+  cache_write_tokens?: number
+  model?: string
+  cost_status?: string
+  cost_source?: string
+  estimated_cost_usd?: number
+  actual_cost_usd?: number
+}
+function validUsage(value: unknown, extended: boolean) {
+  if (!record(value)) return false
+  const required = ["input_tokens", "output_tokens", "total_tokens"]
+  if (!required.every((k) => k in value)) return false
+  return Object.entries(value).every(([k, v]) => {
+    if (
+      required.includes(k) ||
+      (extended && ["cache_read_tokens", "cache_write_tokens"].includes(k))
+    )
+      return Number.isSafeInteger(v) && Number(v) >= 0
+    if (!extended) return false
+    if (["model", "cost_status", "cost_source"].includes(k)) return typeof v === "string"
+    return (
+      ["estimated_cost_usd", "actual_cost_usd"].includes(k) &&
+      typeof v === "number" &&
+      Number.isFinite(v) &&
+      v >= 0
+    )
+  })
+}
+function validRuntime(value: unknown) {
+  return (
+    record(value) &&
+    Object.entries(value).every(([k, v]) =>
+      k === "requested"
+        ? record(v) && Object.keys(v).length === 1 && typeof v.model === "string"
+        : ["provider", "model"].includes(k) && typeof v === "string",
+    )
+  )
+}
 export type RunRecord = {
   object: "hermes.run"
   run_id: string
@@ -27,6 +70,12 @@ export type RunRecord = {
   error?: string
   approval?: Record<string, unknown>
   pending_steer?: string
+  partial?: boolean
+  turn_exit_reason?: string
+  runtime?: { provider?: string; model?: string; requested?: { model: string } }
+  admission_id?: string
+  execution_generation?: number
+  pending_controls?: Prompt[]
 }
 export const record = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value)
@@ -71,6 +120,7 @@ export class HermesRuns {
     sqlite: SqliteClient,
     namespace: string,
     private readonly now: () => number,
+    private readonly extended = false,
   ) {
     this.records = new Collection(sqlite, namespace, "hermes-runs")
     this.ids = new IdSequence(sqlite, namespace, `hermes-runs:${namespace}`)
@@ -155,27 +205,34 @@ export class HermesRuns {
       "approval",
       "pending_steer",
     ]
+    if (status === "unknown" && !current.admission_id)
+      return invalid("unknown requires a canonical admission")
+    if (this.extended && ["completed", "failed"].includes(status)) {
+      allowed.push("partial", "turn_exit_reason", "runtime")
+      if (
+        ("partial" in body && typeof body.partial !== "boolean") ||
+        ("turn_exit_reason" in body && typeof body.turn_exit_reason !== "string") ||
+        ("runtime" in body && !validRuntime(body.runtime))
+      )
+        return invalid("Invalid extended result")
+    }
     if (Object.keys(body).some((key) => !allowed.includes(key)))
       return invalid("observe: unsupported field")
     for (const key of ["last_event", "output", "error", "pending_steer"])
       if (key in body && typeof body[key] !== "string")
         return invalid(`observe: ${key} must be a string`)
-    if (("output" in body || "usage" in body || "pending_steer" in body) && status !== "completed")
+    if (
+      ("output" in body || "usage" in body || "pending_steer" in body) &&
+      status !== "completed" &&
+      !(this.extended && status === "failed" && !("pending_steer" in body))
+    )
       return invalid("observe: result fields require completed status")
     if ("error" in body && status !== "failed" && status !== "interrupted")
       return invalid("observe: error requires failed or interrupted status")
     if ("approval" in body && (status !== "waiting_for_approval" || !record(body.approval)))
       return invalid("observe: approval requires waiting_for_approval and an object")
-    if ("usage" in body) {
-      const usage = body.usage
-      const keys = ["input_tokens", "output_tokens", "total_tokens"]
-      if (
-        !record(usage) ||
-        Object.keys(usage).some((key) => !keys.includes(key)) ||
-        keys.some((key) => !Number.isSafeInteger(usage[key]) || Number(usage[key]) < 0)
-      )
-        return invalid("observe: usage requires three nonnegative token counts")
-    }
+    if ("usage" in body && !validUsage(body.usage, this.extended))
+      return invalid("observe: expected nonnegative token counts and valid usage fields")
     if (terminal(current.status))
       throw new HermesError(409, "observe: terminal runs cannot be changed", "mock_terminal_run")
     const fields = { ...body } as Partial<RunRecord>

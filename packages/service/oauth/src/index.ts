@@ -700,6 +700,7 @@ export class OAuthAPI {
       paths.userinfo,
       "/userinfo",
       "/oauth2/v3/userinfo",
+      ...(this.provider === "google" ? ["/oauth2/v2/userinfo"] : []),
       "/user/emails",
       paths.revoke,
       "/revoke",
@@ -844,6 +845,7 @@ export class OAuthAPI {
         paths.userinfo,
         "/userinfo",
         ...(this.provider === "google" ? ["/oauth2/v3/userinfo"] : []),
+        ...(this.provider === "google" && request.method === "GET" ? ["/oauth2/v2/userinfo"] : []),
         ...(this.provider === "github" ? ["/user/emails"] : []),
       ].includes(path) &&
       this.provider !== "apple"
@@ -908,7 +910,16 @@ export class OAuthAPI {
         for (const [key, value] of Object.entries(scopeHeaders)) response.headers.set(key, value)
         return response
       }
-      return json(this.profile(account, token))
+      const profile = this.profile(account, token)
+      if (path === "/oauth2/v2/userinfo") {
+        const { sub, email_verified, ...rest } = profile
+        return json({
+          id: sub,
+          ...rest,
+          ...(email_verified === undefined ? {} : { verified_email: email_verified }),
+        })
+      }
+      return json(profile)
     }
     if (request.method === "POST" && [paths.revoke, "/revoke"].includes(path)) {
       const data = await this.form(request)

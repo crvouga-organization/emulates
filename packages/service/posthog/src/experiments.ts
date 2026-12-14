@@ -29,10 +29,11 @@ export const experimentOperations = (
   state: PostHogState,
   now: () => number,
   adminPrefix: string,
+  project: (id: string) => PostHogState = () => state,
 ) => {
   const view = (record: ExperimentRecord) => {
     const { projectId: _project, ...body } = record
-    const flag = state.flags.get(record.feature_flag_key)
+    const flag = project(record.projectId).flags.get(record.feature_flag_key)
     const wire = flag ? restView(flag) : null
     const multivariate =
       wire && isRecord(wire.filters.multivariate) ? wire.filters.multivariate : undefined
@@ -147,7 +148,7 @@ export const experimentOperations = (
       if (issue || !isRecord(body)) return error(400, issue ?? "Invalid body.")
       const parameters = isRecord(body.parameters) ? body.parameters : {}
       const key = String(body.feature_flag_key)
-      const existing = state.flags.get(key)
+      const existing = project(context.params.projectId ?? "").flags.get(key)
       if (existing?.deleted) return error(400, "The feature flag has been deleted.")
       if (!existing) {
         const flagFilters = {
@@ -160,7 +161,7 @@ export const experimentOperations = (
             ? parameters.feature_flag_payloads
             : {},
         }
-        state.putFlag(key, {
+        project(context.params.projectId ?? "").putFlag(key, {
           ...fromFilters(flagFilters),
           name: `Feature Flag for Experiment ${body.name}`,
           active: typeof body.start_date === "string",
@@ -204,7 +205,7 @@ export const experimentOperations = (
         "archived",
       ] as const)
         if (body[field] !== undefined) Object.assign(updated, { [field]: body[field] })
-      const flag = state.flags.get(record.feature_flag_key)
+      const flag = project(record.projectId).flags.get(record.feature_flag_key)
       const parameters = isRecord(body.parameters) ? body.parameters : undefined
       const configChanged =
         parameters &&
@@ -221,13 +222,13 @@ export const experimentOperations = (
           filters.groups = [{ properties: [], rollout_percentage: parameters.rollout_percentage }]
         if (isRecord(parameters?.feature_flag_payloads))
           filters.payloads = parameters.feature_flag_payloads
-        state.patchFlag(flag.key, {
+        project(record.projectId).patchFlag(flag.key, {
           ...fromFilters(filters),
           ...(parameters?.rollout_percentage !== undefined ? { rolloutPercentage: null } : {}),
           ...(!record.start_date && updated.start_date ? { active: true } : {}),
         })
       } else if (flag && !record.start_date && updated.start_date && !flag.active)
-        state.patchFlag(flag.key, { active: true })
+        project(record.projectId).patchFlag(flag.key, { active: true })
       // end_date and archived fields do not automatically disable the linked flag.
       state.experiments.update(String(record.id), updated)
       return jsonRes(200, view(updated))

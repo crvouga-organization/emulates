@@ -2,6 +2,7 @@ import type { MockCreateOptions, MockSurface } from "@crvouga/mockingbird-servic
 import type { createRuntime as createAcm } from "@crvouga/mockingbird-service-acm"
 import type { createRuntime as createAha } from "@crvouga/mockingbird-service-aha"
 import type { createRuntime as createAirtable } from "@crvouga/mockingbird-service-airtable"
+import type { createRuntime as createAnthropic } from "@crvouga/mockingbird-service-anthropic"
 import type { createRuntime as createApigateway } from "@crvouga/mockingbird-service-apigateway"
 import type { createRuntime as createAppStoreConnect } from "@crvouga/mockingbird-service-app-store-connect"
 import type { createRuntime as createApple } from "@crvouga/mockingbird-service-apple"
@@ -33,6 +34,8 @@ import type { createRuntime as createElasticsearch } from "@crvouga/mockingbird-
 import type { createRuntime as createElevenlabs } from "@crvouga/mockingbird-service-elevenlabs"
 import type { createRuntime as createEmqx } from "@crvouga/mockingbird-service-emqx"
 import type { createRuntime as createEventBridge } from "@crvouga/mockingbird-service-eventbridge"
+import type { createRuntime as createExpoPush } from "@crvouga/mockingbird-service-expo-push"
+import type { createRuntime as createFal } from "@crvouga/mockingbird-service-fal"
 import type { createRuntime as createFcm } from "@crvouga/mockingbird-service-fcm"
 import type { createRuntime as createFirehose } from "@crvouga/mockingbird-service-firehose"
 import type { createRuntime as createFirstpromoter } from "@crvouga/mockingbird-service-firstpromoter"
@@ -49,6 +52,8 @@ import type { createRuntime as createGoogleCalendar } from "@crvouga/mockingbird
 import type { createRuntime as createGoogleMaps } from "@crvouga/mockingbird-service-google-maps"
 import type { createRuntime as createHealthie } from "@crvouga/mockingbird-service-healthie"
 import type { createRuntime as createHermes } from "@crvouga/mockingbird-service-hermes"
+import type { createRuntime as createHiggsfield } from "@crvouga/mockingbird-service-higgsfield"
+import type { createRuntime as createHuggingFace } from "@crvouga/mockingbird-service-hugging-face"
 import type { createRuntime as createIam } from "@crvouga/mockingbird-service-iam"
 import type { createRuntime as createInfisical } from "@crvouga/mockingbird-service-infisical"
 import type { createRuntime as createIntercom } from "@crvouga/mockingbird-service-intercom"
@@ -58,6 +63,7 @@ import type { createRuntime as createKinesis } from "@crvouga/mockingbird-servic
 import type { createRuntime as createKlaviyo } from "@crvouga/mockingbird-service-klaviyo"
 import type { createRuntime as createKms } from "@crvouga/mockingbird-service-kms"
 import type { createRuntime as createLambda } from "@crvouga/mockingbird-service-lambda"
+import type { createRuntime as createLangfuse } from "@crvouga/mockingbird-service-langfuse"
 import type { createRuntime as createLifefile } from "@crvouga/mockingbird-service-lifefile"
 import type { createRuntime as createLifefileV2 } from "@crvouga/mockingbird-service-lifefile-v2"
 import type { createRuntime as createLinear } from "@crvouga/mockingbird-service-linear"
@@ -262,5 +268,11 @@ export type SurfaceProof = [
   Assert<typeof createFitbit>,
   Assert<typeof createGarminHealth>,
   Assert<typeof createPolar>,
+  Assert<typeof createAnthropic>,
+  Assert<typeof createExpoPush>,
+  Assert<typeof createLangfuse>,
+  Assert<typeof createHuggingFace>,
+  Assert<typeof createFal>,
+  Assert<typeof createHiggsfield>,
   Assert<typeof createSuunto>,
 ]

@@ -206,6 +206,34 @@ export function flattenTree(gh: GitHubStore, repoId: number, treeSha: string): F
 }
 
 /** All commits reachable from head in child-before-parent date order. */
+/** Visit every parent, excluding the full ancestry of the base, in parent-first order. */
+export function pullCommitShas(head: string, base: string, parentsOf: (sha: string) => string[] | undefined): string[] {
+  const seen = new Set<string>();
+  const excluded = [base];
+  while (excluded.length) {
+    const sha = excluded.pop()!;
+    if (seen.has(sha)) continue;
+    seen.add(sha);
+    excluded.push(...(parentsOf(sha) ?? []));
+  }
+  const result: string[] = [];
+  const pending = [{ sha: head, finished: false }];
+  while (pending.length) {
+    const { sha, finished } = pending.pop()!;
+    if (finished) {
+      result.push(sha);
+      continue;
+    }
+    if (seen.has(sha)) continue;
+    seen.add(sha);
+    const parents = parentsOf(sha);
+    if (!parents) continue;
+    pending.push({ sha, finished: true });
+    for (let i = parents.length - 1; i >= 0; i--) pending.push({ sha: parents[i], finished: false });
+  }
+  return result;
+}
+
 export function listAncestors(gh: GitHubStore, repoId: number, headSha: string): GitHubCommit[] {
   const reachable = new Map<string, GitHubCommit>();
   const stack = [headSha];

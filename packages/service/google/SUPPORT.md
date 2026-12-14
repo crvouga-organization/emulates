@@ -2,8 +2,8 @@
 
 Generated from `openapi.yaml`; do not edit by hand.
 
-- operations in spec: **62**
-- supported by the emulator: **62**
+- operations in spec: **63**
+- supported by the emulator: **63**
 - parity enabled: **0**
 
 | operationId | route | emulator | parity | notes |
@@ -70,3 +70,4 @@ Generated from `openapi.yaml`; do not edit by hand.
 | `POST /upload/gmail/v1/users/:userId/messages` | `POST /upload/gmail/v1/users/{userId}/messages` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
 | `POST /upload/gmail/v1/users/:userId/messages/import` | `POST /upload/gmail/v1/users/{userId}/messages/import` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
 | `POST /upload/gmail/v1/users/:userId/messages/send` | `POST /upload/gmail/v1/users/{userId}/messages/send` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
+| `POST /token` | `POST /token` | ✅ supported | ❌ disabled | Synthetic fixtures based on Google OAuth documentation. Best guess, not oracle-verified. |

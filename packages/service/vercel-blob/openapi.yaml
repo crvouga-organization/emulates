@@ -129,7 +129,8 @@
             "safe": false,
             "enabled": false,
             "reason": "Raw bytes or action-dependent multipart requests are verified with the official SDK and binary HTTP acceptance tests."
-          }
+          },
+          "reason": "Private store transport is a best guess, not oracle-verified."
         },
         "requestBody": {
           "required": true,
@@ -890,6 +891,20 @@
           },
           "304": {
             "description": "Unchanged object"
+          },
+          "206": {
+            "description": "Partial bytes (byteRanges enabled)",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "416": {
+            "description": "Requested range is unsatisfiable"
           }
         },
         "x-mockingbird": {
@@ -897,7 +912,8 @@
             "safe": true,
             "enabled": false,
             "reason": "Raw bytes or action-dependent multipart requests are verified with the official SDK and binary HTTP acceptance tests."
-          }
+          },
+          "reason": "Opt-in public byte ranges and private transport are a best guess, not oracle-verified."
         }
       },
       "head": {
@@ -1038,7 +1054,8 @@
             "safe": true,
             "enabled": false,
             "reason": "Raw bytes or action-dependent multipart requests are verified with the official SDK and binary HTTP acceptance tests."
-          }
+          },
+          "reason": "Private store transport is a best guess, not oracle-verified."
         }
       },
       "x-mockingbird-internal": true
