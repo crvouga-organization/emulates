@@ -114,10 +114,20 @@ export type ServerFaults = {
   /** Fail the next COMMIT with this SQLSTATE (`40001` serialization failure) after rolling back. */
   failCommit?: string;
   /**
+   * Drop the socket after the next successful explicit COMMIT, before CommandComplete.
+   * Use true for any session or match all supplied fields. See faultState().lastDroppedCommitAck.
+   */
+  dropCommitAck?: true | { pid?: number; applicationName?: string };
+  /**
    * Interrupt the next `CREATE INDEX CONCURRENTLY` / `REINDEX ... CONCURRENTLY` with this SQLSTATE
    * (`57014` canceled, `40P01` deadlock). The index it was building stays in the catalog, invalid.
    */
   failConcurrentIndexBuild?: string;
+};
+
+export type ServerFaultState = ServerFaults & {
+  /** Last successful commit whose acknowledgement was dropped, retained until clearFaults(). */
+  lastDroppedCommitAck?: { pid: number; applicationName: string };
 };
 
 /** Where a logged statement was: a simple `Query`, or the extended-protocol message that ran or failed it. */
@@ -149,7 +159,7 @@ export type ConnectionOptions = {
   scramCredentials?: ScramCredentialStore;
   serverVersion: string;
   parameters: Record<string, string>;
-  faults: ServerFaults;
+  faults: ServerFaultState;
   onLog?: (entry: ServerLog) => void;
   /** Include bound parameter values in `onLog` entries (they may be large). */
   logParams?: boolean;
@@ -762,7 +772,12 @@ export class Connection implements Session {
   }
 
   /** Run one statement against the engine, honoring the turn, locks, aborted state and faults. */
-  private async execute(sql: string, params: BindValue[] = [], phase: ServerLogPhase = "simple"): Promise<Outcome> {
+  private async execute(
+    sql: string,
+    params: BindValue[] = [],
+    phase: ServerLogPhase = "simple",
+    implicit = false,
+  ): Promise<Outcome> {
     const text = sql.trim();
     if (text === "") return { empty: true };
     const started = performance.now();
@@ -773,10 +788,11 @@ export class Connection implements Session {
     );
     this.statementDeadline = timeout ? started + timeout : null;
     const notifyCount = this.pendingNotifies.length;
+    const explicitTransaction = !implicit && this.inTransaction;
+    let outcome: Outcome;
     try {
-      const outcome = await this.executeInner(text, params);
+      outcome = await this.executeInner(text, params);
       this.log(phase, text, params, started, null, outcome.empty ? undefined : outcome.result.rowCount);
-      return outcome;
     } catch (error) {
       this.pendingNotifies.splice(notifyCount);
       this.cluster.releaseTurn(this);
@@ -790,6 +806,24 @@ export class Connection implements Session {
       this.indexBuild = undefined;
       this.pendingIndex = null;
     }
+    // The transaction is committed (and persisted in durable mode). Lose only the reply.
+    if (explicitTransaction && !outcome.empty && outcome.tag === "COMMIT") this.maybeDropCommitAck();
+    return outcome;
+  }
+
+  private maybeDropCommitAck(): void {
+    const { faults } = this.options;
+    const rule = faults.dropCommitAck;
+    if (!rule || this.closed) return;
+    const applicationName = this.applicationName();
+    if (rule !== true) {
+      if (rule.pid !== undefined && rule.pid !== this.pid) return;
+      if (rule.applicationName !== undefined && rule.applicationName !== applicationName) return;
+    }
+    delete faults.dropCommitAck;
+    faults.lastDroppedCommitAck = { pid: this.pid, applicationName };
+    this.destroy();
+    throw new ConnectionDropped();
   }
 
   /**
@@ -1768,7 +1802,7 @@ export class Connection implements Session {
         this.sendOutcome(outcome, [], { rowDescription: true });
         await this.acknowledged();
       }
-      if (implicit) await this.execute("COMMIT");
+      if (implicit) await this.execute("COMMIT", [], "simple", true);
     } catch (error) {
       if (error instanceof ConnectionDropped) return;
       failed = true;

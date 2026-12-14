@@ -60,6 +60,8 @@ export type KillBillAPIOptions = APIOptions & {
   /** Delay before a push notification is delivered (Kill Bill's bus took 2–3 s). Default 2000. */
   notificationDelayMs?: number
   onEvent?: (event: KillBillEvent) => void
+  /** Track a tenant callback from enqueue through completion of this attempt. */
+  onNotificationQueued?: (attempt: Promise<void>) => void
   /** Transport for tenant push-notification callbacks; the global fetch by default. */
   fetch?: (request: Request) => Promise<Response>
 }
@@ -609,6 +611,7 @@ export class KillBillAPI {
         if (this.outbox.chains.get(key) === chain) this.outbox.chains.delete(key)
       })
     this.outbox.chains.set(key, chain)
+    this.options.onNotificationQueued?.(chain)
   }
   /**
    * One delivery attempt. A 2xx answer ends it; anything else (or no answer) is retried on Kill

@@ -167,6 +167,25 @@ export const createRuntime = (options: KillBillRuntimeOptions = {}): KillBillRun
     ...(options.webhooks?.retryDelaysMs ? { retryDelaysMs: options.webhooks.retryDelaysMs } : {}),
     ...(options.webhooks?.fetch ? { fetch: options.webhooks.fetch } : {}),
   })
+  // Track attempts, not persisted retry records. The clock schedules a new attempt when due.
+  const callbacks = new Set<{ attempt: Promise<void>; name: string }>()
+  const { pending, idle } = hub
+  hub.pending = (namespace) => {
+    let count = pending(namespace)
+    for (const { name } of callbacks) if (namespace === undefined || name === namespace) count++
+    return count
+  }
+  // The hub also calls idle() inside flush(). Either transport can enqueue work on the other.
+  hub.idle = async (namespace) => {
+    for (;;) {
+      await idle(namespace)
+      const queued = [...callbacks].filter(
+        ({ name }) => namespace === undefined || name === namespace,
+      )
+      if (!queued.length) return
+      await Promise.allSettled(queued.map(({ attempt }) => attempt))
+    }
+  }
   const runtime = serviceRuntime({
     name: KILL_BILL_NAMESPACE,
     document,
@@ -197,6 +216,12 @@ export const createRuntime = (options: KillBillRuntimeOptions = {}): KillBillRun
           : {}),
         // Tenant push-notification callbacks share the webhook transport (issue #739).
         ...(options.webhooks?.fetch ? { fetch: options.webhooks.fetch } : {}),
+        onNotificationQueued: (attempt) => {
+          const entry = { attempt, name: namespace }
+          callbacks.add(entry)
+          const done = () => callbacks.delete(entry)
+          void attempt.then(done, done)
+        },
         onEvent: (event) => hub.publish({ namespace, type: event.eventType, body: event }),
       }),
     admin,

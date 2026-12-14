@@ -1,3 +1,4 @@
+import { aclItemText, parseAclItem } from "./acl.ts";
 import { pgError, unsupported } from "../errors/error.ts";
 import { parseTsqueryText, parseTsvector, tsqueryText } from "../tsearch/tsearch.ts";
 import {
@@ -181,6 +182,7 @@ const TYPE_ALIASES: Record<string, TypeId> = {
   regproc: "regproc",
   regnamespace: "regnamespace",
   regrole: "regrole",
+  aclitem: "aclitem",
   xid: "xid",
   xid8: "xid8",
   oid: "oid",
@@ -310,6 +312,7 @@ export const TYPE_OIDS: Record<string, number> = {
   regtype: 2206,
   regnamespace: 4089,
   regrole: 4096,
+  aclitem: 1033,
   xid8: 5069,
   record: 2249,
   uuid: 2950,
@@ -357,6 +360,7 @@ export const ARRAY_OIDS: Record<string, number> = {
   jsonb: 3807,
   tid: 1010,
   regrole: 4097,
+  aclitem: 1034,
   xid8: 271,
   ...RANGE_ARRAY_OIDS,
   ...MULTIRANGE_ARRAY_OIDS,
@@ -754,6 +758,8 @@ export function datumText(t: TypeId, v: Datum, ctx: OutputCtx): string {
       return numericText(v as Numeric);
     case "money":
       return moneyText(v as bigint);
+    case "aclitem":
+      return aclItemText(v as string, ctx);
     case "xml":
     case "text":
     case "varchar":
@@ -915,6 +921,8 @@ export function datumFromText(t: TypeId, text: string, ctx: InputCtx): Datum {
     case "bpchar":
     case "unknown":
       return text;
+    case "aclitem":
+      return parseAclItem(text, ctx);
     case "name":
       return text.slice(0, 63);
     case "json":
