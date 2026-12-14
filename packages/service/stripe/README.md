@@ -567,8 +567,8 @@ PaymentIntent creation, amount edits, charge attempts, and payment-mode Checkout
 (after discounts) enforce Stripe's published card minimum
 in the charge currency. The boundary is inclusive, and subminimum amounts return 400
 `invalid_request_error` with `amount_too_small` and the minimum. Checkout reports the session
-total without a payment `amount` parameter. Its exact error text and fields are a **best guess,
-not oracle-verified** based on the differing error keys in #1248. Zero-due invoices and trials still
+total without a payment `amount` parameter. The [sandbox comparison](https://github.com/crvouga-organization/mockingbird/actions/runs/49257868220)
+confirmed the 49-cent USD error body and accepted zero and 50 cents. Zero-due invoices and trials still
 settle without a charge. Applying the table in the charge currency and the exact error message
 are a best guess, not oracle-verified. Settlement conversion and payment-method exceptions are
 outside this model. [Stripe's currency minimums](https://docs.stripe.com/currencies#minimum-and-maximum-charge-amounts)

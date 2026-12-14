@@ -171,8 +171,8 @@ Stripe CLI source were consulted directly:
   [webhook simulations](https://developer.paddle.com/webhooks/test-webhooks).
 - [GitHub REST troubleshooting, API 2026-03-10](https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api?apiVersion=2026-03-10).
 
-Public GitHub scenarios and OAuth discovery/JWKS were observed live successfully. Stripe/Paddle
-business scenarios passed locally against isolated emulators, but their sandbox credentials were
-absent locally; the existing GitHub repository secret names are mapped for a subsequent remote
-run. Those local results are **not oracle-verified** billing behavior. The package acceptance tests
-and their compatibility documents retain the exact best-guess/unsupported contracts for gaps.
+Public GitHub scenarios and OAuth discovery/JWKS were observed live successfully.
+The [Stripe and Paddle sandbox run](https://github.com/crvouga-organization/mockingbird/actions/runs/49257868220)
+confirmed the named Stripe scenarios, including delivered billing webhook projections,
+and Paddle trial pricing, subscription filters, authentication and pagination. The broader
+OpenAPI walks failed separately. These results cover only the declared scenario observations.

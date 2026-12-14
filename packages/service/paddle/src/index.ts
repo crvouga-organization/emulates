@@ -447,7 +447,7 @@ export class PaddleAPI implements FetchAPI {
       if (resource === "transactions")
         throw invalidField([
           {
-            field: `TransactionsRequest.status[${values.indexOf(unknown)}]`,
+            field: `TransactionsRequest.Status[${values.indexOf(unknown)}]`,
             message: `must be one of the following values: ${allowed.join("|")}. Provided: ${unknown}`,
           },
         ])

@@ -265,7 +265,7 @@ describe("Paddle issue acceptance and business scenarios", () => {
             errors: [
               path === "transactions"
                 ? {
-                    field: `TransactionsRequest.status[${status.split(",").indexOf("bogus")}]`,
+                    field: `TransactionsRequest.Status[${status.split(",").indexOf("bogus")}]`,
                     message:
                       "must be one of the following values: paid|completed|ready|billed|draft|canceled|past_due. Provided: bogus",
                   }
