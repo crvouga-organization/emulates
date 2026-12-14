@@ -119,6 +119,7 @@ export class Fleet {
 
   private async clear() {
     this.warm.clear()
+    await this.ctx.storage.deleteAlarm()
     await this.ctx.storage.deleteAll()
   }
 

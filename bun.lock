@@ -4555,6 +4555,30 @@
         "wrangler": "4.151.3",
       },
     },
+    "sites/fleet": {
+      "name": "@crvouga/mockingbird-hosted",
+      "dependencies": {
+        "@crvouga/mockingbird-core": "workspace:*",
+        "@crvouga/mockingbird-fleet": "workspace:*",
+        "@crvouga/mockingbird-runtime": "workspace:*",
+        "@crvouga/mockingbird-service": "workspace:*",
+        "@crvouga/mockingbird-service-airtable": "workspace:*",
+        "@crvouga/mockingbird-service-expo-push": "workspace:*",
+        "@crvouga/mockingbird-service-resend": "workspace:*",
+        "@crvouga/mockingbird-service-slack": "workspace:*",
+        "@crvouga/mockingbird-service-stripe": "workspace:*",
+        "@crvouga/mockingbird-service-turnstile": "workspace:*",
+      },
+      "devDependencies": {
+        "@cloudflare/workers-types": "5.20261005.1",
+        "@types/bun": "1.4.0",
+        "esbuild": "0.28.2",
+        "miniflare": "5.20261006.1-alpha",
+        "stripe": "16.12.0",
+        "typescript": "5.9.3",
+        "wrangler": "4.151.3",
+      },
+    },
     "sites/storybook": {
       "name": "@crvouga/mockingbird-storybook",
       "devDependencies": {
@@ -5047,6 +5071,8 @@
     "@crvouga/mockingbird-example-medical-testing": ["@crvouga/mockingbird-example-medical-testing@workspace:packages/examples/medical-testing"],
 
     "@crvouga/mockingbird-fleet": ["@crvouga/mockingbird-fleet@workspace:packages/adapters/fleet"],
+
+    "@crvouga/mockingbird-hosted": ["@crvouga/mockingbird-hosted@workspace:sites/fleet"],
 
     "@crvouga/mockingbird-http-codec": ["@crvouga/mockingbird-http-codec@workspace:packages/http/codec"],
 

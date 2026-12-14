@@ -25,6 +25,7 @@
     "packages/adapters/*",
     "packages/auth/*",
     "sites/docs",
+    "sites/fleet",
     "sites/storybook"
   ],
   "overrides": {
