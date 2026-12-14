@@ -79,6 +79,38 @@ async function connect(archive?: Archive) {
 }
 const rows = Number(process.argv[2] ?? 1000)
 const count = Number(process.argv[3] ?? 50)
+const regression = process.argv.includes("--regression")
+if (regression) {
+  const start = performance.now()
+  const cpu = process.cpuUsage()
+  let responseBytes = 0
+  for (let i = 0; i < 100; i++) {
+    const empty = await connect()
+    for (let j = 0; j < 100; j++) responseBytes += (await empty.query("select 1")).length
+    empty.close()
+  }
+  const usage = process.cpuUsage(cpu)
+  console.log({
+    emptyOpens: 100,
+    reads: 10000,
+    responseBytes,
+    bound,
+    writes,
+    elapsedMs: Math.round(performance.now() - start),
+    cpuMs: Math.round((usage.user + usage.system) / 1000),
+    peakRssKiB: process.resourceUsage().maxRSS,
+  })
+  assert.equal(bound, 0)
+  assert.equal(writes, 0)
+  assert(responseBytes <= 800000)
+  const boundary = await connect()
+  for (const size of [255, 256, 257, 2047, 2048, 2049, 65536]) {
+    const result = await boundary.query(`select repeat('r',${size})`)
+    assert(result.includes("r".repeat(size)))
+  }
+  boundary.close()
+  assert.equal(writes, 0)
+}
 const client = await connect()
 await client.query("create table t(id int primary key, value text)")
 const varied = process.argv.includes("--varied")
@@ -162,6 +194,16 @@ await frozen.freeze(beforeFreeze)
 assert(object)
 const compressed = object.byteLength
 const afterBytes = allocatedBytes()
+if (regression) {
+  assert.equal(rows, 1000)
+  assert.equal(count, 1000)
+  // Leave headroom for schema changes, but catch a full image per mutation,
+  // unbounded journals and local data accidentally retained after archival.
+  assert(bound <= 4_000_000)
+  assert(writes <= 2300)
+  assert(compressed <= 25000)
+  assert(afterBytes <= 16384)
+}
 bound = writes = 0
 const wakes = performance.now()
 for (let i = 0; i < 10; i++) {
@@ -172,6 +214,7 @@ for (let i = 0; i < 10; i++) {
   await fresh.freeze(index())
 }
 assert.equal(puts, 1)
+assert.equal(gets, 11)
 assert.equal(writes, 0)
 assert.equal(bound, 0)
 console.log({

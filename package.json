@@ -45,6 +45,7 @@
   ],
   "scripts": {
     "setup": "bun scripts/setup.ts",
+    "cost:simulate": "bun sites/fleet/bench/simulate.ts",
     "build": "turbo run build",
     "storybook": "bun run --cwd sites/storybook dev",
     "preview:ui": "bun scripts/preview-ui.ts",

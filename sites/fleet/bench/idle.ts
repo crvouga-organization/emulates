@@ -12,6 +12,7 @@ export function idleModel({
   metadata = 16000,
   outbound = 262144,
   changed = 1,
+  shared = 0,
   days = 30,
 } = {}) {
   const replacements = (population * days) / lifetimeDays
@@ -33,7 +34,7 @@ export function idleModel({
     Math.ceil(Math.max(0, usage - free) / block)
   const costs = {
     base: 9,
-    compute: units(gbSeconds, 400000) * 12.5,
+    compute: (units(gbSeconds + shared, 400000) - units(shared, 400000)) * 12.5,
     requests: units(objectRequests, 1e6) * 0.15,
     workers: units(worker, 10e6) * 0.3 + units(worker * 2, 30e6) * 0.02,
     sqlite:

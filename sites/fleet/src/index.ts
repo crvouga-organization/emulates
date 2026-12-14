@@ -67,7 +67,20 @@ const hex = (bytes: Uint8Array) =>
 const token = () => hex(crypto.getRandomValues(new Uint8Array(16)))
 const fail = (status: number) => Response.json({ error: "Request rejected" }, { status })
 let closedUntil = 0
-let cachedReport: { until: number; body: string } | undefined
+let cachedReport: { until: number; body: Promise<string> } | undefined
+
+// Share one aggregate read across a burst. Keep only text across requests,
+// never response bodies or object handles tied to a Worker request context.
+async function publicReport(env: Env) {
+  const result = await env.BUDGET.getByName("global").fetch(new Request(`${origin}/report`))
+  if (!result.ok) throw Error("Budget unavailable")
+  return JSON.stringify({
+    ...((await result.json()) as object),
+    login: env.SPONSORS_LOGIN || undefined,
+    retentionDays:
+      env.FLEET_SIGNING_KEY && env.FLEET_ARCHIVE && env.FLEET_RETENTION_DAYS === "45" ? 45 : 7,
+  })
+}
 
 async function admit(env: Env, source?: string, control = false) {
   const now = Date.now()
@@ -115,28 +128,22 @@ async function gateway(request: Request, env: Env): Promise<Response> {
       !(await authentic(request, env.SPONSORS_LOGIN, env.SPONSORS_WEBHOOK_SECRET))
     )
       return fail(403)
-    cachedReport = undefined
-    return env.BUDGET.getByName("global").fetch(
+    const result = await env.BUDGET.getByName("global").fetch(
       new Request(`${origin}/invalidate`, { method: "POST" }),
     )
+    cachedReport = undefined
+    return result
   }
   if (url.pathname === "/v1/transparency" && method === "GET" && url.protocol === "https:") {
-    if (!cachedReport || Date.now() >= cachedReport.until) {
-      const result = await env.BUDGET.getByName("global").fetch(new Request(`${origin}/report`))
-      if (!result.ok) return fail(503)
-      cachedReport = {
-        until: Date.now() + 60000,
-        body: JSON.stringify({
-          ...((await result.json()) as object),
-          login: env.SPONSORS_LOGIN || undefined,
-          retentionDays:
-            env.FLEET_SIGNING_KEY && env.FLEET_ARCHIVE && env.FLEET_RETENTION_DAYS === "45"
-              ? 45
-              : 7,
-        }),
-      }
+    if (!cachedReport || Date.now() >= cachedReport.until)
+      cachedReport = { until: Date.now() + 60000, body: publicReport(env) }
+    const current = cachedReport
+    try {
+      return new Response(await current.body, { headers: { "content-type": "application/json" } })
+    } catch {
+      if (cachedReport === current) cachedReport = undefined
+      return fail(503)
     }
-    return new Response(cachedReport.body, { headers: { "content-type": "application/json" } })
   }
   if (url.pathname === "/v1/allowance") {
     const value = input.get("x-allowance")

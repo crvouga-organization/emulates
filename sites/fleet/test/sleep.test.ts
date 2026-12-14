@@ -71,7 +71,8 @@ test("idle PostgreSQL wakes with its backend identity, settings and limits, with
   try {
     await send()
     expect(attachment.saved).toBeDefined()
-    const pid = JSON.parse(attachment.saved?.checkpoint ?? "{}").pid
+    const { pid, secret } = JSON.parse(attachment.saved?.checkpoint ?? "{}")
+    expect(Number.isInteger(secret)).toBe(true)
     await send("set application_name = 'hibernation_test'")
     expect(attachment.saved?.frames).toBe(598)
     await Bun.sleep(1100)
@@ -84,7 +85,9 @@ test("idle PostgreSQL wakes with its backend identity, settings and limits, with
     expect(output).toContain("hibernation_test")
     expect(requests).toHaveLength(1)
     expect(attachment.saved?.frames).toBe(596)
-    expect(JSON.parse(attachment.saved?.checkpoint ?? "{}").pid).toBe(pid)
+    const resumed = JSON.parse(attachment.saved?.checkpoint ?? "{}")
+    expect(resumed.pid).toBe(pid)
+    expect(resumed.secret === secret).toBe(true)
     await send("begin")
     expect(attachment.saved).toBeUndefined()
     await send("rollback")

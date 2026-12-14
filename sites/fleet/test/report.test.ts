@@ -41,3 +41,30 @@ test("pacing projects only variable charges and recovers as the month progresses
   expect(report({ ...input, updated: later }, later).percent).toBe(100)
   expect(report({ ...input, metered: 1500 }, now).percent).toBe(0)
 })
+
+test("account duration pressure leaves headroom before the first billing unit", () => {
+  const now = Date.UTC(2026, 11, 16)
+  const check = (gbSeconds: number, at = now) =>
+    report(
+      {
+        updated: now,
+        ceiling: 2500,
+        base: 2500,
+        goal: 30000,
+        fixed: 900,
+        lag: 100,
+        metered: 0,
+        product: 0,
+        pace: true,
+        verified: { asOf: at, gbSeconds },
+      },
+      now,
+    )
+  expect([0, 180000, 320000, 340000, 359999, 360000, 400001].map((n) => check(n).percent)).toEqual([
+    100, 50, 25, 10, 10, 0, 0,
+  ])
+  expect(check(30000, Date.UTC(2026, 11, 2)).percent).toBe(50)
+  expect(check(360000).durationPerDay).toBe(0)
+  expect(check(400000, Date.UTC(2026, 10, 30)).durationPerDay).toBeUndefined()
+  expect(() => check(-1)).toThrow()
+})

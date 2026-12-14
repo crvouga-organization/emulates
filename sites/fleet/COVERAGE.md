@@ -17,4 +17,14 @@ Implementation owner is the infrastructure maintainer. Checks are local or synth
 | Account OAuth, device flow, scoped keys and cross-device tiers | Open | Anonymous bearer grants do not establish account ownership |
 | Browser challenges and edge rules, principal metering | Open | Source limits cannot identify anonymous users across networks |
 | Portable manifests, IndexedDB, bring-your-own storage and deployment CLI | Open | No arbitrary outbound destinations allowed |
-| PR cost gates and independent review | Open | No dedicated full regression matrix yet |
+| PR cost gates and independent review | test/cost.test.ts, test/idle.test.ts | Gates on deterministic operations, storage and model totals. Relay capacity, timing and independent review remain separate |
+
+## Local preflight evidence
+
+| Owner | Entry point | Coverage | Remaining dependency |
+| --- | --- | --- | --- |
+| Transport | infra/tcp/local.sh and dynamic.mjs | Passed PostgreSQL TLS, stock client, session resume, rollback, restart, direct TLS, live server-first listener, invalid config and budget recovery | Production latency and actual Droplet memory |
+| Infrastructure | infra/tcp/stack.test.ts | Eight fake-provider tests passed including identity, firewall, rollback and teardown | No provider writes |
+| Release | infra/tcp/check-gate.ts | PR and deployment order checked, negative workflow fixtures rejected | GitHub enforcement requires ruleset sync by operator |
+| Capacity | bun run cost:simulate | Default million model $14.87. 10k daily changed revisits exceed upload capacity | Validate actual billable metadata and churn |
+| Database | src/wire/connection.ts in the PostgreSQL package and test/sleep.test.ts | Web Crypto cancellation key survives wake | Hosted CodeQL recheck pending |

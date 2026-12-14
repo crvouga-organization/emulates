@@ -857,7 +857,7 @@ test("public budget matches enforcement through pressure, pause and recovery", a
     signed(`${first.urls.resend}/emails`, { headers: { authorization: "Bearer re_test" } })
   expect((await use()).status).toBe(200)
   const now = frozen - 2000
-  const push = (percent: number, spent: number, offset: number) =>
+  const push = (percent: number, spent: number, offset: number, gbSeconds?: number) =>
     send(`${api}/v1/allowance`, {
       method: "POST",
       headers: { "x-allowance": String(percent), authorization: `Bearer ${credential}` },
@@ -870,7 +870,7 @@ test("public budget matches enforcement through pressure, pause and recovery", a
         lag: 0,
         product: 0,
         metered: 0,
-        verified: { spent, asOf: now, donor: "private" },
+        verified: { spent, asOf: now, donor: "private", gbSeconds },
       }),
     })
   const view = async () =>
@@ -896,6 +896,10 @@ test("public budget matches enforcement through pressure, pause and recovery", a
   expect((await admin(signed, first, "delete")).status).toBe(200)
   expect((await push(100, 1000, 5)).status).toBe(204)
   expect((await view()).percent).toBe(100)
+  expect((await push(0, 1000, 6, 360000)).status).toBe(204)
+  const reports = await Promise.all(Array.from({ length: 16 }, view))
+  for (const snapshot of reports) expect(snapshot).toMatchObject({ percent: 0, durationPerDay: 0 })
+  expect((await signed(endpoint, { method: "POST" })).status).toBe(429)
 })
 
 test("webhook invalidation cannot disclose donor fields or change admission", async () => {

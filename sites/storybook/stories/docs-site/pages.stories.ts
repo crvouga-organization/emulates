@@ -291,6 +291,7 @@ function budgetState(percent: number, kind = "reported"): StoryObj {
                     updated: now,
                     budget: 2500,
                     dailyCents: percent === 0 ? 0 : 40,
+                    durationPerDay: percent === 50 ? 2400 : undefined,
                     projected: percent === 50 ? 2750 : 2100,
                     retentionDays: 45,
                     lag: 100,

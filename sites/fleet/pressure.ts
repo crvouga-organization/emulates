@@ -58,7 +58,10 @@ export function calculate(
   }
   const manual = settings.FLEET_REPORT ? totals(JSON.parse(settings.FLEET_REPORT), now) : {}
   const ledger = settings.FLEET_PAYOUTS ? payouts(settings.FLEET_PAYOUTS, now) : undefined
-  const verified = ledger ? { ...manual, ...ledger } : manual
+  // A fresh payout must not make older usage measurements look current.
+  const verified = ledger
+    ? { ...manual, ...ledger, asOf: Math.min(manual.asOf ?? ledger.asOf, ledger.asOf) }
+    : manual
   return report(
     {
       updated: now,
