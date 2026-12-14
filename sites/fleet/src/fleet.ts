@@ -1,5 +1,6 @@
 import type { DurableObjectState, WebSocket as Socket } from "@cloudflare/workers-types"
 import { createDurableFleet } from "@crvouga/mockingbird-fleet/cloudflare"
+import { Archive, type ArchiveEnv, COLD_AFTER } from "./archive.js"
 import { readBounded } from "./body.js"
 import { services } from "./services.js"
 import {
@@ -18,7 +19,6 @@ import type { Objects } from "./tcp-budget.js"
 export { services }
 
 const DAY = 86_400_000
-const LIFETIME = 2 * DAY
 const MAX_RESPONSE = 1_048_576
 const MAX_WARM = 4
 const problem = (status: number, error: string) => Response.json({ error }, { status })
@@ -75,12 +75,14 @@ function open(ctx: DurableObjectState, key: string, name: string, state: FleetSt
 }
 
 export class Fleet {
+  private readonly archive: Archive
   private readonly tcp: TcpSessions
   private readonly warm = new Map<string, ReturnType<typeof open>>()
   constructor(
     private readonly ctx: DurableObjectState,
-    env: { BUDGET: Objects },
+    env: { BUDGET: Objects } & ArchiveEnv,
   ) {
+    this.archive = new Archive(ctx.storage, env, `fleet/v1/${ctx.id.toString()}`)
     this.tcp = new TcpSessions(ctx, env.BUDGET)
   }
 
@@ -116,21 +118,78 @@ export class Fleet {
     this.ctx.waitUntil(entry.dispose().catch(() => {}))
   }
 
-  private async clear() {
+  private async clear(until = 0) {
     this.tcp.close()
     for (const entry of this.warm.values()) this.retire(entry)
     this.warm.clear()
-    await this.ctx.storage.deleteAlarm()
-    await this.ctx.storage.deleteAll()
+    const storage = this.ctx.storage
+    const row = this.read()
+    // Unknown metadata must not block owner deletion. Retire locally before
+    // removing a cold copy, so a failed remote delete can only be retried.
+    const pending = !!row && /"cold"\s*:/.test(row.usage)
+    if (until > Date.now() || pending) {
+      await storage.setAlarm(pending ? Date.now() + 3600000 : until)
+      storage.transactionSync(() => {
+        storage.sql.exec("DROP TABLE IF EXISTS mockingbird_fleet")
+        storage.sql.exec("DROP TABLE IF EXISTS fleet")
+        storage.sql.exec("CREATE TABLE retired(until INTEGER, pending INTEGER)")
+        storage.sql.exec("INSERT INTO retired VALUES(?,?)", until, Number(pending))
+      })
+      if (pending) {
+        await storage.sync()
+        await this.finishDeletion({ until, pending: 1 })
+      }
+    } else {
+      await storage.deleteAll()
+      await storage.deleteAlarm()
+    }
   }
-
-  // Move the alarm only when it fires. The exact last use already travels with quota writes.
+  private async finishDeletion(row: { until: number; pending: number }) {
+    const storage = this.ctx.storage
+    if (row.pending) {
+      await storage.setAlarm(Date.now() + 3600000)
+      await this.archive.erase()
+      storage.sql.exec("UPDATE retired SET pending=0")
+    }
+    if (row.until > Date.now()) await storage.setAlarm(row.until)
+    else await this.clear()
+  }
+  private retired() {
+    const { sql } = this.ctx.storage
+    return sql.exec("SELECT 1 FROM sqlite_master WHERE name='retired'").toArray().length
+      ? sql.exec<{ until: number; pending: number }>("SELECT until,pending FROM retired").one()
+      : undefined
+  }
+  private async schedule(used: number, days: number) {
+    await this.ctx.storage.setAlarm(
+      used + (Number.isFinite(this.archive.min) ? COLD_AFTER : days * DAY),
+    )
+  }
   alarm() {
     return this.ctx.blockConcurrencyWhile(async () => {
       const row = this.read()
-      if (!row) return
-      if (row.usedAt + LIFETIME <= Date.now()) await this.clear()
-      else await this.ctx.storage.setAlarm(row.usedAt + LIFETIME)
+      if (!row) {
+        const retired = this.retired()
+        if (retired) await this.finishDeletion(retired)
+        return
+      }
+      const usage = readState(row.usage)
+      const expiry = row.usedAt + (usage.retentionDays ?? 7) * DAY
+      const cold = row.usedAt + COLD_AFTER
+      if (expiry <= Date.now()) {
+        await this.ctx.storage.setAlarm(Date.now() + 3600000)
+        return this.clear()
+      }
+      if (Number.isFinite(this.archive.min) && cold > Date.now())
+        return this.ctx.storage.setAlarm(cold)
+      await this.ctx.storage.setAlarm(expiry)
+      if (!this.ctx.getWebSockets().some((socket) => socket.readyState === 1)) {
+        try {
+          await this.archive.freeze(usage)
+        } catch {
+          await this.ctx.storage.setAlarm(Math.min(expiry, Date.now() + 3600000))
+        }
+      }
     })
   }
 
@@ -148,23 +207,45 @@ export class Fleet {
     const name = request.headers.get("x-mockingbird-service")
     const namespace = request.headers.get("x-mockingbird-namespace") ?? "default"
     if (!namespacePattern.test(namespace)) return problem(400, "Invalid namespace")
-    const row = this.read()
+    let row = this.read()
     if (name === null && pathname === "/healthz") return new Response(null, { status: 204 })
     if (name === null && pathname === "/__admin/create" && request.method === "POST") {
       if (row) return problem(409, "Fleet already exists")
       const { adminToken } = (await request.json()) as { adminToken: string }
       const admin = await digest(adminToken)
       const usage = initialState()
-      await storage.setAlarm(now + LIFETIME)
+      await this.schedule(now, 7)
       sql.exec("CREATE TABLE fleet (admin BLOB, usedAt INTEGER, usage TEXT)")
       sql.exec("INSERT INTO fleet VALUES (?, ?, ?)", admin.buffer, now, JSON.stringify(usage))
       return ok()
     }
-    if (!row) return missing()
-    if (row.usedAt + LIFETIME <= now) {
-      await this.clear()
-      return missing()
+    const until = Number(request.headers.get("x-mockingbird-activate"))
+    const owner = request.headers.get("x-mockingbird-owner")
+    if (!row && owner && until > now && !this.retired()) {
+      if (name === null) {
+        if (request.headers.get("authorization") !== `Bearer ${owner}`)
+          return problem(401, "Invalid admin token")
+        if (pathname === "/__admin/delete") {
+          await this.clear(until)
+          return ok()
+        }
+        if (pathname === "/__admin/reset") return ok()
+        return Response.json({ loaded: [], writes: 0, bytes: 0, namespaces: 0, callsToday: 0 })
+      }
+      if (Number(request.headers.get("x-mockingbird-tier") ?? 100) <= 10)
+        return problem(429, "New fleets paused")
+      const usage = initialState()
+      usage.template = request.headers.get("x-mockingbird-template") ?? "empty"
+      usage.retentionDays = request.headers.get("x-mockingbird-retention") === "3" ? 3 : 7
+      const admin = await digest(owner)
+      await this.schedule(now, usage.retentionDays)
+      storage.transactionSync(() => {
+        sql.exec("CREATE TABLE fleet (admin BLOB, usedAt INTEGER, usage TEXT)")
+        sql.exec("INSERT INTO fleet VALUES (?, ?, ?)", admin.buffer, now, JSON.stringify(usage))
+      })
+      row = this.read()
     }
+    if (!row) return missing()
     if (name === null) {
       const token = request.headers.get("authorization")?.match(/^Bearer (\S+)$/i)?.[1]
       if (!token) return problem(401, "Admin token required")
@@ -173,7 +254,7 @@ export class Fleet {
       if (actual.reduce((diff, n, i) => diff | (n ^ (expected[i] ?? 0)), 0) !== 0)
         return problem(401, "Invalid admin token")
       if (pathname === "/__admin/delete" && request.method === "DELETE") {
-        await this.clear()
+        await this.clear(until)
         return ok()
       }
     }
@@ -184,7 +265,24 @@ export class Fleet {
       // The authenticated DELETE above remains available for recovery.
       return problem(503, "Fleet state unavailable")
     }
-    const save = () => sql.exec("UPDATE fleet SET usedAt=?, usage=?", now, JSON.stringify(usage))
+    if (row.usedAt + (usage.retentionDays ?? 7) * DAY <= now) {
+      await this.clear()
+      return missing()
+    }
+    if (usage.cold && pathname !== "/__admin/status") {
+      try {
+        await this.archive.thaw(usage)
+        await this.schedule(now, usage.retentionDays ?? 7)
+      } catch {
+        return problem(503, "Archive temporarily unavailable")
+      }
+    }
+    const save = () =>
+      sql.exec(
+        "UPDATE fleet SET usedAt=max(usedAt,?), usage=?",
+        request.headers.has("upgrade") ? now + 900000 : now,
+        JSON.stringify(usage),
+      )
     const blobs = documents(storage)
     if (name === null) {
       if (pathname === "/__admin/status" && request.method === "GET")
@@ -261,7 +359,11 @@ export class Fleet {
       try {
         const shard = request.headers.get("x-mockingbird-shard")
         if (!shard || !/^tcp-[a-f0-9]$/.test(shard)) return problem(403, "Missing TCP admission")
-        return this.tcp.connect(name, shard)
+        return this.tcp.connect(
+          name,
+          shard,
+          Number(request.headers.get("x-mockingbird-tier") ?? 100),
+        )
       } catch {
         return problem(503, "TCP service unavailable")
       }

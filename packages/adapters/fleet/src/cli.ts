@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import type { EventEmitter } from "node:events"
-import { readFile, writeFile } from "node:fs/promises"
+import { mkdir, readFile, writeFile } from "node:fs/promises"
 import {
   createInstalledServiceLoader,
   fleetCommands,
@@ -36,8 +36,57 @@ async function localConfig(path: string, fleet: unknown): Promise<MockingbirdCon
 }
 
 const load = (name: string) => createInstalledServiceLoader({ projectRoot, services: [name] })(name)
-const main = () =>
-  runCli(
+async function main() {
+  const args = process.argv.slice(2)
+  if (args[0] === "create" || args[0] === "start") {
+    const hosted = args.includes("--hosted")
+    const positional = args.slice(1).filter((a) => a !== "--hosted")
+    if (
+      (args[0] === "create" && (positional.length !== 1 || positional[0] !== "postgres")) ||
+      (args[0] === "start" && positional.length)
+    )
+      throw Error("Usage: mockingbird create postgres [--hosted] or mockingbird start [--hosted]")
+    const directory = ".mockingbird"
+    await mkdir(directory, { recursive: true, mode: 0o700 })
+    const ignore = `${directory}/.gitignore`
+    try {
+      await writeFile(ignore, "*\n", { mode: 0o600, flag: "wx" })
+    } catch (error) {
+      if (
+        (error as NodeJS.ErrnoException).code !== "EEXIST" ||
+        !(await readFile(ignore, "utf8")).split("\n").includes("*")
+      )
+        throw Error("Protect .mockingbird with an internal .gitignore containing *")
+    }
+    if (hosted) {
+      const response = await fetch("https://fleet.mockingbird.codes/v1/fleets", {
+        method: "POST",
+        redirect: "error",
+        signal: AbortSignal.timeout(15000),
+      })
+      if (!response.ok) throw Error(`Hosted fleet unavailable (HTTP ${response.status})`)
+      const data = (await response.json()) as { databaseUrl?: string }
+      if (!data.databaseUrl) throw Error("Hosted PostgreSQL is disabled")
+      const file = `${directory}/hosted-${crypto.randomUUID()}.json`
+      await writeFile(file, JSON.stringify(data), { flag: "wx", mode: 0o600 })
+      console.log(`Private hosted URLs and owner credentials saved in ${file}`)
+      return 0
+    }
+    const file = "mockingbird.local.json"
+    if (args[0] === "create") {
+      await writeFile(
+        file,
+        `${JSON.stringify({ services: { postgres: { protocol: "postgres", port: 0 } } }, null, 2)}\n`,
+        { flag: "wx" },
+      )
+      console.log("Created mockingbird.local.json. Run mockingbird start.")
+      return 0
+    }
+    const connections = `${directory}/connections-${process.pid}.json`
+    console.log(`Local connection details will be written to ${connections}`)
+    args.splice(0, args.length, "serve", "--config", file, "--connections-file", connections)
+  }
+  return runCli(
     {
       bin: "mockingbird-fleet",
       description: "Run and manage installed Mockingbird emulators",
@@ -174,8 +223,9 @@ const main = () =>
         },
       },
     },
-    process.argv.slice(2),
+    args,
   )
+}
 // A mistake in a file, a flag or the environment is a message and exit code 1, not a stack trace.
 process.exitCode = await main().catch((error: unknown) => {
   console.error(`mockingbird-fleet: ${error instanceof Error ? error.message : String(error)}`)

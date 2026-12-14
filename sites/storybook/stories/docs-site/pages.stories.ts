@@ -17,6 +17,7 @@ export default {
       "sites/docs/src/pages/index.astro",
       "sites/docs/src/pages/fleet.astro",
       "sites/docs/src/ui/hosted-fleet.tsx",
+      "sites/docs/src/ui/funding.tsx",
       "sites/docs/src/pages/tour.astro",
       "sites/docs/src/pages/why.astro",
       "sites/docs/src/pages/coverage.astro",
@@ -255,3 +256,66 @@ export const MedicalTestingExampleOnAPhone: StoryObj = {
   render: () => site("/examples/medical-testing", false),
   globals: { viewport: { value: "phone", isRotated: false } },
 }
+
+function budgetState(percent: number, kind = "reported"): StoryObj {
+  return {
+    ...at("/fleet#funding"),
+    async play({ canvasElement }) {
+      const frame = canvasElement.querySelector("iframe")
+      if (!frame || new URL(frame.src).origin !== location.origin) return
+      const button = await waitFor(
+        () => {
+          const item = frame.contentDocument?.querySelector<HTMLButtonElement>(
+            "astro-island:not([ssr]) #funding button",
+          )
+          if (!item) throw Error("Waiting for hosting budget")
+          return item
+        },
+        { timeout: 10000 },
+      )
+      const target = frame.contentWindow
+      if (!target) throw Error()
+      const now = Date.now() - (kind === "stale" ? 172800000 : 0)
+      target.fetch = async () =>
+        kind === "offline"
+          ? new Response(null, { status: 503 })
+          : Response.json({
+              percent,
+              sampled: now,
+              httpRemaining: 200 * percent,
+              httpLimit: 300 * percent,
+              tcpLimit: Math.floor((16384 * percent) / 100) * 16,
+              ...(kind === "unknown"
+                ? {}
+                : {
+                    updated: now,
+                    budget: 2500,
+                    lag: 100,
+                    goal: 30000,
+                    estimate:
+                      percent === 100 ? 1000 : percent === 25 ? 1900 : percent === 10 ? 2300 : 2500,
+                    verified: { asOf: now, donations: 1200, reserve: 6000, active: 310 },
+                    support: { at: now, monthly: 1500, count: 3, gifts: 500 },
+                  }),
+            })
+      button.click()
+      await waitFor(() => {
+        if (
+          !frame.contentDocument
+            ?.querySelector("#funding")
+            ?.textContent?.includes(
+              kind === "offline" ? "Reporting unavailable" : "HTTP calls left",
+            )
+        )
+          throw Error("Budget pending")
+      })
+    },
+  }
+}
+export const HostingBudget = budgetState(100)
+export const HostingLimited = budgetState(25)
+export const HostingExistingOnly = budgetState(10)
+export const HostingPaused = budgetState(0)
+export const HostingStale = budgetState(100, "stale")
+export const HostingUnknown = budgetState(100, "unknown")
+export const HostingOffline = budgetState(100, "offline")

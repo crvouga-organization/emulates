@@ -17,7 +17,6 @@ export async function admitTcp(objects: Objects, shard: string) {
       headers: { "retry-after": String(Math.ceil((until - now) / 1000)) },
     })
   const response = await objects.getByName(shard).fetch(new Request(`${origin}/tcp`))
-  if (response.ok) return
   if (response.status === 429) denied.set(shard, Number(response.headers.get("closed-until")))
   return response
 }

@@ -276,3 +276,14 @@ what `main` already built and tested. No token, no server.
 
 Inventory: [`secrets.manifest.yaml`](../secrets.manifest.yaml) (non-parity secrets and the
 Trusted Publishing checklist) and [`.env.example`](../.env.example) (every local name).
+
+### Optional hosted fleet features
+
+Only GitHub Actions repository secrets supply credentials to the [hosted fleet workflows](../sites/fleet/OPERATIONS.md).
+Keep the high-entropy FLEET_SIGNING_KEY stable across deploys (at least 32 random bytes, text encoded).
+Changing or removing it invalidates outstanding signed capabilities. SPONSORS_WEBHOOK_SECRET
+must match the sponsored account webhook. These two values reach the Worker through Wrangler
+secret bindings. SPONSORS_READ_TOKEN is a CI-only token authorized to read that account's
+private sponsorships. FLEET_PAYOUTS is a CI-only verified monthly net ledger without donor
+information. Never put tokens, receipts or per-person details in repository variables.
+No additional credentials are needed to build or test locally.

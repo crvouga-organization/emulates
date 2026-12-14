@@ -9,6 +9,7 @@ const DAY = 24 * HOUR
 // Synchronous SQLite keeps concurrent callers from spending the last slot twice.
 export class Budget {
   private readonly sql
+  private percent = 100
   // Persist reservations before issuing credits. Eviction can waste a partial
   // block but cannot grant the same credit twice. Never cache across UTC days.
   private httpDay = -1
@@ -21,7 +22,7 @@ export class Budget {
       this.credits = { calls: 0, seconds: 0 }
     }
     if (this.credits[kind] < count) {
-      const limit = kind === "calls" ? TCP_CALLS : TCP_SECONDS
+      const limit = Math.floor(((kind === "calls" ? TCP_CALLS : TCP_SECONDS) * this.percent) / 100)
       const size = kind === "calls" ? 16 : 60
       const row = this.sql
         .exec<{ day: number; calls: number; seconds: number }>(
@@ -46,6 +47,13 @@ export class Budget {
 
   constructor(ctx: DurableObjectState) {
     this.sql = ctx.storage.sql
+    this.sql.exec("CREATE TABLE IF NOT EXISTS allowance(id INTEGER PRIMARY KEY, percent INTEGER)")
+    this.sql.exec(
+      "CREATE TABLE IF NOT EXISTS public_report(id INTEGER PRIMARY KEY, updated INTEGER, data TEXT)",
+    )
+    this.percent =
+      this.sql.exec<{ percent: number }>("SELECT percent FROM allowance WHERE id=1").toArray()[0]
+        ?.percent ?? 100
     this.sql.exec(
       "CREATE TABLE IF NOT EXISTS tcp (id INTEGER PRIMARY KEY, day INTEGER, calls INTEGER, seconds INTEGER)",
     )
@@ -57,16 +65,69 @@ export class Budget {
     )
   }
 
-  fetch(request: Request) {
+  async fetch(request: Request) {
     const path = new URL(request.url).pathname
+    if (request.method === "POST" && /^\/allowance\/(0|10|25|50|100)$/.test(path)) {
+      const next = Number(path.slice(11))
+      const body = await request.text()
+      const updated = body ? JSON.parse(body).updated : Date.now()
+      const saved = this.sql
+        .exec(
+          "INSERT INTO public_report VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET updated=excluded.updated,data=excluded.data WHERE updated<=excluded.updated RETURNING id",
+          updated,
+          body,
+        )
+        .toArray()
+      if (!saved.length) return new Response(null, { status: 409 })
+      if (next !== this.percent) {
+        this.sql.exec("INSERT OR REPLACE INTO allowance VALUES(1,?)", next)
+        this.percent = next
+        this.httpCredits = 0
+        this.credits = { calls: 0, seconds: 0 }
+      }
+      return new Response(null, { status: 204 })
+    }
+    if (path === "/tier")
+      return new Response(null, { status: 204, headers: { "x-tier": String(this.percent) } })
     if (path === "/healthz") {
       this.sql.exec("SELECT 1 FROM quota LIMIT 1").toArray()
       return new Response(null, { status: 204 })
     }
     const now = Date.now()
     const day = Math.floor(now / DAY)
+    if (path === "/invalidate") {
+      this.sql.exec("CREATE TABLE IF NOT EXISTS dirty(id INTEGER PRIMARY KEY, at INTEGER)")
+      this.sql.exec(
+        "INSERT INTO dirty VALUES(1,?) ON CONFLICT(id) DO UPDATE SET at=excluded.at WHERE at<excluded.at-60000",
+        now,
+      )
+      return new Response(null, { status: 202 })
+    }
+    if (path === "/report") {
+      const dirty = this.sql.exec("SELECT name FROM sqlite_master WHERE name='dirty'").toArray()
+        .length
+        ? this.sql.exec<{ at: number }>("SELECT at FROM dirty").toArray()[0]?.at
+        : undefined
+      const row = this.sql
+        .exec<{ data: string }>("SELECT data FROM public_report WHERE id=1")
+        .toArray()[0]
+      const used =
+        this.sql.exec<{ calls: number }>("SELECT calls FROM quota WHERE day=?", day).toArray()[0]
+          ?.calls ?? 0
+      return Response.json({
+        ...(row?.data ? JSON.parse(row.data) : {}),
+        percent: this.percent,
+        dirty,
+        sampled: now,
+        httpRemaining: Math.max(0, 300 * this.percent - used),
+        httpLimit: 300 * this.percent,
+        tcpLimit: 16 * Math.floor((TCP_CALLS * this.percent) / 100),
+      })
+    }
     const hour = Math.floor(now / HOUR)
     const source = request.headers.get("source")
+    const accepted = () =>
+      new Response(null, { status: 204, headers: { "x-tier": String(this.percent) } })
     const deny = (until: number, global = false) =>
       new Response(null, {
         status: 429,
@@ -75,6 +136,8 @@ export class Budget {
           ...(global ? { "closed-until": String(until) } : {}),
         },
       })
+    if ((this.percent === 0 && path !== "/control") || (source && this.percent <= 10))
+      return deny(now + 60000)
     if (
       path === "/tcp" ||
       path === "/seconds/1" ||
@@ -85,7 +148,7 @@ export class Budget {
         path === "/tcp"
           ? this.spend(day, "calls", 1)
           : this.spend(day, "seconds", Number(path.slice(9)))
-      return ok ? new Response(null, { status: 204 }) : deny((day + 1) * DAY, true)
+      return ok ? accepted() : deny(Math.min((day + 1) * DAY, now + 60000), true)
     }
     // Reserve before serving. Lose at most 15 HTTP calls on eviction.
     // Creation and source checks always go through SQLite.
@@ -95,15 +158,19 @@ export class Budget {
     }
     if (!source && this.httpCredits) {
       this.httpCredits--
-      return new Response(null, { status: 204 })
+      return accepted()
     }
     const row = this.sql
       .exec<{ calls: number; creates: number }>("SELECT calls,creates FROM quota WHERE day=?", day)
       .toArray()[0]
     if (!row) this.sql.exec("DELETE FROM quota")
     if (row && row.calls >= 30000 && !this.httpCredits) return deny((day + 1) * DAY, true)
+    // Keep administrative cleanup available up to the original global ceiling.
+    const cap = 300 * this.percent
+    if (path !== "/control" && row && row.calls >= cap)
+      return deny(Math.min((day + 1) * DAY, now + 60000))
     if (source) {
-      if (row && row.creates >= 500) return deny((day + 1) * DAY)
+      if (row && row.creates >= 5 * this.percent) return deny((day + 1) * DAY)
       if (
         !this.sql
           .exec(
@@ -116,7 +183,8 @@ export class Budget {
         return deny((hour + 1) * HOUR)
       if (!row || row.creates % 32 === 0) this.sql.exec("DELETE FROM sources WHERE hour < ?", hour)
     }
-    const take = this.httpCredits ? 0 : Math.min(source ? 1 : 16, 30000 - (row?.calls ?? 0))
+    const used = row?.calls ?? 0
+    const take = this.httpCredits ? 0 : source || used >= cap ? 1 : Math.min(16, cap - used)
     this.sql.exec(
       "INSERT INTO quota VALUES(?,?,?) ON CONFLICT(day) DO UPDATE SET calls=calls+excluded.calls, creates=creates+excluded.creates",
       day,
@@ -124,6 +192,6 @@ export class Budget {
       source ? 1 : 0,
     )
     this.httpCredits += take - 1
-    return new Response(null, { status: 204 })
+    return accepted()
   }
 }

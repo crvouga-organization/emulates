@@ -10,6 +10,8 @@
  */
 // The PGMM codec registers itself on load; this entry can be the only one a process imports.
 import "../serialization/codec.ts";
+import { encodeDurableCheckpoint, encodeDurableDelta, isDurableJournal } from "@crvouga/mockingbird-core";
+import { decodeBufferedDatabase, wireCodec } from "../api/buffered.ts";
 import { type Database, requireCodec } from "../api/database.ts";
 import { Snapshot } from "../api/snapshot.ts";
 import { PostgresError } from "../errors/error.ts";
@@ -29,6 +31,8 @@ export interface DurableStorage {
    * not change since the last call, so an implementation can skip rewriting it.
    */
   write(image: ClusterImage): Promise<void>;
+  /** Opt in to MBDJ checkpoints and atomic appends. False requests compaction with no mutation. */
+  append?(name: string, frame: Uint8Array): Promise<boolean>;
 }
 
 /** A commit the server persisted, as the test controls of {@link DurableOptions} see it. */
@@ -91,12 +95,15 @@ const encodeLive = (database: Database): Uint8Array =>
 export const openImage = (image: ClusterImage, template: Database): Map<string, Database> => {
   const databases = new Map<string, Database>();
   for (const [name, bytes] of image) {
-    const database = Snapshot.decode(bytes).open({
+    const options = {
       seed: template.seed,
       random: template.randomMode,
       int8: template.int8Mode,
       ...(template.systemClock ? { now: "system" as const } : {}),
-    });
+    };
+    const database = isDurableJournal(bytes)
+      ? decodeBufferedDatabase(bytes, options)
+      : Snapshot.decode(bytes).open(options);
     if (!template.systemClock) database.now = template.now;
     databases.set(name, database);
   }
@@ -108,6 +115,15 @@ export class Durability {
   /** PGMM bytes of each database as storage holds them. */
   private readonly persisted = new WeakMap<Database, Uint8Array>();
   private image: ClusterImage | null = null;
+  private journal?:
+    | {
+        database: Database;
+        token: ReturnType<ReturnType<typeof wireCodec>["capture"]>["token"];
+        count: number;
+        bytes: number;
+      }
+    | undefined;
+  private readonly codec = wireCodec();
   private tail: Promise<unknown> = Promise.resolve();
 
   constructor(
@@ -142,6 +158,43 @@ export class Durability {
   }
 
   private async write(changed: readonly Database[] | "all"): Promise<boolean> {
+    // Use full images for small fixtures, catalog changes and multiple databases.
+    // A fresh checkpoint after recovery establishes stable row identities.
+    const name = this.cluster.defaultDatabaseName;
+    const database = this.cluster.getDatabase(name);
+    const previous = this.image?.get(name);
+    if (
+      this.storage.append &&
+      database &&
+      this.cluster.databaseNames().length === 1 &&
+      (this.journal || (previous && previous.length >= 32768))
+    ) {
+      const prior = this.journal?.database === database ? this.journal : undefined;
+      let capture = this.codec.capture(database, prior?.token, !prior || prior.count >= 128);
+      if (!capture.bytes) return false;
+      let count = 0;
+      let bytes = 0;
+      if (!capture.checkpoint && prior) {
+        const frame = encodeDurableDelta(capture.bytes);
+        if (frame.length < 131072 && prior.bytes + frame.length <= 262144 && (await this.storage.append(name, frame))) {
+          count = prior.count + 1;
+          bytes = prior.bytes + frame.length;
+        } else {
+          capture = this.codec.capture(database, undefined, true);
+        }
+      }
+      if (capture.checkpoint) {
+        const checkpoint = encodeDurableCheckpoint(capture.bytes!);
+        const image = new Map([[name, checkpoint]]);
+        await this.storage.write(image);
+        this.image = image;
+      }
+      this.journal = { database, token: capture.token, count, bytes };
+      this.codec.acknowledge(database, capture.token);
+      // A later CREATE DATABASE must never reuse a pre-append image.
+      this.persisted.delete(database);
+      return true;
+    }
     const image = new Map<string, Uint8Array>();
     const databases = new Map<Database, Uint8Array>();
     let same = this.image !== null && this.image.size === this.cluster.databaseNames().length;
@@ -160,6 +213,7 @@ export class Durability {
     if (same) return false;
     await this.storage.write(image);
     this.image = image;
+    this.journal = undefined;
     for (const [database, bytes] of databases) this.persisted.set(database, bytes);
     return true;
   }

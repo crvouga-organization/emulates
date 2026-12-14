@@ -12,8 +12,8 @@ const http = []
 const base = "https://127.0.0.1:18782"
 const count = Number(process.env.LOAD_FLEETS ?? 10)
 assert(Number.isInteger(count) && count > 0 && count <= 10)
-const pool = Number(process.env.LOAD_POOL ?? 6)
-assert(Number.isInteger(pool) && pool > 0 && pool <= 6)
+const pool = Number(process.env.LOAD_POOL ?? 2)
+assert(Number.isInteger(pool) && pool > 0 && pool <= 3)
 class LocalSocket extends Socket {
   constructor(ip) {
     super()

@@ -131,7 +131,7 @@ export class TcpSessions {
     this.servers.clear()
   }
 
-  connect(name: string, shard: string) {
+  connect(name: string, shard: string, tier = 100) {
     const now = Date.now()
     let count = 0
     for (const socket of this.ctx.getWebSockets()) {
@@ -144,7 +144,7 @@ export class TcpSessions {
         this.disconnect(socket)
       else count++
     }
-    if (count >= 6) return new Response(null, { status: 429 })
+    if (count >= (tier <= 10 ? 1 : tier <= 25 ? 2 : 3)) return new Response(null, { status: 429 })
     const { 0: client, 1: socket } = new WebSocketPair()
     this.ctx.acceptWebSocket(socket)
     socket.serializeAttachment({ name, shard, created: now, active: false })

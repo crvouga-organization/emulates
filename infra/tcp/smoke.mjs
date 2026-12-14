@@ -12,15 +12,25 @@ const dir = process.env.LOCAL_GATEWAY_DIR
 const origin = dir ? "https://127.0.0.1:18782" : "https://fleet.mockingbird.codes"
 const api = `${origin}/v1/fleets`
 const local = dir ? await startRelay(18782) : null
+const shared = process.argv.includes("--shared") && !dir
+const supplied = shared ? JSON.parse(await new Response(process.stdin).text()) : []
 const fleets = []
 const pools = new Set()
 const send = (url, init) =>
   fetch(url, { ...init, redirect: "error", signal: AbortSignal.timeout(10000) })
-async function create() {
-  const response = await send(api, { method: "POST" })
+async function create(template) {
+  if (shared) {
+    const fleet = supplied.shift()
+    fleets.push(fleet)
+    return databaseUrl(fleet)
+  }
+  const response = await send(template ? api + "?template=" + template : api, { method: "POST" })
   assert.equal(response.status, 201)
   const fleet = await response.json()
   fleets.push(fleet)
+  return databaseUrl(fleet)
+}
+function databaseUrl(fleet) {
   assert(fleet.databaseUrl)
   assert.equal(fleet.tcpUrls.postgres, fleet.databaseUrl)
   const url = new URL(fleet.databaseUrl)
@@ -37,7 +47,8 @@ function connect(connectionString) {
     connectionString,
     connectionTimeoutMillis: 10000,
     query_timeout: 12000,
-    max: 3,
+    max: 2,
+    idleTimeoutMillis: 5000,
   })
   pool.on("error", () => {})
   pools.add(pool)
@@ -56,6 +67,11 @@ async function close(pool) {
 }
 async function run() {
   if (local) {
+    const seeded = connect(await create("demo"))
+    const other = connect(await create("demo"))
+    await seeded.query("update notes set body = 'changed'")
+    assert.equal((await other.query("select body from notes")).rows[0].body, "First note")
+    await Promise.all([close(seeded), close(other)])
     const probe = spawn(
       "openssl",
       [
@@ -78,13 +94,14 @@ async function run() {
     assert.equal((await once(probe, "exit"))[0], 0)
   }
   const url = await create()
+  const owner = fleets.at(-1)
   if (dir) {
     const dial = () =>
       new WebSocket("wss://127.0.0.1:18782/v1/postgres", {
         headers: { "x-mockingbird-fleet": new URL(url).password },
         handshakeTimeout: 5000,
       })
-    const sessions = Array.from({ length: 6 }, dial)
+    const sessions = Array.from({ length: 3 }, dial)
     await Promise.all(sessions.map((socket) => once(socket, "open")))
     await assert.rejects(once(dial(), "open"), /429/)
     const closed = Promise.all(sessions.map((socket) => once(socket, "close")))
@@ -110,7 +127,10 @@ async function run() {
       await client.query(query)
       await sleep(12500) // Allow workerd to hibernate an eligible socket.
       assert.equal((await client.query(query)).rows[0].value, key)
-      assert.equal((await client.query("show application_name")).rows[0].application_name, "sleep_test")
+      assert.equal(
+        (await client.query("show application_name")).rows[0].application_name,
+        "sleep_test",
+      )
     }
     await client.query("begin")
     if (dir) await sleep(12500) // Cross the first shared wall-time reservation.
@@ -123,6 +143,18 @@ async function run() {
   const results = await Promise.all([a.query(get), a.query(get)])
   assert(results.every((r) => r.rows.length === 1 && r.rows[0].body === key))
   await assert.rejects(b.query(get), { code: "42P01" })
+  if (dir) {
+    await a.query("create table durable_fixture (id int primary key, value text)")
+    await a.query(
+      "insert into durable_fixture select i, repeat('x',128) || i from generate_series(1,1000) as g(i)",
+    )
+    await a.query("update durable_fixture set value='first' where id=1")
+    await a.query("update durable_fixture set value='second' where id=2")
+    await a.query("delete from durable_fixture where id=3")
+    await a.query("insert into durable_fixture values(1001,'last')")
+    await a.query("begin; update durable_fixture set value='committed' where id=4; commit")
+    await a.query("begin; delete from durable_fixture; rollback")
+  }
   await close(a)
   await close(b)
   if (dir) {
@@ -132,9 +164,22 @@ async function run() {
   }
   const next = connect(url)
   assert.equal((await next.query(get)).rows[0].body, key)
+  if (dir) {
+    const rows = await next.query(
+      "select id,value from durable_fixture where id<=4 or id=1001 order by id",
+    )
+    assert.deepEqual(
+      rows.rows.map((row) => row.value),
+      ["first", "second", "committed", "last"],
+    )
+    assert.equal(
+      Number((await next.query("select count(*) n from durable_fixture")).rows[0].n),
+      1000,
+    )
+  }
   const inserted = await next.query("insert into notes (body) values ($1) returning id", [key])
   assert(inserted.rows[0].id > 1)
-  await admin(fleets[0], "/reset")
+  await admin(owner, "/reset")
   await close(next)
   await assert.rejects(connect(url).query(get), { code: "42P01" })
   const wrong = new URL(url)
@@ -150,7 +195,7 @@ try {
   } finally {
     await Promise.allSettled([...pools].map(close))
     local?.close()
-    await Promise.all(fleets.map((f) => admin(f, "")))
+    if (!shared) await Promise.all(fleets.map((f) => admin(f, "")))
   }
   console.log(
     "Postgres TLS, pooling, commits, rollback, reconnect, isolation, reset and cleanup passed.",

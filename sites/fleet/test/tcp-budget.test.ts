@@ -21,7 +21,7 @@ test("negative admission caching never crosses shards, and lease errors fail clo
   expect((await admitTcp(objects, "tcp-a"))?.status).toBe(429)
   expect((await admitTcp(objects, "tcp-a"))?.status).toBe(429)
   expect(calls).toBe(1)
-  expect(await admitTcp(objects, "tcp-b")).toBeUndefined()
+  expect((await admitTcp(objects, "tcp-b")).status).toBe(204)
   expect(await reserve(objects, "tcp-a", 5)).toBe(0)
   expect(await reserve(objects, "tcp-f", 15)).toBe(0)
   const before = Date.now()

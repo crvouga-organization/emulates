@@ -1,5 +1,5 @@
 {
-  "name": "mockingbird-tcp-ingress",
+  "name": "@crvouga/mockingbird-tcp-ingress",
   "private": true,
   "type": "module",
   "dependencies": {

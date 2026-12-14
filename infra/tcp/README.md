@@ -54,7 +54,7 @@ if (!response.ok) throw Error("Fleet creation failed")
 const { id, adminToken, databaseUrl } = await response.json()
 if (!databaseUrl) throw Error("TCP hosting is disabled")
 
-const pool = new pg.Pool({ connectionString: databaseUrl, max: 3 })
+const pool = new pg.Pool({ connectionString: databaseUrl, max: 2 })
 pool.on("error", () => console.warn("Idle database connection closed"))
 try {
   await pool.query("select $1::int as answer", [42])
@@ -63,13 +63,12 @@ try {
 }
 ```
 
-Keep the URL, fleet ID and admin token private. Anyone with the fleet ID can derive
-the database password. The database password grants database access only. Use
+Keep the URL, fleet ID and admin token private. Legacy fleet IDs reveal the database password. Signed credentials separate HTTP, TCP and owner access. The database password grants database access only. Use
 synthetic data. The emulator supports a subset of PostgreSQL. Idle fleets expire
-after 48 hours. [Reset or delete](../../sites/fleet/README.md) with the admin token.
+after seven idle days, or three for new signed URLs in limited mode. [Reset or delete](../../sites/fleet/README.md) with the admin token.
 Resetting the default namespace closes sessions and removes the database.
 
-Each connection uses a fleet call. Allow six concurrent sessions per fleet, 16
+Each connection uses a fleet call. Allow up to three concurrent sessions per fleet, 16
 per source IP and 10,000 per gateway across protocols. Up to 64 handshakes run
 at once with room for 512 waiting. Sessions end after 60 seconds without input
 or 15 minutes total. Each allows 600 inbound frames, 256 KiB per inbound frame,
@@ -83,7 +82,7 @@ separately, including TLS and WebSocket overhead. The 512 MiB plan includes
 500 GiB monthly, so even one sustained MiB/s would exceed that allowance.
 
 Storage shares the fleet's 5 MB serialized limit. The default/postgres partition
-uses the native mockingbird.postgres/v1 image inside mockingbird.service-state/v1.
+uses binary snapshots and bounded incremental journals. The legacy JSON envelope remains readable and supports multi-database clusters.
 Each durable commit writes changed SQLite chunks and the SHA-256 index in one
 transaction. Preserve both readers when evolving this format. Unsupported images
 fail closed. HTTP services have independent partitions.
@@ -160,27 +159,24 @@ every 15 minutes and run the full public database smoke test twice daily when
 ### Local hosted workload
 
 After building the hosted Worker and release relay, run
-`FLEET_LOAD=1 LOAD_FLEETS=10 LOAD_POOL=6 bash infra/tcp/local.sh` from the repo root.
+`FLEET_LOAD=1 LOAD_FLEETS=10 LOAD_POOL=3 bash infra/tcp/local.sh` from the repo root.
 The harness uses fresh local Wrangler storage, ten loopback source addresses for
 database clients and TLS with a temporary CA. It never contacts hosted fleets.
-Use pools of one or two for interactive development. Six tests the per-fleet limit.
+Use pools of one or two for interactive development. Three tests the per-fleet limit.
 Each phase runs closed-loop with one outstanding operation per client. The HTTP
 phase uses one client per fleet. All phases run separately.
 
-Three consecutive local runs on a shared development host gave these ranges.
-The results include local Wrangler overhead and exclude Internet latency and
-provider billing. These short bursts do not establish sustained production capacity.
+Two local runs on a shared development host using signed URLs produced these ranges.
+The results include local Wrangler overhead and exclude Internet latency and provider billing.
+Short bursts do not establish sustained production capacity.
 
 | Phase | Operations per run | Throughput per second | p95 latency |
 | --- | ---: | ---: | ---: |
-| List emails over HTTP | 800 | 251–287 | 48–55 ms |
-| Open PostgreSQL connections | 60 | 113–131 | 456–529 ms |
-| Parameterized integer SELECT | 6,000 | 3,649–4,110 | 19–22 ms |
-| Individual durable INSERT, 64-byte text | 600 | 521–616 | 102–162 ms |
-| COUNT over 60 rows | 3,000 | 4,012–4,186 | 17–22 ms |
+| List emails over HTTP | 800 | 53–72 | 243–277 ms |
+| Open PostgreSQL connections | 30 | 97–107 | 280–309 ms |
+| Parameterized integer SELECT | 3,000 | 2,371–3,298 | 13–33 ms |
+| Individual durable INSERT | 300 | 482–515 | 65–72 ms |
+| COUNT over 30 rows | 1,500 | 3,185–3,251 | 12 ms |
 
-These numbers cover ten tiny databases. Commits encode the database image,
-so larger datasets can slow writes considerably. For fixture setup, batch
-related inserts in a transaction and commit promptly. Never leave a transaction
-open between tests. Check [hosted quotas](../../sites/fleet/README.md#cost-model)
-before estimating how much traffic fits in a day.
+Group fixture inserts in a transaction and commit promptly. Close idle pools.
+See [capacity and costs](../../sites/fleet/OPERATIONS.md) for assumptions and limits.

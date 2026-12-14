@@ -4,6 +4,7 @@ import Base from "../layouts/Base.astro"
 import { CI_EXAMPLE, STRIPE_EXAMPLE } from "../lib/hosted-fleet.ts"
 import { breadcrumbNode } from "../lib/structured-data.ts"
 import { CodeFrame } from "../ui/code.tsx"
+import { Funding } from "../ui/funding.tsx"
 import { FleetLauncher } from "../ui/hosted-fleet.tsx"
 import { Section, TextLink } from "../ui/primitives.tsx"
 
@@ -29,14 +30,15 @@ const ci = await highlightSource(CI_EXAMPLE, "js")
     </ul>
     <p class="mt-3 text-sm leading-relaxed text-muted">
       Each fleet shares a quota of 2,000 calls per day, 120 per minute, 20 namespaces and 5 MB of state.
-      Fleets expire after 48 hours of inactivity.
+      Fleets expire after seven idle days, or three for new URLs issued in limited mode.
     </p>
     <FleetLauncher client:load />
     <noscript>Enable JavaScript to create a fleet here, or use the CI example below.</noscript>
     <p class="text-sm text-muted">
-      Hosted fleets serve HTTP requests only. For the full catalog, outbound webhooks
-      or native database connections, <TextLink href="/docs/fleets">run a fleet locally</TextLink>.
+      When enabled, the API also returns a verified TLS PostgreSQL URL. For the full catalog, outbound webhooks
+      or unlimited local use, <TextLink href="/docs/fleets">run a fleet locally</TextLink>.
     </p>
+    <Funding client:load />
     <Section title="Try the Stripe SDK">
       <p class="mb-4 text-sm leading-relaxed text-muted">
         Run <code>npm install stripe@16.12.0</code> and set <code>STRIPE_BASE_URL</code> in your

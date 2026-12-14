@@ -1,5 +1,7 @@
 # Hosted fleets
 
+For local development, funding, capacity measurements, optional features and rollout, see the [operations guide](OPERATIONS.md).
+
 Open [Create a fleet](https://mockingbird.codes/fleet/) or use the following Node 22+ script.
 Use synthetic fixtures and fake vendor credentials only. Anyone with a base URL can read or
 modify the fleet's emulated data across namespaces and services. Keep the URLs and admin token
@@ -56,11 +58,11 @@ custom response headers are filtered. Generated vendor links may require rebasin
 
 | Scope | Fixed limits |
 | --- | --- |
-| HTTP | 30,000 admitted calls including controls per UTC day, 500 creations per UTC day |
+| HTTP | 30,000 admitted calls including controls per UTC day, excluding signed URL issuance |
 | TCP | Up to 262,144 data upgrades and 345,600 active fleet-seconds per UTC day, split across 16 shards |
-| Creation | 10 per connecting IP per UTC hour, including deleted fleets |
+| Creation | Signed URLs under fair use, 60 per minute per IP per isolate. Legacy fallback 10 per IP per UTC hour and 500 per day |
 | Fleet | 120 vendor requests per minute, 2,000 per UTC day, 20 namespaces |
-| State | 5,000,000 bytes of serialized service snapshots in aggregate, 48 hours idle |
+| State | 5,000,000 bytes of serialized service snapshots in aggregate, seven idle days, three on newly signed limited-mode URLs |
 | Transport | 256 KiB upload within 10 seconds, 3 seconds to start answering, 3 seconds to read up to 1 MiB of response |
 
 Limits use fixed windows. Timed 429 responses include `Retry-After` in seconds. A full
@@ -135,7 +137,7 @@ require exact hostnames. A separate domain avoids taking over unrelated hosts wi
 wildcard. The gateway strips routing overrides, reserves controls, hashes the fleet capability
 to name one SQLite Durable Object, and forwards vendor credentials unchanged. The object stores
 an admin token digest. A separate singleton handles HTTP admission and hourly hashed IP
-counters. TCP uses 16 instances of the same Budget class. No queue, cron, user DNS updates or user-bound secrets are required.
+counters. TCP uses 16 instances of the same Budget class. No queue, Worker cron, user DNS updates or user-bound secrets are required.
 
 From the repository root run
 
@@ -145,6 +147,7 @@ bunx turbo run build test typecheck lint --filter=@crvouga/mockingbird-hosted
 bun run docs:build
 (cd sites/docs && bunx wrangler deploy --dry-run)
 bun run --cwd sites/fleet smoke
+bun run --cwd sites/fleet smoke:live
 LIVE_FLEET=1 bun test ./sites/docs/e2e/fleet.e2e.ts
 ```
 
@@ -204,7 +207,7 @@ TCP upgrade still counts against the individual fleet's minute and daily limits.
 
 Pending sockets and idle PostgreSQL sessions can [hibernate](https://developers.cloudflare.com/durable-objects/platform/pricing/).
 Cloudflare stops duration billing when the object is idle and eligible, even before
-eviction. The first frame reserves one second. Six sockets share the running clock.
+eviction. The first frame reserves one second. Up to three sockets share the running clock.
 A drained, resumable session stores a bounded checkpoint in the WebSocket attachment
 without a SQLite write. The last one to park cancels the renewal timer and can carry
 unused credit through eviction. A wake consumes this credit once, within the same
@@ -267,7 +270,7 @@ One illustrative day with distributed usage and small snapshots:
 
 This consumes 22,400 HTTP calls, 200 creations, 2,900 TCP sessions and
 4.17 active TCP fleet-hours before reservation losses. The existing fleets must
-have been created on earlier days and used within the past 48 hours. Fresh CI
+have been created on earlier days and used within their retention window. Legacy CI
 runs from one shared IP are limited to ten starts per UTC hour. For repeated
 tests, reuse a fleet per trusted project and reset it between runs. Avoid
 sharing fleet credentials across trust boundaries. Run local suites in-process
@@ -278,8 +281,8 @@ not a measurement of user behavior or Cloudflare usage.
 
 Each admitted vendor call uses one Worker invocation, one shared admission call and one
 fleet call. The global Budget persists non-creation admissions in blocks of up
-to 16. Eviction may discard up to 15 unused calls. Creation checks always use
-SQLite. Warm reads still save per-fleet quota metadata. Snapshot writes count changed partitions,
+to 16. Eviction may discard up to 15 unused calls. Only legacy creation checks use
+SQLite per issuance. Warm reads still save per-fleet quota metadata. Snapshot writes count changed partitions,
 not SQLite billing rows. Four warm partitions per object bound retained service instances.
 Code loads through dynamic imports. The API-only build removes browser and admin bundles.
 There are no background flush timers. Namespace reset deletes stored partitions directly.

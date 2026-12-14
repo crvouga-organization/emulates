@@ -10,6 +10,9 @@ const format = "mockingbird.hosted-fleet/v1"
 // A single transaction publishes the index and its changed service document.
 // Keep the original scalar fields readable during rolling deployments.
 export type FleetState = {
+  template?: string
+  cold?: string
+  retentionDays?: number
   format: typeof format
   day: number
   daily: number
@@ -51,6 +54,8 @@ export function readState(text: string): FleetState {
   }
   if (
     state.format !== format ||
+    (state.retentionDays !== undefined && ![3, 7].includes(state.retentionDays)) ||
+    (state.cold !== undefined && !/^(pending|[a-f0-9]{64})$/.test(state.cold)) ||
     ![state.day, state.daily, state.minute, state.calls, state.writes].every(
       (n) => Number.isSafeInteger(n) && n >= 0,
     ) ||

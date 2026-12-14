@@ -1,4 +1,5 @@
 import type { DurableObjectState } from "@cloudflare/workers-types"
+import { readDurableJournal } from "@crvouga/mockingbird-core"
 import { bytes, documents, MAX_STATE, readState } from "./state.js"
 
 function fields(value: unknown, names: string[]) {
@@ -15,6 +16,31 @@ const digest = async (data: Uint8Array<ArrayBuffer>) =>
   Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", data)), (v) =>
     v.toString(16).padStart(2, "0"),
   ).join("")
+// Each append authenticates its predecessor. Checkpoint and ordered frames
+// concatenate to the same journal understood by the engine on recovery.
+async function extend(previous: string, frame: Uint8Array) {
+  const bytes = new Uint8Array(64 + frame.length)
+  bytes.set(new TextEncoder().encode(previous))
+  bytes.set(frame, 64)
+  return digest(bytes)
+}
+async function checksum(raw: Uint8Array) {
+  const records = readDurableJournal(raw)
+  const data =
+    raw.buffer instanceof ArrayBuffer ? (raw as Uint8Array<ArrayBuffer>) : new Uint8Array(raw)
+  if (!records || records.length === 1) return digest(data)
+  const endOf = (record: Uint8Array) => record.byteOffset - raw.byteOffset + record.length
+  const checkpoint = records[0]
+  if (!checkpoint) throw Error("Missing journal checkpoint")
+  let offset = endOf(checkpoint)
+  let hash = await digest(data.subarray(0, offset))
+  for (const record of records.slice(1)) {
+    const next = endOf(record)
+    hash = await extend(hash, raw.subarray(offset, next))
+    offset = next
+  }
+  return hash
+}
 const encode = (data: Uint8Array) => {
   const native = data as Uint8Array & { toBase64?(): string }
   if (native.toBase64) return native.toBase64()
@@ -30,6 +56,9 @@ export async function openPostgres(ctx: DurableObjectState) {
   const { storage } = ctx
   const blobs = documents(storage)
   let closed = false
+  let part = 0,
+    tail = 0,
+    previous = ""
   const index = () =>
     readState(storage.sql.exec<{ usage: string }>("SELECT usage FROM fleet").one().usage)
   const server = await createWireServer({
@@ -38,13 +67,14 @@ export async function openPostgres(ctx: DurableObjectState) {
       async read() {
         const state = index()
         const raw = blobs.read(key)
-        if (!raw && state.sizes[key] === undefined) return null
-        if (
-          !raw ||
-          raw.length !== state.sizes[key] ||
-          (await digest(new Uint8Array(raw))) !== state.hashes[key]
-        )
+        if (!raw && state.sizes[key] === undefined) {
+          const { template } = await import("./template.js")
+          return new Map([["postgres", await template(state.template ?? "empty")]])
+        }
+        if (!raw || raw.length !== state.sizes[key] || (await checksum(raw)) !== state.hashes[key])
           throw Error("Invalid Postgres image")
+        // Legacy JSON and multi-database images retain their existing reader.
+        if (raw[0] !== 123) return new Map([["postgres", raw]])
         const doc = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw))
         const snapshot = doc.namespaces.default
         if (
@@ -83,25 +113,28 @@ export async function openPostgres(ctx: DurableObjectState) {
         return result
       },
       async write(image: ReadonlyMap<string, Uint8Array>) {
-        const data = new TextEncoder().encode(
-          JSON.stringify({
-            format: "mockingbird.service-state/v1",
-            version: "0.0.0-development",
-            settings: [],
-            snapshots: {},
-            namespaces: {
-              default: {
-                format: "mockingbird.postgres/v1",
-                databases: [...image].map(([name, value]) => ({ name, bytes: encode(value) })),
-                clock: { frozen: false, wallOffsetMs: 0 },
-                faults: {},
+        const single = image.size === 1 ? image.get("postgres") : undefined
+        const data =
+          single ??
+          new TextEncoder().encode(
+            JSON.stringify({
+              format: "mockingbird.service-state/v1",
+              version: "0.0.0-development",
+              settings: [],
+              snapshots: {},
+              namespaces: {
+                default: {
+                  format: "mockingbird.postgres/v1",
+                  databases: [...image].map(([name, value]) => ({ name, bytes: encode(value) })),
+                  clock: { frozen: false, wallOffsetMs: 0 },
+                  faults: {},
+                },
               },
-            },
-          }),
-        )
+            }),
+          )
         if (data.length > MAX_STATE)
           throw Object.assign(Error("Fleet storage full"), { code: "ENOSPC" })
-        const hash = await digest(data)
+        const hash = await digest(data as Uint8Array<ArrayBuffer>)
         if (closed) throw Error("Fleet reset")
         storage.transactionSync(() => {
           const state = index()
@@ -112,8 +145,57 @@ export async function openPostgres(ctx: DurableObjectState) {
           state.sizes[key] = data.length
           state.hashes[key] = hash
           state.writes++
-          storage.sql.exec("UPDATE fleet SET usedAt=?, usage=?", Date.now(), JSON.stringify(state))
+          storage.sql.exec(
+            "UPDATE fleet SET usedAt=max(usedAt,?), usage=?",
+            Date.now(),
+            JSON.stringify(state),
+          )
         })
+        previous = hash
+        tail = 0
+        part = Math.ceil(data.length / (128 * 1024))
+      },
+      async append(name: string, frame: Uint8Array) {
+        if (closed) throw Error("Fleet reset")
+        if (name !== "postgres" || !part) return false
+        if (!previous) throw Error("Missing checkpoint")
+        const hash = await extend(previous, frame)
+        if (closed) throw Error("Fleet reset")
+        const combine = tail > 0 && tail + frame.length <= 16384
+        const ok = storage.transactionSync(() => {
+          const state = index()
+          if (state.hashes[key] !== previous) throw Error("Stale checkpoint")
+          if (bytes(state) + frame.length > MAX_STATE) return false
+          const data =
+            frame.byteLength === frame.buffer.byteLength && frame.buffer instanceof ArrayBuffer
+              ? frame.buffer
+              : new Uint8Array(frame).buffer
+          if (combine) {
+            const result = storage.sql.exec(
+              "UPDATE mockingbird_fleet SET bytes=CAST(bytes||? AS BLOB) WHERE name=? AND part=? AND length(bytes)=? RETURNING part",
+              data,
+              key,
+              part - 1,
+              tail,
+            )
+            if (!result.toArray().length) throw Error("Missing journal tail")
+          } else storage.sql.exec("INSERT INTO mockingbird_fleet VALUES(?,?,?)", key, part, data)
+          state.sizes[key] = (state.sizes[key] ?? 0) + frame.length
+          state.hashes[key] = hash
+          state.writes++
+          storage.sql.exec(
+            "UPDATE fleet SET usedAt=max(usedAt,?), usage=?",
+            Date.now(),
+            JSON.stringify(state),
+          )
+          return true
+        })
+        if (ok) {
+          previous = hash
+          tail = combine ? tail + frame.length : frame.length
+          if (!combine) part++
+        }
+        return ok
       },
     },
   })
