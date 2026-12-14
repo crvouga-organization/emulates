@@ -29,7 +29,8 @@
     }
   },
   "bin": {
-    "mockingbird-fleet": "./dist/cli.js"
+    "mockingbird-fleet": "./dist/cli.js",
+    "mockingbird": "./dist/cli.js"
   },
   "publishConfig": {
     "access": "public",

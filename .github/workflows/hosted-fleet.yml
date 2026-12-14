@@ -49,20 +49,33 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           turbo-cache: "false"
+      - name: Refresh Fleet allowances from current spend
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          FLEET_BUDGET_CENTS: ${{ vars.FLEET_BUDGET_CENTS }}
+          FLEET_FIXED_CENTS: ${{ vars.FLEET_FIXED_CENTS }}
+          FLEET_BASE_CENTS: ${{ vars.FLEET_BASE_CENTS }}
+          FLEET_LAG_CENTS: ${{ vars.FLEET_LAG_CENTS }}
+          FLEET_RESERVE_GOAL_CENTS: ${{ vars.FLEET_RESERVE_GOAL_CENTS }}
+          SPONSORS_LOGIN: ${{ vars.SPONSORS_LOGIN }}
+          SPONSORS_TIERS: ${{ vars.SPONSORS_TIERS }}
+          SPONSORS_READ_TOKEN: ${{ secrets.SPONSORS_READ_TOKEN }}
+          FLEET_PAYOUTS: ${{ secrets.FLEET_PAYOUTS }}
+          FLEET_REPORT: ${{ vars.FLEET_REPORT }}
+        run: bun sites/fleet/pressure.ts refresh
       - name: Exercise all six services and delete the synthetic fleets
         run: |
           # Give an in-flight main deployment time to complete.
           if (( $(date +%s) - $(git show -s --format=%ct HEAD) >= 1800 )); then
             export EXPECTED_HOSTED_REVISION="$GITHUB_SHA"
           fi
-          bun run --cwd sites/fleet smoke
-      - name: Exercise PostgreSQL when enabled
-        run: |
           curl -fsS --max-time 15 -D headers.txt https://fleet.mockingbird.codes/healthz -o /dev/null
           if grep -iq '^x-mockingbird-postgres: enabled' headers.txt; then
-            (cd infra/postgres && bun install --frozen-lockfile --ignore-scripts)
-            node infra/postgres/smoke.mjs
+            (cd infra/tcp && bun install --frozen-lockfile --ignore-scripts)
+            export EXERCISE_TCP=1
           fi
+          bun run --cwd sites/fleet smoke:live
 
   credentials:
     if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || inputs.check_credentials_only)

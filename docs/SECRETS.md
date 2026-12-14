@@ -21,9 +21,9 @@ seeing a value (GitHub never returns a secret's value, to anyone):
 | [Verify](../.github/workflows/verify.yml) | `JUNCTION_API_KEY` | manual (`gh workflow run verify.yml`) |
 | [Deploy docs](../.github/workflows/publish.yml) | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | push to `main` or manual (`gh workflow run publish.yml`) |
 
-## Hosted PostgreSQL gateway
+## Hosted TCP gateway
 
-The [gateway stack](../infra/postgres/README.md) uses the GitHub Actions secret
+The [gateway stack](../infra/tcp/README.md) uses the GitHub Actions secret
 `DIGITALOCEAN_TOKEN` for [DigitalOcean API access](https://cloud.digitalocean.com/account/api/tokens).
 Grant Droplet read/create/delete, tag read/create, firewall read/create/update/delete
 and their required dependent scopes. The existing `CLOUDFLARE_API_TOKEN` also needs
@@ -276,3 +276,14 @@ what `main` already built and tested. No token, no server.
 
 Inventory: [`secrets.manifest.yaml`](../secrets.manifest.yaml) (non-parity secrets and the
 Trusted Publishing checklist) and [`.env.example`](../.env.example) (every local name).
+
+### Optional hosted fleet features
+
+Only GitHub Actions repository secrets supply credentials to the [hosted fleet workflows](../sites/fleet/OPERATIONS.md).
+Keep the high-entropy FLEET_SIGNING_KEY stable across deploys (at least 32 random bytes, text encoded).
+Changing or removing it invalidates outstanding signed capabilities. SPONSORS_WEBHOOK_SECRET
+must match the sponsored account webhook. These two values reach the Worker through Wrangler
+secret bindings. SPONSORS_READ_TOKEN is a CI-only token authorized to read that account's
+private sponsorships. FLEET_PAYOUTS is a CI-only verified monthly net ledger without donor
+information. Never put tokens, receipts or per-person details in repository variables.
+No additional credentials are needed to build or test locally.

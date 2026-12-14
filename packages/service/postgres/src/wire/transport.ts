@@ -23,7 +23,7 @@ import { Database } from "../api/database.ts";
 import type { Snapshot } from "../api/snapshot.ts";
 import { observation, type StatementObserver } from "../runtime/statement-observer.ts";
 import { Cluster, type Session } from "./cluster.ts";
-import { Connection, type ServerFaultState, type ServerFaults, type ServerLog } from "./connection.ts";
+import { Connection, type ServerFaultState, type ServerFaults, type ServerLog, type WireSleep } from "./connection.ts";
 import { Durability, type DurableOptions, type DurableStorage, openImage } from "./durable.ts";
 import { ScramCredentialStore } from "./scram.ts";
 import { type ClientStream, socketAddresses, toSocket } from "./stream.ts";
@@ -85,7 +85,7 @@ export type WireServer = {
    * Resolves when the connection closes, from either side; the session is then disposed as on
    * a socket close (its transaction rolled back, its locks and listeners released).
    */
-  accept(stream: ClientStream): Promise<void>;
+  accept(stream: ClientStream, sleep?: WireSleep): Promise<void>;
   /** The shared engine, for seeding, snapshotting or asserting from the host. */
   readonly database: Database;
   /** Names in the cluster catalog, in deterministic order. */
@@ -191,7 +191,9 @@ const assemble = (
   let closed = false;
 
   const server: WireServer = {
-    accept(stream) {
+    accept(stream, sleep) {
+      if (sleep && (password !== undefined || !options.databaseName || options.allowDatabaseSelection))
+        throw new Error("Session checkpoints require a trusted single-database transport");
       // read before the socket can close: a closed Node socket forgets its addresses
       const addresses = socketAddresses(stream);
       const socket = toSocket(stream);
@@ -200,6 +202,7 @@ const assemble = (
         return socket.closed;
       }
       const connection = new Connection(socket, cluster, {
+        ...(sleep ? { sleep } : {}),
         ...(password !== undefined ? { password, scramCredentials } : {}),
         serverVersion: options.serverVersion ?? "18.3",
         parameters: options.parameters ?? {},

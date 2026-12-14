@@ -43,7 +43,11 @@ export function FleetLauncher() {
         if (!created.id || !created.adminToken || !created.urls?.stripe) throw new Error()
         setService("stripe")
         setFleet(created)
-        setMessage("Fleet ready.")
+        setMessage(
+          created.retentionDays
+            ? `Fleet ready. Expires after ${created.retentionDays} idle days.`
+            : "Fleet ready.",
+        )
       }
     } catch {
       setMessage(`Could not ${fleet ? "delete" : "create"} the fleet. Try again later.`)

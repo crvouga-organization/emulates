@@ -152,7 +152,26 @@ export type ServerLog = {
 /** Errors already reported to `onLog`, so an outer protocol step does not log them twice. */
 const loggedErrors = new WeakSet<object>();
 
+/** Trusted host-only state. Never accept checkpoints from a wire client. */
+export type WireSleep = {
+  resume?: string;
+  idle(checkpoint: string): void;
+};
+type IdleState = {
+  version: 1;
+  database: string;
+  pid: number;
+  secret: number;
+  user: string;
+  settings: [string, string][];
+  removed: string[];
+  defaults: [string, string][];
+  prepared: Prepared[];
+  sequences: [string, string][];
+  last: DatabaseState["lastSequence"];
+};
 export type ConnectionOptions = {
+  sleep?: WireSleep;
   /** Require SCRAM-SHA-256 with this password; omitted means trust (AuthenticationOk). */
   password?: string;
   /** The server's per-role SCRAM verifiers, so PBKDF2 runs once per role rather than per connection. */
@@ -439,8 +458,22 @@ export class Connection implements Session {
   ) {
     this.database = cluster.db;
     this.databaseName = cluster.defaultDatabaseName;
-    this.pid = cluster.newPid();
-    this.secret = Math.floor(Math.random() * 0x7fffffff);
+    const saved: IdleState | undefined = options.sleep?.resume ? JSON.parse(options.sleep.resume) : undefined;
+    this.pid = saved?.pid ?? cluster.newPid();
+    this.secret = saved?.secret ?? crypto.getRandomValues(new Int32Array(1))[0]!;
+    if (saved) {
+      if (saved.version !== 1 || saved.database !== this.databaseName || cluster.sessions.has(this.pid))
+        throw Error("Invalid wire checkpoint");
+      this.user = saved.user;
+      this.settings = new Map([...saved.defaults, ...saved.settings]);
+      for (const key of saved.removed) this.settings.delete(key);
+      this.settingDefaults = new Map(saved.defaults);
+      for (const item of saved.prepared) this.prepared.set(item.name, item);
+      for (const [key, value] of saved.sequences) this.sequenceCurrval.set(key, BigInt(value));
+      this.lastSequence = saved.last;
+      this.started = true;
+      this.frames.resume();
+    }
     cluster.sessions.set(this.pid, this);
     socket.on("data", (chunk: Uint8Array) => this.receive(chunk));
     socket.on("close", () => this.dispose());
@@ -467,9 +500,57 @@ export class Connection implements Session {
         const next = this.inbox.shift() as FrontendMessage;
         await this.handle(next);
       }
+      if (this.options.sleep) this.saveIdle(this.options.sleep);
     } finally {
       this.pumping = false;
     }
+  }
+
+  // Never replay SQL, orphan a lock, or discard an in-flight protocol frame.
+  private saveIdle(host: WireSleep) {
+    if (
+      !this.started ||
+      this.closed ||
+      !this.frames.atBoundary ||
+      this.busy ||
+      this.aborted ||
+      this.skipUntilSync ||
+      this.copyIn ||
+      this.copyDrain ||
+      this.transaction ||
+      this.portals.size ||
+      this.cursors.size ||
+      this.sqlPrepared.size ||
+      this.hypotheticalIndexes.size ||
+      this.pendingListens.size ||
+      this.pendingNotifies.length ||
+      this.notifications.length ||
+      this.unacknowledged.length ||
+      this.persisting ||
+      this.waitingForTurn ||
+      this.waitingForLock ||
+      this.indexBuild ||
+      this.pendingIndex ||
+      this.prepared.size > 32 ||
+      this.sequenceCurrval.size > 32
+    )
+      return;
+    for (const listeners of this.cluster.listeners.values()) if (listeners.has(this)) return;
+    for (const holds of this.cluster.locks.values()) if (holds.some((h) => h.session === this)) return;
+    const state: IdleState = {
+      version: 1,
+      database: this.databaseName,
+      pid: this.pid,
+      secret: this.secret,
+      user: this.user,
+      settings: [...this.settings].filter(([key, value]) => this.settingDefaults.get(key) !== value),
+      removed: [...this.settingDefaults.keys()].filter((key) => !this.settings.has(key)),
+      defaults: [...this.settingDefaults],
+      prepared: [...this.prepared.values()],
+      sequences: [...this.sequenceCurrval].map(([key, value]) => [key, String(value)]),
+      last: this.lastSequence,
+    };
+    host.idle(JSON.stringify(state));
   }
 
   private write(bytes: Uint8Array): void {

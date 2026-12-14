@@ -3,6 +3,7 @@ export const FLEETS_API = "https://fleet.mockingbird.codes/v1/fleets"
 export type HostedFleet = {
   id: string
   adminToken: string
+  retentionDays?: number
   urls: Record<string, string>
 }
 

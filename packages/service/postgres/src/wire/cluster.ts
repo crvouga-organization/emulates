@@ -233,6 +233,7 @@ export class Cluster {
   }
 
   newPid(): number {
+    while (this.sessions.has(this.nextPid)) this.nextPid++;
     return this.nextPid++;
   }
 

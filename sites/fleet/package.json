@@ -7,7 +7,12 @@
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
     "test": "bun test ./test",
-    "smoke": "bun test/live.ts"
+    "smoke": "bun test ./test/development.test.ts",
+    "smoke:live": "bun test/live.ts",
+    "bench:cost": "bun bench/cost.ts",
+    "bench:idle": "bun bench/idle.ts",
+    "bench:issue": "bun bench/issue.ts",
+    "bench:storage": "bun bench/storage.ts"
   },
   "dependencies": {
     "@crvouga/mockingbird-fleet": "workspace:*",

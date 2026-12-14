@@ -1,0 +1,126 @@
+// Only these numeric aggregates ever leave the control plane.
+const fields = [
+  "asOf",
+  "donations",
+  "recurring",
+  "spent",
+  "active",
+  "reserve",
+  "gbSeconds",
+] as const
+type Totals = Partial<Record<(typeof fields)[number], number>>
+export const month = (ms: number) => new Date(ms).toISOString().slice(0, 7)
+function amount(value: unknown) {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
+    throw Error("Invalid aggregate")
+  return value
+}
+export function totals(value: unknown, now: number): Totals {
+  if (!value || typeof value !== "object") throw Error("Expected aggregate report")
+  const data: Totals = {}
+  for (const key of fields)
+    if (Object.hasOwn(value, key)) data[key] = amount((value as Totals)[key])
+  if (!data.asOf || data.asOf > now) throw Error("Invalid reporting time")
+  return month(data.asOf) === month(now) ? data : {}
+}
+export function report(input: Record<string, unknown>, now = Date.now()) {
+  const updated = amount(input.updated)
+  if (updated > now + 60000 || updated < now - 900000 || month(updated) !== month(now))
+    throw Error("Stale refresh")
+  const verified =
+    input.verified && Object.keys(input.verified).length ? totals(input.verified, now) : {}
+  const ceiling = amount(input.ceiling)
+  const goal = amount(input.goal)
+  const fixed = amount(input.fixed)
+  const metered = amount(input.metered)
+  const base = amount(input.base)
+  const lag = amount(input.lag)
+  const product = amount(input.product)
+  let support:
+    | { login: string; at: number; count: number; gifts: number; monthly: number }
+    | undefined
+  if (input.support) {
+    const { login, at, count, gifts, monthly } = input.support as Record<string, unknown>
+    if (
+      typeof login !== "string" ||
+      !/^[-a-zA-Z0-9]{1,39}$/.test(login) ||
+      amount(at) > updated ||
+      updated - amount(at) > 900000 ||
+      month(amount(at)) !== month(updated)
+    )
+      throw Error("Invalid support estimate")
+    support = {
+      login,
+      at: amount(at),
+      count: amount(count),
+      gifts: amount(gifts),
+      monthly: amount(monthly),
+    }
+  }
+  // Count recurring receipts once, only if explicitly funding from receipts.
+  const estimate = Math.max(fixed + metered, verified.spent ?? 0)
+  const recurring = Math.min(verified.recurring ?? 0, verified.donations ?? 0)
+  const funded = estimate > 0 && (verified.reserve ?? 0) >= Math.max(goal, 12 * estimate)
+  const allocation = Math.floor(recurring * (funded ? 1 : 0.75))
+  const budget = Math.min(ceiling, base + allocation)
+  const toReserve =
+    verified.donations === undefined
+      ? undefined
+      : verified.donations - Math.min(allocation, Math.max(0, budget - base))
+  const fraction = Math.max(product / 10000, budget ? (estimate + lag) / budget : 1)
+  const date = new Date(updated)
+  const start = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1)
+  const end = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1)
+  const daysLeft = Math.max(1, Math.ceil((end - updated) / 86400000))
+  const dailyCents = Math.floor(Math.max(0, budget - estimate - lag) / daysLeft)
+  // Project only month-to-date variable charges. Never extrapolate the
+  // subscription, a one-time invoice or a partial first day to a whole month.
+  const pace = input.pace === true
+  const elapsed = Math.max(86400000, updated - start)
+  const projected = fixed + Math.ceil((metered * (end - start)) / elapsed)
+  // The first duration overage purchases another full million GB-s.
+  // Keep a 10% safety margin for account activity and reporting delay.
+  const duration = verified.gbSeconds
+  // Pace against time elapsed at measurement, so replaying an old usage
+  // sample cannot loosen its restriction later in the same UTC month.
+  const measured = Math.max(86400000, Math.min(updated, verified.asOf ?? updated) - start)
+  const durationLeft = duration === undefined ? undefined : Math.max(0, 360000 - duration)
+  const durationPerDay =
+    durationLeft === undefined ? undefined : Math.floor(durationLeft / daysLeft)
+  const durationPressure =
+    duration === undefined
+      ? 100
+      : duration >= 360000
+        ? 0
+        : duration >= 340000
+          ? 10
+          : duration >= 320000
+            ? 25
+            : duration * (end - start) > 360000 * measured
+              ? 50
+              : 100
+  const overPace = pace && projected + lag > budget
+  const spending =
+    fraction >= 1 ? 0 : fraction >= 0.9 ? 10 : fraction >= 0.75 ? 25 : overPace ? 50 : 100
+  return {
+    pace,
+    projected,
+    dailyCents,
+    daysLeft,
+    updated,
+    support,
+    toReserve,
+    verified,
+    ceiling,
+    goal,
+    fixed,
+    metered,
+    base,
+    lag,
+    product,
+    budget,
+    estimate,
+    durationPerDay,
+    percent: Math.min(spending, durationPressure),
+  }
+}
