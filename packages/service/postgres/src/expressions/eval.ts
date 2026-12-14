@@ -449,11 +449,19 @@ export function applyDomainChecks(ctx: EngineCtx, domainKey: string, value: Type
 
 // --- CASE -----------------------------------------------------------------------
 
+// Check known types without running guarded expressions. evalCase checks the actual
+// value of each WHEN it reaches, including expressions with no static type hint.
+function validateCaseCondition(ctx: EngineCtx, scope: EvalScope, kind: string, e: Expr): void {
+  const type = caseBranchType(ctx, scope, e);
+  if (type !== null) boolArg(ctx, kind, tv(type, e.type === "string_lit" ? e.value : null));
+  validateCaseSubExpr(ctx, scope, e);
+}
+
 /** Plan-time (PG 42804): every searched CASE/WHEN must be boolean before any branch runs. */
 function validateSearchedCaseTree(ctx: EngineCtx, scope: EvalScope, e: CaseExpr): void {
   if (e.operand !== null) return;
   for (const { when, then } of e.whens) {
-    boolArg(ctx, "CASE/WHEN", evalExpr(ctx, scope, when));
+    validateCaseCondition(ctx, scope, "CASE/WHEN", when);
     validateCaseSubExpr(ctx, scope, then);
   }
   if (e.elseExpr !== null) validateCaseSubExpr(ctx, scope, e.elseExpr);
@@ -465,19 +473,19 @@ function validateCaseSubExpr(ctx: EngineCtx, scope: EvalScope, e: Expr): void {
       validateSearchedCaseTree(ctx, scope, e);
       return;
     case "binop":
-      if (e.op === "and") {
-        boolArg(ctx, "AND", evalExpr(ctx, scope, e.left));
-        boolArg(ctx, "AND", evalExpr(ctx, scope, e.right));
-      } else if (e.op === "or") {
-        boolArg(ctx, "OR", evalExpr(ctx, scope, e.left));
-        boolArg(ctx, "OR", evalExpr(ctx, scope, e.right));
+      if (e.op === "and" || e.op === "or") {
+        const kind = e.op.toUpperCase();
+        validateCaseCondition(ctx, scope, kind, e.left);
+        validateCaseCondition(ctx, scope, kind, e.right);
+        return;
       }
       validateCaseSubExpr(ctx, scope, e.left);
       validateCaseSubExpr(ctx, scope, e.right);
       return;
     case "unop":
       if (e.op === "not") {
-        boolArg(ctx, "NOT", evalExpr(ctx, scope, e.operand));
+        validateCaseCondition(ctx, scope, "NOT", e.operand);
+        return;
       }
       validateCaseSubExpr(ctx, scope, e.operand);
       return;

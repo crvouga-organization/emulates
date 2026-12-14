@@ -1,3 +1,4 @@
+import { PRIVILEGE_LETTERS } from "../types/acl.ts";
 import type {
   AlterRoleStmt,
   CreateRoleStmt,
@@ -406,24 +407,6 @@ export function executeGrantRole(env: ExecEnv, stmt: GrantRoleStmt): ExecResult 
 }
 
 // --- object privileges ------------------------------------------------------------
-
-const PRIVILEGE_LETTERS: Record<string, string> = {
-  select: "r",
-  insert: "a",
-  update: "w",
-  delete: "d",
-  truncate: "D",
-  references: "x",
-  trigger: "t",
-  maintain: "m",
-  execute: "X",
-  usage: "U",
-  create: "C",
-  connect: "c",
-  temporary: "T",
-  set: "s",
-  "alter system": "A",
-};
 
 /** Every privilege an object kind has (what ALL means), in aclitem order. */
 const ALL_PRIVILEGES: Record<string, string> = {

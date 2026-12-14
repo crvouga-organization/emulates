@@ -6,6 +6,7 @@ import { deparseRuleExpr } from "../sql/ruleutils.ts";
 import { type CatalogExt, type GrantData, type RoleData, tableExt } from "../storage/catalog-ext.ts";
 import type { DatabaseState, TableData } from "../storage/database-state.ts";
 import { currentUserName, hasPrivsOfRole, roleByOid } from "../storage/roles.ts";
+import { encodeAclItem } from "../types/acl.ts";
 import { parseTimestampTz } from "../types/datetime.ts";
 import { type Datum, makeArray } from "../types/value.ts";
 
@@ -51,21 +52,9 @@ function roleConfig(role: RoleData): Datum {
       );
 }
 
-/** The aclitem text of a grant: `grantee=privs/grantor`, `*` after a grantable privilege. */
-export function aclItemText(ext: CatalogExt, grant: GrantData): string {
-  const grantee = grant.grantee === 0 ? "" : roleName(ext, grant.grantee);
-  const privileges = [...grant.privileges].map((p) => (grant.grantable.includes(p) ? `${p}*` : p)).join("");
-  return `${grantee}=${privileges}/${roleName(ext, grant.grantor)}`;
-}
-
 export function objectAcl(ext: CatalogExt, oid: number): Datum {
   const items = ext.grants.filter((g) => g.objectOid === oid && g.column === undefined);
-  return items.length === 0
-    ? null
-    : makeArray(
-        "text",
-        items.map((g) => aclItemText(ext, g)),
-      );
+  return items.length === 0 ? null : makeArray("aclitem", items.map(encodeAclItem));
 }
 
 /** `FOR VALUES ...` / `DEFAULT`, as pg_get_expr(relpartbound) prints it. */

@@ -237,7 +237,7 @@ const start = async (options: ServeOptions): Promise<PostgresServer> => {
 };
 
 export { Cluster } from "./cluster.ts";
-export type { ServerFaults, ServerLog, ServerLogPhase } from "./connection.ts";
+export type { ServerFaultState, ServerFaults, ServerLog, ServerLogPhase } from "./connection.ts";
 export type { StatementEvent, StatementObserver } from "../runtime/statement-observer.ts";
 export type { ClusterImage, DurableCommit, DurableOptions, DurableStorage } from "./durable.ts";
 export { fileStorage } from "./file-storage.ts";

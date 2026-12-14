@@ -39,6 +39,13 @@ The default credentials are Basic auth `admin:password` plus tenant headers `X-K
 
 `POST /1.0/kb/tenants` creates another tenant with Basic auth and `X-Killbill-CreatedBy` only. Accounts created with that tenant's api key stay hidden from other tenants. `POST /1.0/kb/tenants/registerNotificationCallback?cb=` stores one push-notification URL for the tenant; invoice and payment events are POSTed there as Kill Bill notification JSON. As in Kill Bill 0.24.16 (measured with a callback against a real server), delivery happens after the request has answered, in order per account. As in Kill Bill 0.24.10 (issue #652), adding a tag sends `TAG_CREATION` (objectType TAG, the new `tagId`); creating a subscription sends `SUBSCRIPTION_CREATION`, `ENTITLEMENT_CREATION`, `ACCOUNT_CHANGE` when it sets the account BCD, a second `SUBSCRIPTION_CREATION` (billing), then `INVOICE_CREATION`; cancelling sends `SUBSCRIPTION_CANCEL`, `ENTITLEMENT_CANCEL` and a second `SUBSCRIPTION_CANCEL` ahead of any repair invoice's `INVOICE_CREATION` (sent at the request for every policy: best guess, not oracle-verified, for a stop still ahead). Removing a tag sends `TAG_DELETION`. `TENANT_CONFIG_CHANGE` is not sent. Callbacks go through the `webhooks.fetch` transport given to `createRuntime`, else the global `fetch`. Timing: an event raised while the bus is idle waits `notificationDelayMs` (2000 by default; Kill Bill's bus took 2–3 s), and one raised during or right after a delivery, such as a payment the callback makes, goes out at once (Kill Bill's bus polls again after delivering; ~70 ms measured). `GET /1.0/kb/test/queues` waits for pending deliveries. A delivery the callback refuses (non-2xx or no answer) is retried 15 minutes, 30 minutes, 2 hours, 12 hours and a day after each failed attempt, when the clock reaches it (a clock move or the next request), then dropped. The in-process `onEvent` hook still receives events during the request.
 
+Before restoring a snapshot or moving the test clock, call `await runtime.webhooks.idle()`.
+It waits for queued and active tenant callbacks, including their delivery timers and any
+follow-up callbacks they trigger. `runtime.webhooks.pending()` counts these attempts alongside
+ordinary webhook deliveries. `await runtime.webhooks.flush()` also waits for tenant callbacks
+while flushing the webhook hub. Future tenant retries stay scheduled until the clock reaches
+their due time.
+
 `GET /1.0/kb/accounts/pagination` and `GET /1.0/kb/invoices/pagination` enumerate the authenticated
 tenant's existing billing records as bare arrays. `offset` defaults to 0 and `limit` to 100;
 positive limits use creation order, and negative limits reverse it. Invoice updates retain their

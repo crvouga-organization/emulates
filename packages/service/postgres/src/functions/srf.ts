@@ -4,6 +4,7 @@ import type { EngineCtx } from "../expressions/context.ts";
 import { pgRegexToJs, regexFlags } from "../expressions/pattern.ts";
 import { checkStatementTimeout } from "../runtime/statement-timeout.ts";
 import { createHypotheticalIndex } from "../schema/hypothetical.ts";
+import { ACL_PRIVILEGES, decodeAclItem } from "../types/acl.ts";
 import { castTo } from "../types/cast.ts";
 import {
   civilToDays,
@@ -54,6 +55,36 @@ function jsonInput(ctx: EngineCtx, a: TypedValue): JsonbValue {
 }
 
 const SRFS = new Map<string, SrfFn>();
+SRFS.set("aclexplode", (ctx, args) => {
+  const arg = args[0];
+  if (args.length !== 1 || !arg || (arg.t !== "aclitem[]" && arg.t !== UNKNOWN)) {
+    throw pgError(
+      "undefined_function",
+      `function aclexplode(${args.map((a) => a.t).join(", ")}) does not exist`,
+      "42883",
+    );
+  }
+  const columns = [
+    { name: "grantor", type: "oid" },
+    { name: "grantee", type: "oid" },
+    { name: "privilege_type", type: "text" },
+    { name: "is_grantable", type: "bool" },
+  ];
+  const rows: Datum[][] = [];
+  const acl = castTo(ctx, arg, "aclitem[]", { explicit: true }).v as PgArray | null;
+  if (acl === null) return { columns, rows };
+  if (acl.dims.length !== 1) throw pgError("invalid_parameter_value", "ACL arrays must be one-dimensional");
+  for (const entry of acl.items) {
+    if (entry === null) throw pgError("null_value_not_allowed", "ACL arrays must not contain null values");
+    const item = decodeAclItem(entry as string);
+    for (const { name, letter } of ACL_PRIVILEGES) {
+      if (item.privileges.includes(letter))
+        rows.push([item.grantor, item.grantee, name, item.grantable.includes(letter)]);
+    }
+  }
+  return { columns, rows };
+});
+
 SRFS.set("hypopg_create_index", (ctx, args) => {
   const columns = [
     { name: "indexrelid", type: "oid" },
