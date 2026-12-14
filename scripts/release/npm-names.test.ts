@@ -1,5 +1,40 @@
 import { describe, expect, test } from "bun:test"
-import { RESERVED_VERSION, reservationManifest, unreservedPackages } from "./lib.ts"
+import { RESERVED_VERSION, reservationManifest, reserveNames, unreservedPackages } from "./lib.ts"
+
+test("reservations group approvals before concurrent visibility checks and isolate failures", async () => {
+  const events: string[] = []
+  const failures: string[] = []
+  await reserveNames(
+    ["a", "b", "c"],
+    async (name) => {
+      events.push(`start ${name}`)
+      await Promise.resolve()
+      events.push(`submitted ${name}`)
+      return name !== "b"
+    },
+    (name) => failures.push(name),
+    async (name, version) => {
+      expect(version).toBe(RESERVED_VERSION)
+      events.push(`wait ${name}`)
+      await Promise.resolve()
+      events.push(`done ${name}`)
+      return name === "a" ? "timed out" : null
+    },
+  )
+  expect(events).toEqual([
+    "start a",
+    "submitted a",
+    "start b",
+    "submitted b",
+    "start c",
+    "submitted c",
+    "wait a",
+    "wait c",
+    "done a",
+    "done c",
+  ])
+  expect(failures).toEqual(["b", "a"])
+})
 
 describe("unreservedPackages", () => {
   test("lists packages npm has never seen and keeps published ones out", async () => {
