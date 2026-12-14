@@ -28,11 +28,13 @@ import type { TypeId } from "../types/value.ts";
 import type { BindValue, JsValue, QueryRow } from "./bind.ts";
 import { captureSnapshot, type Snapshot } from "./snapshot.ts";
 import { Statement } from "./statement.ts";
+import { StatementCache } from "./statement-cache.ts";
 
 const ADOPT = Symbol("postgres-mem.adopt");
 
 interface AdoptedDatabase {
   readonly [ADOPT]: true;
+  readonly statementCache?: StatementCache;
   readonly state: DatabaseState;
   readonly prng: Prng;
   readonly now: Clock;
@@ -117,6 +119,8 @@ export class Database {
   now: Clock;
   /** @internal Transaction / savepoint manager. */
   readonly transactions: TransactionManager;
+  /** @internal Shared syntax only. Never part of the serialized database. */
+  readonly statementCache?: StatementCache;
   private closed = false;
   private transactionSequence = 0;
   private apiTransactionDepth = 0;
@@ -129,6 +133,7 @@ export class Database {
 
   constructor(options: DatabaseOptions = {}) {
     if (isAdopted(options)) {
+      this.statementCache = options.statementCache;
       this.seed = options.seed;
       this.randomMode = options.randomMode;
       this.systemClock = options.systemClock;
@@ -140,6 +145,7 @@ export class Database {
       this.engineState.clock = delegatingClock(() => this.now);
       this.transactions = txManagerFor(this.engineState);
     } else {
+      this.statementCache = StatementCache.create(options.statementCacheSize);
       this.seed = options.seed ?? DEFAULT_DATABASE_SEED;
       this.randomMode = options.random ?? "deterministic";
       this.systemClock = options.now === "system";
@@ -506,6 +512,7 @@ export class Database {
       this.randomMode,
       this.systemClock,
       this.int8Mode,
+      this.statementCache,
     );
   }
 
@@ -517,6 +524,8 @@ export class Database {
   }
 
   private prepareSingle(sql: string): Statement {
+    const cached = this.statementCache?.get(sql);
+    if (cached) return Statement.create(this, sql, cached);
     let statements: ReturnType<typeof parse>;
     try {
       statements = parse(sql);
@@ -530,6 +539,7 @@ export class Database {
     if (statements.length > 1) {
       throw pgError("misuse", "query()/prepare() accept a single statement only; use exec() for scripts", "XX000");
     }
+    this.statementCache?.add(sql, statements);
     return Statement.create(this, sql, statements);
   }
 }

@@ -187,6 +187,24 @@ SQL `BEGIN` / `COMMIT` / `ROLLBACK` / `SAVEPOINT` / `RELEASE` are first-class. E
 comment-only SQL on `prepare` / `query` throws `misuse` (`empty statement`), matching SQLite
 prepare failure.
 
+### Reusing SELECT syntax across snapshots
+
+Set `new Database({ statementCacheSize: 64 })` on a template to share up to 64 parsed
+SELECT statements and their parameter slots with its in-memory snapshot forks.
+`prepare()` always returns a fresh handle. `query()` uses the same cache. Each execution
+uses the fork's bindings, schema, tables, transaction and clock.
+
+The default is zero (disabled). The size must be a non-negative safe integer. Entries
+are keyed by exact SQL text and evicted least recently used first. SQL longer than
+16,384 UTF-16 code units, writes and `exec()` scripts bypass the cache. Bind values
+separately because SQL text, including any inline literals, can remain in memory until
+eviction or release of the snapshot family.
+
+`snapshot.open()` inherits the parent's cache. Pass `{ statementCacheSize: 0 }` to opt out
+or a positive size to start an independent cache. Encoded SQLM bytes carry neither this
+setting nor cache contents. See the [benchmark](benchmarks/PERFORMANCE.md#statement-preparation)
+for repeated calls and first use per fork.
+
 ### Parameter binding
 
 Supported styles: `?`, `?NNN`, `:name`, `@name`, `$name`.
@@ -417,6 +435,7 @@ interface DatabaseOptions {
   random?: "deterministic" | "os"        // default "deterministic"; "os" is CSPRNG like SQLite
   now?: Date | (() => Date) | "system"   // default 2000-01-01T00:00:00.000Z; "system" is wall clock
   maxCheckpoints?: number                // timeline checkpoints to retain; default 1000
+  statementCacheSize?: number            // shared SELECT syntax entries, default 0
 }
 
 interface HistoryCheckpoint {

@@ -12,10 +12,12 @@ import {
 import { decodeDatabaseState, encodeDatabaseState } from "../serialization/codec.ts";
 import type { DatabaseState } from "../storage/database-state.ts";
 import { createAdoptedDatabase, type Database } from "./database.ts";
+import { StatementCache } from "./statement.ts";
 
 const bytesCache = new WeakMap<Uint8Array, Snapshot>();
 
 interface SnapshotInit {
+  statementCache?: StatementCache;
   state: DatabaseState;
   prngState: bigint;
   nowMs: number;
@@ -45,10 +47,13 @@ export class Snapshot {
   readonly systemClock: boolean;
   /** @internal true when the blob (or live capture) included PRNG/clock. */
   readonly runtimePresent: boolean;
+  /** @internal Shared only by live descendants. Not part of the SQLM payload. */
+  readonly statementCache?: StatementCache;
   private cachedBytes: Uint8Array | null;
 
   /** @internal */
   constructor(init: SnapshotInit) {
+    this.statementCache = init.statementCache;
     this.state = init.state;
     this.prngState = init.prngState;
     this.nowMs = init.nowMs;
@@ -114,6 +119,7 @@ export function captureSnapshot(
   seed: number | bigint,
   randomMode: RandomMode,
   systemClock: boolean,
+  statementCache?: StatementCache,
 ): Snapshot {
   state.freezeShared();
   return new Snapshot({
@@ -123,6 +129,7 @@ export function captureSnapshot(
     seed,
     randomMode,
     systemClock,
+    statementCache,
     runtimePresent: true,
   });
 }
@@ -144,6 +151,10 @@ export function openSnapshot(snapshot: Snapshot, options: DatabaseOptions = {}):
       state.tables.set(name, copy);
     }
   return createAdoptedDatabase({
+    statementCache:
+      options.statementCacheSize === undefined
+        ? snapshot.statementCache
+        : StatementCache.create(options.statementCacheSize),
     state,
     prng,
     now,

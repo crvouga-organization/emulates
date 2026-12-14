@@ -22,6 +22,12 @@ The differential suite covers guarded casts in nested `CASE` expressions in join
 with owner, PUBLIC and grantable privileges. Input validation uses the engine's type
 input functions and shares their supported types and limitations.
 
+The embedded `statementCacheSize` option reuses only SELECT syntax. Schema, parameter
+types and `search_path` are resolved on execution. The
+[cache contract](tests/contract/api/statement-cache.test.ts) compares changed search paths,
+bind types and SQLSTATEs against PostgreSQL 18.3. SQL [PREPARE](https://www.postgresql.org/docs/18/sql-prepare.html)
+and wire prepared statements retain their existing session semantics.
+
 ## Proof surface
 
 Differential tests compare a **tuple** per statement: rows (normalized to canonical PostgreSQL text where typed), column names and type names where requested, error SQLSTATE class + normalized message, command tag / `rowCount`, and transaction status, plus a **logical state dump** (catalog names, column definitions, row payloads, sequence values) after write sequences.

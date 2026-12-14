@@ -4,7 +4,7 @@ import { ExecutionEnv } from "../executor/env.ts";
 import { executeStatement } from "../executor/execute.ts";
 import { emptyResult, type ResultSet } from "../executor/result.ts";
 import { tokenize } from "../lexer/tokenize.ts";
-import { parseUnits } from "../parser/index.ts";
+import { type ParsedUnit, parseTokenUnits, parseUnits } from "../parser/index.ts";
 import type { BindValue, QueryRow } from "../types/value.ts";
 import type { Database } from "./database.ts";
 
@@ -76,6 +76,27 @@ export class Statement {
    */
   static create(database: Database, sql: string, statements: AstStatement[], statementSqls?: string[]): Statement {
     return new Statement(database, sql, statements, statementSqls ?? statements.map(() => sql));
+  }
+
+  /** @internal Always bind a fresh handle, even when syntax is shared. */
+  static prepareSingle(database: Database, sql: string, cache?: StatementCache): Statement {
+    let unit = cache?.get(sql);
+    if (!unit) {
+      const tokens = tokenize(sql);
+      const units = parseTokenUnits(tokens, sql);
+      const first = units[0];
+      if (!first) throw new SqliteError("empty statement", "misuse");
+      if (units.length > 1) {
+        throw new SqliteError("query()/prepare() accept a single statement only; use exec() for scripts", "misuse");
+      }
+      // DDL can install AST nodes in the catalog; DML has table-specific fast paths.
+      // Only read-only syntax can outlive the database on which it was parsed.
+      unit = { ...first, plan: planNamedParameters(sql, tokens) };
+      if (first.statement.type === "select") cache?.put(sql, unit);
+    }
+    const handle = new Statement(database, sql, [unit.statement], [unit.sql]);
+    handle.namedPlan = unit.plan;
+    return handle;
   }
 
   /** @internal Build from {@link parseUnits}. */
@@ -202,8 +223,7 @@ interface NamedPlan {
   expectedCount: number;
 }
 
-function planNamedParameters(sql: string): NamedPlan {
-  const tokens = tokenize(sql);
+function planNamedParameters(sql: string, tokens = tokenize(sql)): NamedPlan {
   let nextSlot = 1;
   const namedSlots = new Map<string, number>();
   const named: { name: string; slot: number }[] = [];
@@ -232,5 +252,37 @@ export function bindNamedParameters(env: ExecutionEnv, sql: string, params: read
   const plan = planNamedParameters(sql);
   for (const item of plan.named) {
     if (item.slot <= params.length) env.setNamed(item.name, params[item.slot - 1]);
+  }
+}
+
+type PreparedUnit = ParsedUnit & { plan: NamedPlan };
+
+/** @internal Exact-text LRU. Never store a Statement, its environment, or any bindings. */
+export class StatementCache {
+  private readonly entries = new Map<string, PreparedUnit>();
+
+  private constructor(private readonly capacity: number) {}
+
+  static create(size = 0): StatementCache | undefined {
+    if (!Number.isSafeInteger(size) || size < 0) {
+      throw new SqliteError("statementCacheSize must be a non-negative safe integer", "misuse");
+    }
+    return size ? new StatementCache(size) : undefined;
+  }
+
+  get(sql: string): PreparedUnit | undefined {
+    const unit = this.entries.get(sql);
+    if (unit) {
+      this.entries.delete(sql);
+      this.entries.set(sql, unit);
+    }
+    return unit;
+  }
+
+  put(sql: string, unit: PreparedUnit): void {
+    // Keep a single oversized statement from dominating the retained syntax.
+    if (sql.length > 16_384) return;
+    if (this.entries.size >= this.capacity) this.entries.delete(this.entries.keys().next().value!);
+    this.entries.set(sql, unit);
   }
 }

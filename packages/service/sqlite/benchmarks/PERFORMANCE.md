@@ -256,3 +256,23 @@ Caveats:
 - `alasql`, `sql.js`, and `wa-sqlite` are **devDependencies** only; the published package stays zero-runtime-deps. Missing packages are soft-skipped with a warning.
 
 Stop condition: mobile interactive and 1 MB snapshot targets met without a bytecode VM or format break.
+
+## Statement preparation
+
+After `bun run build`, run `node benchmarks/statement-cache.mjs` from this package.
+The script asserts the checksum of 10,000 alternating primary-key lookups in each
+batch. It reports the first batch and the median of seven subsequent batches with
+alternating execution order. Timings are observations, outside the correctness gates.
+
+One Linux x64 run on Node 22.23.4 yielded these times in milliseconds.
+
+| Path | First batch | Warm median |
+| --- | ---: | ---: |
+| Repeated prepare, cache disabled | 164.91 | 142.12 |
+| Repeated prepare, 32 entries | 69.93 | 66.34 |
+| Retained statement on one database | 67.65 | 77.57 |
+
+Across 1,000 independent forks per mode, opening with a fresh 32-entry cache took
+7.12 µs median and the first lookup took 14.59 µs median. Inheriting the warmed cache
+took 6.81 µs to open and 8.29 µs for the first lookup. Machine load and JIT warmup
+affect these values, especially the relative ordering of the two fastest paths.

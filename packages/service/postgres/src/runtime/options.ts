@@ -45,6 +45,11 @@ export interface DatabaseOptions extends StatementObserverOptions {
    * collected. Default 1,000.
    */
   maxCheckpoints?: number;
+  /**
+   * Maximum number of parsed SELECT statements shared with live snapshot forks.
+   * Disabled by default. An explicit size on open() starts a separate cache (zero disables).
+   */
+  statementCacheSize?: number;
 }
 
 /** Default {@link DatabaseOptions.seed} when constructing a {@link Database}. */
