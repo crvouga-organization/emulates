@@ -141,6 +141,43 @@ export class ScenarioClient {
     onSuccess?: (value: ObjectValue) => void,
   ): Promise<ObjectValue> {
     const { status, body } = await this.raw(path, spec)
+    // Branch-only protocol probe. Emit only indices of fixed public API vocabulary,
+    // never vendor strings, customer fields, headers or resource identifiers.
+    if (
+      this.oracle &&
+      ["filter", "list", "checkout", "create-base-price", "create-trial-monthly-price"].includes(
+        step,
+      )
+    ) {
+      const choices =
+        "status transaction transactions subscription subscriptions per_page page size number integer unsigned must be of one in following provided value values parameter query valid invalid is a an not for the this that and as or allowed are expected string field type should have from to equal at least between greater than positive required negative less lower bound upper limit failed parsing parse cannot unmarshal into validation request does doesn t pass error included but incorrectly formatted authentication header malformed price minimum amount total add up checkout session s due line items currency usd cents you may use only length exceeded 0 1 2 5 10 14 30 49 50 100 200 00 bogus active trialing past_due canceled paused draft ready billed paid completed past-due payment payment_method card charge set mode order by filter list filter_by includes contains match pattern unrecognized format specified update input errors invalid_request_error amount_too_small authentication_malformed request_error invalid_field invalid_fields bad_request invalid_parameter invalid_parameters invalid_query invalid_query_parameter invalid_query_parameters invalid_status invalid_filter invalid_per_page invalid_pagination invalid_pagination_parameters invalid_value subscription_invalid_status subscription_invalid_filter transaction_invalid_status transaction_invalid_filter subscription_status_invalid request_invalid request_invalid_field request_error invalid_request validation_error validation_failed invalid_data invalid_argument status_invalid pagination_invalid_per_page documentation_url doc_url message code param detail field errors request_log_url interval frequency requires_payment_method unit_price unit_price_overrides trial_period_days aggregate_usage meter interval_count usage_type licensed day month free false true null pricing trial_price trial_period amount_total line_items https docs stripe com error codes too small developer paddle shared api bad missing currency_code . , : $ ( ) must contain each recognised possible enum argument failed_to_parse invalid_url invalid_query_params invalid_query_string invalid_request_parameters per_page_invalid invalid_pagination_parameter subscription_list_invalid_status invalid_subscription_status invalid_transaction_status".split(
+          " ",
+        )
+      const encode = (v: Json | undefined) =>
+        String(v)
+          .toLowerCase()
+          .match(/[a-z_]+|[0-9]+|[.,:$()'\x60]/g)
+          ?.slice(0, 70)
+          .map((w) => choices.indexOf(w))
+          .join(",")
+      const fields = (value: Json | undefined) =>
+        Object.entries(object(value))
+          .filter(([key]) => choices.includes(key))
+          .map(([key, v]) => [choices.indexOf(key), encode(v)])
+      const err = object(object(body).error)
+      console.log(
+        "SCHEMA",
+        step,
+        status,
+        JSON.stringify([
+          fields(pick(err, ["code", "detail", "message", "param", "doc_url", "documentation_url"])),
+          array(err.errors).map(fields),
+          fields(object(object(body).data).trial_period),
+          fields(object(body).recurring),
+          fields(object(object(body).meta).pagination),
+        ]),
+      )
+    }
     // Register acknowledged resources before projections or expected-status checks can fail.
     if (status >= 200 && status < 300) onSuccess?.(object(body))
     this.observations.push({ step, status, body: status < 400 ? project(body) : body })
@@ -228,6 +265,37 @@ export async function compareScenario(
       detail: left.unavailable ?? right.unavailable ?? "unavailable",
     }
   const at = difference(left.observations, right.observations)
+  if (at && scenario.service === "stripe" && scenario.webhooks && evidence === "live") {
+    for (const [i, entry] of array(left.observations).entries()) {
+      const other = array(right.observations)[i] ?? null
+      const mismatch = difference(entry, other)
+      if (mismatch) console.log("POSITION", i, mismatch)
+      if (object(entry).step === "webhooks") {
+        const types = [
+          "invoice.created",
+          "invoice.updated",
+          "invoice.finalized",
+          "invoice.paid",
+          "invoice.payment_succeeded",
+          "invoice.payment_failed",
+          "invoice.upcoming",
+          "invoice.deleted",
+          "invoice.voided",
+          "customer.subscription.created",
+          "customer.subscription.updated",
+          "customer.subscription.deleted",
+          "customer.subscription.trial_will_end",
+        ]
+        for (const item of [entry, other])
+          console.log(
+            "EVENTS",
+            array(object(item).body)
+              .map((e) => types.indexOf(String(object(e).type)))
+              .join(","),
+          )
+      }
+    }
+  }
   if (at)
     return { ...result, outcome: "diverged", detail: `canonical observation mismatch at ${at}` }
   if (left.stopped || right.stopped || left.violations.length || right.violations.length)
