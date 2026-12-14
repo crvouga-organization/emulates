@@ -16,7 +16,7 @@ import {
 } from "@crvouga/mockingbird-service"
 import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
 import { document } from "./generated/openapi.js"
-import { INTERCOM_NAMESPACE, IntercomAPI, IntercomError } from "./index.js"
+import { type AttachmentOptions, INTERCOM_NAMESPACE, IntercomAPI, IntercomError } from "./index.js"
 import { toHtml, toPlaintext } from "./query.js"
 import type { AdminRecord, CallRecord, MacroRecord, Settings, TeamRecord } from "./state.js"
 
@@ -108,7 +108,7 @@ export const INTERCOM_PRESETS: Record<string, FaultPreset> = {
   },
 }
 
-export type IntercomRuntimeOptions = {
+export type IntercomRuntimeOptions = AttachmentOptions & {
   sqlite?: SqliteClient
   clock?: Clock | Pick<Clock, "now">
   /** Real-time clock for webhook freshness/signing; injectable for deterministic tests. */
@@ -170,7 +170,7 @@ const guard = (run: () => Response): Response => {
 
 const adminRoutes = (runtime: ServiceRuntime<IntercomAPI>): AdminRoutes => {
   const api = (namespace: string) => runtime.instance(namespace)
-  const conversation = (namespace: string, id: string) => api(namespace).state.conversations.get(id)
+  const conversation = (namespace: string, id: string) => api(namespace).conversation(id)
   const defaultAdmin = (namespace: string) =>
     api(namespace).state.admins.list({ order: "oldest" }).at(0)?.value.id ?? ""
   return {
@@ -402,11 +402,19 @@ export const createRuntime = (options: IntercomRuntimeOptions = {}): IntercomRun
     credential: bearerToken,
     presets: INTERCOM_PRESETS,
     webhooks: hub,
-    create: ({ sqlite, namespace, publicNamespace, clock }) =>
+    create: ({ sqlite, namespace, publicNamespace, clock, adminPrefix }) =>
       new IntercomAPI({
         sqlite,
         namespace,
         now: clock.now,
+        downloadPrefix:
+          publicNamespace === "default"
+            ? adminPrefix
+            : `${adminPrefix}/ns/${encodeURIComponent(publicNamespace)}${adminPrefix}`,
+        ...(options.attachmentDownloads
+          ? { attachmentDownloads: options.attachmentDownloads }
+          : {}),
+        ...(options.attachmentPolicy ? { attachmentPolicy: options.attachmentPolicy } : {}),
         ...(options.wallClock ? { wallClock: options.wallClock } : {}),
         ...(options.admins ? { admins: options.admins } : {}),
         ...(options.settings ? { settings: options.settings } : {}),

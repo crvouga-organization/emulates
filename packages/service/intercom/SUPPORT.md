@@ -2,9 +2,9 @@
 
 Generated from `openapi.yaml`; do not edit by hand.
 
-- operations in spec: **24**
-- supported by the emulator: **24**
-- parity enabled: **24**
+- operations in spec: **26**
+- supported by the emulator: **26**
+- parity enabled: **25**
 
 | operationId | route | emulator | parity | notes |
 | --- | --- | --- | --- | --- |
@@ -16,6 +16,7 @@ Generated from `openapi.yaml`; do not edit by hand.
 | `ListConversations` | `GET /conversations` | ✅ supported | ✅ |  |
 | `CreateConversation` | `POST /conversations` | ✅ supported | ⚠️ unsafe (opt-in) |  |
 | `SearchConversations` | `POST /conversations/search` | ✅ supported | ✅ |  |
+| `RedactConversationPart` | `POST /conversations/redact` | ✅ supported | ⚠️ unsafe (opt-in) |  |
 | `GetConversation` | `GET /conversations/{conversation_id}` | ✅ supported | ✅ |  |
 | `UpdateConversation` | `PUT /conversations/{conversation_id}` | ✅ supported | ⚠️ unsafe (opt-in) |  |
 | `ReplyConversation` | `POST /conversations/{conversation_id}/reply` | ✅ supported | ⚠️ unsafe (opt-in) |  |
@@ -32,3 +33,4 @@ Generated from `openapi.yaml`; do not edit by hand.
 | `GetMacro` | `GET /macros/{id}` | ✅ supported | ✅ |  |
 | `SearchCalls` | `POST /calls/search` | ✅ supported | ✅ |  |
 | `GetCallRecording` | `GET /calls/{id}/recording` | ✅ supported | ✅ |  |
+| `DownloadAttachment` | `GET /__admin/blobs/attachments/{token}` | ✅ supported | ❌ disabled | Local attachment fixture |

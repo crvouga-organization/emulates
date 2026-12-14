@@ -22,7 +22,7 @@ export type Author = {
   email: string | null
 }
 
-/** Attachment metadata only: the bytes a caller uploads are never stored. */
+/** Public metadata. Optional local downloads keep their bytes separately. */
 export type AttachmentRecord = {
   type: "upload"
   name: string
@@ -42,11 +42,11 @@ export type PartRecord = {
   created_at: number
   updated_at: number
   notified_at: number
-  assigned_to: { type: "admin"; id: string } | null
+  assigned_to: { type: "admin" | "team"; id: string } | null
   author: Author
   attachments: AttachmentRecord[]
   external_id: null
-  redacted: false
+  redacted: boolean
 }
 
 /** A tag applied to a conversation: who applied it and when. */
@@ -64,6 +64,7 @@ export type ConversationRecord = {
   read: boolean
   title: string | null
   admin_assignee_id: number | null
+  team_assignee_id?: number | null
   /** Admins who took part, for `teammates`. */
   teammates: string[]
   custom_attributes: Record<string, unknown>
@@ -204,6 +205,7 @@ const hex = (input: string, length: number) =>
 
 export class IntercomState {
   readonly contacts: Collection<ContactRecord>
+  readonly uploads: Collection<{ data: string; contentType: string; expiresAt: number | null }>
   readonly conversations: Collection<ConversationRecord>
   readonly admins: Collection<AdminRecord>
   readonly tags: Collection<TagRecord>
@@ -221,6 +223,7 @@ export class IntercomState {
     private readonly seed: { admins: readonly AdminRecord[]; settings: Partial<Settings> },
   ) {
     this.contacts = new Collection(sqlite, namespace, "contacts")
+    this.uploads = new Collection(sqlite, namespace, "uploads")
     this.conversations = new Collection(sqlite, namespace, "conversations")
     this.admins = new Collection(sqlite, namespace, "admins")
     this.tags = new Collection(sqlite, namespace, "tags")

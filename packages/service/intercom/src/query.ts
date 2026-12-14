@@ -6,7 +6,7 @@ import { fromBase64, toBase64 } from "@crvouga/mockingbird-service"
  * nested up to two levels.
  */
 
-export type Filter = { field: string; operator: string; value: unknown }
+export type Filter = { field: string; operator: string; value: unknown; calendarDay?: boolean }
 export type Compound = { operator: "AND" | "OR"; value: Query[] }
 export type Query = Filter | Compound
 
@@ -18,7 +18,12 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
 /** Parse and validate a query against the searchable fields. */
-export const parseQuery = (value: unknown, fields: readonly string[], depth = 0): Query => {
+export const parseQuery = (
+  value: unknown,
+  fields: readonly string[],
+  dateFields: readonly string[] = [],
+  depth = 0,
+): Query => {
   if (!isRecord(value)) throw new QueryError("query must be an object")
   const operator = value.operator
   if (operator === "AND" || operator === "OR") {
@@ -26,15 +31,24 @@ export const parseQuery = (value: unknown, fields: readonly string[], depth = 0)
     if (!Array.isArray(value.value) || value.value.length === 0) {
       throw new QueryError(`${operator} requires a non-empty value array`)
     }
-    return { operator, value: value.value.map((each) => parseQuery(each, fields, depth + 1)) }
+    return {
+      operator,
+      value: value.value.map((each) => parseQuery(each, fields, dateFields, depth + 1)),
+    }
   }
   if (typeof value.field !== "string") throw new QueryError("query field is required")
-  const custom = value.field.startsWith("custom_attributes.")
+  const custom = /^custom_attributes\..+$/.test(value.field)
   if (!fields.includes(value.field) && !(custom && fields.includes("custom_attributes.*"))) {
     throw new QueryError(`${value.field} is not a searchable field`)
   }
   if (typeof operator !== "string" || !FILTER_OPERATORS.includes(operator)) {
     throw new QueryError(`operator ${String(operator)} is not supported`)
+  }
+  if (dateFields.includes(value.field)) {
+    if (!["=", ">", "<"].includes(operator) || !Number.isSafeInteger(value.value)) {
+      throw new QueryError(`${value.field} requires =, > or < and a Unix timestamp in seconds`)
+    }
+    return { field: value.field, operator, value: value.value, calendarDay: true }
   }
   if ((operator === "IN" || operator === "NIN") !== Array.isArray(value.value)) {
     throw new QueryError(
@@ -55,8 +69,14 @@ const text = (value: unknown) =>
   value === null || value === undefined ? "" : String(value).toLowerCase()
 
 const matchFilter = (filter: Filter, resolve: (field: string) => unknown): boolean => {
-  const actual = resolve(filter.field)
-  const expected = filter.value
+  let actual = resolve(filter.field)
+  let expected = filter.value
+  if (filter.calendarDay) {
+    // Contact date filters operate on workspace calendar days. The mock workspace uses UTC.
+    if (typeof actual !== "number" || typeof expected !== "number") return false
+    actual = Math.floor(actual / 86_400)
+    expected = Math.floor(expected / 86_400)
+  }
   switch (filter.operator) {
     case "=":
       return same(actual, expected)

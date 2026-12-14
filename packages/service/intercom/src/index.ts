@@ -1,5 +1,6 @@
 import type { FetchAPI } from "@crvouga/mockingbird-core"
 import {
+  ADMIN_PREFIX,
   type APIOptions,
   annotateResponse,
   bearerToken,
@@ -15,6 +16,7 @@ import {
   type OperationContext,
   requestFingerprint,
   type Service,
+  toBase64,
 } from "@crvouga/mockingbird-service"
 import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
 import type { Hono } from "hono"
@@ -40,6 +42,7 @@ import {
   type PartRecord,
   type Settings,
   type TagRecord,
+  type TeamRecord,
 } from "./state.js"
 
 export type { FetchAPI } from "@crvouga/mockingbird-core"
@@ -97,16 +100,58 @@ export type IntercomNotification = {
   self: null
 }
 
-export type IntercomAPIOptions = APIOptions & {
-  /** Admins every namespace starts with. Default: {@link DEFAULT_ADMINS}. */
-  admins?: readonly AdminRecord[]
-  /** Initial per-namespace settings (accepted tokens, defined custom attributes). */
-  settings?: Partial<Settings>
-  /** Called for every webhook-worthy event; the runtime signs and delivers it. */
-  onWebhook?: (notification: IntercomNotification) => void
-  /** Wall clock used for receiver freshness checks. Defaults to `Date.now`. */
-  wallClock?: () => number
+type ReplyUpload = Omit<AttachmentRecord, "url"> & { data: string }
+
+export type AttachmentOptions = {
+  /** Retain uploads and serve local downloads. Defaults to the request origin. */
+  attachmentDownloads?: { origin?: string; ttlMs?: number }
+  /** Optional fixture restrictions on replies that include attachments. */
+  attachmentPolicy?: {
+    requireBody?: boolean
+    deniedContentTypes?: readonly string[]
+    error?: { status: number; code: string; message: string }
+  }
 }
+
+const mediaType = (value: string) => value.split(";")[0]?.trim().toLowerCase()
+
+// Bun's formData() can replace a declared MIME type with one inferred from the filename.
+// Read only each file's headers here. The platform parser still handles all file bytes.
+const declaredUploadTypes = (raw: Uint8Array, contentType: string) => {
+  const boundary = /(?:^|;)\s*boundary=(?:"([^"]+)"|([^;\s]+))/i.exec(contentType)
+  if (!boundary) return []
+  const marker = `\r\n--${boundary[1] ?? boundary[2]}\r\n`
+  const parts = `\r\n${new TextDecoder().decode(raw)}`.split(marker)
+  const types: (string | undefined)[] = []
+  for (const part of parts.slice(1)) {
+    const headers = part.slice(0, part.indexOf("\r\n\r\n"))
+    const disposition = /^content-disposition:[^\r\n]*/im.exec(headers)?.[0]
+    if (
+      disposition &&
+      /;\s*name="attachment_files(?:\[\])?"/i.test(disposition) &&
+      /;\s*filename=/i.test(disposition)
+    ) {
+      types.push(/^content-type:[ \t]*([^\r\n]+)/im.exec(headers)?.[1]?.trim())
+    }
+  }
+  return types
+}
+
+export type IntercomAPIOptions = APIOptions &
+  AttachmentOptions & {
+    /** Runtime path to this namespace's internal blob transport. */
+    downloadPrefix?: string
+    /** Admins every namespace starts with. Default: {@link DEFAULT_ADMINS}. */
+    admins?: readonly AdminRecord[]
+    /** Initial per-namespace settings (accepted tokens, defined custom attributes). */
+    settings?: Partial<Settings>
+    /** Called for every webhook-worthy event; the runtime signs and delivers it. */
+    onWebhook?: (notification: IntercomNotification) => void
+    /** Wall clock used for receiver freshness checks. Defaults to `Date.now`. */
+    wallClock?: () => number
+  }
+
+const CONTACT_DATES = ["created_at", "updated_at", "signed_up_at", "last_seen_at"]
 
 const CONTACT_FIELDS = [
   "id",
@@ -115,10 +160,7 @@ const CONTACT_FIELDS = [
   "name",
   "phone",
   "role",
-  "created_at",
-  "updated_at",
-  "signed_up_at",
-  "last_seen_at",
+  ...CONTACT_DATES,
   "custom_attributes.*",
 ]
 
@@ -174,6 +216,9 @@ export class IntercomAPI implements FetchAPI {
   readonly app: Hono
   readonly sqlite: SqliteClient
   readonly state: IntercomState
+  private readonly downloads: AttachmentOptions["attachmentDownloads"]
+  private readonly downloadPrefix: string
+  private readonly policy: AttachmentOptions["attachmentPolicy"]
   private readonly service: Service
   private readonly idempotency: IdempotencyStore
   private readonly now: () => number
@@ -186,6 +231,22 @@ export class IntercomAPI implements FetchAPI {
     this.now = options.now ?? (() => Date.now())
     this.wallClock = options.wallClock ?? Date.now
     this.onWebhook = options.onWebhook
+    this.downloads = options.attachmentDownloads
+    this.downloadPrefix = options.downloadPrefix ?? ADMIN_PREFIX
+    this.policy = options.attachmentPolicy
+    const status = this.policy?.error?.status
+    if (status !== undefined && (!Number.isInteger(status) || status < 400 || status >= 500)) {
+      throw new RangeError("attachmentPolicy.error.status must be a 4xx status")
+    }
+    if (this.downloads) {
+      const { origin, ttlMs } = this.downloads
+      if (origin !== undefined && !["http:", "https:"].includes(new URL(origin).protocol)) {
+        throw new TypeError("attachmentDownloads.origin must be an HTTP(S) origin")
+      }
+      if (ttlMs !== undefined && (!Number.isFinite(ttlMs) || ttlMs < 0)) {
+        throw new RangeError("attachmentDownloads.ttlMs must be finite and non-negative")
+      }
+    }
     this.state = new IntercomState(sqlite, namespace, {
       admins: options.admins ?? DEFAULT_ADMINS,
       settings: options.settings ?? {},
@@ -207,7 +268,9 @@ export class IntercomAPI implements FetchAPI {
       UpdateContact: (context) => this.updateContact(context),
       CreateConversation: (context) => this.createConversation(context),
       UpdateConversation: (context) => this.updateConversation(context),
+      DownloadAttachment: (context) => this.downloadAttachment(context.params.token ?? ""),
       ReplyConversation: (context) => this.reply(context),
+      RedactConversationPart: (context) => this.redactPart(context),
       ManageConversation: (context) => this.manageConversation(context),
       GetConversation: (context) =>
         this.withConversation(context, (conversation) =>
@@ -310,6 +373,7 @@ export class IntercomAPI implements FetchAPI {
         throw thrown
       },
       before: (context) => {
+        if (context.operation.operationId === "DownloadAttachment") return undefined
         const token = bearerToken(context.request)
         if (!token) return this.error(401, "unauthorized", "Access Token Required")
         const tokens = this.state.current().tokens
@@ -411,14 +475,17 @@ export class IntercomAPI implements FetchAPI {
 
   private contactField(contact: ContactRecord, field: string): unknown {
     if (field.startsWith("custom_attributes.")) {
-      return contact.custom_attributes[field.slice("custom_attributes.".length)]
+      const key = field.slice("custom_attributes.".length)
+      return Object.hasOwn(contact.custom_attributes, key)
+        ? contact.custom_attributes[key]
+        : undefined
     }
     return (contact as unknown as Record<string, unknown>)[field]
   }
 
   private searchContacts(context: OperationContext): Response {
     const body = this.json(context)
-    const query = parseQuery(body.query, CONTACT_FIELDS)
+    const query = parseQuery(body.query, CONTACT_FIELDS, CONTACT_DATES)
     const found = this.state.contacts
       .list({ order: "oldest" })
       .map((row) => row.value)
@@ -451,10 +518,9 @@ export class IntercomAPI implements FetchAPI {
   }
 
   private listConversations(context: OperationContext): Response {
-    const found = this.state.conversations
-      .list({ order: "newest" })
-      .map((row) => row.value)
-      .sort((a, b) => b.updated_at - a.updated_at || Number(b.id) - Number(a.id))
+    const found = this.conversations().sort(
+      (a, b) => b.updated_at - a.updated_at || Number(b.id) - Number(a.id),
+    )
     const page = paginate(found, Object.fromEntries(context.url.searchParams), 20)
     return jsonRes(200, {
       type: "conversation.list",
@@ -577,7 +643,7 @@ export class IntercomAPI implements FetchAPI {
     context: OperationContext,
     handle: (conversation: ConversationRecord) => Response | Promise<Response>,
   ): Response | Promise<Response> {
-    const conversation = this.state.conversations.get(context.params.conversation_id ?? "")
+    const conversation = this.conversation(context.params.conversation_id ?? "")
     if (!conversation) return this.error(404, "not_found", "Resource Not Found")
     return handle(conversation)
   }
@@ -605,7 +671,7 @@ export class IntercomAPI implements FetchAPI {
       read: conversation.read,
       priority: "not_priority",
       admin_assignee_id: conversation.admin_assignee_id,
-      team_assignee_id: null,
+      team_assignee_id: conversation.team_assignee_id ?? null,
       tags: {
         type: "tag.list",
         tags: (conversation.tags ?? []).flatMap((applied) => {
@@ -638,7 +704,7 @@ export class IntercomAPI implements FetchAPI {
         ? {
             conversation_parts: {
               type: "conversation_part.list",
-              conversation_parts: options.parts.map((part) => ({
+              conversation_parts: options.parts.slice(-500).map((part) => ({
                 ...part,
                 body: render(part.body),
               })),
@@ -647,6 +713,32 @@ export class IntercomAPI implements FetchAPI {
           }
         : {}),
     }
+  }
+
+  private redactPart(context: OperationContext): Response {
+    const body = this.json(context)
+    const conversation = this.conversation(String(body.conversation_id))
+    const part = conversation?.parts.find((item) => item.id === String(body.conversation_part_id))
+    if (!conversation || !part) {
+      return this.error(
+        404,
+        "conversation_part_or_message_not_found",
+        "Conversation part not found",
+      )
+    }
+    if (!part.body) {
+      return this.error(400, "conversation_part_not_redactable", "The part must have a body")
+    }
+    if (!part.redacted) {
+      this.revokeDownloads(part)
+      part.attachments = []
+      part.redacted = true
+      part.body = "<p><i>This message was deleted</i></p>"
+      part.updated_at = this.seconds()
+      conversation.updated_at = part.updated_at
+      this.state.conversations.update(conversation.id, conversation)
+    }
+    return jsonRes(200, this.conversationBody(conversation, { parts: conversation.parts }))
   }
 
   // ─── Tags, messages ─────────────────────────────────────────────────────────────────────
@@ -833,9 +925,35 @@ export class IntercomAPI implements FetchAPI {
     })
   }
 
+  private revokeDownloads(part: PartRecord): void {
+    if (!this.downloads) return
+    for (const attachment of part.attachments) {
+      const token = /\/blobs\/attachments\/([\da-f-]+)$/.exec(attachment.url)?.[1]
+      if (token?.startsWith(`${part.id}-`)) this.state.uploads.delete(token)
+    }
+  }
+
+  private downloadAttachment(token: string): Response {
+    const upload = this.downloads && this.state.uploads.get(token)
+    if (!upload) return this.error(404, "not_found", "Attachment Not Found")
+    if (upload.expiresAt !== null && this.now() >= upload.expiresAt) {
+      return this.error(410, "expired", "Attachment expired")
+    }
+    const bytes = fromBase64(upload.data)
+    return new Response(bytes as BodyInit, {
+      headers: {
+        "content-type": upload.contentType,
+        "content-length": String(bytes.byteLength),
+        "content-disposition": "attachment",
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+      },
+    })
+  }
+
   private async readReply(context: OperationContext): Promise<{
     fields: Record<string, unknown>
-    attachments: Omit<AttachmentRecord, "url">[]
+    attachments: ReplyUpload[]
     urls: string[]
   }> {
     if (context.body.kind === "bytes" || context.body.kind === "text") {
@@ -844,6 +962,7 @@ export class IntercomAPI implements FetchAPI {
         throw new IntercomError(400, "parameter_invalid", "Unsupported content type")
       }
       let form: FormData
+      let declaredTypes: (string | undefined)[] = []
       try {
         const raw =
           context.body.kind === "bytes"
@@ -852,11 +971,12 @@ export class IntercomAPI implements FetchAPI {
         form = await new Response(raw as BodyInit, {
           headers: { "content-type": contentType },
         }).formData()
+        if (this.policy || this.downloads) declaredTypes = declaredUploadTypes(raw, contentType)
       } catch {
         throw new IntercomError(400, "parameter_invalid", "Malformed multipart body")
       }
       const fields: Record<string, unknown> = {}
-      const attachments: Omit<AttachmentRecord, "url">[] = []
+      const attachments: ReplyUpload[] = []
       for (const [name, value] of form.entries()) {
         const entry = value as unknown as string | Blob
         if (typeof entry === "string") {
@@ -865,8 +985,10 @@ export class IntercomAPI implements FetchAPI {
           attachments.push({
             type: "upload",
             name: (entry as Blob & { name?: string }).name || "attachment",
-            content_type: entry.type || "application/octet-stream",
+            content_type:
+              declaredTypes[attachments.length] || entry.type || "application/octet-stream",
             filesize: entry.size,
+            data: this.downloads ? toBase64(new Uint8Array(await entry.arrayBuffer())) : "",
             width: null,
             height: null,
           })
@@ -893,6 +1015,7 @@ export class IntercomAPI implements FetchAPI {
           name: entry.name,
           content_type: entry.content_type,
           filesize: size,
+          data: entry.data,
           width: null,
           height: null,
         }
@@ -903,7 +1026,7 @@ export class IntercomAPI implements FetchAPI {
   }
 
   private async reply(context: OperationContext): Promise<Response> {
-    const conversation = this.state.conversations.get(context.params.conversation_id ?? "")
+    const conversation = this.conversation(context.params.conversation_id ?? "")
     if (!conversation) return this.error(404, "not_found", "Resource Not Found")
     const { fields, attachments, urls } = await this.readReply(context)
     const messageType = fields.message_type
@@ -944,12 +1067,44 @@ export class IntercomAPI implements FetchAPI {
     const body = str(fields.body)
     if (body === undefined && total === 0)
       return this.error(400, "parameter_not_found", "Body is required")
+    if (this.policy && total > 0) {
+      const denied = this.policy.deniedContentTypes?.map(mediaType)
+      const missingBody = this.policy.requireBody && !body?.trim()
+      if (missingBody || attachments.some((a) => denied?.includes(mediaType(a.content_type)))) {
+        const error = this.policy.error
+        return this.error(
+          error?.status ?? 400,
+          error?.code ?? "parameter_invalid",
+          error?.message ??
+            (missingBody ? "Body is required with attachments" : "Attachment type is denied"),
+        )
+      }
+    }
+    if (this.downloads && attachments.some((a) => /[^\t\x20-\x7e]/.test(a.content_type))) {
+      return this.error(400, "parameter_invalid", "Invalid attachment content type")
+    }
     const partId = this.state.nextPartId()
     const stored: AttachmentRecord[] = [
-      ...attachments.map((a, index) => ({
-        ...a,
-        url: `https://downloads.intercomcdn.com/i/o/${partId}/${index}/${encodeURIComponent(a.name)}`,
-      })),
+      ...attachments.map(({ data, ...a }, index) => {
+        if (!this.downloads) {
+          return {
+            ...a,
+            url: `https://downloads.intercomcdn.com/i/o/${partId}/${index}/${encodeURIComponent(a.name)}`,
+          }
+        }
+        const token = `${partId}-${crypto.randomUUID()}`
+        const { origin, ttlMs } = this.downloads
+        const url = new URL(
+          `${this.downloadPrefix}/blobs/attachments/${token}`,
+          origin ?? context.url.origin,
+        )
+        this.state.uploads.insert(token, {
+          data,
+          contentType: a.content_type,
+          expiresAt: ttlMs === undefined ? null : this.now() + ttlMs,
+        })
+        return { ...a, url: url.href }
+      }),
       ...urls.map((url) => ({
         type: "upload" as const,
         name: url.split("/").pop() || "attachment",
@@ -1089,14 +1244,14 @@ export class IntercomAPI implements FetchAPI {
     if (input.action === "snoozed" && input.snoozedUntil === undefined) {
       throw new IntercomError(400, "parameter_not_found", "snoozed_until is required")
     }
-    let assignee: AdminRecord | undefined
+    let assignee: AdminRecord | TeamRecord | undefined
     if (input.action === "assignment") {
       if (input.assigneeId === undefined) {
         throw new IntercomError(400, "parameter_not_found", "assignee_id is required")
       }
-      assignee = input.assigneeId === "0" ? undefined : this.state.admins.get(input.assigneeId)
-      if (input.assigneeId !== "0" && !assignee) {
-        throw new IntercomError(404, "not_found", "Admin Not Found")
+      if (input.assigneeId !== "0") {
+        assignee = this.state.admins.get(input.assigneeId) ?? this.state.teams.get(input.assigneeId)
+        if (!assignee) throw new IntercomError(404, "not_found", "Assignee Not Found")
       }
     }
     const part: PartRecord = {
@@ -1107,7 +1262,7 @@ export class IntercomAPI implements FetchAPI {
       created_at: now,
       updated_at: now,
       notified_at: now,
-      assigned_to: assignee ? { type: "admin", id: assignee.id } : null,
+      assigned_to: assignee ? { type: assignee.type, id: assignee.id } : null,
       author,
       attachments: [],
       external_id: null,
@@ -1123,7 +1278,10 @@ export class IntercomAPI implements FetchAPI {
         ? { state: "snoozed" as const, snoozed_until: input.snoozedUntil ?? null }
         : {}),
       ...(input.action === "assignment"
-        ? { admin_assignee_id: assignee ? Number(assignee.id) : null }
+        ? {
+            admin_assignee_id: assignee?.type === "admin" ? Number(assignee.id) : null,
+            team_assignee_id: assignee?.type === "team" ? Number(assignee.id) : null,
+          }
         : {}),
     }
     this.state.conversations.update(conversation.id, next)
@@ -1191,7 +1349,7 @@ export class IntercomAPI implements FetchAPI {
       case "open":
         return conversation.state !== "closed"
       case "team_assignee_id":
-        return null
+        return conversation.team_assignee_id ?? null
       case "priority":
         return "not_priority"
       default: {
@@ -1212,9 +1370,7 @@ export class IntercomAPI implements FetchAPI {
     const query = parseQuery(body.query, CONVERSATION_FIELDS)
     const sortField = str(body.sort_field) ?? "updated_at"
     const descending = body.sort_order !== "ascending"
-    const found = this.state.conversations
-      .list({ order: "oldest" })
-      .map((row) => row.value)
+    const found = this.conversations()
       .filter((conversation) =>
         matches(query, (field) => this.conversationField(conversation, field)),
       )
@@ -1289,9 +1445,32 @@ export class IntercomAPI implements FetchAPI {
     })
   }
 
-  /** Every conversation, oldest first (admin inspection). */
+  // The persisted deadline follows namespace clocks and snapshot restores. Expiry is a
+  // state transition with no synthetic admin part or webhook.
+  private reopenIfDue(conversation: ConversationRecord, now: number): ConversationRecord {
+    const deadline = conversation.snoozed_until
+    if (conversation.state !== "snoozed" || deadline === null || deadline > now) return conversation
+    const next: ConversationRecord = {
+      ...conversation,
+      state: "open",
+      snoozed_until: null,
+      updated_at: deadline,
+    }
+    this.state.conversations.update(conversation.id, next)
+    return next
+  }
+
+  conversation(id: string): ConversationRecord | undefined {
+    const record = this.state.conversations.get(id)
+    return record && this.reopenIfDue(record, this.seconds())
+  }
+
+  /** Every conversation, oldest first. */
   conversations(): ConversationRecord[] {
-    return this.state.conversations.list({ order: "oldest" }).map((row) => row.value)
+    const now = this.seconds()
+    return this.state.conversations
+      .list({ order: "oldest" })
+      .map((row) => this.reopenIfDue(row.value, now))
   }
 
   contacts(): ContactRecord[] {
