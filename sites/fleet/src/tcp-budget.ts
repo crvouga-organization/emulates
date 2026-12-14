@@ -12,6 +12,8 @@ export const EXTENDED = { activations: 780, uploads: 900, seconds: 3_500 } as co
 export const ROWS = 50_000
 // Leased stored bytes. 16 shards hold at most 3.6 GB, below the 5 GB inclusion.
 export const STORAGE = 225_000_000
+// Leased R2 archive bytes per shard. 16 shards hold at most 9.0 GB, inside R2's 10 GB free tier.
+export const ARCHIVE_STORAGE = 562_500_000
 // Every TCP message may burn the Worker's limits.cpu_ms of CPU, which the frozen
 // Workers clock never shows. Charge each one that much active time.
 export const MESSAGE_CPU_MS = 100
@@ -35,9 +37,11 @@ export async function admitTcp(objects: Objects, shard: string, share?: string) 
       status: 429,
       headers: { "retry-after": String(Math.ceil((until - now) / 1000)) },
     })
-  const response = await objects
-    .getByName(shard)
-    .fetch(new Request(`${origin}/tcp`, { headers: sourced(share) }))
+  const response = await objects.getByName(shard).fetch(
+    new Request(`${origin}/tcp`, {
+      headers: { ...sourced(share), "x-include-second": "1" },
+    }),
+  )
   if (response.status === 429) {
     const closed = Number(response.headers.get("closed-until"))
     if (closed) denied.set(shard, closed)

@@ -34,14 +34,19 @@ failed tests. Local work incurs no hosted calls or quotas.
    per-source isolate counter. This burst filter is best effort across isolates.
    Keep the key stable. Rotation requires a versioned dual-reader transition first.
    There is no user recovery service for lost credentials.
-3. The signed prefix binds issuance time, a random nonce, retention and template.
+3. The signed prefix binds issuance time, a random nonce, retention and template
+   (`a3` = 3d limited, `a7` = 7d, `ad` = 45d, `af` = permanent saved state with a 7-day
+   activation window; `?ephemeral=1` forces `a7` even in `forever` mode).
    Independent portions of an HMAC-SHA-512 authenticate HTTP, database and owner
    capabilities. Hash-derived object names have a separate signed namespace. The first
-   service call materializes state. Unused grants expire after retentionDays. Owner
-   status and reset can operate on an empty fleet. Explicit deletion before initial
-   expiry leaves a minimal revocation record until that deadline to prevent replay.
-   Existing fleets renew on activity. TCP admission conservatively covers the maximum
-   session lifetime. Status does not extend retention. Reset has no distinct count cap.
+   service call materializes state. Unused grants expire after their activation window.
+   Owner status and reset can operate on an empty or deep-sleeping fleet. Explicit
+   deletion before initial expiry leaves a minimal revocation record until that deadline
+   to prevent replay. Existing fleets renew on activity, and saved `forever` fleets
+   deep-sleep in R2 with zero DO SQLite rows or alarms until woken again. TCP admission
+   piggybacks the initial 1-second credit on `/tcp` and conservatively covers the
+   maximum session lifetime. Status does not extend retention. Reset has no distinct
+   count cap.
 4. The optional query parameter template accepts empty, extensions, notes and demo.
    Reviewed [public SQL](templates.ts) includes pgcrypto, uuid-ossp, a schema and a fixture.
    Generate with `bun sites/fleet/templates.ts`. Keep released IDs and bytes immutable.
@@ -53,18 +58,22 @@ failed tests. Local work incurs no hosted calls or quotas.
 5. Publish binds the private R2 Standard bucket `mockingbird-fleet-archive`.
    Wrangler provisions it on first deployment with Workers R2 Storage Edit.
    FLEET_ARCHIVE_BUCKET overrides the name. Keep the bucket stable once in use.
-   Set ARCHIVE_MIN_BYTES to a positive
-   byte threshold (default 524288, or 16384 for the extended profile). Do not configure automatic bucket expiration.
-   After one idle hour the lifecycle alarm can gzip the private documents. A durable
-   pending marker precedes upload. Read-back, size and SHA-256 verification precede
-   atomic eviction. Cold reads use the verified bytes in memory without rebuilding
-   SQLite documents. A mutation restores unchanged siblings and the changed document in
-   one transaction. The object input gate serializes restores. SQLite must sync before
-   deleting a remote copy during reset. Failures preserve the authoritative data
-   and fail closed. Expiry and owner deletion retry remote cleanup. No bucket scans
-   or periodic task per URL. Keep the binding until all archived fleets and pending
-   deletes have drained. To stop new freezes first raise the threshold above 5 MB.
-   Point-in-time recovery or provider retention may outlive logical deletion.
+   Set ARCHIVE_MIN_BYTES to a positive byte threshold (default 524288 for `7`,
+   16384 for `45`, and 1 for `forever`). Do not configure automatic bucket expiration.
+   After one idle hour, non-empty fleets gzip-compress their self-contained v2
+   envelope (`fleet/v2/<id>`, including admin digest, metadata, SHA-256 and optional
+   HMAC tag, remaining 100% backwards-compatible with `fleet/v1/<id>`). Read-back and
+   digest verification precede eviction; in `forever` mode, the fleet releases its
+   SQLite lease and deletes all DO SQLite tables and alarms (`0` DO footprint while
+   asleep). Cold reads verify R2 bytes in memory without rebuilding SQLite documents.
+   A mutation restores unchanged siblings and the changed document in one transaction.
+   The object input gate serializes restores. SQLite must sync before deleting a
+   remote copy during reset. Failures preserve the authoritative data and fail
+   closed. Expiry and owner deletion retry remote cleanup and release per-shard
+   R2 byte tracking (capped at 9.0 GB across 16 shards). No bucket scans or periodic
+   task per URL. Keep the binding until all archived fleets and pending deletes have
+   drained. To stop new freezes first raise the threshold above 5 MB. Point-in-time
+   recovery or provider retention may outlive logical deletion.
 6. Verify the live mode and two test fleets before enabling traffic. The twice-daily
    smoke uses the same two fleets for HTTP and PostgreSQL. Intentional creation pauses
    can prevent this smoke. Health checks and public reporting stay independent of
@@ -271,10 +280,12 @@ month to maintain one million cold objects with five cold days, two hot days and
 1 MiB transfer each. It is a different workload. The model includes no cross-tenant
 deduplication. Avoid interpreting 1 million saved environments as daily active users.
 
-Publish defaults to 45 days and requires FLEET_SIGNING_KEY. Verify `retentionDays: 45`
+Publish defaults to `forever` (deep-cold archival for saved fleets, `retentionDays: 0`)
+and requires FLEET_SIGNING_KEY. Verify `retentionDays: 0` (or `45`/`7`)
 and `tcpSeconds: 56000` at full allowance on `/v1/transparency`. Monitor compressed
-sizes, paid storage and duration. Set FLEET_RETENTION_DAYS to 7 to roll back new
-grants. The signed duration survives config changes. Limited-mode grants use three days. Keep the signing key and
+sizes, paid storage and duration. Set FLEET_RETENTION_DAYS to 7 or 45 to roll back new
+grants. The signed duration survives config changes. Limited-mode grants use three days,
+and `?ephemeral=1` forces 7-day disposable grants. Keep the signing key and
 bucket available to existing grants during rollback. This is a developer service.
 
 - Only first activation spends extended creation credits, up to 780 per shard

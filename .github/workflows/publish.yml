@@ -16,7 +16,7 @@ concurrency:
 
 env:
   HUSKY: "0"
-  FLEET_RETENTION_DAYS: ${{ vars.FLEET_RETENTION_DAYS || '45' }}
+  FLEET_RETENTION_DAYS: ${{ vars.FLEET_RETENTION_DAYS || 'forever' }}
   FLEET_ARCHIVE_BUCKET: ${{ vars.FLEET_ARCHIVE_BUCKET || 'mockingbird-fleet-archive' }}
   ARCHIVE_MIN_BYTES: ${{ vars.ARCHIVE_MIN_BYTES }}
 
@@ -157,9 +157,9 @@ jobs:
       - name: Verify deployed retention and daily TCP allowance
         run: |
           curl -fsS --max-time 15 https://fleet.mockingbird.codes/v1/transparency |
-            jq -e --argjson days "$FLEET_RETENTION_DAYS" '
-              .retentionDays == $days and
-              .tcpSeconds == (16 * (((if $days == 45 then 3500 else 4500 end) * .percent / 100) | floor))'
+            jq -e --arg mode "$FLEET_RETENTION_DAYS" '
+              (($mode == "forever" and .retentionDays == 0) or (.retentionDays == ($mode | tonumber))) and
+              .tcpSeconds == (16 * (((if $mode == "45" or $mode == "forever" then 3500 else 4500 end) * .percent / 100) | floor))'
 
       - name: Verify fleet creation and deletion from the public site
         working-directory: sites/docs

@@ -16,6 +16,10 @@ export type FleetState = {
   backing?: string
   archivedAt?: number
   retentionDays?: number
+  // Shard selector, R2 compressed bytes, and archive envelope version.
+  shard?: string
+  r2Bytes?: number
+  archiveVersion?: 1 | 2
   // Stored bytes leased from the shard until a UTC day (see meter.ts).
   lease?: { bytes: number; until: number }
   format: typeof format
@@ -59,7 +63,8 @@ export function readState(text: string): FleetState {
   }
   if (
     state.format !== format ||
-    (state.retentionDays !== undefined && ![3, 7, 45].includes(state.retentionDays)) ||
+    (state.retentionDays !== undefined && ![0, 3, 7, 45].includes(state.retentionDays)) ||
+    (state.archiveVersion !== undefined && ![1, 2].includes(state.archiveVersion)) ||
     (state.backing !== undefined && !/^[a-f0-9]{64}$/.test(state.backing)) ||
     (state.archivedAt !== undefined && !Number.isSafeInteger(state.archivedAt)) ||
     (state.cold !== undefined && !/^(pending|[a-f0-9]{64})$/.test(state.cold)) ||
@@ -92,6 +97,16 @@ export function readState(text: string): FleetState {
     )
   )
     delete state.lease
+  if (
+    state.shard !== undefined &&
+    (typeof state.shard !== "string" || !/^tcp-[a-f0-9]$/.test(state.shard))
+  )
+    delete state.shard
+  if (
+    state.r2Bytes !== undefined &&
+    (typeof state.r2Bytes !== "number" || !Number.isSafeInteger(state.r2Bytes) || state.r2Bytes < 0)
+  )
+    delete state.r2Bytes
   // An older deployment may have reset a namespace without clearing digests.
   for (const key of Object.keys(state.hashes))
     if (!Object.hasOwn(state.sizes, key)) delete state.hashes[key]

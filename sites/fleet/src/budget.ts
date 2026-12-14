@@ -1,6 +1,7 @@
 import type { DurableObjectState } from "@cloudflare/workers-types"
 import { METER_BLOCK } from "./meter.js"
-import { EXTENDED, ROWS, STORAGE, TCP_CALLS, TCP_SECONDS } from "./tcp-budget.js"
+import { MAX_STATE } from "./state.js"
+import { ARCHIVE_STORAGE, EXTENDED, ROWS, STORAGE, TCP_CALLS, TCP_SECONDS } from "./tcp-budget.js"
 
 const HOUR = 3600000
 const DAY = 24 * HOUR
@@ -16,6 +17,7 @@ export const HTTP_CALLS = 30_000
 // Synchronous SQLite keeps concurrent callers from spending the last slot twice.
 export class Budget {
   private readonly sql
+  private readonly storage
   private percent = 100
   // Persist reservations before issuing credits. Eviction can waste a partial
   // block but cannot grant the same credit twice. Never cache across UTC days.
@@ -25,6 +27,18 @@ export class Budget {
   private archiveDay = -1
   private archiveCredits = { uploads: 0, activations: 0 }
   private credits = { calls: 0, seconds: 0 }
+  private canSpend(day: number, kind: "calls" | "seconds", count: number) {
+    const mem = day === this.day ? this.credits[kind] : 0
+    if (mem >= count) return true
+    const limit = Math.floor(((kind === "calls" ? TCP_CALLS : this.seconds) * this.percent) / 100)
+    const row = this.sql
+      .exec<{ day: number; calls: number; seconds: number }>(
+        "SELECT day,calls,seconds FROM tcp WHERE id=1",
+      )
+      .toArray()[0]
+    const used = row?.day === day ? row : { calls: 0, seconds: 0 }
+    return limit - used[kind] + mem >= count
+  }
   private spend(day: number, kind: "calls" | "seconds", count: number) {
     if (day !== this.day) {
       this.day = day
@@ -59,6 +73,16 @@ export class Budget {
   // Metered rows, persisted in blocks of at least 512 before use.
   private rowsDay = -1
   private rowsCredits = 0
+  private canRows(day: number, count: number) {
+    const mem = day === this.rowsDay ? this.rowsCredits : 0
+    if (mem >= count) return true
+    const limit = Math.floor((ROWS * this.percent) / 100)
+    const used =
+      this.sql
+        .exec<{ n: number }>("SELECT n FROM meters WHERE kind='rows' AND day=?", day)
+        .toArray()[0]?.n ?? 0
+    return limit - used + mem >= count
+  }
   private rows(day: number, count: number) {
     if (day !== this.rowsDay) {
       this.rowsDay = day
@@ -83,11 +107,72 @@ export class Budget {
     return true
   }
 
+  private canArchivePermit(day: number, kind: "uploads" | "activations") {
+    if (this.percent <= 10) return false
+    if (day === this.archiveDay && this.archiveCredits[kind] > 0) return true
+    const exists = this.sql.exec("SELECT 1 FROM sqlite_master WHERE name=?", kind).toArray().length
+    const row = exists
+      ? this.sql
+          .exec<{ day: number; n: number }>(`SELECT day,n FROM ${kind} WHERE id=1`)
+          .toArray()[0]
+      : undefined
+    const used = row?.day === day ? row.n : 0
+    return used + 15 <= Math.floor((EXTENDED[kind] * this.percent) / 100)
+  }
+
+  private takeArchivePermit(day: number, kind: "uploads" | "activations") {
+    if (this.percent <= 10) return false
+    const limit = EXTENDED[kind]
+    if (this.archiveDay !== day) {
+      this.archiveDay = day
+      this.archiveCredits = { uploads: 0, activations: 0 }
+    }
+    if (!this.archiveCredits[kind]) {
+      this.sql.exec(
+        `CREATE TABLE IF NOT EXISTS ${kind}(id INTEGER PRIMARY KEY,day INTEGER,n INTEGER)`,
+      )
+      const result = this.sql
+        .exec(
+          `INSERT INTO ${kind} VALUES(1,?,15) ON CONFLICT(id) DO UPDATE SET day=excluded.day,n=CASE WHEN day=excluded.day THEN n+15 ELSE 15 END WHERE day<>excluded.day OR n+15<=? RETURNING n`,
+          day,
+          Math.floor((limit * this.percent) / 100),
+        )
+        .toArray()
+      if (!result.length) return false
+      this.archiveCredits[kind] = 15
+    }
+    this.archiveCredits[kind]--
+    return true
+  }
+
   // Stored bytes are leased until a UTC day, never owned. A Fleet renews its lease
   // while it lives and shrinks it on reset or deletion. A lost release, an expired
   // fleet or a crashed writer is forgotten when its lease ends, so the ceiling can
   // never leak away for good. Renewing bytes already held is always granted.
   private leaseDay = -1
+  private commitLease(
+    day: number,
+    bytes: number,
+    until: number,
+    held: number,
+    prevUntil: number,
+    growth: number,
+    share: string | null,
+  ) {
+    if (this.leaseDay !== day) {
+      this.leaseDay = day
+      this.sql.exec("DELETE FROM leases WHERE day<?", day)
+    }
+    if (held) this.sql.exec("UPDATE leases SET bytes=max(0,bytes-?) WHERE day=?", held, prevUntil)
+    if (bytes)
+      this.sql.exec(
+        "INSERT INTO leases VALUES(?,?) ON CONFLICT(day) DO UPDATE SET bytes=bytes+excluded.bytes",
+        until,
+        bytes,
+      )
+    if (growth > 0 && share)
+      this.share(`bytes/${share}`, day, STORAGE / SHARE, growth, true, growth)
+  }
   private lease(day: number, path: string, share: string | null) {
     const match = /^\/lease\/(\d{1,10})\/(\d{1,6})\/(\d{1,10})\/(\d{1,6})$/.exec(path)
     if (!match) return
@@ -120,14 +205,7 @@ export class Budget {
           headers: { "retry-after": String(Math.ceil(((day + 1) * DAY - Date.now()) / 1000)) },
         })
     }
-    if (held) this.sql.exec("UPDATE leases SET bytes=max(0,bytes-?) WHERE day=?", held, prevUntil)
-    if (bytes)
-      this.sql.exec(
-        "INSERT INTO leases VALUES(?,?) ON CONFLICT(day) DO UPDATE SET bytes=bytes+excluded.bytes",
-        until,
-        bytes,
-      )
-    if (growth > 0 && share) this.share(`bytes/${share}`, day, shareLimit, growth, true, growth)
+    this.commitLease(day, bytes, until, held, prevUntil, growth, share)
     return new Response(null, { status: 204 })
   }
 
@@ -173,9 +251,13 @@ export class Budget {
   }
 
   constructor(ctx: DurableObjectState, env?: { FLEET_RETENTION_DAYS?: string }) {
-    // With extended retention, leave 20% of included duration for HTTP,
+    // With extended or permanent retention, leave 20% of included duration for HTTP,
     // admission, archiving, expiry and other non-session activity.
-    this.seconds = env?.FLEET_RETENTION_DAYS === "45" ? EXTENDED.seconds : TCP_SECONDS
+    this.seconds =
+      env?.FLEET_RETENTION_DAYS === "45" || env?.FLEET_RETENTION_DAYS === "forever"
+        ? EXTENDED.seconds
+        : TCP_SECONDS
+    this.storage = ctx.storage
     this.sql = ctx.storage.sql
     this.sql.exec("CREATE TABLE IF NOT EXISTS allowance(id INTEGER PRIMARY KEY, percent INTEGER)")
     this.sql.exec(
@@ -200,6 +282,7 @@ export class Budget {
       "CREATE TABLE IF NOT EXISTS meters (kind TEXT PRIMARY KEY, day INTEGER, n INTEGER)",
     )
     this.sql.exec("CREATE TABLE IF NOT EXISTS leases (day INTEGER PRIMARY KEY, bytes INTEGER)")
+    this.sql.exec("CREATE TABLE IF NOT EXISTS r2_usage (id INTEGER PRIMARY KEY, bytes INTEGER)")
   }
 
   async fetch(request: Request) {
@@ -283,51 +366,154 @@ export class Budget {
     const hour = Math.floor(now / HOUR)
     if (path === "/archive" || path === "/activate") {
       const kind = path === "/archive" ? "uploads" : "activations"
-      const limit = EXTENDED[kind]
       // 16 shards x 900 grants x 31 days stays well inside the 1M free R2 PUTs.
       // Persist blocks before issuing permits.
-      if (this.percent <= 10) return new Response(null, { status: 429 })
-      if (this.archiveDay !== day) {
-        this.archiveDay = day
-        this.archiveCredits = { uploads: 0, activations: 0 }
-      }
-      if (!this.archiveCredits[kind]) {
-        this.sql.exec(
-          `CREATE TABLE IF NOT EXISTS ${kind}(id INTEGER PRIMARY KEY,day INTEGER,n INTEGER)`,
-        )
-        const result = this.sql
-          .exec(
-            `INSERT INTO ${kind} VALUES(1,?,15) ON CONFLICT(id) DO UPDATE SET day=excluded.day,n=CASE WHEN day=excluded.day THEN n+15 ELSE 15 END WHERE day<>excluded.day OR n+15<=? RETURNING n`,
-            day,
-            Math.floor((limit * this.percent) / 100),
-          )
-          .toArray()
-        if (!result.length) return new Response(null, { status: 429 })
-        this.archiveCredits[kind] = 15
-      }
-      this.archiveCredits[kind]--
-      return new Response(null, { status: 204 })
+      return new Response(null, { status: this.takeArchivePermit(day, kind) ? 204 : 429 })
     }
     const source = request.headers.get("source")
     const accepted = () =>
       new Response(null, { status: 204, headers: { "x-tier": String(this.percent) } })
-    const deny = (until: number, global = false) =>
+    const deny = (until: number, global = false, headers: Record<string, string> = {}) =>
       new Response(null, {
         status: 429,
         headers: {
           "retry-after": String(Math.ceil((until - now) / 1000)),
           ...(global ? { "closed-until": String(until) } : {}),
+          ...headers,
         },
       })
     const share = request.headers.get("share")
-    if (path.startsWith("/lease/")) return this.lease(day, path, share) ?? deny(now + 60000)
-    if ((this.percent === 0 && path !== "/control") || (source && this.percent <= 10))
-      return deny(now + 60000)
-    const denyShare = () => {
-      const response = deny((day + 1) * DAY)
+    const denyShare = (extra: Record<string, string> = {}) => {
+      const response = deny((day + 1) * DAY, false, extra)
       response.headers.set("share-until", String((day + 1) * DAY))
       return response
     }
+    if (request.method === "POST" && path === "/charge") {
+      let body: {
+        activate?: boolean
+        lease?: { bytes: number; until: number; prev: number; prevUntil: number }
+        rows?: number
+      }
+      try {
+        body = (await request.json()) as typeof body
+      } catch {
+        return new Response(null, { status: 400 })
+      }
+      const leaseSpec = body.lease
+      const baseRows = body.rows ?? 0
+      if (
+        !Number.isSafeInteger(baseRows) ||
+        baseRows < 0 ||
+        baseRows > 4096 ||
+        (leaseSpec &&
+          (!Number.isSafeInteger(leaseSpec.bytes) ||
+            !Number.isSafeInteger(leaseSpec.until) ||
+            !Number.isSafeInteger(leaseSpec.prev) ||
+            !Number.isSafeInteger(leaseSpec.prevUntil) ||
+            leaseSpec.bytes < 0 ||
+            leaseSpec.prev < 0 ||
+            leaseSpec.bytes > STORAGE ||
+            leaseSpec.prev > STORAGE ||
+            (leaseSpec.bytes > 0 && (leaseSpec.until < day || leaseSpec.until > day + 64))))
+      )
+        return new Response(null, { status: 400 })
+      return this.storage.transactionSync(() => {
+        if (body.activate && !this.canArchivePermit(day, "activations"))
+          return deny(now + 60000, false, { "x-charge-reason": "activate" })
+        const held = leaseSpec && leaseSpec.prevUntil >= day ? leaseSpec.prev : 0
+        const growth = leaseSpec ? leaseSpec.bytes - held : 0
+        const leaseShareLimit = STORAGE / SHARE
+        if (leaseSpec && growth > 0) {
+          if (this.percent === 0)
+            return new Response(null, {
+              status: 429,
+              headers: { "retry-after": "3600", "x-charge-reason": "storage" },
+            })
+          const live =
+            this.sql
+              .exec<{ n: number }>(
+                "SELECT coalesce(sum(bytes),0) AS n FROM leases WHERE day>=?",
+                day,
+              )
+              .toArray()[0]?.n ?? 0
+          if (live + growth > STORAGE)
+            return new Response(null, {
+              status: 507,
+              headers: { "retry-after": "3600", "x-charge-reason": "storage" },
+            })
+          if (share && !this.share(`bytes/${share}`, day, leaseShareLimit, growth, false, growth))
+            return denyShare({ "x-charge-reason": "storage" })
+        }
+        const totalRows = baseRows + (leaseSpec && growth > 0 ? METER_BLOCK : 0)
+        const rowsShareLimit = Math.floor((ROWS * this.percent) / 100 / SHARE)
+        if (totalRows > 0) {
+          if (this.percent === 0) return deny(now + 60000, false, { "x-charge-reason": "rows" })
+          if (share && !this.share(`rows/${share}`, day, rowsShareLimit, totalRows, false, 512))
+            return denyShare({ "x-charge-reason": "rows" })
+          if (!this.canRows(day, totalRows))
+            return deny((day + 1) * DAY, false, { "x-charge-reason": "rows" })
+        }
+        if (body.activate) this.takeArchivePermit(day, "activations")
+        if (leaseSpec)
+          this.commitLease(
+            day,
+            leaseSpec.bytes,
+            leaseSpec.until,
+            held,
+            leaseSpec.prevUntil,
+            growth,
+            share,
+          )
+        if (totalRows > 0) {
+          this.rows(day, totalRows)
+          if (share) this.share(`rows/${share}`, day, rowsShareLimit, totalRows, true, 512)
+        }
+        return accepted()
+      })
+    }
+    if (request.method === "POST" && path === "/r2-archive") {
+      let body: { bytes: number; prev: number; permit?: boolean }
+      try {
+        body = (await request.json()) as typeof body
+      } catch {
+        return new Response(null, { status: 400 })
+      }
+      const maxArchive = MAX_STATE + 131_072
+      if (
+        !Number.isSafeInteger(body.bytes) ||
+        !Number.isSafeInteger(body.prev) ||
+        body.bytes < 0 ||
+        body.prev < 0 ||
+        body.bytes > maxArchive ||
+        body.prev > maxArchive
+      )
+        return new Response(null, { status: 400 })
+      return this.storage.transactionSync(() => {
+        const growth = body.bytes - body.prev
+        if (body.permit && !this.canArchivePermit(day, "uploads"))
+          return deny(now + 60000, false, { "x-charge-reason": "archive" })
+        if (growth > 0 && this.percent === 0)
+          return deny(now + 60000, false, { "x-charge-reason": "r2-storage" })
+        const current =
+          this.sql.exec<{ bytes: number }>("SELECT bytes FROM r2_usage WHERE id=1").toArray()[0]
+            ?.bytes ?? 0
+        const next = Math.max(0, current + growth)
+        if (growth > 0 && next > ARCHIVE_STORAGE)
+          return new Response(null, {
+            status: 507,
+            headers: { "retry-after": "3600", "x-charge-reason": "r2-storage" },
+          })
+        if (body.permit) this.takeArchivePermit(day, "uploads")
+        this.sql.exec(
+          "INSERT INTO r2_usage VALUES(1,?) ON CONFLICT(id) DO UPDATE SET bytes=excluded.bytes",
+          next,
+        )
+        return accepted()
+      })
+    }
+    if (path.startsWith("/lease/")) return this.lease(day, path, share) ?? deny(now + 60000)
+    if ((this.percent === 0 && path !== "/control") || (source && this.percent <= 10))
+      return deny(now + 60000)
     const rows = /^\/rows\/([1-9]\d{0,3})$/.exec(path)
     if (rows) {
       const count = Number(rows[1])
@@ -336,6 +522,25 @@ export class Budget {
       if (!this.rows(day, count)) return deny((day + 1) * DAY)
       if (share) this.share(`rows/${share}`, day, limit, count, true, 512)
       return accepted()
+    }
+    if (path === "/tcp" && request.headers.get("x-include-second") === "1") {
+      const callsLimit = Math.floor((TCP_CALLS * this.percent) / 100 / SHARE)
+      const secondsLimit = Math.floor((this.seconds * this.percent) / 100 / SHARE)
+      if (share && !this.share(`calls/${share}`, day, callsLimit, 1, false, 16)) return denyShare()
+      if (share && !this.share(`seconds/${share}`, day, secondsLimit, 1, false, 60))
+        return denyShare()
+      if (!this.canSpend(day, "calls", 1) || !this.canSpend(day, "seconds", 1))
+        return deny(Math.min((day + 1) * DAY, now + 60000), true)
+      this.spend(day, "calls", 1)
+      this.spend(day, "seconds", 1)
+      if (share) {
+        this.share(`calls/${share}`, day, callsLimit, 1, true, 16)
+        this.share(`seconds/${share}`, day, secondsLimit, 1, true, 60)
+      }
+      return new Response(null, {
+        status: 204,
+        headers: { "x-tier": String(this.percent), "x-tcp-credit": "1000" },
+      })
     }
     if (
       path === "/tcp" ||
@@ -354,23 +559,94 @@ export class Budget {
       if (share) this.share(key, day, limit, count, true, block)
       return accepted()
     }
-    // Reserve before serving. Lose at most 15 HTTP calls on eviction.
-    // Creation and source checks always go through SQLite.
+    const blockMatch = /^\/block\/(1[0-6]|[1-9])$/.exec(path)
+    if (blockMatch && !source)
+      return this.admitHttp(
+        day,
+        hour,
+        now,
+        Number(blockMatch[1]),
+        share,
+        null,
+        false,
+        true,
+        deny,
+        denyShare,
+        accepted,
+      )
+    if (path === "/" || path === "/control")
+      return this.admitHttp(
+        day,
+        hour,
+        now,
+        1,
+        share,
+        source,
+        path === "/control",
+        false,
+        deny,
+        denyShare,
+        accepted,
+      )
+    return new Response(null, { status: 404 })
+  }
+
+  // Reserve before serving. Lose at most 15 HTTP calls on eviction.
+  // Creation and source checks always go through SQLite.
+  private admitHttp(
+    day: number,
+    hour: number,
+    now: number,
+    requested: number,
+    share: string | null,
+    source: string | null,
+    control: boolean,
+    blockMode: boolean,
+    deny: (until: number, global?: boolean) => Response,
+    denyShare: () => Response,
+    accepted: () => Response,
+  ) {
     if (this.httpDay !== day) {
       this.httpDay = day
       this.httpCredits = 0
     }
-    const shareLimit =
-      (HTTP_CALLS * this.percent) / 100 / SHARE + (path === "/control" ? CONTROL_HEADROOM : 0)
+    const cap = Math.floor((HTTP_CALLS * this.percent) / 100)
+    const shareLimit = Math.floor(cap / SHARE) + (control ? CONTROL_HEADROOM : 0)
     const key = `http/${share}`
-    if (share && !this.share(key, day, shareLimit, 1, false)) return denyShare()
-    const admit = () => {
-      if (share) this.share(key, day, shareLimit, 1, true)
-      return accepted()
+    let shareAvail = requested
+    if (share) {
+      if (this.shareDay !== day) {
+        this.shareDay = day
+        this.shareCredits.clear()
+        this.sql.exec("DELETE FROM shares WHERE day<?", day)
+      }
+      const memShare = this.shareCredits.get(key) ?? 0
+      if (memShare >= requested) shareAvail = memShare
+      else {
+        const usedShare =
+          this.sql
+            .exec<{ n: number }>("SELECT n FROM shares WHERE key=? AND day=?", key, day)
+            .toArray()[0]?.n ?? 0
+        shareAvail = memShare + Math.max(0, shareLimit - usedShare)
+      }
+      if (shareAvail < 1) return denyShare()
     }
-    if (!source && this.httpCredits) {
-      this.httpCredits--
-      return admit()
+    const grantResponse = (grant: number) => {
+      if (share) this.share(key, day, shareLimit, grant, true, 16)
+      if (!blockMode) return accepted()
+      return new Response(null, {
+        status: 204,
+        headers: {
+          "x-tier": String(this.percent),
+          "x-granted": String(grant),
+          "x-until": String((day + 1) * DAY),
+        },
+      })
+    }
+    if (!source && this.httpCredits >= requested) {
+      const grant = Math.min(requested, shareAvail)
+      this.httpCredits -= grant
+      return grantResponse(grant)
     }
     const row = this.sql
       .exec<{ calls: number; creates: number }>("SELECT calls,creates FROM quota WHERE day=?", day)
@@ -378,9 +654,10 @@ export class Budget {
     if (!row) this.sql.exec("DELETE FROM quota")
     if (row && row.calls >= HTTP_CALLS && !this.httpCredits) return deny((day + 1) * DAY, true)
     // Keep administrative cleanup available up to the original global ceiling.
-    const cap = (HTTP_CALLS * this.percent) / 100
-    if (path !== "/control" && row && row.calls >= cap)
-      return deny(Math.min((day + 1) * DAY, now + 60000))
+    const ceiling = control ? HTTP_CALLS : cap
+    const used = row?.calls ?? 0
+    const globalAvail = this.httpCredits + Math.max(0, ceiling - used)
+    if (globalAvail < 1) return deny(Math.min((day + 1) * DAY, now + 60000))
     if (source) {
       if (row && row.creates >= 5 * this.percent) return deny((day + 1) * DAY)
       if (
@@ -395,15 +672,18 @@ export class Budget {
         return deny((hour + 1) * HOUR)
       if (!row || row.creates % 32 === 0) this.sql.exec("DELETE FROM sources WHERE hour < ?", hour)
     }
-    const used = row?.calls ?? 0
-    const take = this.httpCredits ? 0 : source || used >= cap ? 1 : Math.min(16, cap - used)
-    this.sql.exec(
-      "INSERT INTO quota VALUES(?,?,?) ON CONFLICT(day) DO UPDATE SET calls=calls+excluded.calls, creates=creates+excluded.creates",
-      day,
-      take,
-      source ? 1 : 0,
-    )
-    this.httpCredits += take - 1
-    return admit()
+    const grant = Math.min(requested, globalAvail, shareAvail)
+    const needFromDb = Math.max(0, grant - this.httpCredits)
+    const take = needFromDb > 0 ? (source || used >= cap ? 1 : Math.min(16, cap - used)) : 0
+    if (take > 0 || source) {
+      this.sql.exec(
+        "INSERT INTO quota VALUES(?,?,?) ON CONFLICT(day) DO UPDATE SET calls=calls+excluded.calls, creates=creates+excluded.creates",
+        day,
+        take,
+        source ? 1 : 0,
+      )
+    }
+    this.httpCredits += take - grant
+    return grantResponse(grant)
   }
 }

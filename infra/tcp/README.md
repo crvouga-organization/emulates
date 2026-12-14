@@ -12,14 +12,17 @@ fetches the listener list from `/v1/tcp/listeners`. It validates the entire list
 and binds new ports before swapping listeners. Fetch, validation and bind failures
 keep the previous list. Removing a listener leaves existing connections running.
 
-For each client the relay opens a temporary control connection to
+For PostgreSQL (`postgres`), the Rust relay performs the fixed STARTTLS, startup, and
+64-hex password framing handshake locally in memory before dialing `/v1/postgres`,
+cutting Worker invocations in half and dropping invalid or unencrypted probes before
+touching Cloudflare (older relays can still use `/v1/tcp/postgres`). For dynamic
+or additional TCP services, the relay opens a temporary control connection to
 `/v1/tcp/<service>`. Only that Worker can request exact reads, send a greeting,
 start TLS or return a routing capability and startup bytes. Client data is always
 binary and cannot issue commands. Each negotiation has a 12-second deadline, 24
 commands and a 16 KiB read/write allowance. The relay requires TLS before routing,
 discards the control socket and connects directly to `/v1/<service>` with the
-capability in a header. This costs two Worker upgrades and additional handshake
-round trips. Steady-state traffic goes directly to the Fleet Durable Object.
+capability in a header. Steady-state traffic goes directly to the Fleet Durable Object.
 
 The data connection also carries the client's address in `x-mockingbird-client`.
 The Worker accepts it only from the relay's own address and charges that client's

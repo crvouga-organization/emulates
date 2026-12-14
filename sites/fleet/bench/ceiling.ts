@@ -4,8 +4,9 @@
 // bound are listed in ASSUMED. USD at Workers Paid and DigitalOcean list prices.
 import { readFileSync } from "node:fs"
 import { HTTP_CALLS } from "../src/budget.js"
-import { LEASE_STEP, METER_BLOCK } from "../src/meter.js"
+import { LEASE_SLACK_DAYS, LEASE_STEP, METER_BLOCK } from "../src/meter.js"
 import {
+  ARCHIVE_STORAGE,
   EXTENDED,
   MESSAGE_CPU_MS,
   ROWS,
@@ -49,11 +50,14 @@ export function ceiling(mode: "standard" | "extended") {
   const meter = (SHARDS * ROWS) / METER_BLOCK // every grant spends at least a block
   const newFleets = Math.min(admitted, meter)
   const liveFleets = (SHARDS * STORAGE) / LEASE_STEP // every fleet leases at least a step
-  const renewals = Math.min(admitted, liveFleets / 3) // a lease outlives expiry by 3 days
+  const renewals = Math.min(admitted, liveFleets / LEASE_SLACK_DAYS) // a lease outlives expiry by 7 days
   const archive = extended ? SHARDS * (EXTENDED.uploads + EXTENDED.activations) : 0
-  // Standard fleets wake at most once per retention (3 days at least); extended fleets
-  // also cool an hour after each use. Every fleet is allocated and deleted once.
-  const alarms = (extended ? admitted : liveFleets / 3) + 2 * newFleets
+  // Empty fleets schedule expiry only; non-empty extended fleets cool once per 24h cooldown.
+  const alarms =
+    (extended
+      ? Math.min(admitted, SHARDS * EXTENDED.uploads + newFleets)
+      : liveFleets / LEASE_SLACK_DAYS) +
+    2 * newFleets
   const perDay = {
     // A relayed data attempt reaches at most one Fleet and one shard. Admitted upgrades
     // are a subset. Denials are cached in each isolate and refusals in each Fleet.
@@ -86,7 +90,8 @@ export function ceiling(mode: "standard" | "extended") {
     (2 * tcpSeconds) / 60 + // seconds reserve blocks of 60
     (2 * HTTP_CALLS) / 16 + // HTTP shares reserve blocks of 16
     4 * archive // permit, cold marker, index and usage
-  const workerRequests = HTTP_CALLS + 2 * relayAttempts
+  // Postgres handshakes run locally on the relay; only data upgrades invoke the Worker.
+  const workerRequests = HTTP_CALLS + relayAttempts
   const month = {
     workerRequests: DAYS * workerRequests,
     workerCpuMs: DAYS * workerRequests * ASSUMED.gatewayCpuMs,
@@ -94,6 +99,7 @@ export function ceiling(mode: "standard" | "extended") {
     gbSeconds: Math.round(DAYS * activeSeconds * GB),
     rowsWritten: Math.round(DAYS * rowsWritten),
     storedGB: (SHARDS * STORAGE) / 1e9,
+    r2StoredGB: (SHARDS * ARCHIVE_STORAGE) / 1e9,
     r2ClassA: DAYS * SHARDS * (extended ? EXTENDED.uploads : 0),
     r2ClassB: DAYS * SHARDS * (extended ? EXTENDED.activations : 0),
     relayGiB: (160 * 1024 * 86_400 * DAYS + 2 ** 31 * ASSUMED.relayRestarts) / 2 ** 30,
@@ -105,8 +111,10 @@ export function ceiling(mode: "standard" | "extended") {
     duration: units(month.gbSeconds, 400_000) * 12.5,
     rows: units(month.rowsWritten, 50e6) * 1,
     storage: units(month.storedGB, 5, 1) * 0.2,
-    // Leased bytes bound the archive too: a cold fleet keeps its lease.
-    archive: units(month.r2ClassA, 1e6) * 4.5 + units(month.r2ClassB, 10e6) * 0.36,
+    archive:
+      units(month.r2StoredGB, 10, 1) * 0.0185 +
+      units(month.r2ClassA, 1e6) * 4.5 +
+      units(month.r2ClassB, 10e6) * 0.36,
   }
   const total = Math.round(Object.values(bills).reduce((a, b) => a + b, 0) * 100) / 100
   return { mode, perDay, month, bills, total }
