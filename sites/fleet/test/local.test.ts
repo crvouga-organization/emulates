@@ -83,7 +83,12 @@ const object = (fleet: Fleet) => ({ name: createHash("sha256").update(fleet.id).
 const evict = (fleet: Fleet) => mf.unsafeEvictDurableObject("fleet", "Fleet", object(fleet))
 
 test("deployment requires two existing usage blocks within budget", () => {
-  const workers = { product_id: "workers", action: "usage_block", enabled: true, threshold_cents: 500 }
+  const workers = {
+    product_id: "workers",
+    action: "usage_block",
+    enabled: true,
+    threshold_cents: 500,
+  }
   const objects = { ...workers, product_id: "durable_objects", threshold_cents: 1500 }
   const verify = (...result: unknown[]) => verifyLimits({ success: true, result })
   verify(workers, objects)
