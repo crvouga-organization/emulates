@@ -307,22 +307,19 @@ function executeSelectCore(stmt: SelectStmt, env: ExecutionEnv, parent?: EvalCon
   if (stmt.where && !skipWhere) {
     const matchesWhere = (scope: ScopeRow): boolean => {
       const ctx = env.createEvalContext(scope, parent);
-      const whereCtx = {
-        ...ctx,
-        resolveColumn(table: string | null, name: string): SqlValue {
-          try {
-            return ctx.resolveColumn(table, name);
-          } catch (error) {
-            if (table !== null || !(error instanceof SqliteError) || error.category !== "no_such_column") throw error;
-            const alias = stmt.columns.find(
-              (column) => column.type === "expr" && column.alias?.toLowerCase() === name.toLowerCase(),
-            );
-            if (alias?.type !== "expr" || containsAggregate(alias.expr)) throw error;
-            // Input names take precedence; aliases do not recursively refer to other aliases.
-            return evalExpr(alias.expr, ctx);
-          }
-        },
-      };
+      const whereCtx = ctx.withColumnResolver((table, name) => {
+        try {
+          return ctx.resolveColumn(table, name);
+        } catch (error) {
+          if (table !== null || !(error instanceof SqliteError) || error.category !== "no_such_column") throw error;
+          const alias = stmt.columns.find(
+            (column) => column.type === "expr" && column.alias?.toLowerCase() === name.toLowerCase(),
+          );
+          if (alias?.type !== "expr" || containsAggregate(alias.expr)) throw error;
+          // Input names take precedence; aliases do not recursively refer to other aliases.
+          return evalExpr(alias.expr, ctx);
+        }
+      });
       return isTruthySql(evalExpr(stmt.where!, whereCtx)) === true;
     };
     if (canStopEarly && !aggregate) {
@@ -375,7 +372,7 @@ function executeSelectCore(stmt: SelectStmt, env: ExecutionEnv, parent?: EvalCon
       ctx.resolveColumn = (table, name) => {
         const matches = table === null || scope.cells.some((cell) => cell.table?.toLowerCase() === table.toLowerCase());
         if (matches && ["rowid", "_rowid_", "oid"].includes(name.toLowerCase())) return null;
-        return resolve(table, name);
+        return resolve.call(ctx, table, name);
       };
     }
     const values: SqlValue[] = [];
@@ -397,18 +394,15 @@ function executeSelectCore(stmt: SelectStmt, env: ExecutionEnv, parent?: EvalCon
       stmt.columns.forEach((column, index) => {
         if (column.type === "expr" && column.alias) aliases.set(column.alias.toLowerCase(), values[index] ?? null);
       });
-      const havingCtx: EvalContext = {
-        ...ctx,
-        resolveColumn: (table, name) => {
-          if (
-            table === null &&
-            aliases.has(name.toLowerCase()) &&
-            !scope.cells.some((cell) => !cell.qualifiedOnly && cell.name.toLowerCase() === name.toLowerCase())
-          )
-            return aliases.get(name.toLowerCase()) ?? null;
-          return ctx.resolveColumn(table, name);
-        },
-      };
+      const havingCtx = ctx.withColumnResolver((table, name) => {
+        if (
+          table === null &&
+          aliases.has(name.toLowerCase()) &&
+          !scope.cells.some((cell) => !cell.qualifiedOnly && cell.name.toLowerCase() === name.toLowerCase())
+        )
+          return aliases.get(name.toLowerCase()) ?? null;
+        return ctx.resolveColumn(table, name);
+      });
       if (
         isTruthySql(evalGrouped(stmt.having, havingCtx, group, env, parent, stmt.windows, windowScopes, scope)) !== true
       )
@@ -417,14 +411,10 @@ function executeSelectCore(stmt: SelectStmt, env: ExecutionEnv, parent?: EvalCon
     const orderValues = stmt.orderBy.map((item) => {
       const position = orderPosition(item.expr);
       if (position !== null) return values[position - 1] ?? null;
-      const orderCtx: EvalContext = {
-        ...ctx,
-        resolveColumn: (table, name) => {
-          const index =
-            table === null ? columns.findIndex((column) => column.toLowerCase() === name.toLowerCase()) : -1;
-          return index >= 0 ? (values[index] ?? null) : ctx.resolveColumn(table, name);
-        },
-      };
+      const orderCtx = ctx.withColumnResolver((table, name) => {
+        const index = table === null ? columns.findIndex((column) => column.toLowerCase() === name.toLowerCase()) : -1;
+        return index >= 0 ? (values[index] ?? null) : ctx.resolveColumn(table, name);
+      });
       return evalGrouped(item.expr, orderCtx, group, env, parent, stmt.windows, windowScopes, scope);
     });
     output.push({ values, scope, orderValues });

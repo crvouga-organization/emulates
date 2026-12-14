@@ -60,6 +60,7 @@ export function datumCompare(t: TypeId, a: Datum, b: Datum, ctx: CompareCtx = DE
     case "int4":
     case "oid":
     case "regclass":
+    case "regprocedure":
     case "xid":
     case "regnamespace":
     case "regrole":
@@ -244,6 +245,7 @@ export function datumKey(t: TypeId, v: Datum): string {
     case "int4":
     case "oid":
     case "regclass":
+    case "regprocedure":
     case "regnamespace":
     case "regrole":
     case "xid":

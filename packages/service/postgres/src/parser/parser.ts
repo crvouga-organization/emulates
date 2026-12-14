@@ -3780,6 +3780,23 @@ export class Parser {
 
   // --- type names ------------------------------------------------------------------
 
+  /** A regprocedure name always includes its input types, even for a zero-argument routine. */
+  parseRoutineSignature(): { parts: string[]; args: TypeName[] } {
+    const parts = this.qualifiedName();
+    const args: TypeName[] = [];
+    this.expectPunct("(");
+    if (!this.atPunct(")")) {
+      do {
+        const type = this.parseTypeName();
+        if (type.setof) this.errorAt(this.peek(), "invalid type name");
+        args.push(type);
+      } while (this.eatPunct(","));
+    }
+    this.expectPunct(")");
+    if (this.peek().type !== "eof") this.errorAt(this.peek(), "invalid routine signature");
+    return { parts, args };
+  }
+
   parseStandaloneTypeName(): TypeName {
     const type = this.parseTypeName();
     if (type.setof || this.peek().type !== "eof") this.errorAt(this.peek(), "invalid type name");
