@@ -90,6 +90,10 @@ endpoints, readiness, shutdown and coordinated state controls.
 
 - `createRedis(options?)` returns a `Redis` instance.
 - `Redis` holds the store, the clock, and the test controls (`client`, `advance`, `fault`, `inspect`, `pauseConsumers`, `reset`, `waiterCount`, `close`).
+- `await redis.restoreWhenIdle(checkpoint)` fences new commands and returns timeout replies to
+  idle blocking list and sorted-set pops before restoring. It keeps clients connected and does
+  not advance time. Active jobs, running commands, transactions, watches, blocking moves and
+  stream reads prevent restore. The synchronous `restore` still rejects all pending commands.
 - `RedisClient` is one connection: `call`, `raw`, `pipeline`, `quit`, `onPush`, and `protocol`.
 - `RedisPipeline` queues `call`s and runs them in `exec`.
 - `RedisConnectionError` is a dropped connection, a timeout fault, or a closed server.

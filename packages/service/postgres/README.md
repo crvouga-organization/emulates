@@ -510,7 +510,7 @@ is how a crash-regression test stops the server on either side of the acknowledg
 | `copyFrom(sql, data)` | Executes `COPY table [(cols)] FROM STDIN` with `data` as the copy-in payload (text or csv per the COPY options). Returns rows copied. `COPY ... TO STDOUT` output is returned as result rows by `query`. |
 | `snapshot()` | Freeze a reusable `Snapshot` template (no encode) and commit it on the followed timeline branch. Illegal inside a transaction (`25P01`). |
 | `checkpoint()` / `branch(at?)` | `checkpoint` records the same timeline point as `snapshot`. `branch` opens an isolated database from a snapshot (or the current state). |
-| `record(branch?)` / `fork(name, at?)` / `checkout(id, branch?)` / `reset()` | Timeline history on this database. `record` commits the live state. `fork` adds a branch pointer and does not switch live state. `checkout` installs a checkpoint. `reset` returns to the origin checkpoint on `main`. `history` lists heads and checkpoints. |
+| `record(branch?)` / `fork(name, at?)` / `checkout(id, branch?, options?)` / `reset(options?)` | Timeline history on this database. `record` commits the live state. `fork` adds a branch pointer and does not switch live state. `checkout` installs a checkpoint. `reset` returns to the origin checkpoint on `main`. `history` lists heads and checkpoints. |
 | `Snapshot.open()` | Copy-on-write fork from a template. The parent stays open. |
 | `Snapshot.encode()` | Lazy PGMM blob for persistence / worker boot (computed once, cached). |
 | `Snapshot.decode(bytes)` | Decode a blob once per `Uint8Array` (WeakMap); later `open()` calls are copy-on-write. |
@@ -574,6 +574,9 @@ positional `(string | null)[]` arrays plus `columns`) when you need every cell.
   function to attach a restored database to a fleet clock; Date values stay fixed. Omitted-clock
   `open()` still restores the captured instant. Both APIs preserve the snapshot's database and
   PRNG state; this clock injection is an emulator control, not a PostgreSQL API.
+- Use `db.checkout(id, undefined, { retainClock: true })` or `db.reset({ retainClock: true })`
+  to keep following the current clock across restores. By default, injected clocks freeze at
+  the checkpoint instant and system clocks keep running.
 - Equivalent databases produce byte-identical `encode()` output (schema/rows sorted) **within a
   single library version**.
 - **Compatibility policy:** newer library versions can always decode older snapshots; older
@@ -821,8 +824,8 @@ declare class Database {
   checkpoint(): Snapshot
   record(branch?: string): HistoryCheckpoint
   fork(name: string, at?: string): HistoryCheckpoint
-  checkout(id: string, branch?: string): HistoryCheckpoint
-  reset(): HistoryCheckpoint
+  checkout(id: string, branch?: string, options?: { retainClock?: boolean }): HistoryCheckpoint
+  reset(options?: { retainClock?: boolean }): HistoryCheckpoint
   readonly history: DatabaseHistory
   branch(at?: Snapshot): Database
   close(): void                                  // also [Symbol.dispose] when available

@@ -14,6 +14,9 @@ The Node `/server` entry participates in protocol fleets. Acceptance tests use `
 for authenticated readiness, shutdown, namespace isolation, full-catalog reset/snapshot/restore and
 clock controls. This supervisor surface does not change the SQL dialect compatibility contract.
 
+In the in-process API, `checkout` and `reset` accept `{ retainClock: true }` to keep the
+current clock across history changes. By default an injected clock replays the recorded instant.
+
 ## Proof surface
 
 Differential tests compare a **tuple** per statement: rows (normalized to canonical PostgreSQL text where typed), column names and type names where requested, error SQLSTATE class + normalized message, command tag / `rowCount`, and transaction status, plus a **logical state dump** (catalog names, column definitions, row payloads, sequence values) after write sequences.

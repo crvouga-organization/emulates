@@ -366,8 +366,12 @@ export class Database {
     }
   }
 
-  /** Move `branch` to `id` and install that checkpoint as the live database. */
-  checkout(id: string, branch = this.historyBranch): HistoryCheckpoint {
+  /** Keep an injected clock running with retainClock. Otherwise replay from checkpoint time. */
+  checkout(
+    id: string,
+    branch = this.historyBranch,
+    { retainClock = false }: { retainClock?: boolean } = {},
+  ): HistoryCheckpoint {
     this.assertOpen();
     if (this.transactions.inTransaction) {
       throw pgError("transaction_state", "cannot checkout during a transaction", "25P01");
@@ -375,7 +379,7 @@ export class Database {
     try {
       const point = this.timeline.checkout(branch, id);
       this.historyBranch = branch;
-      this.install(point.value);
+      this.install(point.value, retainClock);
       return project(point);
     } catch (error) {
       this.historyError(error);
@@ -383,8 +387,8 @@ export class Database {
   }
 
   /** Return the live database to the origin checkpoint on `main`. */
-  reset(): HistoryCheckpoint {
-    return this.checkout(this.originId, "main");
+  reset(options: { retainClock?: boolean } = {}): HistoryCheckpoint {
+    return this.checkout(this.originId, "main", options);
   }
 
   /** Checkpoint ids and branch heads. Values stay inside the timeline. */
@@ -505,11 +509,11 @@ export class Database {
     );
   }
 
-  private install(snapshot: Snapshot): void {
+  private install(snapshot: Snapshot, retainClock = false): void {
     this.durabilityObserver?.exposed();
     this.engineState.restoreFrom(snapshot.state.cloneShallow());
     this.prng.setState(snapshot.prngState);
-    if (!this.systemClock) this.now = fixedClock(new Date(snapshot.nowMs));
+    if (!this.systemClock && !retainClock) this.now = fixedClock(new Date(snapshot.nowMs));
   }
 
   private prepareSingle(sql: string): Statement {
