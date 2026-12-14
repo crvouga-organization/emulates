@@ -3,6 +3,7 @@ import { createHash } from "node:crypto"
 import { readdir, readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { Miniflare } from "miniflare"
+import { verifyLimits } from "../limits.js"
 import { admin, api, create, endpoint, type Fleet, namespace, type Send, smoke } from "./smoke.js"
 
 let mf: Miniflare
@@ -80,6 +81,20 @@ afterEach(async () => {
 
 const object = (fleet: Fleet) => ({ name: createHash("sha256").update(fleet.id).digest("hex") })
 const evict = (fleet: Fleet) => mf.unsafeEvictDurableObject("fleet", "Fleet", object(fleet))
+
+test("deployment requires two existing usage blocks within budget", () => {
+  const workers = { product_id: "workers", action: "usage_block", enabled: true, threshold_cents: 500 }
+  const objects = { ...workers, product_id: "durable_objects", threshold_cents: 1500 }
+  const verify = (...result: unknown[]) => verifyLimits({ success: true, result })
+  verify(workers, objects)
+  expect(() => verify(workers)).toThrow()
+  expect(() => verify(objects)).toThrow()
+  expect(() => verify(workers, { ...objects, enabled: false })).toThrow()
+  expect(() => verify(workers, { ...objects, action: "notification" })).toThrow()
+  expect(() => verify(workers, { ...objects, threshold_cents: 1501 })).toThrow()
+  expect(() => verify(workers, { ...objects, threshold_cents: "500" })).toThrow()
+  expect(() => verifyLimits({ success: false, result: [workers, objects] })).toThrow()
+})
 
 test("real Stripe SDK, two fleets, parallel namespaces and cross-service reset across eviction", async () => {
   await smoke(send, evict)

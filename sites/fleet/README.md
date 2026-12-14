@@ -93,11 +93,13 @@ The last two commands use live synthetic data. The local suite runs the split pr
 modules in workerd and uses test-only SQLite inspection for eviction and time boundaries.
 The deployment workflow runs on main for hosted Worker and fleet adapter changes. Dispatch
 it on main after unrelated emulator changes. Only the deploy step receives the two existing
-Cloudflare secrets. Before publishing, the deploy script submits a uniquely named,
-unrouted 404 script with a custom CPU limit. Only an explicit Workers Free rejection
-(100328) allows deployment. If accepted, the script is deleted and deployment stops.
-This avoids a billing-read permission or changing shared account settings. Before upgrading
-the account, disable the domain and review ingress spend controls.
+Cloudflare secrets. The account accepts paid CPU limits. Before publishing, the deploy
+script reads [existing spend policies](https://developers.cloudflare.com/api/billing/spend-policies/methods/list/)
+with Account Billing Read on CLOUDFLARE_API_TOKEN. It requires enabled usage blocks for
+both Workers and Durable Objects totaling at most $20 in usage charges per billing period.
+This leaves $5 for the base subscription in the target budget. Alerts alone cannot block
+traffic. The deployment never changes billing settings. Enforcement can lag. Disable the
+domain before removing either block or increasing the thresholds.
 To stop public access, remove the fleet custom domain in Workers & Pages.
 Keep the Worker for cleanup alarms. For a compatible rollback use the previous version in
 Deployments, or revert the change and deploy from main. Preserve the SQLite class names and
