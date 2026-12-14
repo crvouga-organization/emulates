@@ -1,12 +1,14 @@
 import { createPublicKey, publicEncrypt } from "node:crypto"
+import type { Limits } from "./limits.js"
 
-// Only the non-authenticating identifier and dashboard label go to the wizard.
+// Only the non-authenticating identifier, dashboard label and limits go to the wizard.
 // Do not put these account details in plaintext in public Actions logs.
 export async function sealedIdentity(
   token: string,
   account: string,
   publicKey: string,
   request = fetch,
+  limits?: Limits,
 ) {
   if (!/^[a-f0-9]{32}$/.test(account)) return
   const key = createPublicKey({
@@ -36,12 +38,14 @@ export async function sealedIdentity(
     const details = await get(`${base}/${id}`).catch(() => undefined)
     const label = details?.id === id ? details.name : undefined
     const name =
-      typeof label === "string" && !label.includes(token) && Buffer.byteLength(label) <= 180
+      typeof label === "string" &&
+      !label.includes(token) &&
+      Buffer.byteLength(JSON.stringify(label)) <= 140
         ? label
         : undefined
     return publicEncrypt(
       { key, oaepHash: "sha256" },
-      Buffer.from(JSON.stringify({ scope, id, name })),
+      Buffer.from(JSON.stringify({ scope, id, name, limits })),
     ).toString("base64")
   }
   return undefined

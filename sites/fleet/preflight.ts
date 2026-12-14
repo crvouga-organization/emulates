@@ -1,4 +1,4 @@
-import { verifyLimits } from "./limits.js"
+import { type Limits, verifyLimits } from "./limits.js"
 
 export class SetupError extends Error {
   constructor(
@@ -15,6 +15,7 @@ export async function preflight(
   expectedAccount?: string,
   request = fetch,
   log = console.log,
+  report?: (limits: Limits) => void,
 ) {
   if (!token || /\s/.test(token))
     throw new SetupError("Enter a Cloudflare API token without whitespace.")
@@ -69,7 +70,7 @@ export async function preflight(
     "Account / Billing / Read",
   )
   try {
-    verifyLimits({ success: true, result: policies })
+    verifyLimits({ success: true, result: policies }, report)
   } catch (error) {
     throw new SetupError(
       error instanceof TypeError ? "Malformed spending policies." : (error as Error).message,

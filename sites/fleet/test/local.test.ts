@@ -93,6 +93,14 @@ test("deployment requires two existing usage blocks within budget", () => {
   const objects = { ...workers, product_id: "durable_objects", threshold_cents: 1500 }
   const verify = (...result: unknown[]) => verifyLimits({ success: true, result })
   verify(workers, objects)
+  const reports: unknown[] = []
+  expect(() =>
+    verifyLimits(
+      { success: true, result: [workers, { ...objects, threshold_cents: 1501 }] },
+      (limits) => reports.push(limits),
+    ),
+  ).toThrow("exceed")
+  expect(reports).toEqual([{ workers: 500, durable_objects: 1501 }])
   expect(() => verify(workers)).toThrow()
   expect(() => verify(objects)).toThrow()
   expect(() => verify(workers, { ...objects, enabled: false })).toThrow()

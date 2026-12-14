@@ -182,12 +182,18 @@ async function verifyStored(): Promise<Result> {
   // Never forward arbitrary workflow output to the terminal.
   const sealed = logs.stdout.match(/CLOUDFLARE_IDENTITY=([a-zA-Z0-9+/=]+)/)?.[1]
   if (sealed) {
-    const { scope, id, name } = JSON.parse(
+    const { scope, id, name, limits } = JSON.parse(
       privateDecrypt(
         { key: privateKey, oaepHash: "sha256" },
         Buffer.from(sealed, "base64"),
       ).toString(),
     )
+    if (Number.isSafeInteger(limits?.workers) && Number.isSafeInteger(limits?.durable_objects)) {
+      const usd = (cents: number) => `$${(cents / 100).toFixed(2)}`
+      console.log(
+        `Workers ${usd(limits.workers)} + Durable Objects ${usd(limits.durable_objects)} = ${usd(limits.workers + limits.durable_objects)} combined (maximum $20.00).`,
+      )
+    }
     if ((scope === "user" || scope === "account") && /^[a-f0-9]{32}$/.test(id)) {
       console.log(
         `Cloudflare ${scope} token · ${name ? JSON.stringify(name) : "name unavailable"} · ID ${id}`,
