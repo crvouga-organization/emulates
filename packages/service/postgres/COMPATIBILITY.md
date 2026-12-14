@@ -17,6 +17,11 @@ clock controls. This supervisor surface does not change the SQL dialect compatib
 In the in-process API, `checkout` and `reset` accept `{ retainClock: true }` to keep the
 current clock across history changes. By default an injected clock replays the recorded instant.
 
+The differential suite covers guarded casts in nested `CASE` expressions in joins,
+`pg_input_is_valid` with database-resolved types, and `aclexplode(pg_class.relacl)`
+with owner, PUBLIC and grantable privileges. Input validation uses the engine's type
+input functions and shares their supported types and limitations.
+
 ## Proof surface
 
 Differential tests compare a **tuple** per statement: rows (normalized to canonical PostgreSQL text where typed), column names and type names where requested, error SQLSTATE class + normalized message, command tag / `rowCount`, and transaction status, plus a **logical state dump** (catalog names, column definitions, row payloads, sequence values) after write sequences.

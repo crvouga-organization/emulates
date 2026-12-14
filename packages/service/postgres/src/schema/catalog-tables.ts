@@ -274,7 +274,7 @@ function pgClass(ctx: EngineCtx): Relation {
       ["relreplident", "bpchar"],
       ["relispartition", "bool"],
       ["relrewrite", "oid"],
-      ["relacl", "text[]"],
+      ["relacl", "aclitem[]"],
       ["reloptions", "text[]"],
       ["relpartbound", "text"],
     ],
@@ -350,6 +350,12 @@ function pgAttribute(ctx: EngineCtx): Relation {
 function pgType(ctx: EngineCtx): Relation {
   const rows: Datum[][] = [];
   for (const [name, oid] of Object.entries(TYPE_OIDS)) {
+    if (name === "aclitem") {
+      const arrayOid = typeOid("aclitem[]");
+      rows.push([oid, name, NS_PG_CATALOG, "b", "U", 0, arrayOid, 0, 0, 16]);
+      rows.push([arrayOid, "_aclitem", NS_PG_CATALOG, "b", "A", oid, 0, 0, 0, -1]);
+      continue;
+    }
     const isArr = name.startsWith("_");
     rows.push([
       oid,

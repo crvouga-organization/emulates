@@ -1,3 +1,6 @@
+import { applyDomainChecks } from "../expressions/eval.ts";
+import { parseTypeText } from "../schema/reg-types.ts";
+import { resolveTypeName } from "../types/resolve.ts";
 import { currentUserName, sessionUserName } from "../storage/roles.ts";
 import { registerPrivilegeFunctions } from "./privilege-fns.ts";
 import { isPostgresError, pgError } from "../errors/error.ts";
@@ -8,7 +11,7 @@ import { deparseIndex, deparseIndexColumn } from "../sql/deparse-index.ts";
 import type { SequenceData } from "../storage/database-state.ts";
 import { setConfiguration } from "../storage/guc-catalog.ts";
 import { databaseCatalogContext } from "../runtime/database-context.ts";
-import { castTo } from "../types/cast.ts";
+import { canImplicitCast, castTo } from "../types/cast.ts";
 import { parseRelationInput } from "../types/regnamespace.ts";
 import {
   arrayElemType,
@@ -202,6 +205,29 @@ export function getMiscFunctions(): Map<string, ScalarFn> {
       }
     }),
   );
+
+  m.set("pg_input_is_valid", (ctx, args) => {
+    if (args.length !== 2 || args.some((arg) => !canImplicitCast(arg.t, "text"))) {
+      const types = args.map((arg) => typeDisplayName(arg.t)).join(", ");
+      throw pgError("undefined_function", `function pg_input_is_valid(${types}) does not exist`, "42883");
+    }
+    if (args.some((arg) => arg.v === null)) return tv("bool", null);
+    // Resolve the type before handling soft input errors. Serial is only a DDL shorthand.
+    const name = argText(ctx, args[1]!);
+    const { column, domain, serial } = resolveTypeName(ctx.state, parseTypeText(name));
+    if (serial) throw pgError("undefined_object", `type "${name}" does not exist`, "42704");
+    const input = tv("unknown", argText(ctx, args[0]!));
+    try {
+      const value = castTo(ctx, input, column.id, { mod: column.mod });
+      if (domain !== null) applyDomainChecks(ctx, domain, value);
+      return tv("bool", true);
+    } catch (error) {
+      if (isPostgresError(error) && (error.sqlState.startsWith("22") || error.sqlState === "23514")) {
+        return tv("bool", false);
+      }
+      throw error;
+    }
+  });
 
   // regtypein / regprocin with soft errors: a name that names no type (no single function) is NULL
   m.set(

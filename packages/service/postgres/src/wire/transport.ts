@@ -23,7 +23,7 @@ import { Database } from "../api/database.ts";
 import type { Snapshot } from "../api/snapshot.ts";
 import { observation, type StatementObserver } from "../runtime/statement-observer.ts";
 import { Cluster, type Session } from "./cluster.ts";
-import { Connection, type ServerFaults, type ServerLog } from "./connection.ts";
+import { Connection, type ServerFaultState, type ServerFaults, type ServerLog } from "./connection.ts";
 import { Durability, type DurableOptions, type DurableStorage, openImage } from "./durable.ts";
 import { ScramCredentialStore } from "./scram.ts";
 import { type ClientStream, socketAddresses, toSocket } from "./stream.ts";
@@ -97,7 +97,7 @@ export type WireServer = {
   /** Arm a fault preset for the next statement / connection (see {@link ServerFaults}). */
   fault(fault: ServerFaults): void;
   clearFaults(): void;
-  faultState(): ServerFaults;
+  faultState(): ServerFaultState;
   /** Freeze the live state (the admin `snapshot()` control). */
   snapshot(name?: string): Snapshot;
   snapshotAll(): Map<string, Snapshot>;
@@ -186,7 +186,7 @@ const assemble = (
     cluster.durability = durability;
     if (image) durability.adopt(image);
   }
-  const faults: ServerFaults = {};
+  const faults: ServerFaultState = {};
   const connections = new Set<Connection>();
   let closed = false;
 
@@ -233,7 +233,7 @@ const assemble = (
       Object.assign(faults, next);
     },
     clearFaults() {
-      for (const key of Object.keys(faults)) delete faults[key as keyof ServerFaults];
+      for (const key of Object.keys(faults)) delete faults[key as keyof ServerFaultState];
     },
     faultState() {
       return structuredClone(faults);
@@ -263,7 +263,7 @@ const assemble = (
   return { server, durability };
 };
 
-export type { ServerFaults, ServerLog, ServerLogPhase } from "./connection.ts";
 export type { StatementEvent, StatementObserver } from "../runtime/statement-observer.ts";
+export type { ServerFaultState, ServerFaults, ServerLog, ServerLogPhase } from "./connection.ts";
 export type { ClusterImage, DurableCommit, DurableOptions, DurableStorage } from "./durable.ts";
 export type { ByteStreamPair, ClientStream, DuplexLike } from "./stream.ts";

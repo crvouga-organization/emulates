@@ -270,7 +270,15 @@ return a conflict until closed.
 
 `server.snapshot()` freezes the live state; `server.fault({ dropConnection | delayStatementMs |
 failCommit })` arms the next statement or connection for a drop, a delay, or a `40001` commit
-failure. `server.fault({ failConcurrentIndexBuild: "57014" })` (and `database.fault({
+failure.
+
+Use `server.fault({ dropCommitAck: { applicationName: "checkout" } })` to disconnect the
+matching client after its next successful explicit commit, before it receives the response.
+You can also match by `pid`, require both fields, or pass `true` for any session. Inspect
+`server.faultState().lastDroppedCommitAck` for the affected PID and application name.
+`server.clearFaults()` clears both unused rules and hit evidence.
+
+`server.fault({ failConcurrentIndexBuild: "57014" })` (and `database.fault({
 concurrentIndexBuild: "57014" })` on the sync API) interrupts the next `CREATE INDEX CONCURRENTLY`
 or `REINDEX ... CONCURRENTLY` with that SQLSTATE and, as PostgreSQL does, leaves the index it was
 building in the catalog with `pg_index.indisvalid = false` until it is dropped or reindexed.

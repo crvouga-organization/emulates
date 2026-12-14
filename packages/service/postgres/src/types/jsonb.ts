@@ -46,7 +46,10 @@ export function jsonbObj(entries: Iterable<[string, JsonbValue]>): JsonbValue {
 
 class JsonParser {
   private pos = 0;
-  constructor(private readonly text: string) {}
+  constructor(
+    private readonly text: string,
+    private readonly binary: boolean,
+  ) {}
 
   parse(): JsonbValue {
     this.skipWs();
@@ -207,7 +210,9 @@ class JsonParser {
                 }
               }
             }
-            if (code === 0) {
+            // json stores the original escape. jsonb must decode a valid Unicode scalar.
+            if (this.binary && code >= 0xd800 && code <= 0xdfff) this.fail("unpaired surrogate");
+            if (this.binary && code === 0) {
               throw pgError("invalid_text_representation", "unsupported Unicode escape sequence", "22P05");
             }
             out += String.fromCodePoint(code);
@@ -236,12 +241,12 @@ class JsonParser {
 }
 
 export function parseJsonText(text: string): JsonbValue {
-  return new JsonParser(text).parse();
+  return new JsonParser(text, true).parse();
 }
 
 /** Validate json text without canonicalizing (for `json` type input). */
 export function validateJsonText(text: string): void {
-  new JsonParser(text).parse();
+  new JsonParser(text, false).parse();
 }
 
 function escapeJsonString(s: string): string {

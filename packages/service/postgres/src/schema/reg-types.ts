@@ -1,10 +1,10 @@
-import type { SelectStmt, TypeName } from "../ast/nodes.ts";
+import type { TypeName } from "../ast/nodes.ts";
 import { pgError } from "../errors/error.ts";
 import { getAggregateFactories } from "../functions/aggregates.ts";
 import { getScalarFunctions } from "../functions/scalar.ts";
 import { getSrfFunctions } from "../functions/srf.ts";
 import { WINDOW_FUNCTION_NAMES } from "../functions/window.ts";
-import { parse } from "../parser/index.ts";
+import { Parser } from "../parser/parser.ts";
 import { quoteIdentifier } from "../sql/keywords.ts";
 import type { DatabaseState, FunctionData } from "../storage/database-state.ts";
 import { parseRelationInput } from "../types/regnamespace.ts";
@@ -102,17 +102,12 @@ export function findFunctionByOid(state: DatabaseState, oid: number): FunctionDa
 
 // --- regtype -------------------------------------------------------------------------------
 
-function parseTypeText(text: string): TypeName {
-  let stmt: SelectStmt | undefined;
+export function parseTypeText(text: string): TypeName {
   try {
-    stmt = parse(`SELECT NULL::${text}`)[0] as SelectStmt | undefined;
+    return new Parser(text).parseStandaloneTypeName();
   } catch {
     throw pgError("syntax", `invalid type name "${text}"`, "42601");
   }
-  const body = stmt?.body as { targets?: Array<{ expr: { type: string; target?: TypeName } }> } | undefined;
-  const expr = body?.targets?.[0]?.expr;
-  if (expr?.type !== "cast" || !expr.target) throw pgError("syntax", `invalid type name "${text}"`, "42601");
-  return expr.target;
 }
 
 /** regtypeout's spelling: user types are schema-qualified unless the search path finds them. */

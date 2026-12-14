@@ -3780,6 +3780,12 @@ export class Parser {
 
   // --- type names ------------------------------------------------------------------
 
+  parseStandaloneTypeName(): TypeName {
+    const type = this.parseTypeName();
+    if (type.setof || this.peek().type !== "eof") this.errorAt(this.peek(), "invalid type name");
+    return type;
+  }
+
   parseTypeName(): TypeName {
     const setof = this.eatKw("setof");
     const t = this.peek();
