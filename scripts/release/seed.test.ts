@@ -66,6 +66,10 @@ test("reserve dry run reports only missing names without publishing or waiting",
   ])
   expect(result.code).toBe(0)
   expect(result.calls.every((call) => call.startsWith("npm view "))).toBe(true)
+  expect(result.calls).toHaveLength(discoverPackages().filter((pkg) => pkg.isPublic).length)
+  expect(result.stdout).not.toContain(
+    "would verify and repair Trusted Publisher for @crvouga/mockingbird-service-ecs",
+  )
   expect(result.stdout.split("\n").filter((line) => line.startsWith("would reserve"))).toEqual([
     "would reserve @crvouga/mockingbird-service-ecs@0.0.0-reserved (dist-tag reserved)",
   ])
