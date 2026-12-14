@@ -99,7 +99,7 @@ await cio.close()
 | `GET /v1/messages/{delivery_id}` | `{message: {id, type, recipient, customer_id, created, state, status, metrics}}`. `type` is `in_app` for inbox. No `message_data`. 404 when the id is missing or still inside `statusVisibleAfterMs`. Failure states add `failure_message`, `rejection_reason`, and `error`. |
 | `GET /v1/reporting_webhooks`, `/v1/subscription_topics`, `/v1/snippets`, `/v1/campaigns` | Bearer auth as above. `{reporting_webhooks: [...]}`, `{topics: [...]}`, `{snippets: [...]}`, `{campaigns: [...]}`: whatever `PUT /__admin/content` seeded, empty by default. Read-only. See [Workspace reads and exports](#workspace-reads-and-exports-best-guess-not-oracle-verified). |
 | `GET /v1/newsletters`, `/v1/sender_identities?limit=&sort=asc\|desc&start=&hidden=` | `{newsletters: [...], next?}`, `{sender_identities: [...], next?}` from seeded content. `limit` (positive integer) pages; follow `next` with `start`; `sort=desc` reverses the seeded order. Senders with `hidden: true` are listed only with `hidden=true`. A bad `limit`, `sort` or cursor is 400. |
-| `POST /v1/exports/customers` | `{filters, attributes?}` → `{export: {id, type: "customers", status: "done", failed: false, total, downloads, created_at, updated_at, deduplicate_id}}`. `filters` is one node: `{and: [...]}`, `{or: [...]}`, `{not: {...}}` or `{attribute: {field, operator: "eq"\|"exists", value?, inverse?}}`, evaluated against the emulator's profiles (stored traits plus `id`, `cio_id`, `email`, `unsubscribed`; `eq` compares as strings). Ids count from 1 per namespace. A missing or malformed filter is 400 and creates nothing; `{segment: {...}}` is 400 `filters: segment filters are not supported by the emulator` (no segments are modelled). |
+| `POST /v1/exports/customers` | `{filters, attributes?}` → `{export: {id, type: "customers", status: "done", failed: false, total, downloads, created_at, updated_at, deduplicate_id}}`. `filters` is one node: `{and: [...]}`, `{or: [...]}`, `{not: {...}}` or `{attribute: {field, operator: "eq"\|"exists", value?, inverse?}}`, evaluated against the emulator's profiles (stored traits plus `id`, `cio_id`, `email`, `unsubscribed`; `eq` compares as strings). Ids count from 1 per namespace. A missing or malformed filter is 400 and creates nothing; `{segment: {...}}` is 400 `filters: segment filters are not supported by the emulator`. |
 | `GET /v1/exports/{export_id}`, `/v1/exports/{export_id}/download` | `{export: {...}}`, or `{url}` pointing at the runtime's `GET /__admin/exports/{id}/file` (with the `/__admin/ns/<name>` prefix outside the default namespace), which serves the CSV: header `id,cio_id,email,<attributes…>`, one row per matching person, frozen at creation. Each download request adds 1 to `downloads`. Unknown ids are 404 `{meta: {error: "not found"}}`. |
 | `POST /click/{linkId}` | Our backend's click report (unauthenticated) → 200, counts the click and posts a `clicked` reporting event. Unknown link: plain-text 404. |
 | `GET /click/{linkId}` | A browser following a tracked link → 302 to the original URL. |
@@ -199,11 +199,70 @@ a **best guess, not oracle-verified**:
   a signed URL that expires after 15 minutes; the emulator's does not expire.
 - Error texts for these routes are emulator wording in the App API `{meta: {error}}` shape.
 
+### Person history and reporting fixtures
+
+These Bearer-authenticated reads follow the [Customer.io App API v1 specification](https://docs.customer.io/files/journeys-app.json).
+The HTTP tests use synthetic data. Cursor encoding, activity timing, quota rollover and
+calendar bucketing are emulator choices without live verification.
+
+- `GET /v1/customers?email=one%2Btag%40example.com` returns all matching identifiers in
+  `results`. Identify two IDs with the same email to simulate an ambiguous lookup.
+- `GET /v1/customers/{customer_id}/messages`, `GET /v1/messages` and
+  `GET /v1/transactional/{transactional_id}/messages` use the same deliveries as
+  `GET /v1/messages/{message_id}`. Use Unix seconds for `start_ts` and `end_ts`.
+  Results cover at most six calendar months ending at `end_ts` (default now).
+  Workspace and template lists accept `metric`. Pass `next` as `start` with the same filters.
+- `GET /v1/activities` accepts `customer_id`. Both this feed and
+  `GET /v1/customers/{customer_id}/activities` filter by `type` and `name` before
+  paging with `limit` and `start`. Tracks become events, identifies become attribute
+  changes and deliveries include attempts and recorded transitions. The namespace clock
+  and `statusVisibleAfterMs` control visibility. The admin CDP log still shows duplicates.
+  Person reads accept `id_type` values `id`, `cio_id`, `email` and `phone`.
+- Seed a retained copy with `PUT /__admin/deliveries/{id}/archive` and
+  `{"body":"Synthetic copy","subject":"Example"}`. Read it at
+  `GET /v1/messages/{id}/archived_message`. Disabled retention prevents seeding.
+  `PUT /__admin/archive-quota` with `{"remaining":1}` leaves one archive request
+  before HTTP 429. The 100-request allowance resets at midnight UTC.
+
+Use `PUT /__admin/content` to replace any of the following lists in the current namespace.
+Identify people before adding them to segments.
+
+```json
+{
+  "segments": [{"id":7,"name":"Readers","description":"Example group","members":["one"]}],
+  "subscription_headers": [{"title":"Preferences","translations":{"fr":{"title":"Préférences"}}}],
+  "topics": [{"id":1,"name":"News","translations":{"fr":{"name":"Infos"}}}],
+  "campaigns": [{"id":17,"name":"Welcome","actions":[{"id":2,"name":"Greeting"}]}],
+  "newsletters": [{"id":23,"contents":[{"id":3,"language":"en","name":"A","subject":"Hi","body":"Hello"}]}],
+  "metrics": [
+    {"campaign_id":17,"timestamp":1796083200,"type":"email","counts":{"sent":10}},
+    {"newsletter_id":23,"timestamp":1796083200,"type":"push","counts":{"opened":2}},
+    {"campaign_id":17,"timestamp":1796083200,"journey":{"started":15,"activated":12}}
+  ]
+}
+```
+
+- `GET /v1/customers/{customer_id}/subscription_preferences` combines the first header
+  and topics with profile preferences. Query `language` takes priority over ranked
+  `Accept-Language` and fixture defaults. Unset topics omit `subscribed`. Explicit
+  false and global unsubscribe remain separate.
+- `GET /v1/segments` and `GET /v1/customers/{customer_id}/segments` list groups.
+  Append `/customer_count` or `/membership?limit=1` to `/v1/segments/7` for the
+  count or paginated member identifiers.
+- Read `/v1/campaigns/17` and `/v1/newsletters/23` directly. Append `/actions`
+  to a campaign for ten actions per page in fixture order, or `/contents` to a
+  newsletter for all variants. Append the child ID to either collection for detail.
+- `/v1/campaigns/17/metrics?version=2&start=1796083200&end=1796688000&res=days&tz=UTC`
+  groups delivery counts by calendar bucket. Use `/v1/campaigns/17/journey_metrics`
+  with `start`, `end` and `resolution=days` for independent journey counts.
+  Explicit windows exclude the end instant. `/v1/newsletters/23/metrics?period=days&steps=7&type=push`
+  uses Eastern time through the current bucket. Missing counts are zero.
+
 ### Deliberately not modelled
 
 - Opt-out writes through the public PUT API, phone identifier workspace configuration, Twilio sender identity casing recovery, and automatic carrier STOP callbacks. Use the admin control to script reconciler state; it does not model carrier delivery enforcement.
 - Rendering: templates are not rendered; the outbox holds `message_data`, not HTML.
-- Segments, journeys, broadcasts, writes to campaigns / newsletters / snippets / reporting
+- Dynamic segment rules, journey execution, broadcasts, writes to campaigns / newsletters / snippets / reporting
   webhooks / sender identities, delivery exports, and the Track API (`track.customer.io`). Campaign,
   newsletter and the other workspace lists are read-only seeded content.
 - CDP `page`, `screen`, `group` and `alias` calls (our consumers send none).

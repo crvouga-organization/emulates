@@ -18,7 +18,13 @@ import {
 } from "@crvouga/mockingbird-service"
 import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
 import type { Hono } from "hono"
+import { archivedMessage } from "./archive.js"
+import { newsletterMetadata, prepareContent, registerContent } from "./content.js"
 import { document, type SupportedOperationId } from "./generated/openapi.js"
+import { activities, messageOf, messages, peopleByEmail, resolvePerson } from "./history.js"
+import { registerMetrics, validateMetrics } from "./metrics.js"
+import { subscriptionPreferences } from "./preferences.js"
+import { segmentOperations, validateSegments } from "./segments.js"
 import {
   type CdpEvent,
   type Channel,
@@ -122,7 +128,29 @@ export const customerIoCredential = (request: Request): string | undefined =>
   basicAuth(request)?.username || bearerToken(request)
 
 const CDP_OPERATIONS = new Set(["CdpIdentify", "CdpTrack", "CdpBatch"])
+
 const APP_OPERATIONS = new Set([
+  "GetPeopleEmail",
+  "GetPersonMessages",
+  "GetPersonActivities",
+  "ListActivities",
+  "GetPersonSubscriptionPreferences",
+  "ListSegments",
+  "GetPersonSegments",
+  "GetSegmentCount",
+  "GetSegmentMembership",
+  "GetCampaign",
+  "ListCampaignActions",
+  "GetCampaignAction",
+  "GetNewsletter",
+  "ListNewsletterVariants",
+  "GetNewsletterVariant",
+  "ListMessages",
+  "TransactionalMessages",
+  "GetArchivedMessage",
+  "CampaignMetrics",
+  "CampaignJourneyMetrics",
+  "GetNewsletterMetrics",
   "SendEmail",
   "SendSms",
   "SendPush",
@@ -243,7 +271,7 @@ const FILTER_KEYS = ["and", "or", "not", "segment", "attribute"]
 
 /**
  * Compile an export filter node, or explain why it is refused. `segment` is an explicit emulator
- * limitation (no segments are modelled).
+ * limitation for exports.
  */
 const parseFilter = (node: unknown, path: string): Filter | string => {
   if (!isRecord(node)) return `${path}: expected an object`
@@ -354,6 +382,36 @@ export class CustomerIoAPI implements FetchAPI {
     })
     this.now = () => this.baseNow() + this.state.current().clockOffsetMs
     const handlers = defineOperations<SupportedOperationId>({
+      ...registerContent(this.state, appError),
+      ...registerMetrics(this.state, this.now, appError),
+      ...segmentOperations(this.state),
+      GetArchivedMessage: (context) =>
+        this.enqueue(() =>
+          archivedMessage(this.state, context.params.message_id ?? "", this.now()),
+        ),
+      GetPeopleEmail: (context) => this.enqueue(() => peopleByEmail(this.state, context)),
+      GetPersonMessages: (context) => this.enqueue(() => messages(this.state, context, this.now())),
+      TransactionalMessages: (context) =>
+        this.enqueue(() => messages(this.state, context, this.now())),
+      ListMessages: (context) => this.enqueue(() => messages(this.state, context, this.now())),
+      GetPersonActivities: (context) =>
+        this.enqueue(() => activities(this.state, context, this.now())),
+      ListActivities: (context) => this.enqueue(() => activities(this.state, context, this.now())),
+      GetPersonSubscriptionPreferences: (context) =>
+        this.enqueue(() => {
+          const profile = resolvePerson(this.state, context)
+          if (profile instanceof Response) return profile
+          return jsonRes(
+            200,
+            subscriptionPreferences(
+              profile,
+              this.state.contentOf("topics"),
+              this.state.contentOf("subscription_headers"),
+              new URL(context.request.url).searchParams.get("language"),
+              context.request.headers.get("accept-language"),
+            ),
+          )
+        }),
       CdpIdentify: (context) => this.enqueue(() => this.cdp(context, "identify")),
       CdpTrack: (context) => this.enqueue(() => this.cdp(context, "track")),
       CdpBatch: (context) => this.enqueue(() => this.cdp(context, "batch")),
@@ -440,6 +498,7 @@ export class CustomerIoAPI implements FetchAPI {
       transactionalMessageId: String(payload.transactional_message_id ?? ""),
       messageId: null,
       identifiers: identity,
+      customerId: this.state.profileFor(identity)?.id ?? identity.id ?? null,
       from: typeof payload.from === "string" ? payload.from : null,
       subject: retain && typeof payload.subject === "string" ? payload.subject : null,
       messageData: retain && isRecord(payload.message_data) ? payload.message_data : null,
@@ -710,6 +769,7 @@ export class CustomerIoAPI implements FetchAPI {
       transactionalMessageId: rawId,
       messageId: message?.id ?? null,
       identifiers,
+      customerId: profile?.id ?? identifiers.id ?? null,
       from: null,
       subject: null,
       messageData:
@@ -828,6 +888,7 @@ export class CustomerIoAPI implements FetchAPI {
       transactionalMessageId: rawId,
       messageId: message?.id ?? null,
       identifiers,
+      customerId: profile?.id ?? identifiers.id ?? null,
       from: typeof body.from === "string" ? body.from : null,
       subject: typeof body.subject === "string" ? body.subject : null,
       messageData: keepBody ? messageData : null,
@@ -963,32 +1024,9 @@ export class CustomerIoAPI implements FetchAPI {
   private deliveryMessage(context: OperationContext): Response {
     const delivery = this.state.deliveries.get(context.params.message_id ?? "")
     if (!delivery || this.now() < delivery.visibleAt) return appError(404, "not found")
-    const failed = FAILURE_STATES.has(delivery.state)
-    const failure = delivery.failureMessage ?? delivery.reason ?? delivery.state
-    const recipient =
-      delivery.channel === "inbox"
-        ? null
-        : typeof delivery.to === "string"
-          ? delivery.to
-          : delivery.to.join(",")
-    return annotateResponse(
-      jsonRes(200, {
-        message: {
-          id: delivery.id,
-          type: delivery.channel === "inbox" ? "in_app" : delivery.channel,
-          recipient,
-          customer_id: delivery.identifiers.id ?? delivery.identifiers.cio_id ?? null,
-          created: delivery.queuedAt,
-          state: delivery.state,
-          status: delivery.state,
-          metrics: delivery.metrics,
-          ...(failed
-            ? { failure_message: failure, rejection_reason: failure, error: failure }
-            : {}),
-        },
-      }),
-      { ids: { deliveryId: delivery.id } },
-    )
+    return annotateResponse(jsonRes(200, { message: messageOf(delivery) }), {
+      ids: { deliveryId: delivery.id },
+    })
   }
 
   // ---------------------------------------------------------------- workspace content
@@ -1025,7 +1063,10 @@ export class CustomerIoAPI implements FetchAPI {
     const page = items.slice(offset, offset + limit)
     const next =
       offset + page.length < items.length ? btoa(`${list}:${offset + page.length}`) : null
-    return jsonRes(200, { ...(next ? { next } : {}), [list]: page })
+    return jsonRes(200, {
+      ...(next ? { next } : {}),
+      [list]: list === "newsletters" ? page.map(newsletterMetadata) : page,
+    })
   }
 
   /**
@@ -1075,6 +1116,13 @@ export class CustomerIoAPI implements FetchAPI {
           items.push({ ...item, id })
         }
       }
+      const error =
+        list === "segments"
+          ? validateSegments(items, this.state)
+          : list === "metrics"
+            ? validateMetrics(items)
+            : prepareContent(list, items)
+      if (error) return error
       next.set(list, items)
     }
     for (const [list, items] of next) this.state.setContent(list, items)
