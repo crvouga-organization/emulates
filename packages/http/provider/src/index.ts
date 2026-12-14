@@ -369,6 +369,7 @@ export {
   clerkPlugin,
   seedFromConfig as seedClerk,
 } from "./vendor/clerk/index.js"
+export { pullCommitShas } from "./vendor/github/git-helpers.js"
 export { formatPullRequest, formatRepo, generateNodeId } from "./vendor/github/helpers.js"
 export type {
   GitHubCommit,
@@ -429,7 +430,9 @@ export {
 export type { TwilioStore } from "./vendor/twilio/store.js"
 export { getTwilioStore } from "./vendor/twilio/store.js"
 export {
+  getVercelStore,
   seedFromConfig as seedVercel,
   type VercelSeedConfig,
   vercelPlugin,
 } from "./vendor/vercel/index.js"
+export { upsertProjectDeploymentRefs } from "./vendor/vercel/routes/deployments.js"

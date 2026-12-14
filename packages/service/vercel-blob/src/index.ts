@@ -31,6 +31,9 @@ export const VERCEL_BLOB_NAMESPACE = "vercel-blob"
 export type VercelBlobAPIOptions = APIOptions & {
   fixtures?: readonly BlobFixture[]
   tokens?: Readonly<Record<string, string>>
+  privateStores?: readonly string[]
+  /** Serve single byte ranges on public GET requests. Off by default. */
+  byteRanges?: boolean
   publicOrigin?: string
   publicNamespace?: string
   adminPrefix?: string
@@ -63,6 +66,8 @@ export class VercelBlobAPI implements FetchAPI {
   private readonly service: Service
   private readonly now: () => number
   private readonly tokens: Readonly<Record<string, string>>
+  private readonly privateStores: Set<string>
+  private readonly byteRanges: boolean
   private readonly fixtures: readonly BlobFixture[]
   private readonly namespace: string
   private readonly prefix: string
@@ -75,6 +80,8 @@ export class VercelBlobAPI implements FetchAPI {
     this.namespace = options.publicNamespace ?? options.namespace ?? "default"
     this.prefix = options.adminPrefix ?? "/__admin"
     this.tokens = { ...(options.tokens ?? { [DEFAULT_TOKEN]: DEFAULT_STORE_ID }) }
+    this.privateStores = new Set(options.privateStores)
+    this.byteRanges = options.byteRanges ?? false
     this.fixtures = structuredClone(options.fixtures ?? [])
     this.maxBytes = options.maxBlobBytes ?? 20 * 1024 * 1024
     if (!Number.isSafeInteger(this.maxBytes) || this.maxBytes <= 0)
@@ -245,8 +252,8 @@ export class VercelBlobAPI implements FetchAPI {
     ifMatch: string | null
   } {
     const h = c.request.headers
-    if (h.get("x-vercel-blob-access") !== "public")
-      bad("Only access: public is supported by this mock")
+    const access = this.privateStores.has(storeId) ? "private" : "public"
+    if (h.get("x-vercel-blob-access") !== access) bad(`Expected access: ${access} for this store`)
     let pathname = this.path(c.url.searchParams.get("pathname"))
     if (h.get("x-add-random-suffix") === "1") pathname = this.suffix(pathname)
     const maxAge = h.has("x-cache-control-max-age")
@@ -577,27 +584,67 @@ export class VercelBlobAPI implements FetchAPI {
     return this.response(record)
   }
   private download(c: OperationContext): Response {
+    // The SDK derives a CDN origin from the token, independently of the API override.
+    if (c.params.id === "private") {
+      const store = this.authenticate(c.request)
+      if (
+        !this.privateStores.has(store) ||
+        store.toLowerCase() !== c.url.searchParams.get("storeId")
+      )
+        forbidden()
+      const record = this.state.find(store, this.path(c.url.searchParams.get("pathname")))
+      if (!record) missing()
+      return this.bytes(c.request, c.url, record)
+    }
     const blob = this.state.blobs.get(c.params.id ?? "")
     if (!blob) missing()
-    const grantId = c.url.searchParams.get("grant")
+    if (this.privateStores.has(blob.storeId) && this.authenticate(c.request) !== blob.storeId)
+      forbidden()
+    return this.bytes(c.request, c.url, blob)
+  }
+
+  private bytes(request: Request, url: URL, blob: BlobRecord): Response {
+    const grantId = url.searchParams.get("grant")
     if (grantId) {
       const grant = this.state.grants.get(grantId)
       if (!grant || grant.blobId !== blob.id || grant.expiresAt <= this.now()) forbidden()
     }
     const headers = new Headers({
       etag: blob.etag,
+      "last-modified": new Date(blob.uploadedAt).toUTCString(),
       "content-type": blob.contentType,
       "content-length": String(blob.size),
       "cache-control": blob.cacheControl,
     })
-    if (c.url.searchParams.get("download") === "1")
+    if (url.searchParams.get("download") === "1")
       headers.set("content-disposition", blob.contentDisposition)
-    if (c.request.headers.get("if-none-match") === blob.etag) {
+    const rangeEnabled = this.byteRanges && !this.privateStores.has(blob.storeId)
+    if (rangeEnabled) headers.set("accept-ranges", "bytes")
+    if (request.headers.get("if-none-match") === blob.etag) {
       headers.delete("content-length")
       return new Response(null, { status: 304, headers })
     }
+    const ifRange = request.headers.get("if-range")
+    if (rangeEnabled && request.method === "GET" && (!ifRange || ifRange === blob.etag)) {
+      const range = /^bytes=(\d*)-(\d*)$/i.exec(request.headers.get("range") ?? "")
+      if (range && (range[1] || range[2])) {
+        const start = range[1] ? Number(range[1]) : Math.max(0, blob.size - Number(range[2]))
+        const end = range[1] && range[2] ? Math.min(Number(range[2]), blob.size - 1) : blob.size - 1
+        if (start > end) {
+          headers.set("content-range", `bytes */${blob.size}`)
+          headers.set("content-length", "0")
+          return new Response(null, { status: 416, headers })
+        }
+        headers.set("content-range", `bytes ${start}-${end}/${blob.size}`)
+        headers.set("content-length", String(end - start + 1))
+        return annotateResponse(
+          new Response(new Uint8Array(blob.bytes.slice(start, end + 1)), { status: 206, headers }),
+          { ids: { blob: blob.id } },
+        )
+      }
+    }
     return annotateResponse(
-      new Response(c.request.method === "HEAD" ? null : new Uint8Array(blob.bytes), { headers }),
+      new Response(request.method === "HEAD" ? null : new Uint8Array(blob.bytes), { headers }),
       { ids: { blob: blob.id } },
     )
   }

@@ -348,7 +348,19 @@ export function webhooksRoutes({ app, store, webhooks, baseUrl }: RouteContext):
     if (!d) throw notFoundResponse();
 
     const pp = pathPrefixForWebhook(wh, `${owner}/${repoName}`);
-    return c.json(formatHookDelivery(d, baseUrl, pp, wh.id));
+    const detail = formatHookDelivery(d, baseUrl, pp, wh.id);
+    return c.json({
+      ...detail,
+      request: {
+        headers: {
+          "Content-Type": "application/json",
+          "X-GitHub-Event": d.event,
+          "X-GitHub-Delivery": detail.guid,
+        },
+        payload: d.payload,
+      },
+      response: { headers: {}, payload: null },
+    });
   });
 
   // --- Organization webhooks ---

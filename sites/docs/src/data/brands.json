@@ -44,6 +44,19 @@
     "logo": "/brands/airtable.svg",
     "logoSource": "simple-icons"
   },
+  "anthropic": {
+    "vendor": "Anthropic",
+    "website": "https://anthropic.com",
+    "docs": "https://platform.claude.com/docs/en/build-with-claude/streaming",
+    "description": "Anthropic is an AI safety and research company that's working to build reliable, interpretable, and steerable AI systems.",
+    "input": {
+      "website": "https://anthropic.com",
+      "docs": "https://platform.claude.com/docs/en/build-with-claude/streaming"
+    },
+    "color": "#191919",
+    "logo": "/brands/anthropic.svg",
+    "logoSource": "simple-icons"
+  },
   "apigateway": {
     "vendor": "Amazon Web Services",
     "website": "https://aws.amazon.com/",
@@ -497,6 +510,32 @@
     "logo": "/brands/eventbridge.png",
     "logoSource": "site"
   },
+  "expo-push": {
+    "vendor": "Expo Push",
+    "website": "https://expo.dev",
+    "docs": "https://docs.expo.dev/push-notifications/sending-notifications/",
+    "description": "Develop, validate, deploy and monitor iOS, Android, and web apps from one codebase. Expo gives your team and its agents the infrastructure to ship apps to production.",
+    "input": {
+      "website": "https://expo.dev",
+      "docs": "https://docs.expo.dev/push-notifications/sending-notifications/"
+    },
+    "color": null,
+    "logo": "/brands/expo-push.png",
+    "logoSource": "site"
+  },
+  "fal": {
+    "vendor": "fal.ai",
+    "website": "https://fal.ai",
+    "docs": "https://docs.fal.ai/model-apis/model-endpoints/queue",
+    "description": "Access 1,500+ AI models for image, video, and audio generation. Deploy with serverless GPUs, 10x faster inference, and 99.99% uptime. Trusted by 2.5M+ devs.",
+    "input": {
+      "website": "https://fal.ai",
+      "docs": "https://docs.fal.ai/model-apis/model-endpoints/queue"
+    },
+    "color": null,
+    "logo": "/brands/fal.png",
+    "logoSource": "site"
+  },
   "fcm": {
     "vendor": "Firebase Cloud Messaging",
     "website": "https://firebase.google.com",
@@ -718,6 +757,32 @@
     "logo": "/brands/hermes.ico",
     "logoSource": "site"
   },
+  "higgsfield": {
+    "vendor": "Higgsfield",
+    "website": "https://higgsfield.ai",
+    "docs": "https://docs.higgsfield.ai/docs/concepts/requests",
+    "description": "Create images, videos, and voice content with Higgsfield AI from text prompts or references. Edit and upscale media, automate creative workflows with its AI agent, and generate content on web and mobile.",
+    "input": {
+      "website": "https://higgsfield.ai",
+      "docs": "https://docs.higgsfield.ai/docs/concepts/requests"
+    },
+    "color": "#030304",
+    "logo": "/brands/higgsfield.png",
+    "logoSource": "site"
+  },
+  "hugging-face": {
+    "vendor": "Hugging Face Hub",
+    "website": "https://huggingface.co",
+    "docs": "https://huggingface.co/docs/huggingface_hub/package_reference/file_download",
+    "description": "We’re on a journey to advance and democratize artificial intelligence through open source and open science.",
+    "input": {
+      "website": "https://huggingface.co",
+      "docs": "https://huggingface.co/docs/huggingface_hub/package_reference/file_download"
+    },
+    "color": null,
+    "logo": "/brands/hugging-face.ico",
+    "logoSource": "site"
+  },
   "iam": {
     "vendor": "Amazon Web Services",
     "website": "https://aws.amazon.com/",
@@ -851,6 +916,19 @@
     },
     "color": "#FF9900",
     "logo": "/brands/lambda.png",
+    "logoSource": "site"
+  },
+  "langfuse": {
+    "vendor": "Langfuse",
+    "website": "https://langfuse.com",
+    "docs": "https://api.reference.langfuse.com/",
+    "description": "Trace, evaluate, and improve AI agents with one open platform. Use production data to understand behavior, collaborate on fixes, and ship better quality at lower cost and latency.",
+    "input": {
+      "website": "https://langfuse.com",
+      "docs": "https://api.reference.langfuse.com/"
+    },
+    "color": null,
+    "logo": "/brands/langfuse.png",
     "logoSource": "site"
   },
   "lifefile": {

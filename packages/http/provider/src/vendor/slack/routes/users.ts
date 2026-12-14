@@ -21,13 +21,13 @@ export function usersRoutes(ctx: RouteContext): void {
   const getAuthUserId = (authUser: { login: string }) => getAuthSlackUser(authUser)?.user_id ?? authUser.login;
 
   // users.list
-  app.post("/api/users.list", async (c) => {
+  const users_list = async (c: Context) => {
     const authUser = c.get("authUser");
     if (!authUser) return slackError(c, "not_authed");
     const scopeError = requireSlackScopes(c, store, ["users:read"]);
     if (scopeError) return scopeError;
 
-    const body = await parseSlackBody(c);
+    const body = c.req.method === "GET" ? Object.fromEntries(new URL(c.req.url).searchParams) : await parseSlackBody(c);
     const limit = Math.min(Number(body.limit) || 100, 1000);
     const cursor = typeof body.cursor === "string" ? body.cursor : "";
 
@@ -48,7 +48,9 @@ export function usersRoutes(ctx: RouteContext): void {
       members: page.map((user) => formatUser(user, canExposeEmail(c))),
       response_metadata: { next_cursor: nextCursor },
     });
-  });
+  };
+  app.get("/api/users.list", users_list);
+  app.post("/api/users.list", users_list);
 
   // users.info
   app.post("/api/users.info", async (c) => {

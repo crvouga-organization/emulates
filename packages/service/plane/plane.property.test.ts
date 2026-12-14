@@ -46,7 +46,7 @@ describe("PlaneAPI", () => {
           seedTypes(reference)
         },
         includeUnsafe: true,
-        numRuns: Math.max(params.numRuns ?? 60, 60),
+        numRuns: Math.max(params.numRuns ?? 160, 160),
         maxCommands: 30,
         coverageBias: 4,
         latencyToleranceMs: 1_000,

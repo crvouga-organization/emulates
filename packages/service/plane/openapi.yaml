@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Plane REST API (Mockingbird subset)
   description: 'Stateful emulator subset of Plane''s public REST API v1 for one project: work items (cursor-paginated
-    list, get, create, patch), comments, links, states, labels, cycles and work-item types. Hand-authored from Plane''s API reference.
+    list, get, create, patch), comments, links, states, labels, cycles, work-item types, wiki pages, assets and installation tokens. Hand-authored from Plane''s API reference.
 
     '
   version: '1'
@@ -12,7 +12,331 @@ servers:
 - url: https://api.plane.so
 security:
 - apiKey: []
+- installationBearer: []
 paths:
+  /auth/o/token/:
+    post:
+      operationId: InstallationToken
+      x-mockingbird:
+        supported: true
+        notes: "Best guess, not oracle-verified. See README wiki and installation fixtures."
+        parity:
+          enabled: true
+          safe: false
+      security:
+      - installationBasic: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [grant_type, app_installation_id]
+              properties:
+                grant_type: {type: string, const: client_credentials}
+                app_installation_id: {type: string}
+      responses:
+        '200': {description: Successful InstallationToken response}
+        '400': {description: Invalid request}
+        '401': {description: Unauthenticated}
+        '403': {description: Permission denied}
+        '404': {description: Not found}
+        '429': {description: Rate limited}
+        '503': {description: Scripted token endpoint failure}
+  /api/v1/workspaces/{slug}/pages/:
+    parameters:
+    - $ref: '#/components/parameters/Slug'
+    get:
+      operationId: ListWorkspacePages
+      x-mockingbird:
+        supported: true
+        notes: "Best guess, not oracle-verified. See README wiki and installation fixtures."
+        parity:
+          enabled: true
+          safe: false
+      parameters:
+      - in: query
+        name: per_page
+        schema: {type: integer, minimum: 1}
+      - in: query
+        name: cursor
+        schema: {type: string}
+      responses:
+        '200': {description: Successful ListWorkspacePages response}
+        '400': {description: Invalid request}
+        '401': {description: Unauthenticated}
+        '403': {description: Permission denied}
+        '404': {description: Not found}
+        '429': {description: Rate limited}
+  /api/v1/workspaces/{slug}/pages/{page_id}/:
+    parameters:
+    - $ref: '#/components/parameters/Slug'
+    - in: path
+      name: page_id
+      required: true
+      schema: {type: string}
+    get:
+      operationId: GetWorkspacePage
+      x-mockingbird:
+        supported: true
+        notes: "Best guess, not oracle-verified. See README wiki and installation fixtures."
+        parity:
+          enabled: true
+          safe: false
+      responses:
+        '200': {description: Successful GetWorkspacePage response}
+        '400': {description: Invalid request}
+        '401': {description: Unauthenticated}
+        '403': {description: Permission denied}
+        '404': {description: Not found}
+        '429': {description: Rate limited}
+    put:
+      operationId: ReplaceWorkspacePage
+      x-mockingbird:
+        supported: true
+        notes: "Best guess, not oracle-verified. Wiki content and title replacement."
+        parity:
+          enabled: true
+          safe: false
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                description_html: {type: string}
+                name: {type: string}
+      responses:
+        '200': {description: Updated page}
+        '400': {description: Invalid request}
+        '401': {description: Unauthenticated}
+        '403': {description: Permission denied}
+        '404': {description: Not found}
+        '429': {description: Rate limited}
+    patch:
+      operationId: UpdateWorkspacePage
+      x-mockingbird:
+        supported: true
+        notes: "Best guess, not oracle-verified. See README wiki and installation fixtures."
+        parity:
+          enabled: true
+          safe: false
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [description_html]
+              additionalProperties: false
+              properties:
+                description_html: {type: string}
+      responses:
+        '200': {description: Successful UpdateWorkspacePage response}
+        '400': {description: Invalid request}
+        '401': {description: Unauthenticated}
+        '403': {description: Permission denied}
+        '404': {description: Not found}
+        '429': {description: Rate limited}
+  /api/v1/workspaces/{slug}/projects/{project_id}/pages/:
+    parameters:
+    - $ref: '#/components/parameters/Slug'
+    - $ref: '#/components/parameters/ProjectId'
+    get:
+      operationId: ListProjectPages
+      x-mockingbird:
+        supported: true
+        notes: "Best guess, not oracle-verified. See README wiki and installation fixtures."
+        parity:
+          enabled: true
+          safe: false
+      parameters:
+      - in: query
+        name: per_page
+        schema: {type: integer, minimum: 1}
+      - in: query
+        name: cursor
+        schema: {type: string}
+      responses:
+        '200': {description: Successful ListProjectPages response}
+        '400': {description: Invalid request}
+        '401': {description: Unauthenticated}
+        '403': {description: Permission denied}
+        '404': {description: Not found}
+        '429': {description: Rate limited}
+  /api/v1/workspaces/{slug}/projects/{project_id}/pages/{page_id}/:
+    parameters:
+    - $ref: '#/components/parameters/Slug'
+    - $ref: '#/components/parameters/ProjectId'
+    - in: path
+      name: page_id
+      required: true
+      schema: {type: string}
+    get:
+      operationId: GetProjectPage
+      x-mockingbird:
+        supported: true
+        notes: "Best guess, not oracle-verified. See README wiki and installation fixtures."
+        parity:
+          enabled: true
+          safe: false
+      responses:
+        '200': {description: Successful GetProjectPage response}
+        '400': {description: Invalid request}
+        '401': {description: Unauthenticated}
+        '403': {description: Permission denied}
+        '404': {description: Not found}
+        '429': {description: Rate limited}
+    put:
+      operationId: ReplaceProjectPage
+      x-mockingbird:
+        supported: true
+        notes: "Best guess, not oracle-verified. Wiki content and title replacement."
+        parity:
+          enabled: true
+          safe: false
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                description_html: {type: string}
+                name: {type: string}
+      responses:
+        '200': {description: Updated page}
+        '400': {description: Invalid request}
+        '401': {description: Unauthenticated}
+        '403': {description: Permission denied}
+        '404': {description: Not found}
+        '429': {description: Rate limited}
+    patch:
+      operationId: UpdateProjectPage
+      x-mockingbird:
+        supported: true
+        notes: "Best guess, not oracle-verified. See README wiki and installation fixtures."
+        parity:
+          enabled: true
+          safe: false
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [description_html]
+              additionalProperties: false
+              properties:
+                description_html: {type: string}
+      responses:
+        '200': {description: Successful UpdateProjectPage response}
+        '400': {description: Invalid request}
+        '401': {description: Unauthenticated}
+        '403': {description: Permission denied}
+        '404': {description: Not found}
+        '429': {description: Rate limited}
+  /api/v1/workspaces/{slug}/collections/:
+    parameters:
+    - $ref: '#/components/parameters/Slug'
+    get:
+      operationId: ListCollections
+      x-mockingbird:
+        supported: true
+        notes: "Best guess, not oracle-verified. See README wiki and installation fixtures."
+        parity:
+          enabled: true
+          safe: false
+      parameters:
+      - in: query
+        name: per_page
+        schema: {type: integer, minimum: 1}
+      - in: query
+        name: cursor
+        schema: {type: string}
+      responses:
+        '200': {description: Successful ListCollections response}
+        '400': {description: Invalid request}
+        '401': {description: Unauthenticated}
+        '403': {description: Permission denied}
+        '404': {description: Not found}
+        '429': {description: Rate limited}
+  /api/v1/workspaces/{slug}/collections/{collection_id}/pages/:
+    parameters:
+    - $ref: '#/components/parameters/Slug'
+    - in: path
+      name: collection_id
+      required: true
+      schema: {type: string}
+    get:
+      operationId: ListCollectionPages
+      x-mockingbird:
+        supported: true
+        notes: "Best guess, not oracle-verified. See README wiki and installation fixtures."
+        parity:
+          enabled: true
+          safe: false
+      parameters:
+      - in: query
+        name: per_page
+        schema: {type: integer, minimum: 1}
+      - in: query
+        name: cursor
+        schema: {type: string}
+      responses:
+        '200': {description: Successful ListCollectionPages response}
+        '400': {description: Invalid request}
+        '401': {description: Unauthenticated}
+        '403': {description: Permission denied}
+        '404': {description: Not found}
+        '429': {description: Rate limited}
+  /api/v1/workspaces/{slug}/assets/{asset_id}/:
+    parameters:
+    - $ref: '#/components/parameters/Slug'
+    - in: path
+      name: asset_id
+      required: true
+      schema: {type: string}
+    get:
+      operationId: GetWorkspaceAsset
+      x-mockingbird:
+        supported: true
+        notes: "Best guess, not oracle-verified. See README wiki and installation fixtures."
+        parity:
+          enabled: true
+          safe: false
+      responses:
+        '200': {description: Successful GetWorkspaceAsset response}
+        '400': {description: Invalid request}
+        '401': {description: Unauthenticated}
+        '403': {description: Permission denied}
+        '404': {description: Not found}
+        '429': {description: Rate limited}
+  /mock-storage/plane/{slug}/{asset_id}/:
+    parameters:
+    - $ref: '#/components/parameters/Slug'
+    - in: path
+      name: asset_id
+      required: true
+      schema: {type: string}
+    get:
+      operationId: DownloadWorkspaceAsset
+      x-mockingbird:
+        supported: true
+        notes: "Best guess, not oracle-verified. See README wiki and installation fixtures."
+        parity:
+          enabled: true
+          safe: false
+      security: []
+      responses:
+        '200': {description: Successful DownloadWorkspaceAsset response}
+        '400': {description: Invalid request}
+        '401': {description: Unauthenticated}
+        '403': {description: Permission denied}
+        '404': {description: Not found}
+        '429': {description: Rate limited}
+        '302': {description: Scripted redirect}
   /api/v1/workspaces/{slug}/projects/{project_id}/work-items/{work_item_id}/attachments/:
     parameters:
     - $ref: '#/components/parameters/Slug'
@@ -643,6 +967,12 @@ paths:
           $ref: "#/components/responses/Throttled"
 components:
   securitySchemes:
+    installationBasic:
+      type: http
+      scheme: basic
+    installationBearer:
+      type: http
+      scheme: bearer
     apiKey:
       type: apiKey
       in: header

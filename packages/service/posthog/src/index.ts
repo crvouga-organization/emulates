@@ -61,10 +61,22 @@ export type { CapturedEvent, ExperimentRecord, QueryResult, Settings } from "./s
 
 export const POSTHOG_NAMESPACE = "posthog"
 
+// Match PostHog's separator-insensitive flag search without treating user input as regex.
+function flagSearch(term: string) {
+  const quote = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  const pieces = term.split(/[\s_-]+/).filter(Boolean)
+  if (!pieces.length) return new RegExp(quote(term), "iu")
+  const separator = "[\\s_-]"
+  const prefix = /^[_-]/.test(term) ? separator : ""
+  const suffix = /[_-]$/.test(term) ? separator : ""
+  return new RegExp(prefix + pieces.map(quote).join(`${separator}*`) + suffix, "iu")
+}
+
 export type PostHogAPIOptions = APIOptions & {
   adminPrefix?: string
   /** Flags every namespace starts with (and returns to on reset), keyed by flag key. */
   flags?: Record<string, FlagSpec>
+  projects?: Record<string, string>
   /** Initial per-namespace settings (session recording, canned HogQL results). */
   settings?: Partial<Settings>
 }
@@ -203,7 +215,13 @@ export class PostHogAPI implements FetchAPI {
   readonly app: Hono
   readonly sqlite: SqliteClient
   readonly state: PostHogState
+  private readonly projects = new Map<string, PostHogState>()
+  private readonly tokens = new Map<string, PostHogState>()
+  private readonly adminPrefix: string
   private readonly service: Service
+  private project(id: string) {
+    return this.projects.get(id) ?? this.state
+  }
   private readonly now: () => number
   /** Fault effects of the original request, keyed by the rewritten one the router sees. */
   private readonly effects = new WeakMap<Request, string[]>()
@@ -220,6 +238,14 @@ export class PostHogAPI implements FetchAPI {
       { flags: normalizeFlagSpecs(options.flags ?? {}), settings: options.settings ?? {} },
       this.now,
     )
+    this.adminPrefix = options.adminPrefix ?? "/__admin"
+    for (const [id, token] of Object.entries(options.projects ?? {})) {
+      if (!id || !token || this.tokens.has(token))
+        throw new Error("Expected project IDs with distinct tokens")
+      const state = new PostHogState(sqlite, namespace, { flags: {}, settings: {} }, this.now, id)
+      this.projects.set(id, state)
+      this.tokens.set(token, state)
+    }
     const script = (body: string) =>
       new Response(body, {
         status: 200,
@@ -257,9 +283,11 @@ export class PostHogAPI implements FetchAPI {
         typeof context.query.token === "string" && context.query.token
           ? jsonRes(200, { experiments: [] })
           : invalidApiKey(),
-      ...experimentOperations(this.state, this.now, options.adminPrefix ?? "/__admin"),
+      ...experimentOperations(this.state, this.now, this.adminPrefix, (id) => this.project(id)),
       GetFeatureFlag: (context) => {
-        const flag = this.state.findFlag(context.params.flagId ?? "")
+        const flag = this.project(context.params.projectId ?? "").findFlag(
+          context.params.flagId ?? "",
+        )
         return flag && !flag.deleted
           ? jsonRes(200, restView(flag))
           : error(404, "invalid_request", "not_found", "Not found.")
@@ -282,7 +310,15 @@ export class PostHogAPI implements FetchAPI {
       },
       before: (context) => {
         if (!context.url.pathname.startsWith("/api/projects/")) return undefined
-        if (bearerToken(context.request)) return undefined
+        if (bearerToken(context.request)) {
+          if (
+            this.projects.size &&
+            !this.projects.has(context.params.projectId ?? "") &&
+            /\/(feature_flags|experiments)(\/|$)/.test(context.url.pathname)
+          )
+            return error(404, "invalid_request", "not_found", "Project not found.")
+          return undefined
+        }
         return error(
           401,
           "authentication_error",
@@ -335,9 +371,9 @@ export class PostHogAPI implements FetchAPI {
   }
 
   /** Every flag this subject sees, in id order, restricted to `keys` when given. */
-  evaluate(subject: FlagSubject, keys?: readonly string[]): Evaluation[] {
+  evaluate(subject: FlagSubject, keys?: readonly string[], state = this.state): Evaluation[] {
     const only = keys === undefined ? undefined : new Set(keys)
-    return this.state
+    return state
       .listFlags()
       .filter((flag) => !only || only.has(flag.key))
       .map((flag) => evaluateFlag(flag, subject))
@@ -347,7 +383,9 @@ export class PostHogAPI implements FetchAPI {
   private flags(context: OperationContext, route: "flags" | "decide"): Response {
     const body = this.body(context)
     if (!isRecord(body)) return malformed()
-    if (!tokenFromBody(body)) return invalidApiKey()
+    const token = tokenFromBody(body)
+    const state = this.tokens.size ? this.tokens.get(token ?? "") : this.state
+    if (!token || !state) return invalidApiKey()
     const distinctId = body.distinct_id
     if (typeof distinctId !== "string" && typeof distinctId !== "number") {
       return error(400, "validation_error", "missing_distinct_id", "Decide requires a distinct_id.")
@@ -363,7 +401,9 @@ export class PostHogAPI implements FetchAPI {
       | undefined
     const quotaLimited = this.effect(context, "quota_limited")
     const evaluations =
-      quotaLimited || body.disable_flags === true ? [] : this.evaluate(subject, keys?.map(String))
+      quotaLimited || body.disable_flags === true
+        ? []
+        : this.evaluate(subject, keys?.map(String), state)
     const withConfig = route === "decide" || context.url.searchParams.get("config") === "true"
     const config = withConfig
       ? (() => {
@@ -453,9 +493,44 @@ export class PostHogAPI implements FetchAPI {
   private listFlags(context: OperationContext): Response {
     const limit = Math.min(Math.max(Number(context.url.searchParams.get("limit") ?? 100), 1), 100)
     const offset = Math.max(Number(context.url.searchParams.get("offset") ?? 0), 0)
-    const flags = this.state.listFlags().filter((flag) => !flag.deleted)
-    const base = `${context.url.origin}${context.url.pathname}/`
-    const page = (at: number) => `${base}?limit=${limit}${at > 0 ? `&offset=${at}` : ""}`
+    const term = context.url.searchParams.get("search")?.trim() ?? ""
+    if (Array.from(term).length > 200)
+      return error(
+        400,
+        "validation_error",
+        "invalid_input",
+        "Search term cannot exceed 200 characters",
+        "search",
+      )
+    const search = term ? flagSearch(term) : undefined
+    const experimentKeys = new Set(
+      search
+        ? this.state.experiments
+            .list({
+              where: (row) => row.projectId === context.params.projectId && search.test(row.name),
+            })
+            .map((row) => row.value.feature_flag_key)
+        : [],
+    )
+    const flags = this.project(context.params.projectId ?? "")
+      .listFlags()
+      .filter(
+        (flag) =>
+          !flag.deleted &&
+          (!search ||
+            search.test(flag.key) ||
+            search.test(flag.name) ||
+            experimentKeys.has(flag.key)),
+      )
+    const page = (at: number) => {
+      const url = new URL(context.url)
+      const namespace = context.request.headers.get("x-mockingbird-namespace")
+      url.pathname = `${(namespace ? `${this.adminPrefix}/ns/${encodeURIComponent(namespace)}` : "") + url.pathname}/`
+      url.searchParams.set("limit", String(limit))
+      if (at > 0) url.searchParams.set("offset", String(at))
+      else url.searchParams.delete("offset")
+      return url.href
+    }
     return jsonRes(200, {
       count: flags.length,
       next: offset + limit < flags.length ? page(offset + limit) : null,
@@ -479,7 +554,8 @@ export class PostHogAPI implements FetchAPI {
         "key",
       )
     }
-    const existing = this.state.flags.get(key)
+    const state = this.project(context.params.projectId ?? "")
+    const existing = state.flags.get(key)
     if (existing && !existing.deleted) {
       return error(
         400,
@@ -489,7 +565,7 @@ export class PostHogAPI implements FetchAPI {
         "key",
       )
     }
-    const flag = this.state.putFlag(key, {
+    const flag = state.putFlag(key, {
       ...fromFilters(body.filters),
       name: typeof body.name === "string" ? body.name : "",
       active: typeof body.active === "boolean" ? body.active : true,
@@ -498,7 +574,7 @@ export class PostHogAPI implements FetchAPI {
   }
 
   private updateFlag(context: OperationContext): Response {
-    const flag = this.state.findFlag(context.params.flagId ?? "")
+    const flag = this.project(context.params.projectId ?? "").findFlag(context.params.flagId ?? "")
     if (!flag) return error(404, "invalid_request", "not_found", "Not found.")
     const body = this.body(context)
     if (!isRecord(body)) return malformed()
@@ -512,7 +588,7 @@ export class PostHogAPI implements FetchAPI {
       Object.assign(patch, fromFilters(body.filters))
       patch.rolloutPercentage = null
     }
-    const updated = this.state.patchFlag(flag.key, patch) ?? flag
+    const updated = this.project(context.params.projectId ?? "").patchFlag(flag.key, patch) ?? flag
     return annotateResponse(jsonRes(200, restView(updated)), { ids: { flag: flag.key } })
   }
 

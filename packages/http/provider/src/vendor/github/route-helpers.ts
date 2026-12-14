@@ -332,3 +332,10 @@ export function assertIssueWrite(gh: GitHubStore, authUser: AuthUser | undefined
   assertRepoPermission(gh, authUser, repo, "issues", "write");
   return assertAuthenticatedActor(gh, authUser);
 }
+
+/** Actions and review resolutions require a writer, even on public repositories. */
+export function assertAutomationWrite(gh: GitHubStore, authUser: AuthUser | undefined, repo: GitHubRepo, permission: "actions" | "pull_requests") {
+  const actor = assertRepoWrite(gh, authUser, repo, permission);
+  if (!authUser?.installation && !actor.site_admin && !hasRepoContentsWrite(gh, actor, repo)) throw forbidden();
+  return actor;
+}

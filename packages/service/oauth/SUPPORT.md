@@ -2,8 +2,8 @@
 
 Generated from `openapi.yaml`; do not edit by hand.
 
-- operations in spec: **34**
-- supported by the emulator: **34**
+- operations in spec: **35**
+- supported by the emulator: **35**
 - parity enabled: **4**
 
 | operationId | route | emulator | parity | notes |
@@ -42,3 +42,4 @@ Generated from `openapi.yaml`; do not edit by hand.
 | `GoogleLogout` | `GET /logout` | ✅ supported | ❌ disabled | Documentation-based only (Google OpenID Connect and Google Identity Services references); there is no live oracle for interactive Google flows. Covered by protocol tests. |
 | `GoogleGsiClient` | `GET /gsi/client` | ✅ supported | ❌ disabled | Documentation-based only (Google OpenID Connect and Google Identity Services references); there is no live oracle for interactive Google flows. Covered by protocol tests. |
 | `Welcome` | `GET /` | ✅ supported | ❌ disabled | Interactive OAuth transactions are exercised by protocol and independent JOSE tests. |
+| `GoogleV2UserInfo` | `GET /oauth2/v2/userinfo` | ✅ supported | ❌ disabled | Synthetic fixtures based on Google OAuth documentation. Best guess, not oracle-verified. |

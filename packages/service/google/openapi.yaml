@@ -1838,6 +1838,26 @@
           }
         }
       }
+    },
+    "/token": {
+      "post": {
+        "operationId": "POST /token",
+        "summary": "POST /token",
+        "x-mockingbird": {
+          "supported": true,
+          "parity": {
+            "enabled": false,
+            "safe": false,
+            "reason": "Synthetic fixtures based on Google OAuth documentation. Best guess, not oracle-verified."
+          }
+        },
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "Form-encoded OAuth grant response"
+          }
+        }
+      }
     }
   }
 }

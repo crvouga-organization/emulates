@@ -273,9 +273,10 @@ export class FleetManagement {
       fault: log.faultId !== undefined,
       ...(log.operationId ? { operationId: log.operationId } : {}),
     })
-    await this.observations.finishHTTP(
+    return this.observations.finishHTTP(
       token as Parameters<FleetObservations["finishHTTP"]>[0],
       response,
+      () => this.ctx.clock(namespace).now(),
     )
   }
   observeDelivery(
@@ -1289,7 +1290,12 @@ export class FleetManagement {
       if (!admin) return fleetError(403, "trace capture requires administrator scope")
       if (!this.ctx.options.trace) return fleetError(400, "trace capture is not enabled")
       if (route === "/trace/start" && method === "POST") {
-        checked(body, ["includeBodies"])
+        checked(body, ["includeBodies", "streams", "barriers", "chunks", "streamBytes"])
+        if (body.streamBytes !== undefined && typeof body.streamBytes !== "number")
+          throw new Error("streamBytes must be numeric")
+        for (const key of ["streams", "barriers", "chunks"])
+          if (body[key] !== undefined && typeof body[key] !== "boolean")
+            throw new Error("trace options must be boolean")
         if (body.includeBodies !== undefined && typeof body.includeBodies !== "boolean")
           throw new Error("includeBodies must be boolean")
         const baseline = await this.capture([namespace])
@@ -1304,6 +1310,12 @@ export class FleetManagement {
             baseline,
             body.includeBodies === true,
             limitations,
+            {
+              streams: body.streams === true,
+              barriers: body.barriers === true,
+              chunks: body.chunks === true,
+              ...(typeof body.streamBytes === "number" ? { streamBytes: body.streamBytes } : {}),
+            },
           ),
         )
       }

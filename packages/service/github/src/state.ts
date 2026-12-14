@@ -1,3 +1,4 @@
+import { pullCommitShas } from "@crvouga/mockingbird-http-provider"
 import { Collection, IdSequence } from "@crvouga/mockingbird-service"
 import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
 export class RefError extends Error {
@@ -23,7 +24,11 @@ export type Repository = {
   created_at: string
   updated_at: string
 }
-export type Commit = { sha: string; parents: string[] }
+export type Commit = {
+  sha: string
+  parents: string[]
+  files?: { filename: string; patch: string }[]
+}
 export const record = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value)
 export class SeedError extends Error {
@@ -66,6 +71,13 @@ export class GitHubState {
   }
   commit(owner: string, name: string, id: string) {
     return this.commits.get(`${key(owner, name)}:${id}`)
+  }
+  pullCommitCount(repo: Repository, head: string, base: string) {
+    return pullCommitShas(
+      head,
+      base,
+      (sha) => this.commit(repo.owner.login, repo.name, sha)?.parents,
+    ).length
   }
   reference(owner: string, name: string, ref: string) {
     const repo = this.repository(owner, name)
@@ -163,7 +175,25 @@ export class GitHubState {
       )
         return invalid("Commit requires a lowercase 40-hex SHA and parent SHAs")
       if (commits.has(value.sha)) return invalid("Duplicate synthetic commit")
-      commits.set(value.sha, { sha: value.sha, parents: [...value.parents] })
+      const files = value.files ?? []
+      if (
+        !Array.isArray(files) ||
+        !files.every(
+          (file) =>
+            record(file) &&
+            typeof file.filename === "string" &&
+            file.filename.length &&
+            !/[\r\n\0]/.test(file.filename) &&
+            typeof file.patch === "string" &&
+            file.patch.startsWith("@@ "),
+        )
+      )
+        return invalid("Expected filenames and unified diff hunks")
+      commits.set(value.sha, {
+        sha: value.sha,
+        parents: [...value.parents],
+        ...(files.length ? { files } : {}),
+      })
     }
     const remaining = new Map<string, number>()
     const children = new Map<string, string[]>()

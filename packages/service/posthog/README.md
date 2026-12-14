@@ -178,17 +178,30 @@ PostHog SDKs cannot add headers. Choose a namespace by:
 - `x-mockingbird-namespace`, for raw clients.
 
 The management API's `next` page URL preserves the configured admin prefix and namespace.
+
+Flag lists apply `search` before counting and pagination. Both links preserve the query.
+The [pinned PostHog implementation](https://github.com/PostHog/posthog/blob/91bf421c3992a75773e7b2a5194978f76b57fa22/products/feature_flags/backend/api/feature_flag.py#L7104-L7131)
+matches keys, names and linked experiment names case-insensitively. Spaces, hyphens and
+underscores between parts are interchangeable and optional. A leading or trailing hyphen
+or underscore requires a separator. Search terms over 200 characters return 400.
+
+By default all project IDs in a namespace share flags. For independent management and
+evaluation, pass `projects: { "11": "token-a", "22": "token-b" }` to `createRuntime`.
+Each mapped project starts empty. Create flags through its project URL with a personal
+Bearer credential. Use the corresponding synthetic project token on /flags or /decide.
+Unknown projects return 404 and unmapped evaluation tokens return 401. Admin flag imports
+and the boot `flags` option still target the namespace-wide collection. This mapping and
+the exact error envelopes are a **best guess, not oracle-verified**.
 Send the personal key in the Authorization header on each page request.
 
 ### Deliberately not modelled
 
 - Cohorts, group targeting and local evaluation (`/api/feature_flag/local_evaluation`).
-- Experiment statistics, exposure cohorts, metric execution, special launch/archive/ship endpoints, approval policies, advanced experiment filters, and `feature_flag` configuration writes through experiments. Management flags use the existing namespace-wide project alias model; experiment records additionally filter by project id.
+- Experiment statistics, exposure cohorts, metric execution, special launch/archive/ship endpoints, approval policies, advanced experiment filters, and `feature_flag` configuration writes through experiments.
 - Session-recording content, heatmaps, surveys and web experiments (the endpoints answer empty).
 - HogQL execution: queries answer canned results.
 - Person profiles: `$identify` / `$set` events are stored for assertions but do not feed
   targeting; send `person_properties` on `/flags` as the SDKs do.
-- Project isolation by project id on the management API: one flag set per namespace.
 - Real remote-config fields beyond what the SDKs read.
 
 ## API

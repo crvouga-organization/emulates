@@ -54,6 +54,7 @@ export function syncToExpanded(
       gh.commits.insert({
         repo_id: extended.id,
         sha: commit.sha,
+        ...(commit.files ? { files: commit.files } : {}),
         node_id: `C_${commit.sha}`,
         message: "Synthetic seeded commit",
         author_name: repo.owner.login,
@@ -105,6 +106,14 @@ export function syncToExpanded(
   if (!includeRelations) return
   const rows = new Collection<PullRequest>(expansion.sqlite, expansion.namespace, "github-pulls")
   for (const { value: pull } of rows.list()) {
+    for (const branch of pull.state === "open" ? [pull.head, pull.base] : []) {
+      const current = state.reference(
+        branch.repo.owner.login,
+        branch.repo.name,
+        `refs/heads/${branch.ref}`,
+      )
+      if (current) branch.sha = current.object.sha
+    }
     const repo = gh.repos.findOneBy("full_name", pull.base.repo.full_name)
     const head = gh.repos.findOneBy("full_name", pull.head.repo.full_name)
     if (!repo || !head) continue
@@ -138,7 +147,7 @@ export function syncToExpanded(
       mergeable_state: "clean",
       comments: 0,
       review_comments: 0,
-      commits: 1,
+      commits: state.pullCommitCount(pull.base.repo, pull.head.sha, pull.base.sha),
       additions: 0,
       deletions: 0,
       changed_files: 0,
@@ -151,6 +160,7 @@ export function syncToExpanded(
     const syncedPull = existing
       ? {
           ...existing,
+          commits: data.commits,
           title: pull.title,
           body: pull.body,
           state: pull.state,
@@ -253,7 +263,11 @@ export function syncFromExpanded(state: GitHubState, expansion: ProviderExpansio
       })
     for (const commit of gh.commits.findBy("repo_id", repo.id)) {
       const id = `${key}:${commit.sha}`
-      const value = { sha: commit.sha, parents: commit.parent_shas }
+      const value = {
+        sha: commit.sha,
+        parents: commit.parent_shas,
+        ...(commit.files ? { files: commit.files } : {}),
+      }
       if (state.commits.has(id)) state.commits.update(id, value)
       else state.commits.insert(id, value)
     }
@@ -297,6 +311,10 @@ export function syncFromExpanded(state: GitHubState, expansion: ProviderExpansio
     if (merged)
       nativePulls.update(pull.id, {
         ...pull.value,
+        head: { ...pull.value.head, sha: merged.head_sha },
+        base: { ...pull.value.base, sha: merged.base_sha },
+        commits: merged.commits,
+        closed_at: merged.closed_at,
         title: merged.title,
         body: merged.body,
         state: merged.state,

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto"
 import type { FleetDiagnostics } from "./fleet.js"
 import { type FleetArchive, validateArchive } from "./fleet-archive.js"
 import type { FleetSubject } from "./fleet-conformance.js"
+import { observeStream, type StreamEvidence } from "./fleet-stream.js"
 
 export type Observation = {
   id: number
@@ -34,6 +35,10 @@ export type TraceEvent = {
   contentType?: string
   status?: number
   responseHash?: string
+  stream?: StreamEvidence
+  begin?: number
+  finish?: number
+  condition?: string
   action?: "clock" | "reset"
   controls?: Record<string, unknown>
   omitted: string[]
@@ -89,7 +94,18 @@ export class FleetObservations {
   >()
   private readonly traces = new Map<
     string,
-    { artifact: FleetTrace; includeBodies: boolean; bytes: number; inFlight: number; next: number }
+    {
+      artifact: FleetTrace
+      includeBodies: boolean
+      bytes: number
+      inFlight: number
+      next: number
+      boundary: number
+      streams: boolean
+      chunks: boolean
+      streamBytes: number
+      barriers: boolean
+    }
   >()
   constructor(
     private readonly processId: string,
@@ -200,7 +216,16 @@ export class FleetObservations {
       inspectedThrough: this.sequence,
     }
   }
-  startTrace(namespace: string, input: unknown, includeBodies = false, limitations: string[] = []) {
+  startTrace(
+    namespace: string,
+    input: unknown,
+    includeBodies = false,
+    limitations: string[] = [],
+    options: { streams?: boolean; barriers?: boolean; chunks?: boolean; streamBytes?: number } = {},
+  ) {
+    const streamBytes = options.streamBytes ?? 65536
+    if (!Number.isSafeInteger(streamBytes) || streamBytes < 1 || streamBytes > 65536)
+      throw new Error("streamBytes must be an integer from 1 through 65536")
     const baseline = validateArchive(input)
     if (!baseline.namespaces[namespace]) throw new Error("trace baseline lacks selected namespace")
     if (Buffer.byteLength(JSON.stringify(baseline)) > 8 * 1024 * 1024)
@@ -217,7 +242,18 @@ export class FleetObservations {
       truncated: false,
       active: true,
     }
-    this.traces.set(namespace, { artifact, includeBodies, bytes: 0, inFlight: 0, next: 0 })
+    this.traces.set(namespace, {
+      artifact,
+      includeBodies,
+      bytes: 0,
+      inFlight: 0,
+      next: 0,
+      boundary: 0,
+      streams: !!options.streams,
+      chunks: !!options.chunks,
+      streamBytes,
+      barriers: !!options.barriers,
+    })
     return structuredClone(artifact)
   }
   private limitation(artifact: FleetTrace, limitation: string) {
@@ -252,7 +288,12 @@ export class FleetObservations {
       contentType: request.headers.get("content-type") ?? "",
       omitted,
     }
-    if (trace.inFlight++)
+    if (trace.barriers) {
+      event.begin = ++trace.boundary
+      const condition = request.headers.get("if-match")
+      if (condition) event.condition = condition
+    }
+    if (trace.inFlight++ && !trace.barriers)
       this.limitation(trace.artifact, "concurrent interactions are not certified for serial replay")
     let body: TraceToken["body"] = Promise.resolve({ omitted: [] })
     if (request.body) {
@@ -296,17 +337,37 @@ export class FleetObservations {
     }
     return { artifact: trace.artifact, event, body }
   }
-  async finishHTTP(token: TraceToken | undefined, response: Response) {
+  async finishHTTP(token: TraceToken | undefined, response: Response, now: () => number = () => 0) {
     if (!token) return
     const trace = this.traces.get(token.artifact.namespace)
     if (!trace || trace.artifact !== token.artifact) return
+    if (trace.barriers) token.event.finish = ++trace.boundary
+    let wrapped: Response | undefined
     const captured = await token.body
     token.event.status = response.status
     token.event.omitted.push(...captured.omitted)
     if (captured.text !== undefined) token.event.body = captured.text
-    if (response.headers.get("content-type")?.includes("text/event-stream"))
-      token.event.omitted.push("streaming responses are unsupported")
-    else {
+    if (response.headers.get("content-type")?.includes("text/event-stream")) {
+      if (!trace.streams) token.event.omitted.push("streaming responses are unsupported")
+      else {
+        const tap = observeStream(
+          response,
+          now,
+          () => trace.artifact.active && this.traces.get(trace.artifact.namespace) === trace,
+          (n) => {
+            if (trace.bytes + n > this.limits.traceBytes) return false
+            trace.bytes += n
+            return true
+          },
+          trace.streamBytes,
+          undefined,
+          trace.chunks,
+        )
+        token.event.stream = tap.evidence
+        wrapped = tap.response
+        trace.bytes += 128
+      }
+    } else {
       try {
         const text = await boundedText(response.clone().body, 65536)
         token.event.responseHash = hash(text)
@@ -317,6 +378,7 @@ export class FleetObservations {
     trace.inFlight--
     for (const omitted of token.event.omitted) this.limitation(trace.artifact, omitted)
     this.append(trace, token.event)
+    return wrapped
   }
   private append(trace: { artifact: FleetTrace; bytes: number }, event: TraceEvent) {
     const bytes = Buffer.byteLength(JSON.stringify(event))
@@ -339,6 +401,8 @@ export class FleetObservations {
   }
   control(namespace: string, action: "clock" | "reset", controls: Record<string, unknown>) {
     const trace = this.traces.get(namespace)
+    if (trace?.barriers && trace.inFlight)
+      this.limitation(trace.artifact, "control during overlapping calls")
     if (trace?.artifact.active)
       this.append(trace, {
         sequence: ++trace.next,
@@ -353,7 +417,11 @@ export class FleetObservations {
     if (!trace) throw new Error("trace not started")
     if (stop) trace.artifact.active = false
     if (trace.inFlight) this.limitation(trace.artifact, "requests still in flight when inspected")
-    return structuredClone(trace.artifact)
+    const copy = structuredClone(trace.artifact)
+    for (const e of copy.events)
+      if (e.stream && ["open", "truncated"].includes(e.stream.end))
+        this.limitation(copy, "stream incomplete or truncated")
+    return copy
   }
 }
 
@@ -365,6 +433,9 @@ export async function replayFleetTrace(
     allowIncomplete?: boolean
     vendorHeaders?: Record<string, string>
     allowedSyntheticOrigins?: string[]
+    signal?: AbortSignal
+    timeoutMs?: number
+    verifyState?: () => boolean | Promise<boolean>
   } = {},
 ) {
   if (trace?.format !== "mockingbird.trace/v1" || trace.sourceProcess === subject.manifest.id)
@@ -388,6 +459,28 @@ export async function replayFleetTrace(
     )
       throw new Error("unsupported or malformed trace event")
     previous = event.sequence
+    if (event.stream) {
+      const stream = event.stream
+      if (
+        event.kind !== "http" ||
+        !Array.isArray(stream.events) ||
+        !Number.isSafeInteger(stream.bytes) ||
+        stream.bytes < 0 ||
+        stream.bytes > 65536 ||
+        !["open", "eof", "cancel", "truncated", "error"].includes(stream.end) ||
+        stream.events.length > 32768 ||
+        stream.events.some(
+          (frame) =>
+            !frame ||
+            !Number.isSafeInteger(frame.bytes) ||
+            frame.bytes < 2 ||
+            !Number.isFinite(frame.at) ||
+            !/^[a-f0-9]{64}$/.test(frame.hash),
+        ) ||
+        stream.events.reduce((sum, frame) => sum + frame.bytes, 0) > stream.bytes
+      )
+        throw new Error("invalid stream evidence")
+    }
     if (
       event.kind === "control" &&
       (!event.action ||
@@ -426,6 +519,7 @@ export async function replayFleetTrace(
       const adminPath = new URL(child.adminUrl).pathname
       if (
         !allowed ||
+        new URL(event.path, base).origin !== base.origin ||
         base.username ||
         base.password ||
         decodeURIComponent(event.path).includes(adminPath)
@@ -433,28 +527,50 @@ export async function replayFleetTrace(
         throw new Error("trace endpoint is not an admitted synthetic vendor target")
       endpoints.set(service, base)
     }
-  await subject.client.importArchive(trace.baseline)
-  const outcomes: { sequence: number; status?: number; matched: boolean }[] = []
+  const schedule: { at: number; event: TraceEvent; finish: boolean }[] = []
+  let offset = 0
   for (const event of trace.events) {
-    if (event.kind === "control") {
-      if (event.action === "clock")
-        await subject.client.request("clock", {
-          namespace: trace.namespace,
-          body: event.controls ?? {},
-        })
-      else if (event.action === "reset")
-        await subject.client.reset(trace.namespace, {
-          ...(Array.isArray(event.controls?.services)
-            ? { services: event.controls.services as string[] }
-            : {}),
-        })
-      else throw new Error("unsupported trace control")
-      outcomes.push({ sequence: event.sequence, matched: true })
-      continue
+    if (event.begin !== undefined || event.finish !== undefined) {
+      const { begin, finish } = event
+      if (
+        event.kind !== "http" ||
+        begin === undefined ||
+        finish === undefined ||
+        !Number.isSafeInteger(begin) ||
+        !Number.isSafeInteger(finish) ||
+        begin < 1 ||
+        finish <= begin
+      )
+        throw new Error("invalid replay barrier")
+      schedule.push(
+        { at: begin + offset, event, finish: false },
+        { at: finish + offset, event, finish: true },
+      )
+    } else {
+      schedule.push({ at: schedule.length + 1, event, finish: false })
+      offset++
     }
+  }
+  schedule.sort((a, b) => a.at - b.at)
+  if (schedule.some((step, i) => step.at !== i + 1))
+    throw new Error("invalid replay boundary order")
+  await subject.client.importArchive(trace.baseline)
+  type Outcome = { sequence: number; status?: number; matched: boolean; firstDivergence?: number }
+  const outcomes: Outcome[] = []
+  const pending = new Map<number, Promise<Outcome>>()
+  let streamsAvailable = true
+  const stop = new AbortController()
+  const timeout = options.timeoutMs ?? 5000
+  async function execute(event: TraceEvent): Promise<Outcome> {
+    const signal = AbortSignal.any([
+      stop.signal,
+      AbortSignal.timeout(timeout),
+      ...(options.signal ? [options.signal] : []),
+    ])
     const headers = new Headers(options.vendorHeaders)
     headers.delete("x-mockingbird-admin-key")
     headers.set("x-mockingbird-namespace", trace.namespace)
+    if (event.condition) headers.set("if-match", event.condition)
     if (event.contentType) headers.set("content-type", event.contentType)
     const response = await fetch(
       new URL(event.path as string, endpoints.get(event.service as string)),
@@ -465,22 +581,119 @@ export async function replayFleetTrace(
           ? { body: event.body }
           : {}),
         redirect: "manual",
-        signal: AbortSignal.timeout(5000),
+        signal,
       },
     )
+    if (event.stream) {
+      const expected = event.stream
+      if (!response.body || !response.headers.get("content-type")?.includes("text/event-stream")) {
+        streamsAvailable = false
+        void response.body?.cancel().catch(() => {})
+        return {
+          sequence: event.sequence,
+          status: response.status,
+          matched: false,
+          firstDivergence: 0,
+        }
+      }
+      const actual = observeStream(
+        response,
+        () => 0,
+        () => true,
+        () => true,
+        65536,
+        expected.end === "cancel" ? expected.bytes : undefined,
+      )
+      if (!actual.response.body) throw new Error("missing replay stream")
+      const reader = actual.response.body.getReader()
+      try {
+        while (actual.evidence.end === "open") {
+          if ((await reader.read()).done) break
+        }
+      } catch {
+        signal.throwIfAborted()
+      } finally {
+        void reader.cancel().catch(() => {})
+      }
+      const got = actual.evidence
+      if (got.bytes < expected.bytes || got.end === "truncated") streamsAvailable = false
+      let i = 0
+      while (i < expected.events.length && expected.events[i]?.hash === got.events[i]?.hash) i++
+      const same =
+        i === expected.events.length &&
+        i === got.events.length &&
+        expected.end === got.end &&
+        expected.tailHash === got.tailHash &&
+        expected.bytes === got.bytes
+      return {
+        sequence: event.sequence,
+        status: response.status,
+        matched:
+          same &&
+          event.status === response.status &&
+          !!response.headers.get("content-type")?.includes("text/event-stream"),
+        ...(!same ? { firstDivergence: i } : {}),
+      }
+    }
     const body = await boundedText(response.body, 65536)
-    outcomes.push({
+    return {
       sequence: event.sequence,
       status: response.status,
       matched:
         event.status === response.status &&
         (event.responseHash === undefined || event.responseHash === hash(body)),
-    })
+    }
+  }
+  let state = true
+  try {
+    for (const { event, finish } of schedule) {
+      options.signal?.throwIfAborted()
+      if (event.kind === "control") {
+        if (event.action === "clock")
+          await subject.client.request("clock", {
+            namespace: trace.namespace,
+            body: event.controls ?? {},
+          })
+        else
+          await subject.client.reset(trace.namespace, {
+            ...(Array.isArray(event.controls?.services)
+              ? { services: event.controls.services as string[] }
+              : {}),
+          })
+        outcomes.push({ sequence: event.sequence, matched: true })
+      } else if (event.begin === undefined) outcomes.push(await execute(event))
+      else if (!finish) {
+        const task = execute(event)
+        void task.catch(() => {})
+        pending.set(event.sequence, task)
+      } else {
+        try {
+          const task = pending.get(event.sequence)
+          if (!task) throw new Error("missing request")
+          outcomes.push(await task)
+        } catch (error) {
+          throw new Error(`replay barrier failed for request ${event.sequence}`, { cause: error })
+        }
+        pending.delete(event.sequence)
+      }
+    }
+    if (options.verifyState) state = await options.verifyState()
+  } finally {
+    stop.abort()
   }
   return {
     version: 1,
-    matched: outcomes.every((o) => o.matched),
-    complete: !trace.truncated && trace.limitations.length === 0,
+    matched: state && outcomes.every((o) => o.matched),
+    complete:
+      streamsAvailable &&
+      !trace.active &&
+      !trace.truncated &&
+      trace.limitations.length === 0 &&
+      trace.events.every(
+        (e) =>
+          e.kind === "control" ||
+          (e.stream ? ["cancel", "eof", "error"].includes(e.stream.end) : !!e.responseHash),
+      ),
     limitations: trace.limitations,
     outcomes,
     baseline: trace.baseline.sha256,

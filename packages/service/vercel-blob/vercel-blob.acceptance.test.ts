@@ -408,3 +408,42 @@ test(
   },
   { timeout: 60000 },
 )
+
+test("opt-in public byte ranges use exact octets, bounds and stable validators", async () => {
+  const runtime = createRuntime({ byteRanges: true })
+  try {
+    const client = consumer(runtime)
+    const reply = await upload(await client.put("record.json", "abcdefghij"))
+    const read = (range: string, headers: Record<string, string> = {}) =>
+      runtime.fetch(new Request(reply.url, { headers: { range, ...headers } }))
+    for (const [range, want, contentRange] of [
+      ["bytes=2-4", "cde", "bytes 2-4/10"],
+      ["bytes=-2", "ij", "bytes 8-9/10"],
+      ["bytes=7-", "hij", "bytes 7-9/10"],
+      ["bytes=7-40", "hij", "bytes 7-9/10"],
+    ] as const) {
+      const response = await read(range)
+      expect(response.status).toBe(206)
+      expect(response.headers.get("accept-ranges")).toBe("bytes")
+      expect(response.headers.get("content-range")).toBe(contentRange)
+      expect(response.headers.get("content-length")).toBe(String(want.length))
+      expect(response.headers.get("etag")).toBe(reply.etag)
+      expect(await response.text()).toBe(want)
+    }
+    const unsatisfied = await read("bytes=10-")
+    expect(unsatisfied.status).toBe(416)
+    expect(unsatisfied.headers.get("content-range")).toBe("bytes */10")
+    expect(await unsatisfied.text()).toBe("")
+    expect((await read("bytes=2-4", { "if-none-match": reply.etag })).status).toBe(304)
+    expect((await read("bytes=2-4", { "if-range": '"stale"' })).status).toBe(200)
+    const full = await runtime.fetch(new Request(reply.url))
+    expect(full.status).toBe(200)
+    expect(await full.text()).toBe("abcdefghij")
+    const binary = await upload(await client.put("seek.bin", new Uint8Array([0, 255, 128, 13])))
+    const part = await runtime.fetch(new Request(binary.url, { headers: { range: "bytes=1-2" } }))
+    expect(part.headers.get("content-length")).toBe("2")
+    expect(await bytes(part)).toEqual([255, 128])
+  } finally {
+    runtime.stop?.()
+  }
+})

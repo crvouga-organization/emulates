@@ -137,7 +137,8 @@ export function syncToExpanded(state: SlackState, expansion: ProviderExpansion):
     }
     ss.views.insert(value)
   }
-  for (const message of state.outbox.list()) {
+  const incoming = state.incoming.list().map((row) => row.value)
+  for (const message of [...state.outbox.list(), ...incoming]) {
     if (message.ephemeral) continue
     const existing = ss.messages
       .findBy("channel_id", message.channel)
@@ -146,9 +147,16 @@ export function syncToExpanded(state: SlackState, expansion: ProviderExpansion):
       ts: message.ts,
       channel_id: message.channel,
       user: message.user ?? settings.botUserId,
+      ...(message.client_msg_id ? { client_msg_id: message.client_msg_id } : {}),
+      ...(message.bot_id
+        ? { bot_id: message.bot_id, app_id: message.app_id, team: message.workspace }
+        : {}),
       text: message.text ?? "",
       type: "message" as const,
-      ...(message.blocks ? { blocks: message.blocks as Record<string, unknown>[] } : {}),
+      // Provider updates merge fields, so a cleared block list must overwrite old content.
+      ...(message.blocks || existing?.blocks
+        ? { blocks: (message.blocks ?? []) as Record<string, unknown>[] }
+        : {}),
       ...(message.attachments
         ? { attachments: message.attachments as Record<string, unknown>[] }
         : {}),
@@ -161,6 +169,7 @@ export function syncToExpanded(state: SlackState, expansion: ProviderExpansion):
     if (existing) {
       if (
         existing.text !== value.text ||
+        existing.edited?.ts !== value.edited?.ts ||
         JSON.stringify(existing.reactions) !== JSON.stringify(value.reactions)
       )
         ss.messages.update(existing.id, value)
@@ -172,6 +181,7 @@ export function syncToExpanded(state: SlackState, expansion: ProviderExpansion):
   for (const message of ss.messages.all()) {
     if (
       expansion.store.meta.get(`native-message:${message.channel_id}:${message.ts}`) &&
+      !state.incoming.has(`${message.channel_id}:${message.ts}`) &&
       !state.outbox.get(`${message.channel_id}:${message.ts}`)
     )
       ss.messages.delete(message.id)
@@ -232,7 +242,8 @@ export function syncFromExpanded(state: SlackState, expansion: ProviderExpansion
   }
   for (const message of ss.messages.all()) {
     const id = `${message.channel_id}:${message.ts}`
-    const existing = state.outbox.get(id)
+    const incoming = state.incoming.get(id)
+    const existing = incoming ?? state.outbox.get(id)
     const value: SlackMessage = {
       ...existing,
       id,
@@ -243,7 +254,7 @@ export function syncFromExpanded(state: SlackState, expansion: ProviderExpansion
       webhook: existing?.webhook ?? null,
       channel: message.channel_id,
       text: message.text,
-      blocks: message.blocks ?? null,
+      blocks: message.blocks?.length ? message.blocks : null,
       attachments: message.attachments ?? null,
       thread_ts: message.thread_ts ?? null,
       ts: message.ts,
@@ -252,9 +263,10 @@ export function syncFromExpanded(state: SlackState, expansion: ProviderExpansion
       edited: message.edited ?? null,
       reactions: message.reactions,
       unfurl_links: message.unfurl_links ?? null,
-      workspace: settings.teamId,
+      workspace: message.team ?? existing?.workspace ?? settings.teamId,
     }
-    if (existing) state.outbox.update(id, value)
+    if (incoming) state.incoming.update(id, value)
+    else if (existing) state.outbox.update(id, value)
     else state.outbox.record(value)
     if (!expansion.store.meta.has(`native-message:${id}`))
       expansion.store.meta.insert(`native-message:${id}`, true)

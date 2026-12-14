@@ -37,6 +37,7 @@ export type EventRecord = Record<string, unknown> & {
 export type StoredEvent = {
   calendarId: string
   event: EventRecord
+  meet?: { requestId: string; readyAt: number; fail: boolean }
   /** Change sequence of the last write (incremental sync reads everything after a token's). */
   changeSeq: number
 }
@@ -56,6 +57,7 @@ export type ChannelRecord = {
 
 /** Per-namespace knobs, set through `PUT /__admin/settings`; cleared on reset. */
 export type Settings = {
+  meet?: { delayMs: number; failRequestIds?: string[] }
   /** Only these OAuth clients get tokens; empty means any client id does. */
   clients: { clientId: string; clientSecret: string }[]
   /** Access-token lifetime on the mock clock. Default 3599 s, as Google issues. */

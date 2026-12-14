@@ -12,6 +12,7 @@ const acceptedDrop = (operationId: string): FaultPreset => ({
 export const presets: Record<string, FaultPreset> = {
   github_pr_create_accepted_drop: acceptedDrop("pulls/create"),
   github_pr_update_accepted_drop: acceptedDrop("pulls/update"),
+  github_pr_merge_accepted_drop: acceptedDrop("PUT /repos/:owner/:repo/pulls/:pull_number/merge"),
   github_ref_create_accepted_drop: acceptedDrop("git/create-ref"),
   github_ref_update_accepted_drop: acceptedDrop("git/update-ref"),
   github_unavailable: {

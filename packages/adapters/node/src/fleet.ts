@@ -230,7 +230,7 @@ const httpChild = async (
       response: Response,
       log: RequestLog,
       token: unknown,
-    ): Promise<void>
+    ): Promise<Response | undefined>
     delivery(event: { namespace: string; state: string; deliveryId: string }): void
   },
 ): Promise<FleetChild> => {
@@ -307,23 +307,24 @@ const httpChild = async (
         const log: { entry?: RequestLog } = {},
           traceToken = observer.begin(namespace, request),
           started = performance.now()
-        const response = await requestLog.run(log, () => runtime.fetch(request))
-        await observer.finish(
-          namespace,
-          request,
-          response,
-          log.entry ?? {
-            service: target.name,
+        const original = await requestLog.run(log, () => runtime.fetch(request))
+        const response =
+          (await observer.finish(
             namespace,
-            operationId: undefined,
-            method: request.method,
-            path: new URL(request.url).pathname,
-            status: response.status,
-            durationMs: performance.now() - started,
-            unmatched: response.status === 404,
-          },
-          traceToken,
-        )
+            request,
+            original,
+            log.entry ?? {
+              service: target.name,
+              namespace,
+              operationId: undefined,
+              method: request.method,
+              path: new URL(request.url).pathname,
+              status: original.status,
+              durationMs: performance.now() - started,
+              unmatched: original.status === 404,
+            },
+            traceToken,
+          )) ?? original
         if (!response.body) {
           finish()
           return response
@@ -1006,7 +1007,7 @@ export async function startFleet(config: MockingbirdConfig, options: FleetOption
                 {
                   begin: (namespace, request) => management?.beginRequest(name, namespace, request),
                   finish: async (namespace, request, response, log, token) => {
-                    await management?.finishRequest(name, namespace, request, response, log, token)
+                    return management?.finishRequest(name, namespace, request, response, log, token)
                   },
                   delivery: (event) => management?.observeDelivery(name, event),
                 },

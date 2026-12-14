@@ -20,6 +20,7 @@ import {
 import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
 import type { Hono } from "hono"
 import { document, type SupportedOperationId } from "./generated/openapi.js"
+import { expand, parseBound, timeOf } from "./recurrence.js"
 import {
   type CalendarRecord,
   type ChannelRecord,
@@ -146,6 +147,48 @@ export const emailFromCode = (code: string): string | undefined => {
 
 const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
+const guestDefaults = {
+  guestsCanModify: false,
+  guestsCanInviteOthers: true,
+  guestsCanSeeOtherGuests: true,
+}
+
+const validAttendee = (person: unknown) => {
+  if (
+    !person ||
+    typeof person !== "object" ||
+    !("email" in person) ||
+    typeof person.email !== "string"
+  )
+    return false
+  const [local, domain, ...extra] = person.email.split("@")
+  if (!local || !domain || extra.length) return false
+  return (
+    local.split(".").every((part) => /^[a-zA-Z0-9!#$%&'*+/=?^_\x60{|}~-]+$/.test(part)) &&
+    domain.split(".").every((part) => /^[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?$/.test(part))
+  )
+}
+
+function propertyFilter(params: URLSearchParams, scope: "private" | "shared") {
+  const constraints = params.getAll(`${scope}ExtendedProperty`).map((value) => {
+    const eq = value.indexOf("=")
+    return { key: value.slice(0, eq), value: value.slice(eq + 1), valid: eq > 0 }
+  })
+  return (event: EventRecord) => {
+    if (!constraints.length) return true
+    const properties = (
+      event.extendedProperties as Record<string, Record<string, string>> | undefined
+    )?.[scope]
+    return (
+      properties &&
+      constraints.some(
+        ({ key, value, valid }) =>
+          valid && Object.hasOwn(properties, key) && properties[key] === value,
+      )
+    )
+  }
+}
+
 const OPTIONAL_EVENT_FIELDS = [
   "summary",
   "description",
@@ -159,14 +202,21 @@ const OPTIONAL_EVENT_FIELDS = [
   "source",
 ] as const
 
-const timeOf = (value: unknown): number | undefined => {
-  if (typeof value !== "object" || value === null) return undefined
-  const v = value as { dateTime?: unknown; date?: unknown }
-  const raw =
-    typeof v.dateTime === "string" ? v.dateTime : typeof v.date === "string" ? v.date : undefined
-  if (raw === undefined) return undefined
-  const ms = Date.parse(raw)
-  return Number.isNaN(ms) ? Number.NaN : ms
+const matchesQuery = (event: EventRecord, query: string) => {
+  const matches = (value: unknown) =>
+    typeof value === "string" && value.toLowerCase().includes(query)
+  const matchesPerson = (person: unknown) => {
+    if (!person || typeof person !== "object") return false
+    return (
+      ("email" in person && matches(person.email)) ||
+      ("displayName" in person && matches(person.displayName))
+    )
+  }
+  return (
+    [event.summary, event.description, event.location].some(matches) ||
+    matchesPerson(event.organizer) ||
+    (Array.isArray(event.attendees) && event.attendees.some(matchesPerson))
+  )
 }
 
 type Paging = { offset: number; key: string }
@@ -202,20 +252,19 @@ export class GoogleCalendarAPI implements FetchAPI {
       EventsList: (context) => this.listEvents(context),
       EventsInsert: (context) => {
         const calendar = this.calendar(context)
-        const event = this.createEvent(calendar, this.body(context))
+        const body = this.body(context)
+        const event = this.createEvent(calendar, body, this.meet(context, body))
         return annotateResponse(jsonRes(200, event), { ids: { eventId: event.id } })
       },
       EventsGet: (context) => {
-        const stored = this.stored(context)
+        const stored = this.settle(this.stored(context))
         return annotateResponse(jsonRes(200, stored.event), { ids: { eventId: stored.event.id } })
       },
-      EventsUpdate: (context) => {
-        const stored = this.stored(context)
-        const event = this.updateEvent(stored, this.body(context))
-        return annotateResponse(jsonRes(200, event), { ids: { eventId: event.id } })
-      },
+      EventsUpdate: (context) => this.write(context, false),
+      EventsPatch: (context) => this.write(context, true),
       EventsDelete: (context) => {
         const stored = this.stored(context)
+        this.checkMatch(context, stored)
         this.deleteEvent(stored)
         return annotateResponse(new Response(null, { status: 204 }), {
           ids: { eventId: stored.event.id },
@@ -526,7 +575,16 @@ export class GoogleCalendarAPI implements FetchAPI {
     return context.body.kind === "json" ? (context.body.value as Record<string, unknown>) : {}
   }
 
-  private checkTimes(body: Record<string, unknown>): void {
+  private validateEvent(body: Record<string, unknown>): void {
+    if (
+      body.attendees != null &&
+      (!Array.isArray(body.attendees) || !body.attendees.every(validAttendee))
+    )
+      throw new HttpError(400, this.errorBody(400, "invalid", "Invalid attendee email."))
+    for (const key of Object.keys(guestDefaults)) {
+      if (body[key] !== undefined && typeof body[key] !== "boolean")
+        throw new HttpError(400, this.errorBody(400, "invalid", `Expected boolean ${key}.`))
+    }
     const start = timeOf(body.start)
     const end = timeOf(body.end)
     if (start === undefined)
@@ -537,6 +595,18 @@ export class GoogleCalendarAPI implements FetchAPI {
       throw new HttpError(400, this.errorBody(400, "invalid", "Invalid start time."))
     if (Number.isNaN(end))
       throw new HttpError(400, this.errorBody(400, "invalid", "Invalid end time."))
+    if (
+      typeof body.start === "object" &&
+      body.start &&
+      typeof body.end === "object" &&
+      body.end &&
+      "date" in body.start !== "date" in body.end
+    ) {
+      throw new HttpError(
+        400,
+        this.errorBody(400, "invalid", "Start and end times must both be dates or dateTimes."),
+      )
+    }
     if (end < start) {
       throw new HttpError(
         400,
@@ -552,14 +622,107 @@ export class GoogleCalendarAPI implements FetchAPI {
   }
 
   private fields(body: Record<string, unknown>): Record<string, unknown> {
-    const out: Record<string, unknown> = {}
-    for (const key of OPTIONAL_EVENT_FIELDS) if (body[key] !== undefined) out[key] = body[key]
+    const out: Record<string, unknown> = { ...guestDefaults }
+    for (const key of Object.keys(guestDefaults))
+      if (typeof body[key] === "boolean") out[key] = body[key]
+    for (const key of OPTIONAL_EVENT_FIELDS) if (body[key] != null) out[key] = body[key]
     return out
   }
 
+  private checkMatch(context: OperationContext, stored: StoredEvent) {
+    const match = context.request.headers.get("if-match")
+    if (
+      match !== null &&
+      match !== "*" &&
+      !match.split(",").some((tag) => tag.trim() === stored.event.etag)
+    ) {
+      throw new HttpError(412, this.errorBody(412, "conditionNotMet", "Precondition Failed"))
+    }
+  }
+
+  private write(context: OperationContext, patch: boolean): Response {
+    const stored = this.stored(context)
+    this.checkMatch(context, stored)
+    const input = this.body(context)
+    const body = patch ? { ...stored.event, ...input } : input
+    const event = this.updateEvent(stored, body, this.meet(context, input))
+    return annotateResponse(jsonRes(200, event), { ids: { eventId: event.id } })
+  }
+
+  private meet(context: OperationContext, body: Record<string, unknown>): StoredEvent["meet"] {
+    const settings = this.state.current().meet
+    if (
+      !settings ||
+      context.url.searchParams.get("conferenceDataVersion") !== "1" ||
+      !body.conferenceData
+    )
+      return
+    const data = body.conferenceData as {
+      createRequest?: { requestId?: unknown; conferenceSolutionKey?: { type?: string } }
+    }
+    const request = data.createRequest
+    if (!request) return
+    const requestId = request.requestId
+    if (
+      typeof requestId !== "string" ||
+      !requestId ||
+      request.conferenceSolutionKey?.type !== "hangoutsMeet"
+    ) {
+      throw new HttpError(
+        400,
+        this.errorBody(400, "invalid", "Expected a hangoutsMeet request with requestId"),
+      )
+    }
+    return {
+      requestId,
+      readyAt: this.now() + settings.delayMs,
+      fail: settings.failRequestIds?.includes(requestId) ?? false,
+    }
+  }
+
+  private conference(meet: NonNullable<StoredEvent["meet"]>, done: boolean, calendarId: string) {
+    const statusCode = done ? (meet.fail ? "failure" : "success") : "pending"
+    const createRequest = {
+      requestId: meet.requestId,
+      conferenceSolutionKey: { type: "hangoutsMeet" },
+      status: { statusCode },
+    }
+    if (statusCode !== "success") return { conferenceData: { createRequest } }
+    const conferenceId = opaqueToken(JSON.stringify([calendarId, meet.requestId]), 12)
+    const hangoutLink = `https://meet.invalid/${conferenceId}`
+    return {
+      hangoutLink,
+      conferenceData: {
+        createRequest,
+        conferenceId,
+        entryPoints: [{ entryPointType: "video", uri: hangoutLink }],
+      },
+    }
+  }
+
+  private settle(row: StoredEvent): StoredEvent {
+    if (!row.meet || row.meet.readyAt > this.now() || row.event.status === "cancelled") return row
+    const { meet, ...rest } = row
+    const changeSeq = this.state.nextChange()
+    const event = {
+      ...row.event,
+      ...this.conference(meet, true, row.calendarId),
+      etag: `"${3_000_000_000_000_000 + changeSeq}"`,
+      updated: this.iso(),
+    }
+    const next = { ...rest, event, changeSeq }
+    this.state.events.update(this.state.eventKey(row.calendarId, event.id), next)
+    this.notify(row.calendarId)
+    return next
+  }
+
   /** Create an event as the calendar's owner (the API, or an admin simulating the Google UI). */
-  createEvent(calendar: CalendarRecord, body: Record<string, unknown>): EventRecord {
-    this.checkTimes(body)
+  createEvent(
+    calendar: CalendarRecord,
+    body: Record<string, unknown>,
+    meet?: StoredEvent["meet"],
+  ): EventRecord {
+    this.validateEvent(body)
     const id = typeof body.id === "string" ? body.id : this.eventId()
     const key = this.state.eventKey(calendar.id, id)
     if (this.state.events.has(key)) {
@@ -591,8 +754,14 @@ export class GoogleCalendarAPI implements FetchAPI {
       sequence: 0,
       reminders: body.reminders ?? { useDefault: true },
       eventType: "default",
+      ...(meet ? this.conference(meet, false, calendar.id) : {}),
     }
-    this.state.events.insert(key, { calendarId: calendar.id, event, changeSeq: change })
+    this.state.events.insert(key, {
+      calendarId: calendar.id,
+      event,
+      ...(meet ? { meet } : {}),
+      changeSeq: change,
+    })
     this.notify(calendar.id)
     return event
   }
@@ -610,10 +779,17 @@ export class GoogleCalendarAPI implements FetchAPI {
     return this.state.events.get(this.state.eventKey(calendarId, eventId))
   }
 
-  updateEvent(stored: StoredEvent, body: Record<string, unknown>): EventRecord {
-    this.checkTimes(body)
+  updateEvent(
+    stored: StoredEvent,
+    body: Record<string, unknown>,
+    request?: StoredEvent["meet"],
+  ): EventRecord {
+    this.validateEvent(body)
     const change = this.state.nextChange()
     const previous = stored.event
+    const current = previous.conferenceData as { createRequest: { requestId: string } } | undefined
+    const fresh = request && request.requestId !== current?.createRequest.requestId
+    const meet = fresh ? request : stored.meet
     const moved =
       JSON.stringify([previous.start, previous.end]) !== JSON.stringify([body.start, body.end])
     const kept: Record<string, unknown> = {}
@@ -632,6 +808,14 @@ export class GoogleCalendarAPI implements FetchAPI {
     }
     const event = {
       ...kept,
+      ...(fresh
+        ? this.conference(request, false, stored.calendarId)
+        : current
+          ? {
+              conferenceData: current,
+              ...(previous.hangoutLink ? { hangoutLink: previous.hangoutLink } : {}),
+            }
+          : {}),
       etag: `"${3_000_000_000_000_000 + change}"`,
       status: typeof body.status === "string" ? body.status : "confirmed",
       updated: this.iso(),
@@ -643,6 +827,7 @@ export class GoogleCalendarAPI implements FetchAPI {
     } as unknown as EventRecord
     this.state.events.update(this.state.eventKey(stored.calendarId, previous.id), {
       calendarId: stored.calendarId,
+      ...(meet ? { meet } : {}),
       event,
       changeSeq: change,
     })
@@ -681,11 +866,18 @@ export class GoogleCalendarAPI implements FetchAPI {
     const max = Math.min(2500, Math.max(1, Number(params.get("maxResults") ?? 250) || 250))
     let rows = this.state.events
       .list({ order: "oldest", where: (e) => e.calendarId === calendar.id })
-      .map((r) => r.value)
+      .map((r) => this.settle(r.value))
     if (syncToken !== null) {
-      const conflicting = ["timeMin", "timeMax", "q", "orderBy", "updatedMin", "iCalUID"].filter(
-        (k) => params.has(k),
-      )
+      const conflicting = [
+        "timeMin",
+        "timeMax",
+        "q",
+        "orderBy",
+        "updatedMin",
+        "iCalUID",
+        "privateExtendedProperty",
+        "sharedExtendedProperty",
+      ].filter((k) => params.has(k))
       if (conflicting.length > 0) {
         return googleError(
           400,
@@ -734,16 +926,28 @@ export class GoogleCalendarAPI implements FetchAPI {
       const timeMax = params.get("timeMax")
       const updatedMin = params.get("updatedMin")
       const q = params.get("q")?.toLowerCase()
+      const matchesPrivate = propertyFilter(params, "private")
+      const matchesShared = propertyFilter(params, "shared")
       const bound = (value: string | null, name: string) => {
         if (value === null) return undefined
-        const ms = Date.parse(value)
+        const ms = parseBound(value)
         if (Number.isNaN(ms))
           throw new HttpError(400, this.errorBody(400, "invalid", `Bad Request: invalid ${name}`))
         return ms
       }
       const min = bound(timeMin, "timeMin")
       const maxTime = bound(timeMax, "timeMax")
+      if (min !== undefined && maxTime !== undefined && min >= maxTime)
+        return googleError(400, "timeRangeEmpty", "The specified time range is empty.")
       const updated = bound(updatedMin, "updatedMin")
+      if (bool("singleEvents")) {
+        try {
+          rows = rows.flatMap((row) => expand(row, maxTime))
+        } catch (error) {
+          if (error instanceof RangeError) return googleError(400, "unsupported", error.message)
+          throw error
+        }
+      }
       rows = rows.filter(({ event }) => {
         if (event.status === "cancelled" && !bool("showDeleted")) return false
         const start = timeOf(event.start) ?? 0
@@ -751,13 +955,8 @@ export class GoogleCalendarAPI implements FetchAPI {
         if (min !== undefined && end <= min) return false
         if (maxTime !== undefined && start >= maxTime) return false
         if (updated !== undefined && Date.parse(event.updated) < updated) return false
-        if (q) {
-          const text = [event.summary, event.description, event.location]
-            .filter((v) => typeof v === "string")
-            .join(" ")
-            .toLowerCase()
-          if (!text.includes(q)) return false
-        }
+        if (q && !matchesQuery(event, q)) return false
+        if (!matchesPrivate(event) || !matchesShared(event)) return false
         return true
       })
       if (orderBy === "startTime")

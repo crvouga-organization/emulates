@@ -89,6 +89,7 @@ export type PostHogRuntimeOptions = {
   onLog?: (entry: RequestLog) => void
   /** Flags every namespace starts with (and returns to on reset). */
   flags?: Record<string, FlagSpec>
+  projects?: Record<string, string>
   settings?: Partial<Settings>
   /** Resolve named snapshots for the admin import route on a trusted host. */
   readFlagSnapshot?: (name: string) => unknown
@@ -319,6 +320,7 @@ export const createRuntime = (options: PostHogRuntimeOptions = {}): PostHogRunti
         adminPrefix,
         now: clock.now,
         ...(flags ? { flags } : {}),
+        ...(options.projects ? { projects: options.projects } : {}),
         ...(options.settings ? { settings: options.settings } : {}),
       }),
     describe: () => ({ flagsImportedFrom: ACME_FLAG_STATE.generatedAt ?? null }),

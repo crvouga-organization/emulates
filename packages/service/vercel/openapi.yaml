@@ -1341,6 +1341,27 @@
           }
         }
       }
+    },
+    "/v1/webhooks": {
+      "post": {
+        "operationId": "POST /v1/webhooks",
+        "summary": "POST /v1/webhooks",
+        "x-mockingbird": {
+          "supported": true,
+          "parity": {
+            "enabled": false,
+            "safe": false,
+            "reason": "Local fixture coverage only."
+          },
+          "reason": "In-process deployment.error delivery only. Best guess, not oracle-verified."
+        },
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "Webhook registration or Vercel error."
+          }
+        }
+      }
     }
   }
 }

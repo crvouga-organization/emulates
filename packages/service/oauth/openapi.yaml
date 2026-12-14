@@ -2938,6 +2938,42 @@
           }
         }
       }
+    },
+    "/oauth2/v2/userinfo": {
+      "get": {
+        "operationId": "GoogleV2UserInfo",
+        "summary": "Google OAuth2 v2 userinfo",
+        "x-mockingbird": {
+          "parity": {
+            "enabled": false,
+            "reason": "Synthetic fixtures based on Google OAuth documentation. Best guess, not oracle-verified."
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "401",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

@@ -1,5 +1,6 @@
 /*! Adapted from vercel-labs/emulate (Apache-2.0), modified for Mockingbird. See port.json, LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
 import type { RouteContext, WebhookDispatcher, AuthUser } from "../../core/index.js";
+import { Buffer } from "buffer";
 import { ApiError, parseJsonBody, parsePagination, setLinkHeader } from "../../core/index.js";
 import { getGitHubStore } from "../store.js";
 import type { GitHubStore } from "../store.js";
@@ -173,6 +174,25 @@ export function releasesRoutes({ app, store, webhooks, baseUrl }: RouteContext):
     return c.json(fmt);
   });
 
+  function download(asset: GitHubReleaseAsset) {
+    gh.releaseAssets.update(asset.id, { download_count: asset.download_count + 1 });
+    return new Response(new Uint8Array(Buffer.from(asset.content_base64, "base64")), {
+      headers: { "Content-Type": "application/octet-stream", "Content-Length": String(asset.size) },
+    });
+  }
+
+  app.get("/:owner/:repo/releases/download/:tag/:name", (c) => {
+    const repo = lookupRepo(gh, c.req.param("owner")!, c.req.param("repo")!);
+    if (!repo) throw notFoundResponse();
+    assertRepoContentsRead(gh, c.get("authUser"), repo);
+    const release = gh.releases.findBy("repo_id", repo.id).find((r) => r.tag_name === c.req.param("tag"));
+    if (!release) throw notFoundResponse();
+    assertReleaseVisible(gh, c.get("authUser"), release);
+    const asset = gh.releaseAssets.findBy("release_id", release.id).find((a) => a.name === c.req.param("name"));
+    if (!asset) throw notFoundResponse();
+    return download(asset);
+  });
+
   app.get("/repos/:owner/:repo/releases/assets/:asset_id", (c) => {
     const owner = c.req.param("owner")!;
     const repoName = c.req.param("repo")!;
@@ -191,7 +211,8 @@ export function releasesRoutes({ app, store, webhooks, baseUrl }: RouteContext):
       assertReleaseVisible(gh, c.get("authUser"), release);
     }
 
-    return c.json(formatReleaseAsset(asset, repo, baseUrl));
+    if (c.req.header("Accept")?.split(",").some((item) => item.split(";")[0]?.trim().toLowerCase() === "application/octet-stream")) return download(asset);
+    return c.json(formatReleaseAsset(asset, repo, baseUrl, gh));
   });
 
   app.patch("/repos/:owner/:repo/releases/assets/:asset_id", async (c) => {
@@ -215,7 +236,7 @@ export function releasesRoutes({ app, store, webhooks, baseUrl }: RouteContext):
     const updated = gh.releaseAssets.update(asset.id, patch);
     if (!updated) throw notFoundResponse();
 
-    return c.json(formatReleaseAsset(updated, repo, baseUrl));
+    return c.json(formatReleaseAsset(updated, repo, baseUrl, gh));
   });
 
   app.delete("/repos/:owner/:repo/releases/assets/:asset_id", (c) => {
@@ -409,7 +430,7 @@ export function releasesRoutes({ app, store, webhooks, baseUrl }: RouteContext):
     const start = (page - 1) * per_page;
     const pageItems = assets.slice(start, start + per_page);
 
-    return c.json(pageItems.map((a) => formatReleaseAsset(a, repo, baseUrl)));
+    return c.json(pageItems.map((a) => formatReleaseAsset(a, repo, baseUrl, gh)));
   });
 
   app.post("/repos/:owner/:repo/releases/:release_id/assets", async (c) => {
@@ -444,6 +465,7 @@ export function releasesRoutes({ app, store, webhooks, baseUrl }: RouteContext):
       release_id: release.id,
       repo_id: repo.id,
       name: assetName,
+      content_base64: Buffer.from(buf).toString("base64"),
       label,
       state: "uploaded",
       content_type: contentType,
@@ -454,6 +476,6 @@ export function releasesRoutes({ app, store, webhooks, baseUrl }: RouteContext):
     gh.releaseAssets.update(row.id, { node_id: generateNodeId("ReleaseAsset", row.id) });
 
     const asset = gh.releaseAssets.get(row.id)!;
-    return c.json(formatReleaseAsset(asset, repo, baseUrl), 201);
+    return c.json(formatReleaseAsset(asset, repo, baseUrl, gh), 201);
   });
 }

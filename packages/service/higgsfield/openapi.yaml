@@ -1,0 +1,139 @@
+openapi: 3.1.0
+info:
+  title: Higgsfield
+  version: "2"
+servers:
+  - url: https://api.higgsfield.ai
+paths:
+  /higgsfield-ai/soul/v2/standard:
+    post:
+      operationId: Submit
+      x-mockingbird:
+        supported: true
+        parity:
+          enabled: false
+          reason: Scripted synthetic fixtures only
+      responses:
+        "200":
+          description: "Soul v2 idempotent submissions, terminal states and assets"
+          content:
+            application/json:
+              schema:
+                type: object
+        "400":
+          description: Fixture error
+        "401":
+          description: Fixture error
+        "403":
+          description: Fixture error
+        "404":
+          description: Fixture error
+        "409":
+          description: Fixture error
+        "423":
+          description: Fixture error
+        "429":
+          description: Fixture error
+        "500":
+          description: Fixture error
+        "503":
+          description: Fixture error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                prompt:
+                  type: string
+                  example: fixture
+                batch_size:
+                  type: integer
+                  example: 1
+              required:
+                - prompt
+                - batch_size
+              example:
+                prompt: fixture
+                batch_size: 1
+  "/requests/{id}/status":
+    get:
+      operationId: Status
+      x-mockingbird:
+        supported: true
+        parity:
+          enabled: false
+          reason: Scripted synthetic fixtures only
+      responses:
+        "200":
+          description: "Soul v2 idempotent submissions, terminal states and assets"
+          content:
+            application/json:
+              schema:
+                type: object
+        "400":
+          description: Fixture error
+        "401":
+          description: Fixture error
+        "403":
+          description: Fixture error
+        "404":
+          description: Fixture error
+        "409":
+          description: Fixture error
+        "423":
+          description: Fixture error
+        "429":
+          description: Fixture error
+        "500":
+          description: Fixture error
+        "503":
+          description: Fixture error
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            example: fixture
+  "/assets/{id}":
+    get:
+      operationId: Asset
+      x-mockingbird:
+        supported: true
+        parity:
+          enabled: false
+          reason: Scripted synthetic fixtures only
+      responses:
+        "200":
+          description: "Soul v2 idempotent submissions, terminal states and assets"
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+        "400":
+          description: Fixture error
+        "401":
+          description: Fixture error
+        "403":
+          description: Fixture error
+        "404":
+          description: Fixture error
+        "409":
+          description: Fixture error
+        "423":
+          description: Fixture error
+        "429":
+          description: Fixture error
+        "500":
+          description: Fixture error
+        "503":
+          description: Fixture error
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            example: fixture

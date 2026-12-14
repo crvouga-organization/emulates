@@ -79,11 +79,17 @@ Override the authorization, token, userinfo and JWKS endpoints in your applicati
 
 | Profile | Authorization | Token | JWKS | Userinfo |
 | --- | --- | --- | --- | --- |
-| `google` | `/o/oauth2/v2/auth` | `/token` | `/oauth2/v3/certs` | `/v1/userinfo` |
+| `google` | `/o/oauth2/v2/auth` | `/token` | `/oauth2/v3/certs` | `/v1/userinfo`, `/oauth2/v3/userinfo`, `GET /oauth2/v2/userinfo` |
 | `apple` | `/auth/authorize` | `/auth/token` | `/auth/keys` | None, as with Apple |
 | `microsoft` | `/oauth2/v2.0/authorize` | `/oauth2/v2.0/token` | `/discovery/v2.0/keys` | `/oidc/userinfo` |
 | `github` | `/login/oauth/authorize` | `/login/oauth/access_token` | Not an OIDC provider | `/user`, `/user/emails` |
 | `oidc` | `/authorize` | `/token` | `/jwks` | `/userinfo` |
+
+Google's `GET /oauth2/v2/userinfo` uses this profile's bearer tokens and scope checks.
+It maps the signed subject to `id` and the authorized email verification flag to
+`verified_email`. A hosted domain comes only from the selected account.
+This projection is a **best guess, not oracle-verified**, based on the
+[Google OAuth2 v2 discovery schema](https://www.googleapis.com/discovery/v1/apis/oauth2/v2/rest).
 
 `/authorize`, `/token`, `/jwks`, `/revoke` are common aliases. Google also accepts `/o/oauth2/auth` and `/oauth2/v3/userinfo`, and serves `/logout` and `/gsi/client`; Apple revocation is `/auth/revoke`. Token and revocation requests use `application/x-www-form-urlencoded`. Token client authentication supports Basic, body credentials, and public clients. Public clients must use S256 PKCE; confidential clients can opt in with `requirePkce: true`. Google emulator client secrets are fixture strings configured on the client. Apple clients can use either a fixture string or `apple: { teamId, keyId, publicKey }`, where `publicKey` is an EC P-256 public JWK. In JWT mode the emulator verifies the ES256 signature, key ID, team, subject, Apple audience, issue/expiry times and maximum lifetime. The application can keep generating its usual Apple client-secret JWTs with the corresponding test private key.
 

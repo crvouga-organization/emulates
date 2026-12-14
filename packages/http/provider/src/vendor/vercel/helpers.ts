@@ -215,6 +215,8 @@ export function formatDeployment(dep: VercelDeployment, vs: VercelStore, baseUrl
     canceledAt: dep.canceledAt,
     errorCode: dep.errorCode,
     errorMessage: dep.errorMessage,
+    ...(dep.errorStep ? { errorStep: dep.errorStep } : {}),
+    teamId: project?.accountId === creator?.uid ? null : project?.accountId,
     regions: dep.regions,
     functions: dep.functions,
     routes: dep.routes,

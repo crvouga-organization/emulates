@@ -32,6 +32,7 @@ import { releasesRoutes } from "./routes/releases.js";
 import { webhooksRoutes } from "./routes/webhooks.js";
 import { searchRoutes } from "./routes/search.js";
 import { actionsRoutes } from "./routes/actions.js";
+import { graphqlRoutes } from "./routes/graphql.js";
 import { checksRoutes } from "./routes/checks.js";
 import { rateLimitRoutes } from "./routes/rate-limit.js";
 import { metaRoutes } from "./routes/meta.js";
@@ -686,6 +687,7 @@ export function createGitHubPlugin(options: GitHubProtocolOptions = {}) {
       webhooksRoutes(ctx);
       searchRoutes(ctx);
       actionsRoutes(ctx);
+      graphqlRoutes(ctx);
       checksRoutes(ctx);
       rateLimitRoutes(ctx);
       metaRoutes(ctx);

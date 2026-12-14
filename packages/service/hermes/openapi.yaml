@@ -6,7 +6,7 @@ info:
     observations. No agent or inference executes.
   x-mockingbird-upstream:
     url: https://github.com/NousResearch/hermes-agent/blob/29112bef099274229cadff79cdff7bf7b99c4b77/gateway/platforms/api_server_runs.py
-    note: Pinned v2026.8.31 route inventory; see API_EVIDENCE.md for researched behavior.
+    note: Pinned v2026.8.31 peer API with additional v2026.9.24 and v0.22.5 scripted fixtures. See API_EVIDENCE.md.
 servers:
   - url: http://hermes.mock
 paths:
@@ -52,7 +52,7 @@ paths:
                       identity: true
                   status:
                     type: string
-                    enum: [started, queued, running, waiting_for_approval, stopping, completed, failed, cancelled, interrupted]
+                    enum: [started, queued, running, waiting_for_approval, stopping, completed, failed, cancelled, interrupted, unknown]
                   replayed:
                     type: boolean
         "400":
@@ -174,23 +174,26 @@ paths:
   /v1/runs/{run_id}/events:
     get:
       operationId: RunEvents
-      summary: Stream run events
+      summary: Scripted RunEvents fixture
       x-mockingbird:
-        supported: false
-        reason: SSE is outside the public peer-run emulator subset.
+        supported: true
         parity:
           enabled: false
-          reason: No provider operation is implemented in the scaffold.
+          reason: Scripted fixture only (best guess, not oracle-verified).
           safe: true
       parameters:
         - in: path
           name: run_id
           required: true
-          schema:
-            type: string
+          schema: { type: string }
       responses:
+        "200":
+          description: Synthetic fixture response
+          content:
+            text/event-stream:
+              schema: { type: string }
         "501":
-          description: Explicit Mockingbird-only unsupported operation
+          description: Operation disabled in this profile
           content:
             application/json:
               schema:
@@ -198,23 +201,31 @@ paths:
   /v1/runs/{run_id}/approval:
     post:
       operationId: RunApproval
-      summary: Resolve run approval
+      summary: Scripted RunApproval fixture
       x-mockingbird:
-        supported: false
-        reason: Host tool approval execution is outside this emulator.
+        supported: true
         parity:
           enabled: false
-          reason: No provider operation is implemented in the scaffold.
+          reason: Scripted fixture only (best guess, not oracle-verified).
           safe: false
       parameters:
         - in: path
           name: run_id
           required: true
-          schema:
-            type: string
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
       responses:
+        "200":
+          description: Synthetic fixture response
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
         "501":
-          description: Explicit Mockingbird-only unsupported operation
+          description: Operation disabled in this profile
           content:
             application/json:
               schema:
@@ -222,27 +233,376 @@ paths:
   /v1/runs/{run_id}/steer:
     post:
       operationId: RunSteer
-      summary: Steer active execution
+      summary: Scripted RunSteer fixture
       x-mockingbird:
-        supported: false
-        reason: Agent execution and steering are outside this emulator.
+        supported: true
         parity:
           enabled: false
-          reason: No provider operation is implemented in the scaffold.
+          reason: Scripted fixture only (best guess, not oracle-verified).
           safe: false
       parameters:
         - in: path
           name: run_id
           required: true
-          schema:
-            type: string
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
       responses:
+        "200":
+          description: Synthetic fixture response
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
         "501":
-          description: Explicit Mockingbird-only unsupported operation
+          description: Operation disabled in this profile
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/MockError"
+  /v1/runs/{run_id}/clarify:
+    post:
+      operationId: RunClarify
+      summary: Scripted RunClarify fixture
+      x-mockingbird:
+        supported: true
+        parity:
+          enabled: false
+          reason: Scripted fixture only (best guess, not oracle-verified).
+          safe: false
+      parameters:
+        - in: path
+          name: run_id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        "200":
+          description: Synthetic fixture response
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "501":
+          description: Operation disabled in this profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MockError"
+  /v1/runs/{run_id}/resolve-unknown:
+    post:
+      operationId: RunResolveUnknown
+      summary: Scripted RunResolveUnknown fixture
+      x-mockingbird:
+        supported: true
+        parity:
+          enabled: false
+          reason: Scripted fixture only (best guess, not oracle-verified).
+          safe: false
+      parameters:
+        - in: path
+          name: run_id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        "200":
+          description: Synthetic fixture response
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        "501":
+          description: Operation disabled in this profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MockError"
+  /v1/capabilities:
+    get:
+      operationId: Capabilities
+      summary: Scripted Capabilities fixture
+      x-mockingbird:
+        supported: true
+        parity:
+          enabled: false
+          reason: Scripted fixture only (best guess, not oracle-verified).
+          safe: true
+      responses:
+        "200":
+          description: Synthetic fixture response
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+  /api/sessions:
+    get:
+      operationId: SessionList
+      summary: List stored synthetic sessions in descending activity order
+      x-mockingbird:
+        supported: true
+        parity:
+          enabled: false
+          reason: Scripted fixture only (best guess, not oracle-verified).
+          safe: true
+      parameters:
+        - {in: query, name: source, schema: {type: string}}
+        - {in: query, name: include_compacted, schema: {type: boolean}}
+        - {in: query, name: limit, schema: {type: integer, minimum: 0, maximum: 200}}
+        - {in: query, name: offset, schema: {type: integer, minimum: 0}}
+      responses:
+        "200":
+          description: Matching sessions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [object, data, limit, offset, has_more]
+                properties:
+                  object: {type: string, const: list}
+                  data: {type: array, items: {type: object}}
+                  limit: {type: integer}
+                  offset: {type: integer}
+                  has_more: {type: boolean}
+  /api/sessions/{session_id}:
+    delete:
+      operationId: SessionDelete
+      summary: Delete a synthetic session and its transcript
+      x-mockingbird:
+        supported: true
+        parity:
+          enabled: false
+          reason: Scripted fixture only (best guess, not oracle-verified).
+          safe: false
+      parameters:
+        - {in: path, name: session_id, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: Session deletion receipt
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [object, id, deleted]
+                properties:
+                  object: {type: string, const: hermes.session.deleted}
+                  id: {type: string}
+                  deleted: {type: boolean}
+        "403": {description: Session belongs to another fixture identity}
+        "404": {description: Session not found}
+    get:
+      operationId: SessionGet
+      summary: Scripted SessionGet fixture
+      x-mockingbird:
+        supported: true
+        parity:
+          enabled: false
+          reason: Scripted fixture only (best guess, not oracle-verified).
+          safe: true
+      parameters:
+        - in: path
+          name: session_id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Synthetic fixture response
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+  /api/sessions/{session_id}/messages:
+    get:
+      operationId: SessionMessages
+      summary: Scripted SessionMessages fixture
+      x-mockingbird:
+        supported: true
+        parity:
+          enabled: false
+          reason: Scripted fixture only (best guess, not oracle-verified).
+          safe: true
+      parameters:
+        - in: path
+          name: session_id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Synthetic fixture response
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+  /api/jobs:
+    get:
+      operationId: JobList
+      summary: Scripted JobList fixture
+      x-mockingbird:
+        supported: true
+        parity:
+          enabled: false
+          reason: Scripted fixture only (best guess, not oracle-verified).
+          safe: true
+      responses:
+        "200":
+          description: Synthetic fixture response
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+    post:
+      operationId: JobCreate
+      summary: Scripted JobCreate fixture
+      x-mockingbird:
+        supported: true
+        parity:
+          enabled: false
+          reason: Scripted fixture only (best guess, not oracle-verified).
+          safe: false
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        "200":
+          description: Synthetic fixture response
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+  /api/jobs/{job_id}:
+    get:
+      operationId: JobGet
+      summary: Scripted JobGet fixture
+      x-mockingbird:
+        supported: true
+        parity:
+          enabled: false
+          reason: Scripted fixture only (best guess, not oracle-verified).
+          safe: true
+      parameters:
+        - in: path
+          name: job_id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Synthetic fixture response
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+    patch:
+      operationId: JobUpdate
+      summary: Scripted JobUpdate fixture
+      x-mockingbird:
+        supported: true
+        parity:
+          enabled: false
+          reason: Scripted fixture only (best guess, not oracle-verified).
+          safe: false
+      parameters:
+        - in: path
+          name: job_id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        "200":
+          description: Synthetic fixture response
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+    delete:
+      operationId: JobDelete
+      summary: Scripted JobDelete fixture
+      x-mockingbird:
+        supported: true
+        parity:
+          enabled: false
+          reason: Scripted fixture only (best guess, not oracle-verified).
+          safe: false
+      parameters:
+        - in: path
+          name: job_id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Synthetic fixture response
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+  /api/jobs/{job_id}/pause:
+    post:
+      operationId: JobPause
+      summary: Scripted JobPause fixture
+      x-mockingbird:
+        supported: true
+        parity:
+          enabled: false
+          reason: Scripted fixture only (best guess, not oracle-verified).
+          safe: false
+      parameters:
+        - in: path
+          name: job_id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Synthetic fixture response
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+  /api/jobs/{job_id}/resume:
+    post:
+      operationId: JobResume
+      summary: Scripted JobResume fixture
+      x-mockingbird:
+        supported: true
+        parity:
+          enabled: false
+          reason: Scripted fixture only (best guess, not oracle-verified).
+          safe: false
+      parameters:
+        - in: path
+          name: job_id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Synthetic fixture response
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+  /api/jobs/{job_id}/run:
+    post:
+      operationId: JobRun
+      summary: Scripted JobRun fixture
+      x-mockingbird:
+        supported: true
+        parity:
+          enabled: false
+          reason: Scripted fixture only (best guess, not oracle-verified).
+          safe: false
+      parameters:
+        - in: path
+          name: job_id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Synthetic fixture response
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
 components:
   schemas:
     HermesError:
@@ -291,7 +651,7 @@ components:
           type: string
         status:
           type: string
-          enum: [queued, running, waiting_for_approval, stopping, completed, failed, cancelled, interrupted]
+          enum: [queued, running, waiting_for_approval, stopping, completed, failed, cancelled, interrupted, unknown]
         created_at:
           type: number
         updated_at:
@@ -302,10 +662,24 @@ components:
           type: string
         output:
           type: string
+        partial: { type: boolean }
+        turn_exit_reason: { type: string }
+        runtime:
+          type: object
+          properties:
+            model: { type: string }
+            provider: { type: string }
+            requested:
+              type: object
+              properties:
+                model: { type: string }
         error:
           type: string
         pending_steer:
           type: string
+        execution_generation: { type: integer }
+        admission_id: { type: string }
+        pending_controls: { type: array, items: { type: object } }
         approval:
           type: object
           additionalProperties: true
@@ -322,6 +696,13 @@ components:
             total_tokens:
               type: integer
               minimum: 0
+            cache_read_tokens: { type: integer, minimum: 0 }
+            cache_write_tokens: { type: integer, minimum: 0 }
+            model: { type: string }
+            cost_source: { type: string }
+            cost_status: { type: string }
+            estimated_cost_usd: { type: number, minimum: 0 }
+            actual_cost_usd: { type: number, minimum: 0 }
     MockError:
       type: object
       required: [error]

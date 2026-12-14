@@ -158,3 +158,76 @@ test("SDK deserializes access, payload and rate-limit errors without retry sleep
     await close()
   }
 })
+
+test("private SDK reads and conditional writes stay in the authenticated store", async () => {
+  const { server, close } = await setup({
+    privateStores: ["fixture"],
+    tokens: { [DEFAULT_TOKEN]: "fixture", vercel_blob_rw_other_fixture: "other" },
+    fixtures: [{ storeId: "other", pathname: "record.json", bytes: "public" }],
+  })
+  const opts = { ...options, access: "private" } as const
+  const read = async () => {
+    // Bun's built-in undici shim lacks dispatchers. Run the published Node SDK under Node.
+    const child = Bun.spawn(
+      [
+        "node",
+        "--input-type=module",
+        "-e",
+        `
+      import {createRequire} from "node:module"
+      import {get} from "@vercel/blob"
+      const {getGlobalDispatcher,setGlobalDispatcher}=createRequire(import.meta.resolve("@vercel/blob"))("undici")
+      const local=getGlobalDispatcher()
+      setGlobalDispatcher({dispatch(options,handler){
+        const url=new URL(options.path,options.origin)
+        if(url.origin!=="https://fixture.private.blob.vercel-storage.com"||url.searchParams.get("cache")!=="0") throw Error("Unexpected SDK read")
+        const query=new URLSearchParams({storeId:"fixture",pathname:decodeURIComponent(url.pathname.slice(1))})
+        return local.dispatch({...options,origin:process.argv[1],path:"/__admin/blobs/private?"+query},handler)
+      }})
+      const result=await get("record.json",{access:"private",useCache:false,token:process.argv[2]})
+      console.log(JSON.stringify({text:await new Response(result.stream).text(),etag:result.blob.etag}))
+      await local.close()
+    `,
+        server.url,
+        DEFAULT_TOKEN,
+      ],
+      { cwd: import.meta.dir, stdout: "pipe", stderr: "pipe" },
+    )
+    const [exit, out, err] = await Promise.all([
+      child.exited,
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+    ])
+    if (exit) throw new Error(err)
+    return JSON.parse(out)
+  }
+  try {
+    const initial = await put("record.json", "{}", opts)
+    expect((await fetch(initial.url)).status).toBe(403)
+    expect(
+      (
+        await fetch(initial.downloadUrl, {
+          headers: { authorization: "Bearer vercel_blob_rw_other_fixture" },
+        })
+      ).status,
+    ).toBe(403)
+    expect((await fetch(initial.url, { method: "HEAD" })).status).toBe(403)
+    expect(
+      await (
+        await fetch(initial.url, { headers: { authorization: `Bearer ${DEFAULT_TOKEN}` } })
+      ).text(),
+    ).toBe("{}")
+    const first = await read(),
+      second = await read()
+    expect(first).toEqual({ text: "{}", etag: initial.etag })
+    const winner = await put("record.json", "winner", { ...opts, ifMatch: first.etag })
+    await expect(
+      put("record.json", "lost", { ...opts, ifMatch: second.etag }),
+    ).rejects.toBeInstanceOf(BlobPreconditionFailedError)
+    expect(await read()).toEqual({ text: "winner", etag: winner.etag })
+    const other = await head("record.json", { token: "vercel_blob_rw_other_fixture" })
+    expect(await (await server.runtime.fetch(new Request(other.url))).text()).toBe("public")
+  } finally {
+    await close()
+  }
+})
