@@ -7,8 +7,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
     "test": "bun test ./test/local.test.ts",
-    "smoke": "bun test/live.ts",
-    "deploy": "bun check-plan.ts && wrangler deploy"
+    "smoke": "bun test/live.ts"
   },
   "dependencies": {
     "@crvouga/mockingbird-fleet": "workspace:*",

@@ -58,6 +58,7 @@ export async function runDocsHealth() {
   const base = IDENTITY.docs
   const routes = [
     "/",
+    "/fleet",
     "/services",
     "/docs/development",
     "/docs/development.md",
@@ -91,6 +92,18 @@ export async function runDocsHealth() {
     )),
   )
   items.push(
+    await inspect("hosted-fleets", async () => {
+      const url = "https://fleet.mockingbird.codes/healthz"
+      const response = await request(url)
+      const ok =
+        response.status === 200 && ((await response.json()) as { ok?: boolean }).ok === true
+      return {
+        id: "hosted-fleets",
+        url,
+        status: ok ? "ok" : "fail",
+        message: ok ? "Both fleet Durable Objects responded." : "Fleet health check failed.",
+      }
+    }),
     await inspect("catalog", async () => {
       const response = await request(`${base}/catalog.json`)
       if (!response.ok) throw new Error(`Catalog HTTP ${response.status}`)

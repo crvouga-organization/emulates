@@ -7,16 +7,32 @@ import { chromium } from "@playwright/test"
 import { FLEETS_API, type HostedFleet } from "../src/lib/hosted-fleet.ts"
 import { startStaticDocsServer } from "./static-server.ts"
 
+// Route the production hostnames to two local Wrangler listeners, each with
+// its own --local-upstream. Keep real browser CORS, TLS and clipboard behavior.
+const localWorker = process.env.LOCAL_FLEET === "1"
 const live = process.env.LIVE_FLEET === "1"
 
 test("create a fleet, copy its service URLs, then delete it", async () => {
-  const browser = await chromium.launch()
-  const server = live ? undefined : startStaticDocsServer()
+  if (live && localWorker) throw new Error("Choose one fleet target")
+  const browser = await chromium.launch(
+    localWorker
+      ? {
+          args: [
+            "--host-resolver-rules=MAP mockingbird.codes 127.0.0.1:18781, MAP fleet.mockingbird.codes 127.0.0.1:18782",
+            "--no-proxy-server",
+          ],
+        }
+      : {},
+  )
+  const server = live || localWorker ? undefined : startStaticDocsServer()
   const origin = server?.origin ?? "https://mockingbird.codes"
   let created: HostedFleet | undefined
   let deleted = false
   try {
-    const page = await browser.newPage({ permissions: ["clipboard-read", "clipboard-write"] })
+    const page = await browser.newPage({
+      ignoreHTTPSErrors: localWorker,
+      permissions: ["clipboard-read", "clipboard-write"],
+    })
     if (server) {
       await page.route(`${FLEETS_API}**`, async (route) => {
         const request = route.request()

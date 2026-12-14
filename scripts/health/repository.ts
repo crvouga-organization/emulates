@@ -47,22 +47,28 @@ export async function runRepositoryHealth() {
   const wrangler = JSON.parse(readFileSync(join(root, "sites/docs/wrangler.jsonc"), "utf8")) as {
     name?: string
     main?: string
-    assets?: { directory?: string }
-    durable_objects?: unknown
+    assets?: { directory?: string; binding?: string; run_worker_first?: boolean }
+    durable_objects?: { bindings?: Array<{ name: string; class_name: string }> }
     routes?: Array<{ pattern?: string; custom_domain?: boolean }>
   }
-  const staticWorker =
-    wrangler.name === "mockingbird" &&
-    wrangler.main === undefined &&
-    wrangler.durable_objects === undefined &&
-    wrangler.assets?.directory === "./dist" &&
-    Boolean(
-      wrangler.routes?.some(
-        (route) => route.pattern === "mockingbird.codes" && route.custom_domain === true,
-      ),
-    )
   const publishing =
-    staticWorker &&
+    wrangler.name === "mockingbird" &&
+    wrangler.main === "../fleet/dist/index.js" &&
+    wrangler.assets?.directory === "./dist" &&
+    wrangler.assets.binding === "ASSETS" &&
+    wrangler.assets.run_worker_first === true &&
+    ["mockingbird.codes", "www.mockingbird.codes", "fleet.mockingbird.codes"].every((host) =>
+      wrangler.routes?.some((route) => route.pattern === host && route.custom_domain === true),
+    ) &&
+    [
+      ["FLEETS", "Fleet"],
+      ["BUDGET", "Budget"],
+    ].every(([name, cls]) =>
+      wrangler.durable_objects?.bindings?.some(
+        (binding) => binding.name === name && binding.class_name === cls,
+      ),
+    ) &&
+    publishSource.includes("bun run --cwd sites/fleet smoke") &&
     publishSource.includes("CLOUDFLARE_API_TOKEN") &&
     publishSource.includes("CLOUDFLARE_ACCOUNT_ID") &&
     publishSource.includes("bun run docs:build") &&
@@ -71,8 +77,8 @@ export async function runRepositoryHealth() {
     id: "docs-publish-contract",
     status: publishing ? "ok" : "fail",
     message: publishing
-      ? "Docs deploy builds static assets and publishes directly to Cloudflare Workers Static Assets (mockingbird.codes)."
-      : "Docs publish workflow or sites/docs/wrangler.jsonc differs from the self-contained static Cloudflare contract.",
+      ? "The mockingbird Worker serves docs and hosts both fleet Durable Objects."
+      : "Docs publish workflow or sites/docs/wrangler.jsonc differs from the shared Cloudflare Worker configuration.",
     remedy: "Check .github/workflows/publish.yml and sites/docs/wrangler.jsonc.",
   })
   for (const pkg of discoverPackages().filter((entry) => entry.isPublic)) {

@@ -18,6 +18,10 @@ export class Budget {
   }
 
   fetch(request: Request) {
+    if (new URL(request.url).pathname === "/healthz") {
+      this.sql.exec("SELECT 1 FROM quota LIMIT 1").toArray()
+      return new Response(null, { status: 204 })
+    }
     const now = Date.now()
     const day = Math.floor(now / DAY)
     const hour = Math.floor(now / HOUR)

@@ -261,12 +261,12 @@ ordering example's browser dependencies are optimized before its first launch. T
 boundary, keep the dev server running, run `bun run docs:build`, then reload
 `/examples/medical-testing` and open the Example, Notifications and Emulators tabs.
 
-The docs site (`sites/docs`) is a pure static Astro site deployed directly to Cloudflare Workers
-Static Assets ([`sites/docs/wrangler.jsonc`](../sites/docs/wrangler.jsonc)) at
-`https://mockingbird.codes`. It ships static files only — no Worker compute script, no Durable
-Object, and no database. On every push to `main`,
+The [mockingbird Worker](../sites/docs/wrangler.jsonc) serves static Astro assets at
+`https://mockingbird.codes` and [hosted fleets](../sites/fleet/README.md) at
+`https://fleet.mockingbird.codes` through two SQLite Durable Object classes.
+On every push to `main`,
 [`.github/workflows/publish.yml`](../.github/workflows/publish.yml) builds the site (`bun run docs:build`,
-including `/storybook/`) and deploys `sites/docs/dist` with Wrangler using the repository's
+including `/storybook/`) and deploys `sites/docs/dist` and `sites/fleet/dist` with Wrangler using the repository's
 `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets. `www.mockingbird.codes` is routed to
 the same Worker, and a zone-level Cloudflare Single Redirect rule (`www_to_apex`, outside this
 repository) answers it with a 301 to the same path on `https://mockingbird.codes`, so search

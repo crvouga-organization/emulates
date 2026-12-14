@@ -38,6 +38,7 @@ export default {
     const incoming = new Request("${api}" + url.pathname + url.search, request)
     incoming.headers.set("cf-connecting-ip", request.headers.get("x-test-source"))
     incoming.headers.delete("x-test-source")
+    if (request.headers.has("x-test-no-fleets")) return worker.fetch(incoming, {BUDGET:env.BUDGET}, ctx)
     return worker.fetch(incoming, env, ctx)
   }
 }
@@ -99,6 +100,16 @@ test("deployment requires two existing usage blocks within budget", () => {
   expect(() => verify(workers, { ...objects, threshold_cents: 1501 })).toThrow()
   expect(() => verify(workers, { ...objects, threshold_cents: "500" })).toThrow()
   expect(() => verifyLimits({ success: false, result: [workers, objects] })).toThrow()
+})
+
+test("health checks both bindings without spending admission quota", async () => {
+  const health = new URL("/healthz", api).href
+  expect((await send(health, { headers: { "x-test-no-fleets": "1" } })).status).toBe(503)
+  const response = await send(health)
+  expect(response.status).toBe(200)
+  expect(response.headers.get("cache-control")).toContain("no-store")
+  const budget = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name: "global" })
+  expect(await budget.exec("SELECT * FROM quota")).toHaveLength(0)
 })
 
 test("real Stripe SDK, two fleets, parallel namespaces and cross-service reset across eviction", async () => {

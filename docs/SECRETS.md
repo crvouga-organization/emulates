@@ -220,7 +220,7 @@ what `main` already built and tested. No token, no server.
 | --- | --- | --- |
 | npm Trusted Publisher (OIDC) | each package on npm | CI publish (attached by the local seed) |
 | `GITHUB_TOKEN` | built into GitHub Actions | automatic |
-| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | repo secrets | static docs deployment to Cloudflare Workers Static Assets (`mockingbird.codes`) |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | repo secrets | shared docs and fleet Worker deployment, including Billing Read for the spending policy check |
 | `<SERVICE>_*` sandbox keys | repo secrets (+ optionally your `.env.local`) | live parity only |
 | `CLAUDE_CODE_OAUTH_TOKEN` | your `.env.local` (never a repo secret) | `bun github:resolve-issues`: your Claude subscription |
 | Resolve issues GitHub App | its public client id in `.github/resolve-issues-app.json`; no private key or client secret is kept | `bun github:resolve-issues`: mints a token per run for this repo only (`setup` creates it) |
