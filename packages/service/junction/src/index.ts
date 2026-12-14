@@ -678,10 +678,12 @@ export class JunctionAPI implements FetchAPI {
   }
 
   order(id: string): OrderRecord | undefined {
+    this.state.applyDueShipments(this.now())
     return this.state.orders.get(id)
   }
 
   orders(): OrderRecord[] {
+    this.state.applyDueShipments(this.now())
     return this.state.orders.list({ order: "oldest" }).map((entry) => entry.value)
   }
 
@@ -739,6 +741,7 @@ export class JunctionAPI implements FetchAPI {
     status: string,
     options: { now: () => number; flags?: Record<string, unknown> | null },
   ): OrderRecord | undefined {
+    this.state.applyDueShipments(options.now())
     const order = this.state.orders.get(id)
     if (!order) return undefined
     forceOrderStatus(this.state, order, status, options.flags ?? null, { now: options.now })
@@ -827,10 +830,12 @@ export class JunctionAPI implements FetchAPI {
   }
 
   webhookEvents(): JunctionWebhookEvent[] {
+    this.state.applyDueShipments(this.now())
     return this.state.webhookEventsInOrder()
   }
 
   webhookDeliveryAttempts() {
+    this.state.applyDueShipments(this.now())
     return this.state.webhookDeliveryAttemptsInOrder()
   }
 }

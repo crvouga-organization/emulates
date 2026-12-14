@@ -8,6 +8,7 @@ info:
     Create user: https://docs.junction.com/api-reference/user/create-user
     Get user: https://docs.junction.com/api-reference/user/get-user
     Delete user: https://docs.junction.com/api-reference/user/delete-user
+    Undo user deletion: https://docs.junction.com/api-reference/user/undo-delete-user
     Resolve user: https://docs.junction.com/api-reference/user/resolve-user
     Update user: https://docs.junction.com/api-reference/user/patch-user
     Get users: https://docs.junction.com/api-reference/user/get-users
@@ -197,6 +198,43 @@ paths:
             text/plain:
               schema:
                 type: string
+  /v2/user/undo_delete:
+    post:
+      operationId: undo_user_delete_v2_user_undo_delete_post
+      x-mockingbird:
+        supported: true
+        parity:
+          enabled: false
+          reason: "The seven-day grace period and client ID reuse rules follow the v2 reference. Error details and the expiry boundary have not been checked live."
+      parameters:
+        - name: user_id
+          in: query
+          description: User ID to recover. Mutually exclusive with client_user_id.
+          schema:
+            type: string
+            format: uuid
+        - name: client_user_id
+          in: query
+          description: Client user ID to recover. Mutually exclusive with user_id.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserSuccessResponse"
+        "404":
+          description: No recoverable deletion
+        "409":
+          description: Client user ID already in use
+        "422":
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HTTPValidationError"
   /v2/user/{user_id}:
     parameters:
       - name: user_id
@@ -1865,13 +1903,49 @@ paths:
       parameters:
         - name: user_id
           in: query
-          required: true
+          required: false
           schema:
             type: string
             format: uuid
             x-mockingbird-resource-ref:
               type: user
               missing: "00000000-0000-4000-8000-000000000000"
+        - name: order_ids
+          in: query
+          schema: { type: array, items: { type: string, format: uuid } }
+        - name: status
+          in: query
+          schema: { type: array, items: { $ref: "#/components/schemas/OrderLowLevelStatus" } }
+        - name: order_type
+          in: query
+          schema: { type: array, items: { $ref: "#/components/schemas/LabTestCollectionMethod" } }
+        - name: order_key
+          in: query
+          schema: { type: string, enum: [created_at, last_status, patient_name] }
+        - name: order_direction
+          in: query
+          schema: { type: string, enum: [asc, desc] }
+        - name: search_input
+          in: query
+          schema: { type: string }
+        - name: patient_name
+          in: query
+          schema: { type: string }
+        - name: shipping_recipient_name
+          in: query
+          schema: { type: string }
+        - name: start_date
+          in: query
+          schema: { anyOf: [{ type: string, format: date }, { type: string, format: date-time }] }
+        - name: end_date
+          in: query
+          schema: { anyOf: [{ type: string, format: date }, { type: string, format: date-time }] }
+        - name: updated_start_date
+          in: query
+          schema: { anyOf: [{ type: string, format: date }, { type: string, format: date-time }] }
+        - name: updated_end_date
+          in: query
+          schema: { anyOf: [{ type: string, format: date }, { type: string, format: date-time }] }
         - name: page
           in: query
           required: false

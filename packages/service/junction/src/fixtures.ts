@@ -11,7 +11,15 @@ import { resolveTransition } from "./admin.js"
 import { missing } from "./not-found.js"
 import { buildOrderRecord, persistOrderRecord } from "./orders.js"
 import { forceOrderStatus } from "./scheduling.js"
-import type { JunctionState, OrderRecord, ResultFixture, UserRecord } from "./state.js"
+import {
+  deterministicUuid,
+  type JunctionState,
+  type OrderRecord,
+  type PendingShipment,
+  type ResultFixture,
+  type Shipment,
+  type UserRecord,
+} from "./state.js"
 
 /** How requests referring to a user the namespace does not hold are answered. */
 export type IdentityMode = "strict" | "adopt-users"
@@ -50,6 +58,10 @@ export type OrderFixture = {
   clinical_notes?: string | null
   /** ISO-8601. Default: the mock clock's now. */
   created_at?: string
+  /** Testkit only. A shipment is absent until seeded or its first update is due. */
+  shipment?: Partial<Shipment> | null
+  /** Patches at increasing millisecond offsets from insertion on the namespace clock. */
+  shipment_updates?: readonly { after_ms: number; shipment: Partial<Shipment> }[]
   /** Results served for the order, as `PUT /__admin/results/{id}` takes them. */
   result_fixture?: Omit<ResultFixture, "name"> & { name?: string }
 }
@@ -170,6 +182,9 @@ export const insertUsers = (
 /** Remove a user outright: unlike `DELETE /v2/user/{id}` it leaves no deletion tombstone. */
 export const hardDeleteUser = (state: JunctionState, userId: string): boolean => {
   const user = state.users.get(userId)
+  const clientId = state.deletedUsers.get(userId)?.client_user_id
+  if (clientId !== undefined && state.pendingDeletions.get(clientId)?.user.user_id === userId)
+    state.pendingDeletions.delete(clientId)
   const tombstoned = state.deletedUsers.delete(userId)
   if (!user) return tombstoned
   state.users.delete(userId)
@@ -179,12 +194,75 @@ export const hardDeleteUser = (state: JunctionState, userId: string): boolean =>
 }
 
 type PreparedOrder = {
+  shipments: PendingShipment[]
   input: OrderFixture
   order: OrderRecord
   labTest: NonNullable<ReturnType<JunctionState["labTestById"]>>
   details: Record<string, unknown>
   address: Record<string, unknown>
   status: string | undefined
+}
+
+const prepareShipments = (
+  input: OrderFixture,
+  order: OrderRecord,
+  now: () => number,
+): PendingShipment[] => {
+  if (input.shipment == null && input.shipment_updates === undefined) return []
+  if (order.details.type !== "testkit")
+    throw new FixtureError(400, "shipment requires a testkit order")
+  if (input.shipment_updates !== undefined && !Array.isArray(input.shipment_updates))
+    throw new FixtureError(400, "shipment_updates must be an array")
+  let shipment: Shipment | undefined
+  const patch = (value: unknown): Shipment => {
+    if (!isRecord(value)) throw new FixtureError(400, "shipment must be an object")
+    const next = shipment
+      ? { ...shipment }
+      : {
+          id: deterministicUuid(`junction:shipment:${order.id}`),
+          outbound_courier: null,
+          outbound_tracking_number: null,
+          outbound_tracking_url: null,
+          inbound_courier: null,
+          inbound_tracking_number: null,
+          inbound_tracking_url: null,
+          notes: null,
+        }
+    for (const [key, field] of Object.entries(value)) {
+      if (key === "id") {
+        if (typeof field !== "string" || !isUuid(field) || (shipment && field !== shipment.id))
+          throw new FixtureError(400, "shipment.id must be a stable UUID")
+        next.id = field
+      } else if (!Object.hasOwn(next, key) || (field !== null && typeof field !== "string")) {
+        throw new FixtureError(400, `invalid shipment.${key}`)
+      } else {
+        next[key as Exclude<keyof Shipment, "id">] = field
+      }
+    }
+    shipment = next
+    return next
+  }
+  if (input.shipment != null) {
+    const data = order.details.data as Record<string, unknown>
+    data.shipment = patch(input.shipment)
+  }
+  const start = now()
+  let previous = 0
+  return (input.shipment_updates ?? []).map((step) => {
+    if (
+      !isRecord(step) ||
+      typeof step.after_ms !== "number" ||
+      !Number.isSafeInteger(step.after_ms) ||
+      step.after_ms <= previous ||
+      !Number.isFinite(new Date(start + step.after_ms).getTime())
+    )
+      throw new FixtureError(
+        400,
+        "shipment_updates need increasing positive integer after_ms offsets",
+      )
+    previous = step.after_ms
+    return { order_id: order.id, due_at: start + step.after_ms, shipment: patch(step.shipment) }
+  })
 }
 
 /**
@@ -252,11 +330,14 @@ export const insertOrders = (
       },
       createdMs === undefined ? now : () => createdMs,
     )
-    prepared.push({ input, order, labTest, details, address, status })
+    const shipments = prepareShipments(input, order, now)
+    prepared.push({ input, order, labTest, details, address, status, shipments })
   }
   const run = () => {
-    for (const { input, order, labTest, details, address, status } of prepared) {
+    for (const { input, order, labTest, details, address, status, shipments } of prepared) {
       persistOrderRecord(state, order, labTest, details, address)
+      for (const step of shipments)
+        state.pendingShipments.insert(`${order.id}:${step.due_at}`, step)
       state.orderLabAccounts.insert(order.id, { lab_account_id: input.lab_account_id ?? null })
       state.publishOrderWebhook(order, "labtest.order.created", now())
       if (status !== undefined) {
