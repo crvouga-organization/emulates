@@ -223,7 +223,9 @@ The relay still enforces 60 seconds idle and 15 minutes total. Direct WebSocket
 clients are also checked on input and admission. Close unused pools, commit or
 roll back promptly and check commit outcomes before retrying writes.
 
-The default aggregate allowance is 96 fleet-hours per day, equivalent to four
+The 45-day profile allows 22.4 active TCP fleet-hours per UTC day at full
+allowance (16 shards × 5,040 seconds). Idle retention is independent of this
+daily budget. The seven-day profile allows 96 fleet-hours per day, equivalent to four
 continuously active Fleet objects. It supports bursts, not thousands of continuously
 busy databases. At 0.128 GB per active object, spending the entire allowance for
 30 days models 1,327,104 GB-s. With 400,000 included GB-s and rounding to whole
@@ -255,7 +257,7 @@ per session. It is an illustration, not a throughput or cost guarantee.
 Review actual billed GB-s, requests, CPU, row writes, stored bytes and transfer
 each month. At 30 days the 400,000 included GB-s cover about 29 active hours
 per day across the entire account. Target 20 or fewer for TCP to leave headroom.
-The 96-hour guardrail permits bursts beyond that target. Revisit it only after
+The 22.4-hour guardrail permits bursts beyond that target. Revisit it only after
 measuring the share spent on pinned sessions and the donations available.
 
 ### Light project capacity

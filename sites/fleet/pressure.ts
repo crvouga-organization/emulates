@@ -1,7 +1,7 @@
 import { createHash, createHmac } from "node:crypto"
 import { verifyLimits } from "./limits.js"
 import { payouts, reconcile } from "./sponsors.js"
-import { report, totals } from "./src/report.js"
+import { billingStatus, report, totals } from "./src/report.js"
 
 type Policy = {
   id: string
@@ -41,6 +41,31 @@ function measurement(policy: Policy, now: number) {
   return { balance, status: state.status }
 }
 
+function reason(policy: Policy, now: number) {
+  if (measurement(policy, now)) return "available"
+  if (!policy.current_state) return "missing_state"
+  const { status } = policy.current_state
+  return status === "no_current_period" || status === "unavailable" ? status : "invalid_measurement"
+}
+
+export function outage(policies: Policy[], ceiling: number, fixed: number, checked: number) {
+  const state = (product: string) =>
+    policies
+      .filter((p) => p.product_id === product)
+      .map((p) => reason(p, checked))
+      .find((value) => value !== "available") ?? "available"
+  return billingStatus(
+    {
+      checked,
+      fixed,
+      ceiling,
+      workers: state("workers"),
+      durable_objects: state("durable_objects"),
+    },
+    checked,
+  )
+}
+
 // List can omit current_state. Retry only the affected blocks on the detail
 // endpoint and never mix a changed policy with the previous configuration.
 export async function readPolicies(
@@ -67,14 +92,8 @@ export async function readPolicies(
       )
         throw Error("Cloudflare spend policy changed during refresh")
       if (!measurement(next, now)) {
-        const status = next.current_state?.status
-        const reason = !next.current_state
-          ? "missing state"
-          : status === "no_current_period" || status === "unavailable"
-            ? status
-            : "invalid balance or period"
         warn(
-          `::warning::Cloudflare ${policy.product_id} billing: ${reason}. Keeping previous allowances.`,
+          `::warning::Cloudflare ${policy.product_id} billing: ${reason(next, now)}. Keeping previous allowances.`,
         )
       }
       return next
@@ -163,12 +182,10 @@ if (import.meta.main) {
       if (!response.ok) throw Error(`Cloudflare spend policy read failed (HTTP ${response.status})`)
       return response.json()
     })
-    const snapshot = calculate(
-      policies,
-      Number(process.env.FLEET_BUDGET_CENTS || 2500),
-      Number(process.env.FLEET_FIXED_CENTS || 900),
-      process.env,
-    )
+    const ceiling = Number(process.env.FLEET_BUDGET_CENTS || 2500)
+    const fixed = Number(process.env.FLEET_FIXED_CENTS || 900)
+    const now = Date.now()
+    const snapshot = calculate(policies, ceiling, fixed, process.env, now)
     if (check) {
       if (snapshot) console.log("[PASS] Both Cloudflare balances are available.")
       const buckets = await fetch(
@@ -185,12 +202,18 @@ if (import.meta.main) {
         console.warn(
           `::warning::R2 bucket list HTTP ${buckets.status}. Check R2 enablement and Workers R2 Storage Edit.`,
         )
-    } else if (snapshot) {
+    } else {
+      const body = snapshot
+        ? { ...snapshot, support }
+        : outage(policies.result, ceiling, fixed, now)
       const update = await fetch("https://fleet.mockingbird.codes/v1/allowance", {
         ...options(),
         method: "POST",
-        body: JSON.stringify({ ...snapshot, support }),
-        headers: { authorization: `Bearer ${capability}`, "x-allowance": String(snapshot.percent) },
+        body: JSON.stringify(body),
+        headers: {
+          authorization: `Bearer ${capability}`,
+          "x-allowance": String(snapshot?.percent ?? "unavailable"),
+        },
       })
       if (update.status !== 204) throw Error("Fleet allowance update failed")
     }

@@ -23,10 +23,38 @@ export function totals(value: unknown, now: number): Totals {
   if (!data.asOf || data.asOf > now) throw Error("Invalid reporting time")
   return month(data.asOf) === month(now) ? data : {}
 }
-export function report(input: Record<string, unknown>, now = Date.now()) {
-  const updated = amount(input.updated)
+function refreshTime(value: unknown, now: number) {
+  const updated = amount(value)
   if (updated > now + 60000 || updated < now - 900000 || month(updated) !== month(now))
     throw Error("Stale refresh")
+  return updated
+}
+
+// A provider outage has its own clock. It cannot refresh a spend estimate
+// or change admissions. Only allow known reasons through to the public API.
+export function billingStatus(input: Record<string, unknown>, now = Date.now()) {
+  function status(value: unknown) {
+    if (
+      value === "available" ||
+      value === "no_current_period" ||
+      value === "unavailable" ||
+      value === "missing_state" ||
+      value === "invalid_measurement"
+    )
+      return value
+    throw Error("Invalid billing status")
+  }
+  return {
+    checked: refreshTime(input.checked, now),
+    workers: status(input.workers),
+    durable_objects: status(input.durable_objects),
+    fixed: amount(input.fixed),
+    ceiling: amount(input.ceiling),
+  }
+}
+
+export function report(input: Record<string, unknown>, now = Date.now()) {
+  const updated = refreshTime(input.updated, now)
   const verified =
     input.verified && Object.keys(input.verified).length ? totals(input.verified, now) : {}
   const ceiling = amount(input.ceiling)

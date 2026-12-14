@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useState } from "react"
 
 type Snapshot = {
+  billing?: {
+    checked: number
+    workers: string
+    durable_objects: string
+    fixed: number
+    ceiling: number
+  }
+  tcpSeconds?: number
   durationPerDay?: number
   dailyCents?: number
   projected?: number
@@ -75,6 +83,7 @@ export function Funding() {
   const v = data?.verified
   const reserve = v?.reserve
   const support = data?.support
+  const billing = data?.billing
   const stale =
     data?.updated &&
     (Date.now() - data.updated > 26 * 3600000 ||
@@ -116,8 +125,23 @@ export function Funding() {
             <p>
               About {data.httpRemaining.toLocaleString("en-US")} of{" "}
               {data.httpLimit.toLocaleString("en-US")} HTTP calls left today. Daily TCP limit of{" "}
-              {data.tcpLimit.toLocaleString("en-US")} upgrades. Sampled {stamp(data.sampled)}.
+              {data.tcpLimit.toLocaleString("en-US")} upgrades
+              {data.tcpSeconds !== undefined
+                ? ` and ${(data.tcpSeconds / 3600).toFixed(1)} active fleet-hours`
+                : ""}
+              . Sampled {stamp(data.sampled)}.
             </p>
+            {billing ? (
+              <p className="my-4" role="status">
+                {billing.workers === "no_current_period" &&
+                billing.durable_objects === "no_current_period"
+                  ? "Cloudflare reported no current billing period for Workers or Durable Objects."
+                  : "Cloudflare usage figures are incomplete."}{" "}
+                Checked {stamp(billing.checked)}. Monthly fixed cost estimate {money(billing.fixed)}
+                . Budget ceiling {money(billing.ceiling)}. Current metered spend is unknown.
+                {data.updated ? " Showing the last reported figures below." : ""}
+              </p>
+            ) : null}
             {data.updated ? (
               <>
                 <h3 className="mt-5 font-semibold">{stamp(data.updated).slice(0, 7)} · USD</h3>
@@ -188,7 +212,7 @@ export function Funding() {
                   <p>GitHub Sponsors estimates unavailable.</p>
                 )}
               </>
-            ) : (
+            ) : billing ? null : (
               <p>Monthly totals have not been reported.</p>
             )}
           </>

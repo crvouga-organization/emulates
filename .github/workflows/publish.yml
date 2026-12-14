@@ -154,6 +154,13 @@ jobs:
           EXERCISE_TCP: ${{ steps.gateway.outputs.enabled }}
         run: bun run --cwd sites/fleet smoke:live
 
+      - name: Verify deployed retention and daily TCP allowance
+        run: |
+          curl -fsS --max-time 15 https://fleet.mockingbird.codes/v1/transparency |
+            jq -e --argjson days "$FLEET_RETENTION_DAYS" '
+              .retentionDays == $days and
+              .tcpSeconds == (16 * (((if $days == 45 then 5040 else 21600 end) * .percent / 100) | floor))'
+
       - name: Verify fleet creation and deletion from the public site
         working-directory: sites/docs
         run: |

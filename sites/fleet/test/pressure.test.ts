@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { calculate, readPolicies } from "../pressure.js"
+import { calculate, outage, readPolicies } from "../pressure.js"
 
 const now = Date.UTC(2026, 11, 15)
 const workers = {
@@ -56,6 +56,13 @@ test("unavailable usage stays unknown and diagnostics contain no policy identifi
     (message) => warnings.push(message),
   )
   expect(calculate(doc, 2500, 900, {}, now)).toBeUndefined()
+  expect(outage(doc.result, 2500, 900, now)).toEqual({
+    checked: now,
+    workers: "available",
+    durable_objects: "no_current_period",
+    fixed: 900,
+    ceiling: 2500,
+  })
   expect(warnings.join()).toContain("durable_objects billing: no_current_period")
   expect(warnings.join()).not.toContain(objects.id)
 })
