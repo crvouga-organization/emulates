@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Mockingbird · Playwright isolation test</title>
+<style>
+  * { box-sizing: border-box }
+  body { background:#10151d; color:#f7f9fe; font:22px system-ui,sans-serif; margin:0; padding:36px 54px }
+  header,section,article div,footer,aside { display:flex; align-items:center; justify-content:space-between }
+  header { font-size:22px; color:#b7c4d6; gap:18px }
+  header strong {color:white; letter-spacing:-.8px; font-size:26px}
+  header span { margin-right:auto; border-left:1px solid #4b5566; padding-left:18px }
+  #stage {color:#92bbff; font:600 19px monospace}
+  h1 {font-size:43px; letter-spacing:-1.3px; line-height:1.15; margin:23px 0 10px}
+  #detail {color:#bbc9de; margin:0 0 25px; font-size:23px}
+  section { gap:24px }
+  article {width:50%; background:#1b2431; border:1px solid #364458; border-radius:16px; padding:0 25px 8px }
+  aside { height:69px; font-weight:650; font-size:25px }
+  small { font:20px monospace; color:#a7c7ff }
+  article div { height:54px; border-top:1px solid #344154; color:#becada; font-size:20px }
+  b { color:white; font:600 21px monospace }
+  article div.changed { animation:flash 1.1s ease-out }
+  body:has(#result[data-status="FAIL"]) article:first-child b {color:#ffacb3}
+  body:has(#result[data-status="PASS"]) article:first-child b {color:#72ecbe}
+  @keyframes flash { from {background:#34527e} to {background:transparent} }
+  #result {display:flex; align-items:center; margin-top:24px; border-radius:12px; background:#182c47; color:#a9ceff; height:76px; padding:0 24px; gap:22px }
+  #result strong { font-size:19px; letter-spacing:1px }
+  code {font-size:22px; white-space:pre}
+  #result[data-status="FAIL"] { background:#421f2a; color:#ffacb3 }
+  #result[data-status="PASS"] { background:#0c382e; color:#72ecbe }
+  footer { margin-top:22px; color:#b4c2d6; font-size:19px }
+  footer span { font:18px monospace }
+</style>
+<header><strong>Mockingbird</strong><span>Playwright · checkout isolation</span><div id="stage"></div></header>
+<h1>Checkout isolation test</h1>
+<p id="detail"></p>
+<section></section>
+<div id="result"><strong></strong><code></code></div>
+<footer>Live checkout state from two browser sessions<span>bun scripts/awareness/examples/verify.ts</span></footer>
+<script>
+  const section = document.querySelector("section")
+  for (const name of ["A","B"]) {
+    const card = document.createElement("article")
+    card.innerHTML = "<aside>Test " + name + "<small></small></aside>"
+    for (const row of ["Postgres · orders", "Redis · stock", "Stripe · payment", "Resend · inbox", "Latest receipt"]) {
+      const field = document.createElement("div")
+      field.textContent = row
+      field.append(document.createElement("b"))
+      card.append(field)
+    }
+    section.append(card)
+  }
+  window.addEventListener("snapshot", ({detail: {stage, title, detail, status, line, workers}}) => {
+    document.querySelector("#stage").textContent = stage
+    document.querySelector("h1").textContent = title
+    document.querySelector("#detail").textContent = detail
+    document.querySelector("#result").dataset.status = status
+    document.querySelector("#result strong").textContent = status
+    document.querySelector("code").textContent = line
+    workers.forEach(({host, values},i) => {
+      const card = section.children[i]
+      card.querySelector("small").textContent = host
+      card.querySelectorAll("b").forEach((field,j) => {
+        const next = values[j] || "—"
+        const row = field.parentNode
+        row.classList.remove("changed")
+        if (field.textContent && field.textContent !== next) {
+          void row.offsetWidth
+          row.classList.add("changed")
+        }
+        field.textContent = next
+      })
+    })
+  })
+</script>
+</html>

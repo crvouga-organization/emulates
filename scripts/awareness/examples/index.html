@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mockingbird · Local checkout</title>
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; background: #f4f7fc; color: #142344; font: 17px/1.5 system-ui, sans-serif; }
+      main { max-width: 1020px; margin: 6vh auto; padding: 24px; }
+      header, .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+      header { color: #204cc8; font-weight: 650; }
+      header span { color: #146354; font-size: 14px; padding: 5px 12px; border-radius: 20px; background: #dbf6ec; }
+      h1 { margin: 40px 0 22px; font-size: clamp(32px, 4vw, 46px); line-height: 1.15; letter-spacing: -0.04em; }
+      h2 { margin: 0 0 20px; font-size: 22px; }
+      section { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+      article { padding: 30px; background: white; border: 1px solid #d5deef; border-radius: 18px; }
+      .row { padding: 12px 0; border-top: 1px solid #e6ebf3; }
+      output { color: #146354; font-weight: 600; text-align: right; }
+      button { font: inherit; background: #204cc8; color: white; border: 0; border-radius: 9px; width: 100%; padding: 12px; font-weight: 600; cursor: pointer; }
+      button:disabled { opacity: .5; cursor: default; }
+      #reset { background: #eff3fe; color: #204cc8; margin-top: 12px; }
+      p { color: #53617d; margin: 14px 0 20px; }
+      #receipt { font-weight: 500; overflow-wrap: anywhere; }
+      #caption { margin-top: 24px; color: #263c66; font-size: 20px; }
+      @media(max-width: 750px) { section { grid-template-columns: 1fr; } main { margin: 0 auto; } article { padding: 20px; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>Mockingbird <span>Local emulators</span></header>
+      <h1>End-to-end checkout</h1>
+      <section>
+        <article>
+          <h2>Demo storefront</h2>
+          <div class="row"><strong>Field notebook</strong><strong>$12.00</strong></div>
+          <p>Simulated payment and email delivery. No real card or address required.</p>
+          <button type="button" id="buy" disabled>Place test order</button>
+          <button type="button" id="reset" disabled>Reset environment</button>
+        </article>
+        <article>
+          <h2>Service state</h2>
+          <div class="row">Postgres · orders <output id="orders"></output></div>
+          <div class="row">Redis · stock <output id="stock"></output></div>
+          <div class="row">Stripe · payment <output id="payment"></output></div>
+          <div class="row">Resend · inbox <output id="emails"></output></div>
+          <p id="receipt"></p>
+        </article>
+      </section>
+      <p id="caption" role="status">Loading local services…</p>
+    </main>
+    <script>
+      const byId = (id) => document.getElementById(id)
+      async function run(action) {
+        byId("buy").disabled = byId("reset").disabled = true
+        try {
+          const response = await fetch(`/${action}`, { method: action === "state" ? "GET" : "POST" })
+          if (!response.ok) throw new Error("Request failed")
+          const state = await response.json()
+          for (const key of ["orders", "stock", "payment", "emails", "receipt"]) {
+            byId(key).textContent = state[key]
+          }
+          byId("caption").textContent = state.orders
+            ? "Payment complete. Order saved, stock updated and receipt sent locally."
+            : "All four services run in memory inside this app."
+          byId("buy").disabled = state.orders > 0
+        } catch {
+          byId("caption").textContent = "Checkout unavailable. Reset the environment to try again."
+        } finally {
+          byId("reset").disabled = false
+        }
+      }
+      byId("buy").onclick = () => run("checkout")
+      byId("reset").onclick = () => run("reset")
+      run("state")
+    </script>
+  </body>
+</html>

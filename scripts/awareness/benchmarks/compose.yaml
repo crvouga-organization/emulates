@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:18-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
+    network_mode: none
+    command: ["postgres", "-c", "listen_addresses="]
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+    tmpfs:
+      - /var/lib/postgresql:size=128m
+    volumes:
+      - type: bind
+        source: ${BENCH_SOCKET:?A private socket directory is required}
+        target: /var/run/postgresql
+    healthcheck:
+      # The entrypoint also starts a short-lived server during initdb.
+      test: ["CMD-SHELL", "grep -qx postgres /proc/1/comm && pg_isready -U postgres"]
+      interval: 250ms
+      timeout: 2s
+      retries: 100

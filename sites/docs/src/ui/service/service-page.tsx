@@ -19,6 +19,14 @@ import {
 } from "../primitives.tsx"
 import { MethodChip } from "./method.tsx"
 
+const workflowGuides: Record<string, [string, string]> = {
+  postgres: ["parallel-postgres", "Isolate PostgreSQL data across parallel test workers"],
+  stripe: ["stripe-webhooks-locally", "Test webhook delivery and retries locally"],
+  resend: ["playwright-without-docker", "Verify signup emails in Playwright"],
+  redis: ["disposable-demo", "Deploy a demo with an in-memory cache"],
+  s3: ["s3-without-aws", "Test uploads without an AWS account"],
+}
+
 const categoryLabel = (slug: string) => CATEGORIES[slug as CategorySlug]?.label ?? slug
 
 /**
@@ -38,6 +46,10 @@ export function ServiceHeader({
 }) {
   const host = new URL(s.brand.website).hostname.replace(/^www\./, "")
   const sdks = s.usage?.packages ?? []
+  const [guide, label] = workflowGuides[s.name] ?? [
+    "getting-started",
+    "Set up a local test environment",
+  ]
   return (
     <header className="flex flex-col gap-5 border-b border-separator pb-10">
       <Crumbs
@@ -122,6 +134,11 @@ export function ServiceHeader({
             )}
           </>
         ) : null}
+        {!s.scaffold && (
+          <TextLink href={`/docs/${guide}`} arrow>
+            {label}
+          </TextLink>
+        )}
       </div>
       <Card className="max-w-3xl" aria-label={`About ${s.brand.vendor}`}>
         <Card.Content className="flex flex-col gap-2 text-sm">

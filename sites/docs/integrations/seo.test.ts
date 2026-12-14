@@ -94,9 +94,7 @@ describe("titles, descriptions and headings", () => {
     expect(home?.title).toMatch(/emulators/i)
     expect(home?.title).toContain("TypeScript")
     expect(home?.title).toContain("Stripe")
-    expect(home?.h1[0]).toMatch(
-      /^Emulators for Stripe, Postgres, S3, Twilio and \d+ more services$/,
-    )
+    expect(home?.h1[0]).toBe("In-process emulators for APIs and databases")
   })
 
   test("service pages put the service first and say emulator", () => {

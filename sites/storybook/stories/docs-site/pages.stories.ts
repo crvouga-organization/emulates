@@ -14,6 +14,7 @@ export default {
     layout: "fullscreen",
     sources: [
       "sites/docs/src/pages/index.astro",
+      "sites/docs/src/pages/tour.astro",
       "sites/docs/src/pages/why.astro",
       "sites/docs/src/pages/coverage.astro",
       "sites/docs/src/pages/identity.astro",
@@ -86,11 +87,12 @@ function site(path: string, expand = true): HTMLElement {
 const at = (path: string): StoryObj => ({ render: () => site(path) })
 
 export const Home: StoryObj = at("/")
-export const CatalogSection: StoryObj = at("/#catalog")
-export const FleetsSection: StoryObj = at("/#fleets")
-export const InProcessSection: StoryObj = at("/#in-process")
-export const AdminControlsSection: StoryObj = at("/#admin-controls")
-export const NotificationsSection: StoryObj = at("/#notifications")
+export const Tour: StoryObj = at("/tour")
+export const CatalogSection: StoryObj = at("/tour#catalog")
+export const FleetsSection: StoryObj = at("/tour#fleets")
+export const InProcessSection: StoryObj = at("/tour#in-process")
+export const AdminControlsSection: StoryObj = at("/tour#admin-controls")
+export const NotificationsSection: StoryObj = at("/tour#notifications")
 export const Why: StoryObj = at("/why")
 export const Coverage: StoryObj = at("/coverage")
 /** The coverage table sorted by its Operations column, most covered first (`?sort=&dir=`). */
