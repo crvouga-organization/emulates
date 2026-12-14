@@ -27,6 +27,11 @@ export interface DatabaseOptions {
    * collected. Default 1,000.
    */
   maxCheckpoints?: number;
+  /**
+   * Maximum number of reusable SELECT syntax trees and parameter layouts.
+   * Defaults to zero. In-memory snapshot forks inherit the cache unless overridden.
+   */
+  statementCacheSize?: number;
 }
 
 /** Default {@link DatabaseOptions.seed} when constructing a {@link Database}. */

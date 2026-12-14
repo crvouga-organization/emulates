@@ -468,7 +468,8 @@ export function evalExpr(expr: Expr, ctx: EvalContext): SqlValue {
       if (expr.forceReal && typeof expr.value === "number") {
         return asSqlReal(expr.value);
       }
-      return expr.value;
+      // Mutable result bytes must never alias a prepared statement's literal.
+      return expr.value instanceof Uint8Array ? expr.value.slice() : expr.value;
     }
     case "null":
       return null;

@@ -11,6 +11,7 @@ import {
 } from "../runtime/index.ts";
 import type { DatabaseState } from "../storage/database-state.ts";
 import { createAdoptedDatabase, type Database, requireCodec } from "./database.ts";
+import { StatementCache } from "./statement-cache.ts";
 
 const bytesCache = new WeakMap<Uint8Array, Snapshot>();
 
@@ -23,6 +24,7 @@ interface SnapshotInit {
   systemClock: boolean;
   int8Mode: Int8Mode;
   bytes?: Uint8Array | null;
+  statementCache?: StatementCache;
 }
 
 /**
@@ -44,6 +46,8 @@ export class Snapshot {
   readonly systemClock: boolean;
   /** @internal */
   readonly int8Mode: Int8Mode;
+  /** @internal */
+  readonly statementCache?: StatementCache;
   private cachedBytes: Uint8Array | null;
 
   /** @internal */
@@ -55,6 +59,7 @@ export class Snapshot {
     this.randomMode = init.randomMode;
     this.systemClock = init.systemClock;
     this.int8Mode = init.int8Mode;
+    this.statementCache = init.statementCache;
     this.cachedBytes = init.bytes ?? null;
   }
 
@@ -120,6 +125,7 @@ export function captureSnapshot(
   randomMode: RandomMode,
   systemClock: boolean,
   int8Mode: Int8Mode,
+  statementCache?: StatementCache,
 ): Snapshot {
   state.freezeShared();
   return new Snapshot({
@@ -130,6 +136,7 @@ export function captureSnapshot(
     randomMode,
     systemClock,
     int8Mode,
+    statementCache,
   });
 }
 
@@ -152,6 +159,10 @@ export function openSnapshot(snapshot: Snapshot, options: DatabaseOptions = {}, 
   state.prng = prng;
   state.clock = now;
   return createAdoptedDatabase({
+    statementCache:
+      options.statementCacheSize === undefined
+        ? snapshot.statementCache
+        : StatementCache.create(options.statementCacheSize),
     state,
     prng,
     now,

@@ -9384,8 +9384,6 @@ paths:
           required: false
           schema:
             type: integer
-            minimum: 1
-            maximum: 100
           style: form
         - in: query
           name: starting_after
@@ -9513,9 +9511,11 @@ paths:
       summary: List all customers
       x-mockingbird:
         supported: true
+        reason: Out-of-range integer limits return a list. Clamping page lengths to 1–100 is a best guess, not oracle-verified.
         parity:
           enabled: true
           safe: true
+          reason: Out-of-range integer limits return a list. Clamping page lengths to 1–100 is a best guess, not oracle-verified.
     post:
       operationId: PostCustomers
       requestBody:

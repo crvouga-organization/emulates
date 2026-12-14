@@ -1451,7 +1451,11 @@ export type OperationConfig = {
 const OPERATIONS: Record<string, OperationConfig> = {
   // customers
   PostCustomers: { safe: true },
-  GetCustomers: { safe: true },
+  GetCustomers: {
+    safe: true,
+    reason:
+      "Out-of-range integer limits return a list. Clamping page lengths to 1–100 is a best guess, not oracle-verified.",
+  },
   GetCustomersSearch: { safe: true },
   GetCustomersCustomer: { safe: true },
   PostCustomersCustomer: { safe: true },
@@ -2660,7 +2664,12 @@ const main = async () => {
     for (const operation of Object.values(item)) {
       if (!isObject(operation) || !Array.isArray(operation.parameters)) continue
       for (const parameter of operation.parameters as Json[]) {
-        if (parameter.in === "query" && parameter.name === "limit")
+        // List customers clamps integer limits in the handler after parsing them.
+        if (
+          operation.operationId !== "GetCustomers" &&
+          parameter.in === "query" &&
+          parameter.name === "limit"
+        )
           parameter.schema = { ...(parameter.schema as Json), minimum: 1, maximum: 100 }
       }
     }

@@ -43,7 +43,15 @@ const harness = (options: PaddleRuntimeOptions = {}) => {
 }
 
 type Envelope<T> = { data: T; meta: { request_id: string } }
-type ErrorEnvelope = { error: { type: string; code: string; detail: string; errors?: unknown[] } }
+type ErrorEnvelope = {
+  error: {
+    type: string
+    code: string
+    detail: string
+    documentation_url: string
+    errors?: unknown[]
+  }
+}
 
 describe("the service contract", () => {
   test("health, auth errors, not found and the x-mockingbird header", async () => {
@@ -54,14 +62,19 @@ describe("the service contract", () => {
     expect(((await missing.json()) as ErrorEnvelope).error.code).toBe("authentication_missing")
     const malformed = await call("/customers", { headers: { authorization: "Token abc" } })
     expect(malformed.status).toBe(403)
-    expect(((await malformed.json()) as ErrorEnvelope).error.code).toBe("authentication_malformed")
+    expect(((await malformed.json()) as ErrorEnvelope).error).toEqual({
+      type: "request_error",
+      code: "authentication_malformed",
+      detail: "Authentication header included, but incorrectly formatted.",
+      documentation_url: "https://developer.paddle.com/v1/errors/shared/authentication_malformed",
+    })
     const unknown = await call("/customers/ctm_00000000000000000000000000")
     expect(unknown.status).toBe(404)
     expect(((await unknown.json()) as ErrorEnvelope).error).toMatchObject({
       type: "request_error",
       code: "not_found",
       detail: "Entity ctm_00000000000000000000000000 not found",
-      documentation_url: "https://developer.paddle.com/errors/shared/not_found",
+      documentation_url: "https://developer.paddle.com/v1/errors/shared/not_found",
     })
     expect(unknown.headers.get("x-mockingbird")).toMatch(/^paddle@.+; ns=default$/)
     const invalid = await json<ErrorEnvelope>("/customers", { body: { name: "No email" } })
@@ -365,14 +378,22 @@ describe("hardening", () => {
     expect(deliveries).toHaveLength(1)
   })
 
-  test("per_page above the maximum is clamped, as Paddle does; below 1 is invalid", async () => {
+  test("#1236–1238 per_page defaults on zero, clamps large values and rejects malformed sizes", async () => {
     const { call, json } = harness({ fixtures: true })
     const clamped = await json<Page<unknown>>("/customers?per_page=500")
     expect(clamped.meta.pagination.per_page).toBe(200)
     const transactions = await json<Page<unknown>>("/transactions?per_page=100")
     expect(transactions.meta.pagination.per_page).toBe(30)
-    expect((await call("/customers?per_page=0")).status).toBe(400)
-    expect((await call("/customers?per_page=two")).status).toBe(400)
+    const zero = await json<Page<unknown>>("/customers?per_page=0")
+    expect(zero.meta.pagination.per_page).toBe(50)
+    expect(zero.data).toEqual((await json<Page<unknown>>("/customers")).data)
+    for (const size of ["-1", "1.5", "two"]) {
+      const result = await call(`/customers?per_page=${size}`)
+      expect(result.status).toBe(400)
+      expect(await result.json()).toMatchObject({
+        error: { code: "bad_request", errors: [{ field: "per_page", message: "invalid input" }] },
+      })
+    }
   })
 
   // Paddle ids are "lexicographically sortable" and sort by creation date, and a list returns

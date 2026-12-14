@@ -816,6 +816,32 @@ Only discovered loopback endpoints or an explicit synthetic-origin allowlist are
 Incomplete artifacts require explicit `allowIncomplete` plus any necessary application credential
 bindings; replay never silently reconstructs omitted credentials or contacts vendor production.
 
+### Compare two consumer builds
+
+Trace replay checks the fleet's responses to recorded requests. To verify a consumer fix,
+run the client, server, workers and parsers again so each build makes its own decisions.
+
+1. Pin the published package and SDK versions, both consumer revisions and the runtime.
+   Record a fixture version, seed, frozen time and the baseline archive digest. Keep the
+   verified archive private. Use synthetic identities, inputs and callback receivers.
+2. Restore the same baseline before each run. Discover endpoints from the new manifest,
+   bind synthetic transports for other dependencies and deny outbound traffic in the
+   process sandbox. Start an assertion baseline for each namespace. Exercise a second
+   namespace concurrently and check that neither identity sees the other's records.
+3. Trigger the same fault on each build. Record the expected failing assertion on the
+   old revision and the passing one on the candidate. Check observable effects such as
+   the number of accepted jobs, recovered replies and persisted versions. Inspect
+   unmatched requests and pending deliveries before tearing down the workers.
+4. Repeat both runs from a clean restore. Retain redacted assertions, effect counts and
+   final state hashes alongside the pinned inputs. Label scripted, SDK and live evidence
+   separately. Record unsupported boundaries and manual substitutes as incomplete.
+
+For a local check of the trace machinery after workspace setup, run
+`bun test packages/adapters/node/fleet.observations.test.ts` and
+`bun test packages/adapters/node/fleet.management.test.ts -t "bounded HTTP/control"`.
+These exercise synthetic streams, overlapping writes and archive restoration. They do not
+run a downstream application or certify its published dependencies.
+
 ## Logical event stepping and participant certification
 
 `POST /time/step-next` advances to the earliest declared event; `/time/run-until` accepts bounded

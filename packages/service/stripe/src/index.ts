@@ -106,7 +106,13 @@ const IDEMPOTENCY_KEY_TTL_MS = 24 * 60 * 60 * 1000
 
 const MISSING_API_KEY =
   "You did not provide an API key. You need to provide your API key in the Authorization header, using Bearer auth (e.g. 'Authorization: Bearer YOUR_SECRET_KEY'). See https://stripe.com/docs/api#authentication for details, or we can help at https://support.stripe.com/."
-const INVALID_API_KEY = "Invalid API Key provided: This key is not valid."
+const invalidKeyMessage = (key: string) => {
+  const masked =
+    key.length > 12
+      ? key.slice(0, 8) + "*".repeat(key.length - 12) + key.slice(-4)
+      : "*".repeat(key.length)
+  return `Invalid API Key provided: ${masked}`
+}
 const URI_TOO_LARGE =
   "<html>\r\n<head><title>414 Request-URI Too Large</title></head>\r\n<body>\r\n<center><h1>414 Request-URI Too Large</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n"
 
@@ -402,7 +408,14 @@ export class StripeAPI implements FetchAPI {
         configured?.id ??
         (intentId === undefined ? undefined : this.accountHolding(intentId)) ??
         accountOfKey(key)
-    } else return fail({ status: 401, message: INVALID_API_KEY, code: "invalid_api_key" })
+    } else
+      return this.decorate(
+        jsonResponse(401, {
+          error: { message: invalidKeyMessage(key), type: "invalid_request_error" },
+        }),
+        headerVersion ?? STRIPE_API_VERSION,
+        cors,
+      )
     if (headerVersion !== null && !isApiVersion(headerVersion))
       return fail({ status: 400, message: `Invalid Stripe API version: ${headerVersion}` })
     const version = headerVersion ?? this.accounts.config(account)?.apiVersion ?? STRIPE_API_VERSION

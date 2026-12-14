@@ -85,13 +85,17 @@ function eventInvoice(value: Json): Json {
             details.proration ??
             object(parent.invoice_item_details).proration ??
             null,
+          // Legacy prorations are invoice items, but their Basil parent is the
+          // subscription item. Retain the separate proration and price comparisons.
           type:
-            item.type ??
-            (parent.type === "subscription_item_details"
+            item.type === "invoiceitem" && item.proration === true && item.subscription_item
               ? "subscription"
-              : parent.type === "invoice_item_details"
-                ? "invoiceitem"
-                : null),
+              : (item.type ??
+                (parent.type === "subscription_item_details"
+                  ? "subscription"
+                  : parent.type === "invoice_item_details"
+                    ? "invoiceitem"
+                    : null)),
           price: object(item.price).id ?? object(object(item.pricing).price_details).price ?? null,
         }
       })
@@ -382,7 +386,8 @@ export const stripeScenarios: Scenario[] = [
       service: "stripe",
       id: `invalid-list-limit-${String(limit).replace("-", "minus-")}`,
       async run(client) {
-        await client.call("list", `/v1/customers?limit=${limit}`, {}, undefined, [400])
+        // Keep the whole list envelope comparable without reading unrelated sandbox customers.
+        await client.call("list", `/v1/customers?limit=${limit}&created[lt]=1`)
       },
     }),
   ),

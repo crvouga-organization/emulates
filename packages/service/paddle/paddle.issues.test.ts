@@ -219,18 +219,63 @@ describe("Paddle issue acceptance and business scenarios", () => {
     }
   })
 
-  test("#1032 all status tokens are validated on both billing lists", async () => {
+  test("#1231 a free trial retains its defaults across a billing interval change", async () => {
+    const { json, seed } = harness()
+    const trial = { interval: "day", frequency: 14 }
+    const created = await json<Envelope<{ id: string; trial_period: unknown }>>("/prices", "POST", {
+      product_id: seed.prices.monthly.product_id,
+      description: "Synthetic monthly trial",
+      unit_price: { amount: "1000", currency_code: "USD" },
+      billing_cycle: { interval: "month", frequency: 1 },
+      trial_period: trial,
+    })
+    const path = `/prices/${created.data.id}`
+    const defaults = { ...trial, requires_payment_method: true }
+    expect(created.data.trial_period).toEqual(defaults)
+    const annual = { interval: "year", frequency: 1 }
+    const updated = await json<Envelope<unknown>>(path, "PATCH", {
+      billing_cycle: annual,
+      unit_price: { amount: "10000", currency_code: "USD" },
+    })
+    for (const price of [updated, await json<Envelope<unknown>>(path)]) {
+      expect(price.data).toMatchObject({ billing_cycle: annual, trial_period: defaults })
+    }
+    const cardless = { ...trial, requires_payment_method: false }
+    const changed = await json<Envelope<{ trial_period: unknown }>>(path, "PATCH", {
+      trial_period: cardless,
+    })
+    expect(changed.data.trial_period).toEqual(cardless)
+  })
+
+  test("#1032, #1232–1235 both billing lists validate each status with their own errors", async () => {
     const { call } = harness()
     for (const [path, valid] of [
       ["transactions", "completed,draft"],
       ["subscriptions", "active,trialing"],
     ]) {
       expect((await call(`/${path}?status=${valid}`)).status).toBe(200)
-      for (const status of ["bogus", `${valid},bogus`]) {
+      for (const status of ["bogus", `${valid?.split(",")[0]},bogus`, `${valid},bogus`]) {
         const res = await call(`/${path}?status=${status}`)
         expect(res.status).toBe(400)
         expect(await res.json()).toMatchObject({
-          error: { code: "invalid_field", errors: [{ field: "status" }] },
+          error: {
+            code: path === "transactions" ? "invalid_field" : "bad_request",
+            detail:
+              path === "transactions" ? "Request doesn't pass validation." : "Invalid request.",
+            errors: [
+              path === "transactions"
+                ? {
+                    field: `TransactionsRequest.Status[${status.split(",").indexOf("bogus")}]`,
+                    message:
+                      "must be one of the following values: paid|completed|ready|billed|draft|canceled|past_due. Provided: bogus",
+                  }
+                : {
+                    field: "status",
+                    message:
+                      "must be one of [inactive trialing active past_due past_due canceled paused]",
+                  },
+            ],
+          },
         })
       }
     }

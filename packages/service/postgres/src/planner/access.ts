@@ -168,7 +168,8 @@ export function tryIndexedTableRows(env: ExecEnv, table: TableData, alias: strin
 
   let spec: UniqueSpec | null = null;
   for (const candidate of uniqueSpecsFor(env, table)) {
-    if (candidate.keys.length !== eqs.length) continue;
+    // Matching key columns alone cannot prove that every matching row satisfies a partial index.
+    if (candidate.where || candidate.keys.length !== eqs.length) continue;
     const names = candidate.columnNames;
     if (eqs.every((eq, i) => names[i] === eq.column)) {
       spec = candidate;

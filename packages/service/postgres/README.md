@@ -527,6 +527,20 @@ is how a crash-regression test stops the server on either side of the acknowledg
 SQL `BEGIN` / `COMMIT` / `ROLLBACK` / `SAVEPOINT` / `RELEASE` are first-class. Empty or
 comment-only SQL on `prepare` / `query` / `exec` throws `misuse` (`empty statement`).
 
+### Repeated SELECTs across snapshot forks
+
+Use `new Database({ statementCacheSize: 64 })` to share parsed SELECT syntax across
+`query()`, `prepare()` and forks opened from live snapshots. Each call uses the current
+database's schema, search path, transaction and bindings. A retained Statement stays bound
+to its original database and remains usable after eviction.
+
+The default is zero (disabled). A positive safe integer limits the number of exact SQL
+strings retained in insertion order. Statements longer than 16,384 UTF-16 code units,
+scripts and non-SELECT statements bypass the cache. SQL text includes any inline literals,
+so bind varying values as parameters. Use `seed.open({ statementCacheSize: 0 })` to opt out
+or pass a positive size to start a separate cache on the fork. Encoding a snapshot omits
+the cache and its settings. See the [benchmark](benchmarks/PERFORMANCE.md#statement-cache).
+
 ### Parameter binding
 
 Parameters are PostgreSQL-style **positional `$1..$n` only** (no `?`, no named parameters, matching
@@ -787,6 +801,7 @@ interface DatabaseOptions {
   random?: "deterministic" | "os"        // default "deterministic"; "os" is CSPRNG like PostgreSQL
   now?: Date | (() => Date) | "system"   // default 2000-01-01T00:00:00.000Z; "system" is wall clock
   int8?: "bigint" | "number" | "string"  // default "bigint"; "number" is unsafe beyond MAX_SAFE_INTEGER
+  statementCacheSize?: number            // parsed SELECT entries shared by live forks, default 0
   maxCheckpoints?: number                // timeline checkpoints to retain; default 1000
   onStatement?: (event: StatementEvent) => void  // after each statement at/above slowStatementMs
   slowStatementMs?: number               // default 0: report every statement

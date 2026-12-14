@@ -607,7 +607,7 @@ export const renderInvoiceLine = (
     livemode: false,
     metadata: line.metadata,
     parent:
-      line.type === "subscription"
+      line.type === "subscription" || (line.proration && line.subscription_item != null)
         ? {
             invoice_item_details: null,
             subscription_item_details: {

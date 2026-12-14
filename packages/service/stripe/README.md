@@ -288,16 +288,17 @@ clock-driven lifecycle, so their webhooks fire at once; the served emulator also
   discount by id) are checked when the schedule is written, stored on the phase, and become the
   subscription's discounts while the phase is current (a schedule made `from_subscription` carries
   the subscription's discounts over by id).
-- **Event order on create**: `customer.subscription.created` (the subscription as first saved) comes
-  before the `customer.subscription.updated` that collecting its first invoice causes, in the API and
-  in hosted Checkout.
-- **Renewals**: past `current_period_end` a subscription cycles — a `subscription_cycle` invoice is
-  created as a draft at the exact period boundary. One simulated hour later it is finalized and
-  charged off-session to the default payment method, then `invoice.paid` +
-  `customer.subscription.updated` (`previous_attributes.current_period_end`), or
-  `invoice.payment_failed` and `past_due`. Trials end into a cycle; `cancel_at_period_end` cancels
-  (`customer.subscription.deleted`). `invoice.upcoming` fires 3 days before renewal and
-  `customer.subscription.trial_will_end` 3 days before a trial ends (once per trial).
+- **Subscription creation** emits `customer.subscription.created` with the result of synchronous
+  payment. An immediate activation does not emit a separate update. An `always_invoice` upgrade
+  emits one subscription change including the new invoice. The [sandbox event comparison](https://github.com/crvouga-organization/mockingbird/actions/runs/49256029251)
+  observed paid invoice snapshots when creation, finalization and collection happened together.
+- **Renewals** create a draft at the period boundary and emit `customer.subscription.updated`
+  with the previous period bounds. One simulated hour later, automatic collection finalizes
+  the invoice and charges the default payment method. A successful renewal includes
+  `invoice.updated` and `invoice.paid`. A failed payment emits `invoice.payment_failed` and
+  the subscription becomes `past_due`. Trials end into a cycle. Scheduled cancellations emit
+  `customer.subscription.deleted`. The three-day `invoice.upcoming` reminder applies when its
+  due time falls within the period. The trial reminder fires once per trial.
 - **Trials without a card**: `trial_settings[end_behavior][missing_payment_method]` decides what a
   trial ending with no default payment method does — `create_invoice` (the default) invoices and
   goes `past_due`, `cancel` cancels at the trial's end, `pause` sets status `paused`
@@ -484,13 +485,22 @@ and currency-specific amount precision beyond existing integer/decimal validatio
 See [Stripe currencies](https://docs.stripe.com/currencies) and the
 [2024-06-20 price API](https://docs.stripe.com/api/prices/create?api-version=2024-06-20).
 
-Every paginated list requires integer `limit` values from 1 through 100. Values outside that
-range return 400 `invalid_request_error` with `param: "limit"`; they are never clamped.
-The exact error code/text is a **best guess, not oracle-verified** from
-[Stripe's pagination reference](https://docs.stripe.com/api/pagination?api-version=2024-06-20).
+Paginated lists require integer `limit` values. [List customers](https://docs.stripe.com/api/customers/list?api-version=2024-06-20)
+clamps integers below 1 or above 100 to the nearest bound. Other lists refuse out-of-range
+values with 400 `invalid_request_error` and `param: "limit"`. Customer clamping is a
+**best guess, not oracle-verified** for nonempty pages. The [sandbox run](https://github.com/crvouga-organization/mockingbird/actions/runs/49254803135)
+confirmed successful empty lists at limits 0, -1, 101 and 1000. A 101-customer local fixture
+checks the assumed page lengths.
 HTTP Basic authentication takes the API key as its username (empty password), and resolves
 accounts and credential namespaces identically to Bearer authentication. Invalid encodings are
-refused. See [Stripe authentication](https://docs.stripe.com/api/authentication?api-version=2024-06-20).
+refused. Invalid keys return a 401 with a masked identifier and no error code. The long
+invalid sentinel was verified against [Stripe authentication](https://docs.stripe.com/api/authentication?api-version=2024-06-20).
+Keys of 12 characters or fewer are fully masked.
+
+Pre-Basil [recurring prices](https://docs.stripe.com/api/prices/object?api-version=2024-06-20)
+include `aggregate_usage: null` for licensed plans, including nested subscription and invoice
+prices. The sandbox returned this field with a null value for the daily licensed price
+on API version `2024-06-20`.
 
 ### Proration and deferred renewal invoices
 
@@ -556,7 +566,9 @@ oracle-verified**; Stripe only documents an asynchronous failure "after a few mi
 PaymentIntent creation, amount edits, charge attempts, and payment-mode Checkout Session creation
 (after discounts) enforce Stripe's published card minimum
 in the charge currency. The boundary is inclusive, and subminimum amounts return 400
-`invalid_request_error` with `amount_too_small` and the minimum. Zero-due invoices and trials still
+`invalid_request_error` with `amount_too_small` and the minimum. Checkout reports the session
+total without a payment `amount` parameter. The [sandbox comparison](https://github.com/crvouga-organization/mockingbird/actions/runs/49257868220)
+confirmed the 49-cent USD error body and accepted zero and 50 cents. Zero-due invoices and trials still
 settle without a charge. Applying the table in the charge currency and the exact error message
 are a best guess, not oracle-verified. Settlement conversion and payment-method exceptions are
 outside this model. [Stripe's currency minimums](https://docs.stripe.com/currencies#minimum-and-maximum-charge-amounts)

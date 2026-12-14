@@ -318,7 +318,7 @@ export class PaddleAPI implements FetchAPI {
           return new PaddleError(
             403,
             "authentication_malformed",
-            "Authentication header malformed. Send `Authorization: Bearer <api key>`.",
+            "Authentication header included, but incorrectly formatted.",
           ).toResponse(this.requestId(context.request))
         }
         return undefined
@@ -431,11 +431,26 @@ export class PaddleAPI implements FetchAPI {
   private statusFilter(
     context: OperationContext,
     allowed: readonly string[] = ["active", "archived"],
+    resource?: "transactions" | "subscriptions",
   ): Set<string> | undefined {
     const values = listParam(context.query.status)
     if (values === undefined) return undefined
     const unknown = values.find((v) => !allowed.includes(v))
     if (unknown !== undefined) {
+      if (resource === "subscriptions")
+        throw new PaddleError(400, "bad_request", "Invalid request.", [
+          {
+            field: "status",
+            message: "must be one of [inactive trialing active past_due past_due canceled paused]",
+          },
+        ])
+      if (resource === "transactions")
+        throw invalidField([
+          {
+            field: `TransactionsRequest.Status[${values.indexOf(unknown)}]`,
+            message: `must be one of the following values: ${allowed.join("|")}. Provided: ${unknown}`,
+          },
+        ])
       throw invalidField([{ field: "status", message: `status: ${unknown} is not a valid status` }])
     }
     return new Set(values)
@@ -1003,7 +1018,9 @@ export class PaddleAPI implements FetchAPI {
       type: input.type ?? "standard",
       name: input.name ?? null,
       billing_cycle: input.billing_cycle ?? null,
-      trial_period: input.trial_period ?? null,
+      trial_period: input.trial_period
+        ? { requires_payment_method: true, ...input.trial_period }
+        : null,
       tax_mode: input.tax_mode ?? "account_setting",
       unit_price: {
         amount: input.unit_price.amount,
@@ -1101,10 +1118,8 @@ export class PaddleAPI implements FetchAPI {
           ? null
           : {
               ...trial,
-              ...(isRecord(body.trial_period) &&
-              typeof body.trial_period.requires_payment_method === "boolean"
-                ? { requires_payment_method: body.trial_period.requires_payment_method }
-                : {}),
+              requires_payment_method:
+                !isRecord(body.trial_period) || body.trial_period.requires_payment_method !== false,
             },
       tax_mode: str(body.tax_mode),
       unit_price:
@@ -1627,15 +1642,11 @@ export class PaddleAPI implements FetchAPI {
     const ids = listParam(context.query.id)
     const customerIds = listParam(context.query.customer_id)
     const subscriptionIds = listParam(context.query.subscription_id)
-    const statuses = this.statusFilter(context, [
-      "draft",
-      "ready",
-      "billed",
-      "paid",
-      "completed",
-      "canceled",
-      "past_due",
-    ])
+    const statuses = this.statusFilter(
+      context,
+      ["paid", "completed", "ready", "billed", "draft", "canceled", "past_due"],
+      "transactions",
+    )
     const origins = listParam(context.query.origin)
     const collectionMode = str(context.query.collection_mode)
     const invoiceNumbers = listParam(context.query.invoice_number)
@@ -2333,13 +2344,11 @@ export class PaddleAPI implements FetchAPI {
     const customerIds = listParam(context.query.customer_id)
     const addressIds = listParam(context.query.address_id)
     const priceIds = listParam(context.query.price_id)
-    const statuses = this.statusFilter(context, [
-      "active",
-      "canceled",
-      "past_due",
-      "paused",
-      "trialing",
-    ])
+    const statuses = this.statusFilter(
+      context,
+      ["active", "canceled", "past_due", "paused", "trialing"],
+      "subscriptions",
+    )
     const collectionMode = str(context.query.collection_mode)
     const actions = listParam(context.query.scheduled_change_action)
     const rows = this.state.subscriptions

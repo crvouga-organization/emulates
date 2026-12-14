@@ -46,7 +46,7 @@ Generated from `openapi.yaml`; do not edit by hand.
 | `GetCreditNotesPreview` | `GET /v1/credit_notes/preview` | ❌ unsupported | — | credit notes are not modelled |
 | `GetCreditNotesPreviewLines` | `GET /v1/credit_notes/preview/lines` | ❌ unsupported | — | credit notes are not modelled |
 | `PostCustomerSessions` | `POST /v1/customer_sessions` | ✅ supported | ❌ disabled | Covered by the pinned package oracle; no independent live evidence yet. |
-| `GetCustomers` | `GET /v1/customers` | ✅ supported | ✅ |  |
+| `GetCustomers` | `GET /v1/customers` | ✅ supported | ✅ | Out-of-range integer limits return a list. Clamping page lengths to 1–100 is a best guess, not oracle-verified. |
 | `PostCustomers` | `POST /v1/customers` | ✅ supported | ✅ |  |
 | `GetCustomersCustomer` | `GET /v1/customers/{customer}` | ✅ supported | ✅ |  |
 | `PostCustomersCustomer` | `POST /v1/customers/{customer}` | ✅ supported | ✅ |  |

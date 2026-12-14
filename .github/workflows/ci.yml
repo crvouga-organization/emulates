@@ -254,6 +254,8 @@ jobs:
 
   checks:
     name: Release checks
+    outputs:
+      current: ${{ steps.workflows.outputs.current }}
     if: always()
     needs: [changes, static, shard, smoke, fleet-container, npm-names]
     runs-on: ubuntu-latest
@@ -275,6 +277,13 @@ jobs:
             and ran_or_not_needed("shard"; "shards")
             and ran_or_not_needed("smoke"; "smoke")
           ' > /dev/null
+
+      - uses: actions/checkout@v5
+        if: github.ref == 'refs/heads/main'
+      - name: Verify release workflows still match main
+        id: workflows
+        if: github.ref == 'refs/heads/main'
+        run: bash scripts/release/workflows-current.sh
 
   # One issue per failing check, so a red main is something to fix rather than something to notice.
   report:
@@ -306,7 +315,7 @@ jobs:
     name: Release prerequisites
     # Skipped unless every release check passed.
     needs: checks
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && needs.checks.outputs.current == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

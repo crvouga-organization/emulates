@@ -112,7 +112,18 @@ export const paddleScenarios: Scenario[] = [
       }),
     ),
   ),
-  ...[0, -1, 1.5].map(
+  {
+    service: "paddle",
+    // Keep the original scenario id so existing reports link to this regression.
+    id: "invalid-page-size-0",
+    async run(client) {
+      const result = await client.call("list", "/customers?per_page=0", {}, (value) => ({
+        per_page: object(object(object(value).meta).pagination).per_page ?? null,
+      }))
+      client.check("page-size-defaulted", object(object(result.meta).pagination).per_page === 50)
+    },
+  },
+  ...[-1, 1.5].map(
     (limit): Scenario => ({
       service: "paddle",
       id: `invalid-page-size-${String(limit).replace("-", "minus-").replace(".", "point-")}`,

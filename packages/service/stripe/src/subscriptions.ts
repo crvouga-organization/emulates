@@ -422,7 +422,9 @@ export const updateSubscription = (
       current_period_start: now,
       current_period_end: addInterval(now, nextRecurring.interval, nextRecurring.interval_count),
     }
-  saveSubscription(scope, current, next, previousItems)
+  const immediate = !resetsAnchor && proration === "always_invoice"
+  if (immediate) scope.account.subscriptions.update(next.id, next)
+  else saveSubscription(scope, current, next, previousItems)
   discountsReplaced(scope, current.discount_ids, discountIds, singular !== undefined)
   // Pending until the next invoice this subscription produces, which may be the one below.
   addSubscriptionInvoiceItems(scope, next, addInvoiceItems)
@@ -440,6 +442,13 @@ export const updateSubscription = (
           ? []
           : subscriptionProrationLines(scope, next, previousBilling.items, prorateAt ?? now),
     })
+  if (immediate)
+    saveSubscription(
+      scope,
+      current,
+      scope.account.subscriptions.get(current.id) ?? next,
+      previousItems,
+    )
   if (endTrialNow) {
     const trialing = scope.account.subscriptions.get(current.id) ?? next
     const ended = { ...trialing, trial_end: now, current_period_end: now }

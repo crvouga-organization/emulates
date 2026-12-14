@@ -60,8 +60,11 @@ walks create an isolated test clock, customer, test card and daily prices:
 - Trial signup compares a zero-amount invoice, conversion to active, and the first paid invoice.
 
 The runner polls the vendor test clock until ready, with a bounded deadline. It also compares
-Checkout at 0/49/50 USD cents, Basic and Bearer access to the same customer, invalid list limits,
-an unknown parameter and bad credentials. Test-mode keys are mandatory; production keys and
+Checkout at 0/49/50 USD cents, Basic and Bearer access to the same customer, out-of-range
+customer list limits, an unknown parameter and bad credentials. The list requests use
+`created[lt]=1` to compare the complete empty-list envelope without reading unrelated customers.
+Package tests check the returned page lengths against 101 synthetic customers.
+Test-mode keys are mandatory. Production keys and
 nonvendor destinations are refused. Redirects are disabled and individual requests time out.
 
 Stripe billing events come from the existing `stripe listen` receiver on the live side and the
@@ -82,9 +85,10 @@ covers the fields declared in the corpus, not every possible vendor response att
 Paddle API calls pin Billing v1 and use `sandbox-api.paddle.com`. The positive sequence creates a
 product and monthly price with a fourteen-day trial, changes that **catalog price** to annual,
 retrieves it, and archives both resources. This does not start a subscription. Negative sequences
-compare complete error bodies for invalid transaction/subscription filters, nonpositive or
-fractional page sizes, and malformed authentication. Request IDs are removed. Overflow is a
-positive case: [Paddle documents that values above the maximum are capped](https://developer.paddle.com/api-reference/products/list-products),
+compare complete error bodies for invalid transaction/subscription filters, negative or
+fractional page sizes, and malformed authentication. Request IDs are removed. The zero-size
+case compares the effective page size, keeping sandbox customer records out of the comparison.
+For overflow, [Paddle documents that values above the maximum are capped](https://developer.paddle.com/api-reference/products/list-products),
 so `per_page=201` must return `meta.pagination.per_page=200`, not an invented error.
 
 GitHub uses an explicit empty token allowlist in the emulator. Its permissive compatibility
@@ -167,8 +171,10 @@ Stripe CLI source were consulted directly:
   [webhook simulations](https://developer.paddle.com/webhooks/test-webhooks).
 - [GitHub REST troubleshooting, API 2026-03-10](https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api?apiVersion=2026-03-10).
 
-Public GitHub scenarios and OAuth discovery/JWKS were observed live successfully. Stripe/Paddle
-business scenarios passed locally against isolated emulators, but their sandbox credentials were
-absent locally; the existing GitHub repository secret names are mapped for a subsequent remote
-run. Those local results are **not oracle-verified** billing behavior. The package acceptance tests
-and their compatibility documents retain the exact best-guess/unsupported contracts for gaps.
+Public GitHub scenarios and OAuth discovery/JWKS were observed live successfully.
+The [Stripe and Paddle sandbox run](https://github.com/crvouga-organization/mockingbird/actions/runs/49257868220)
+confirmed the named Stripe scenarios, including delivered billing webhook projections,
+and Paddle trial pricing, subscription filters, authentication and pagination. The
+[Paddle follow-up](https://github.com/crvouga-organization/mockingbird/actions/runs/49258689208)
+confirmed all ten named scenarios, including indexed transaction filter errors. The broader
+OpenAPI walks failed separately. These results cover only the declared scenario observations.

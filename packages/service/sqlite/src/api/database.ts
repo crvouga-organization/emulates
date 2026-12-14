@@ -1,6 +1,5 @@
 import { type BufferedDurabilityObserver, type Checkpoint, Timeline } from "@crvouga/mockingbird-core";
 import { SqliteError } from "../errors/index.ts";
-import { parseUnits } from "../parser/index.ts";
 import {
   type Clock,
   type DatabaseOptions,
@@ -15,12 +14,13 @@ import { DatabaseState } from "../storage/database-state.ts";
 import { TransactionManager } from "../transactions/manager.ts";
 import type { BindValue, QueryRow } from "../types/value.ts";
 import { captureSnapshot, type Snapshot } from "./snapshot.ts";
-import { Statement } from "./statement.ts";
+import { Statement, StatementCache } from "./statement.ts";
 
 const ADOPT = Symbol("sqlite-mem.adopt");
 
 interface AdoptedDatabase {
   readonly [ADOPT]: true;
+  readonly statementCache?: StatementCache;
   readonly state: DatabaseState;
   readonly prng: Prng;
   readonly now: Clock;
@@ -102,6 +102,7 @@ export class Database {
   now: Clock;
   /** @internal Transaction / savepoint manager. */
   readonly transactions: TransactionManager;
+  private readonly statementCache?: StatementCache;
   private closed = false;
   private transactionSequence = 0;
   /** Depth of active {@link transaction} callbacks (not SQL BEGIN). */
@@ -118,6 +119,7 @@ export class Database {
    */
   constructor(options: DatabaseOptions = {}) {
     if (isAdopted(options)) {
+      this.statementCache = options.statementCache;
       this.seed = options.seed;
       this.randomMode = options.randomMode;
       this.systemClock = options.systemClock;
@@ -126,6 +128,7 @@ export class Database {
       this.engineState = options.state;
       this.transactions = new TransactionManager(this.engineState, this.prng);
     } else {
+      this.statementCache = StatementCache.create(options.statementCacheSize);
       this.seed = options.seed ?? DEFAULT_DATABASE_SEED;
       this.randomMode = options.random ?? "deterministic";
       this.systemClock = options.now === "system";
@@ -398,7 +401,15 @@ export class Database {
   }
 
   private captureLive(): Snapshot {
-    return captureSnapshot(this.engineState, this.prng, this.now, this.seed, this.randomMode, this.systemClock);
+    return captureSnapshot(
+      this.engineState,
+      this.prng,
+      this.now,
+      this.seed,
+      this.randomMode,
+      this.systemClock,
+      this.statementCache,
+    );
   }
 
   private install(snapshot: Snapshot): void {
@@ -409,19 +420,7 @@ export class Database {
   }
 
   private prepareSingle(sql: string): Statement {
-    const units = parseUnits(sql);
-    if (units.length === 0) {
-      throw new SqliteError("empty statement", "misuse");
-    }
-    if (units.length > 1) {
-      throw new SqliteError("query()/prepare() accept a single statement only; use exec() for scripts", "misuse");
-    }
-    return Statement.create(
-      this,
-      sql,
-      units.map((u) => u.statement),
-      units.map((u) => u.sql),
-    );
+    return Statement.prepareSingle(this, sql, this.statementCache);
   }
 }
 
