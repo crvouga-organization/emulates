@@ -301,6 +301,7 @@ jobs:
           bunx turbo run build --output-logs=errors-only
           bash sites/fleet/test/rollback.sh
       - name: Publish one verified tarball
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -309,16 +310,34 @@ jobs:
             echo "Already released $GITHUB_SHA"
             exit 0
           fi
-          latest=$(npm view emulates version)
-          IFS=. read -r major minor _ <<< "$latest"
-          version="$major.$((minor+1)).0"
+          set -o pipefail
+          # Tags are available immediately, even while the npm registry is propagating.
+          previous=$(git describe --first-parent --tags --abbrev=0 --match 'emulates@[0-9]*')
+          version=$(git log --no-merges -z --format=%B "$previous..HEAD" |
+            bun scripts/release/next-version.ts "${previous#emulates@}")
+          echo "Releasing emulates@$version after $previous"
           bun scripts/release/distribution.ts "$version"
           bun scripts/release/consumer-smoke.ts --built
           # A bare dist/name can be interpreted as a GitHub repository by npm.
           tarball="./dist/emulates-$version.tgz"
           test -s "$tarball"
+          tar -xOzf "$tarball" package/README.md | cmp - README.md
           npm publish "$tarball" --access public --provenance --tag latest
           gh release create "emulates@$version" --target "$GITHUB_SHA" --generate-notes
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Verify npm latest reports the published checksum
+        if: steps.publish.outputs.version != ''
+        timeout-minutes: 20
+        env:
+          VERSION: ${{ steps.publish.outputs.version }}
+        run: |
+          set -o pipefail
+          expected="sha512-$(openssl dgst -sha512 -binary "./dist/emulates-$VERSION.tgz" | openssl base64 -A)"
+          until curl -fsS --max-time 15 https://registry.npmjs.org/emulates/latest |
+            jq -es --arg version "$VERSION" --arg expected "$expected" \
+              '.[0].version == $version and .[0].dist.integrity == $expected' >/dev/null; do
+            sleep 30
+          done
 
   report-release:
     name: Report release

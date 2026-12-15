@@ -4,7 +4,15 @@ The [Release workflow](../.github/workflows/ci.yml) publishes one ESM package, `
 
 ## Stable releases
 
-Each merge to `main` queues a stable minor release under npm’s `latest` tag after the release checks pass. This includes documentation-only merges. A manual run on `main` can retry a missed release. The workflow skips commits already tagged `emulates@<version>`.
+Each merge to `main` queues a stable release under npm’s `latest` tag. The workflow reads all non-merge commits since the previous stable tag on the first-parent history of `main`. The largest change wins.
+
+| Conventional Commit | Version change |
+| --- | --- |
+| A breaking header such as `fix(api)!:` or a `BREAKING CHANGE:` or `BREAKING-CHANGE:` footer | Major |
+| `feat:` or `feat(scope):` | Minor |
+| Everything else, including fixes, documentation and CI | Patch |
+
+After checks pass, Actions verifies the packaged README, publishes with provenance, creates the `emulates@<version>` GitHub release with generated notes and checks the public npm version and checksum. No version edit, approval or manual dispatch is required. A rerun skips commits already tagged for release.
 
 ## Verify locally
 
