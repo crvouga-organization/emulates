@@ -1,40 +1,171 @@
 openapi: 3.1.0
 info:
-  title: Amazon Lambda (emulates subset)
-  version: "1.0.0"
-  description: AWS protocol transport; README lists the implemented AWS operations.
+  title: AWS Lambda (emulates subset)
+  version: "2015-03-31"
+  description: >-
+    REST-JSON contract for the Lambda function lifecycle and local invocation. Functions run
+    local handlers (in-process JavaScript or an HTTP target); uploaded code is never executed.
+    The README lists what is verified against AWS documentation and what is a best guess.
 servers:
   - url: https://lambda.us-east-1.amazonaws.com
 paths:
-  /:
+  /2015-03-31/functions:
     post:
-      operationId: AwsRpc
-      x-emulates: { supported: false, reason: Vendor operations are not implemented in this scaffold., parity: { enabled: false, reason: Use the stateful LocalStack scenario runner. } }
-      responses: { "200": { description: AWS protocol response }, "400": { description: AWS protocol error } }
+      operationId: CreateFunction
+      x-emulates: { supported: true, parity: { enabled: false, reason: No Lambda oracle scenario is recorded; behaviour follows the AWS API reference. } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [FunctionName]
+              additionalProperties: true
+              properties:
+                FunctionName: { type: string }
+                Role: { type: string }
+                Runtime: { type: string }
+                Handler: { type: string }
+                Code: { type: object, additionalProperties: true }
+                Timeout: { type: integer, minimum: 1, maximum: 900 }
+                MemorySize: { type: integer, minimum: 128, maximum: 10240 }
+                Environment: { type: object, properties: { Variables: { type: object, additionalProperties: { type: string } } } }
+                Tags: { type: object, additionalProperties: { type: string } }
+      responses:
+        "201": { description: FunctionConfiguration, content: { application/json: { schema: { $ref: "#/components/schemas/FunctionConfiguration" } } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /2015-03-31/functions/:
     get:
-      operationId: AwsQuery
-      x-emulates: { supported: false, reason: Vendor operations are not implemented in this scaffold., parity: { enabled: false, reason: Use the stateful LocalStack scenario runner. } }
-      responses: { "200": { description: AWS query response } }
-  /{path}:
+      operationId: ListFunctions
+      x-emulates: { supported: true, parity: { enabled: false, reason: No Lambda oracle scenario is recorded; behaviour follows the AWS API reference. } }
+      parameters:
+        - { name: Marker, in: query, required: false, schema: { type: string } }
+        - { name: MaxItems, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 10000 } }
+      responses:
+        "200":
+          description: A page of functions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  Functions: { type: array, items: { $ref: "#/components/schemas/FunctionConfiguration" } }
+                  NextMarker: { type: string }
+  /2015-03-31/functions/{FunctionName}:
     parameters:
-      - { name: path, in: path, required: true, schema: { type: string } }
+      - { $ref: "#/components/parameters/FunctionName" }
     get:
-      operationId: AwsRestGet
-      x-emulates: { supported: false, reason: Vendor operations are not implemented in this scaffold., parity: { enabled: false, reason: Use the stateful LocalStack scenario runner. } }
-      responses: { "200": { description: AWS REST response } }
-    put:
-      operationId: AwsRestPut
-      x-emulates: { supported: false, reason: Vendor operations are not implemented in this scaffold., parity: { enabled: false, reason: Use the stateful LocalStack scenario runner. } }
-      responses: { "200": { description: AWS REST response } }
-    post:
-      operationId: AwsRestPost
-      x-emulates: { supported: false, reason: Vendor operations are not implemented in this scaffold., parity: { enabled: false, reason: Use the stateful LocalStack scenario runner. } }
-      responses: { "200": { description: AWS REST response } }
-    patch:
-      operationId: AwsRestPatch
-      x-emulates: { supported: false, reason: Vendor operations are not implemented in this scaffold., parity: { enabled: false, reason: Use the stateful LocalStack scenario runner. } }
-      responses: { "200": { description: AWS REST response } }
+      operationId: GetFunction
+      x-emulates: { supported: true, parity: { enabled: false, reason: No Lambda oracle scenario is recorded; behaviour follows the AWS API reference. } }
+      parameters:
+        - { $ref: "#/components/parameters/Qualifier" }
+      responses:
+        "200":
+          description: Function configuration, code location and tags
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  Configuration: { $ref: "#/components/schemas/FunctionConfiguration" }
+                  Code: { type: object, additionalProperties: true }
+                  Tags: { type: object, additionalProperties: { type: string } }
+        "404": { $ref: "#/components/responses/Error" }
     delete:
-      operationId: AwsRestDelete
-      x-emulates: { supported: false, reason: Vendor operations are not implemented in this scaffold., parity: { enabled: false, reason: Use the stateful LocalStack scenario runner. } }
-      responses: { "200": { description: AWS REST response } }
+      operationId: DeleteFunction
+      x-emulates: { supported: true, parity: { enabled: false, reason: No Lambda oracle scenario is recorded; behaviour follows the AWS API reference. } }
+      parameters:
+        - { $ref: "#/components/parameters/Qualifier" }
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/Error" }
+  /2015-03-31/functions/{FunctionName}/configuration:
+    parameters:
+      - { $ref: "#/components/parameters/FunctionName" }
+    get:
+      operationId: GetFunctionConfiguration
+      x-emulates: { supported: true, parity: { enabled: false, reason: No Lambda oracle scenario is recorded; behaviour follows the AWS API reference. } }
+      parameters:
+        - { $ref: "#/components/parameters/Qualifier" }
+      responses:
+        "200": { description: FunctionConfiguration, content: { application/json: { schema: { $ref: "#/components/schemas/FunctionConfiguration" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+    put:
+      operationId: UpdateFunctionConfiguration
+      x-emulates: { supported: true, parity: { enabled: false, reason: No Lambda oracle scenario is recorded; behaviour follows the AWS API reference. } }
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { type: object, additionalProperties: true } }
+      responses:
+        "200": { description: FunctionConfiguration, content: { application/json: { schema: { $ref: "#/components/schemas/FunctionConfiguration" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+        "412": { $ref: "#/components/responses/Error" }
+  /2015-03-31/functions/{FunctionName}/invocations:
+    parameters:
+      - { $ref: "#/components/parameters/FunctionName" }
+    post:
+      operationId: Invoke
+      x-emulates: { supported: true, parity: { enabled: false, reason: No Lambda oracle scenario is recorded; behaviour follows the AWS API reference. } }
+      parameters:
+        - { $ref: "#/components/parameters/Qualifier" }
+        - { name: X-Amz-Invocation-Type, in: header, required: false, schema: { type: string, enum: [RequestResponse, Event, DryRun] } }
+        - { name: X-Amz-Log-Type, in: header, required: false, schema: { type: string, enum: [None, Tail] } }
+        - { name: X-Amz-Client-Context, in: header, required: false, schema: { type: string } }
+      requestBody:
+        required: false
+        content:
+          application/json: { schema: {} }
+      responses:
+        "200":
+          description: >-
+            RequestResponse. The body is the handler's JSON result; on a function error it is
+            `{ errorType, errorMessage, trace }` and X-Amz-Function-Error is set.
+          headers:
+            X-Amz-Function-Error: { schema: { type: string } }
+            X-Amz-Log-Result: { schema: { type: string } }
+            X-Amz-Executed-Version: { schema: { type: string } }
+          content:
+            application/json: { schema: {} }
+        "202": { description: Event invocation accepted }
+        "204": { description: DryRun accepted }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+components:
+  parameters:
+    FunctionName:
+      { name: FunctionName, in: path, required: true, description: Name, name with qualifier, partial ARN or ARN., schema: { type: string } }
+    Qualifier:
+      { name: Qualifier, in: query, required: false, description: Only $LATEST exists., schema: { type: string } }
+  responses:
+    Error:
+      description: Lambda error; the code is in the X-Amzn-ErrorType header.
+      headers:
+        X-Amzn-ErrorType: { schema: { type: string } }
+      content:
+        application/json:
+          schema: { type: object, properties: { message: { type: string } }, additionalProperties: true }
+  schemas:
+    FunctionConfiguration:
+      type: object
+      additionalProperties: true
+      properties:
+        FunctionName: { type: string }
+        FunctionArn: { type: string }
+        Runtime: { type: string }
+        Role: { type: string }
+        Handler: { type: string }
+        CodeSize: { type: integer }
+        Description: { type: string }
+        Timeout: { type: integer }
+        MemorySize: { type: integer }
+        LastModified: { type: string }
+        CodeSha256: { type: string }
+        Version: { type: string }
+        Environment: { type: object, properties: { Variables: { type: object, additionalProperties: { type: string } } } }
+        RevisionId: { type: string }
+        State: { type: string }
+        LastUpdateStatus: { type: string }
+        PackageType: { type: string }
+        Architectures: { type: array, items: { type: string } }

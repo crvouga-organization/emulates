@@ -5,7 +5,7 @@ This page lists the implementation status of each AWS service emulator and wheth
 | Service | Status |
 | --- | --- |
 | acm | Operations implemented; vendor parity unverified |
-| apigateway | Transport scaffold; no vendor operations implemented |
+| apigateway | Operations implemented; vendor parity unverified |
 | cloudcontrol | Transport scaffold; no vendor operations implemented |
 | cloudformation | Transport scaffold; no vendor operations implemented |
 | cloudwatch | Operations implemented; vendor parity unverified |
@@ -19,7 +19,7 @@ This page lists the implementation status of each AWS service emulator and wheth
 | iam | Operations implemented; vendor parity unverified |
 | kinesis | Operations implemented; vendor parity unverified |
 | kms | Operations implemented; vendor parity unverified |
-| lambda | Transport scaffold; no vendor operations implemented |
+| lambda | Operations implemented; vendor parity unverified |
 | opensearch | Transport scaffold; no vendor operations implemented |
 | redshift | Transport scaffold; no vendor operations implemented |
 | resource-groups | Operations implemented; vendor parity unverified |

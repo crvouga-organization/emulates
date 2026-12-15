@@ -123,6 +123,19 @@ if (typeof server.serve !== "function") {
   process.exit(1);
 }
 
+// The entries must share one engine: a Database from the main entry served by the wire entry has to
+// see the catalog context the wire entry attaches, or current_database() reports `postgres` (#1278).
+const transport = await import(new URL("../dist/wire/transport.js", import.meta.url).href);
+for (const database of [new mod.Database(), new mod.Database().snapshot()]) {
+  const wire = transport.openWireServer({ database, databaseName: "app" });
+  const [row] = wire.database.query("SELECT current_database() AS db");
+  await wire.close();
+  if (row?.db !== "app") {
+    console.error(`Build incomplete: a served main-entry database reports current_database() = ${row?.db}`);
+    process.exit(1);
+  }
+}
+
 const admin = await import(new URL("../dist/admin.js", import.meta.url).href);
 if (typeof admin.createAdmin !== "function") {
   console.error("Build incomplete: createAdmin export missing at runtime");

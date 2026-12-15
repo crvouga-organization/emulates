@@ -1,7 +1,7 @@
 {
   "name": "@crvouga/emulates-service-lambda",
   "version": "0.0.0-development",
-  "description": "Work-in-progress Amazon Lambda transport scaffold; vendor operations are not implemented.",
+  "description": "Stateful AWS Lambda emulator: function lifecycle and local invocation of in-process or HTTP handlers.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -62,19 +62,12 @@
       "description": "Lambda public AWS API.",
       "color": "#FF9900"
     },
-    "parity": "Scaffold only; no vendor operations implemented or verified",
+    "parity": "Function lifecycle and Invoke from the AWS API reference; no live oracle run",
     "parityTier": "cold",
     "aws": {
       "localstackService": "lambda",
       "plannedOperations": [
-        "CreateFunction",
-        "GetFunction",
-        "GetFunctionConfiguration",
-        "ListFunctions",
-        "UpdateFunctionConfiguration",
         "UpdateFunctionCode",
-        "DeleteFunction",
-        "Invoke",
         "PublishVersion",
         "ListVersionsByFunction",
         "CreateAlias",
@@ -92,7 +85,15 @@
         "ListEventSourceMappings",
         "DeleteEventSourceMapping"
       ],
-      "operations": []
+      "operations": [
+        "CreateFunction",
+        "GetFunction",
+        "GetFunctionConfiguration",
+        "ListFunctions",
+        "UpdateFunctionConfiguration",
+        "DeleteFunction",
+        "Invoke"
+      ]
     },
     "discovery": {
       "guide": "DISCOVERY.md",
@@ -135,6 +136,7 @@
     "@crvouga/emulates-service-sqlite": "workspace:*"
   },
   "devDependencies": {
+    "@aws-sdk/client-lambda": "3.1132.0",
     "@crvouga/emulates-adapter-node": "workspace:*",
     "@crvouga/emulates-core": "workspace:*",
     "@crvouga/emulates-openapi": "workspace:*",

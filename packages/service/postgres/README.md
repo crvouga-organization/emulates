@@ -235,6 +235,8 @@ select an isolated engine and unknown names fail with `3D000`. `CREATE DATABASE 
 seed` forks `seed` through the same copy-on-write snapshot path as `Snapshot.open()`. The live names
 are available through `pg_database` and `server.databaseNames()`, while
 `server.getDatabase(name)` and `server.snapshot(name)` provide programmatic test controls.
+A `database` option (a `Database` or a `Snapshot`) serves as the URL's database: `current_database()`,
+`current_catalog` and `pg_database` report that name, whichever entry point created it.
 
 Or from the command line (installs a `emulates-postgres` bin):
 

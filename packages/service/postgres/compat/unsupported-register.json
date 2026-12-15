@@ -626,7 +626,6 @@
     "get_current_ts_config": "not implemented in this milestone; calls fail loud with SQLSTATE 42883",
     "getdatabaseencoding": "not implemented in this milestone; calls fail loud with SQLSTATE 42883",
     "getpgusername": "not implemented in this milestone; calls fail loud with SQLSTATE 42883",
-    "gin_clean_pending_list": "index access method / text-search configuration internals",
     "gin_cmp_prefix": "internal operator implementation function; the operator itself is the SQL surface",
     "gin_cmp_tslexeme": "internal operator implementation function; the operator itself is the SQL surface",
     "gin_compare_jsonb": "index access method / text-search configuration internals",

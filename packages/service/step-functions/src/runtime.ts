@@ -8,6 +8,7 @@ import {
   createRuntime as serviceRuntime,
 } from "@crvouga/emulates-service"
 import type { SqliteClient } from "@crvouga/emulates-sqlite"
+import { DefinitionError } from "./asl.js"
 import { document } from "./generated/openapi.js"
 import {
   accessKeyCredential,
@@ -15,6 +16,7 @@ import {
   type StateMachineSeed,
   StepFunctionsAPI,
 } from "./index.js"
+import type { InvokeLambda, SendSqsMessage, TaskHandler } from "./interpreter.js"
 import type { ExecutionStatus } from "./state.js"
 
 export const STEP_FUNCTIONS_PRESETS: Record<string, FaultPreset> = {
@@ -42,6 +44,16 @@ export type StepFunctionsRuntimeOptions = {
   region?: string
   accountId?: string
   stateMachines?: readonly StateMachineSeed[]
+  /**
+   * Runs `arn:aws:states:::lambda:invoke` and bare Lambda-ARN Task states. Pass the Lambda
+   * emulator's `lambdaInvoker(runtime)` or a test double. Without it those Tasks fail with
+   * `States.Runtime`.
+   */
+  invokeLambda?: InvokeLambda
+  /** Runs `arn:aws:states:::sqs:sendMessage` Task states (SQS emulator or a test double). */
+  sendSqsMessage?: SendSqsMessage
+  /** Any other Task `Resource`, keyed by its exact ARN; checked before the built-ins. */
+  taskHandlers?: Readonly<Record<string, TaskHandler>>
 }
 export type StepFunctionsRuntime = ServiceRuntime<StepFunctionsAPI>
 const problem = (status: number, message: string) =>
@@ -55,9 +67,30 @@ const admin = (runtime: ServiceRuntime<StepFunctionsAPI>): AdminRoutes => ({
         .map(({ value }) => value),
     }),
   "POST /state-machines": ({ namespace, body }) => {
-    const input = body as StateMachineSeed | null
+    const input = body as (Omit<StateMachineSeed, "definition"> & { definition?: unknown }) | null
     if (!input || typeof input.name !== "string") return problem(400, "name is required")
-    return Response.json(runtime.instance(namespace).register(input), { status: 201 })
+    const { definition, ...rest } = input
+    try {
+      return Response.json(
+        runtime.instance(namespace).register({
+          ...rest,
+          ...(definition === undefined
+            ? {}
+            : {
+                definition:
+                  typeof definition === "string" ? definition : JSON.stringify(definition),
+              }),
+        }),
+        { status: 201 },
+      )
+    } catch (error) {
+      if (error instanceof DefinitionError)
+        return Response.json(
+          { error: { type: "InvalidDefinition", message: error.message } },
+          { status: 400 },
+        )
+      throw error
+    }
   },
   "GET /executions": ({ namespace }) =>
     Response.json({
@@ -113,6 +146,9 @@ export const createRuntime = (options: StepFunctionsRuntimeOptions = {}): StepFu
         ...(options.region ? { region: options.region } : {}),
         ...(options.accountId ? { accountId: options.accountId } : {}),
         ...(options.stateMachines ? { stateMachines: options.stateMachines } : {}),
+        ...(options.invokeLambda ? { invokeLambda: options.invokeLambda } : {}),
+        ...(options.sendSqsMessage ? { sendSqsMessage: options.sendSqsMessage } : {}),
+        ...(options.taskHandlers ? { taskHandlers: options.taskHandlers } : {}),
       }),
     admin,
   })

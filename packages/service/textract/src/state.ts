@@ -12,9 +12,12 @@ export type TextractCorpus = {
   modelVersion?: string
   pageSize?: number
 }
+export type TextractJobApi = "StartDocumentAnalysis" | "StartDocumentTextDetection"
 export type TextractJobStatus = "IN_PROGRESS" | "SUCCEEDED" | "PARTIAL_SUCCESS" | "FAILED"
 export type TextractJob = {
   id: string
+  /** The Start operation that created the job; jobs stored before this field are analysis jobs. */
+  api?: TextractJobApi
   status: TextractJobStatus
   document: { bucket: string; name: string; version?: string }
   featureTypes: string[]

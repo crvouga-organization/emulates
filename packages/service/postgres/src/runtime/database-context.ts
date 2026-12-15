@@ -45,15 +45,23 @@ export type DatabaseCatalogContext = {
   signalBackend?: (pid: number, signal: "cancel" | "terminate") => boolean;
 };
 
-const contexts = new WeakMap<DatabaseState, DatabaseCatalogContext>();
+/**
+ * Where the context lives on the engine it belongs to. A registry symbol, not a module-level map: the
+ * engine's modules can be loaded more than once (separately bundled entry points, two installed
+ * copies), and the copy that serves a database must see what the copy that attached it wrote, or
+ * current_database() falls back to `postgres` (#1278).
+ */
+const CONTEXT = Symbol.for("emulates.postgres.databaseCatalogContext");
+type WithContext = { [CONTEXT]?: DatabaseCatalogContext };
 const fallback: DatabaseCatalogContext = { name: "postgres", names: () => ["postgres"] };
 
 /** @internal Wire-cluster catalog metadata used by SQL functions and catalog views. */
 export function databaseCatalogContext(state: DatabaseState): DatabaseCatalogContext {
-  return contexts.get(state) ?? fallback;
+  return (state as WithContext)[CONTEXT] ?? fallback;
 }
 
 /** @internal Attach an engine to its owning wire cluster. */
 export function setDatabaseCatalogContext(state: DatabaseState, context: DatabaseCatalogContext): void {
-  contexts.set(state, context);
+  // Not enumerable, so nothing that walks the state's own fields (clones, snapshots) carries it along.
+  Object.defineProperty(state, CONTEXT, { value: context, configurable: true, writable: true, enumerable: false });
 }
