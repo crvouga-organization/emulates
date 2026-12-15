@@ -2,7 +2,7 @@
 
 <div align="center">
 
-<h1>🧩 emulates</h1>
+<h1><img src="https://emulates.dev/identity/emulates.svg" alt="" width="36" height="36" align="center"> emulates</h1>
 
 **In-process emulators**
 

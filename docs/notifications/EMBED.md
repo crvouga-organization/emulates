@@ -46,7 +46,7 @@ The handle has `ready`, `show`, `setNamespace`, `setSound`, `setScale`, `render`
 
 ## The dashboard
 
-`mountDashboard` puts the emulates shell (the top bar with the puzzle piece, your title and the light/dark switch) and a set of tabs over the notifications UI and an emulators panel you draw, so a development shell gets both in one element. Tabs are your own `tabs`, then **Emulators**, then **Notifications**; a tab is drawn the first time it is shown and stays mounted, and the Notifications tab counts what arrives while another tab is open.
+`mountDashboard` puts the emulates shell (the top bar with your title and the light/dark switch) and a set of tabs over the notifications UI and an emulators panel you draw, so a development shell gets both in one element. Tabs are your own `tabs`, then **Emulators**, then **Notifications**; a tab is drawn the first time it is shown and stays mounted, and the Notifications tab counts what arrives while another tab is open.
 
 ```ts
 import { mountDashboard } from "emulates/notifications/ui"
@@ -66,7 +66,7 @@ dashboard.destroy()
 | `emulators` | `{ mount(panel), label? }`: the Emulators tab. `mount` draws into `panel` and may return, or resolve to, a dispose function. |
 | `notifications` | `mountNotifications` options plus `label`: the Notifications tab. |
 | `tabs` | Your own tabs, shown first: `{ id, label, mount(panel) }`. |
-| `title` | The product name in the top bar, beside the puzzle piece. |
+| `title` | The product name in the top bar. |
 | `initialTab` | The tab to open. Default: the first. |
 | `syncUrl` | Read `?tab=` and keep it current. |
 | `onTabChange` | Called with the tab id on each switch. |

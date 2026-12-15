@@ -9,7 +9,7 @@ import { CHECKOUT } from "./quick-start.ts"
 const DOCS_PUBLIC = "sites/docs/public/"
 const HOME = "https://github.com/crvouga-organization/emulates"
 
-/** Emoji SVG used for the docs favicon. */
+/** Emulator display SVG used for the docs favicon. */
 export const MARK_REPO_PATH = `${DOCS_PUBLIC}identity/emulates.svg`
 
 function docsPublicHref(repoFile: string): string {
@@ -25,7 +25,7 @@ export const MARK_HREF = docsPublicHref(MARK_REPO_PATH)
 /** Shared identity for the site, GitHub and the READMEs published to npm. */
 export const IDENTITY = {
   name: "emulates",
-  icon: "🧩",
+  icon: `https://emulates.dev${MARK_HREF}`,
   tagline: "Local emulators. Real API contracts.",
   /** The social card's summary (identity/social-card.png is a screenshot of it). */
   note: "Emulators for Stripe, Postgres, S3, Twilio, Redis and more, in TypeScript. Each runs in-process in your tests: no Docker, no network.",

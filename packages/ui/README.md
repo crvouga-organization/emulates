@@ -23,7 +23,7 @@ The rules:
 
 ### Theme
 
-`src/tokens.css` sets HeroUI's tokens to the docs site's identity (`docs/DESIGN.md`): neutral GitHub-like surfaces (`#f6f8fa` / `#0d1117` page, white / `#161b22` cards), blue `#2563eb` / `#58a6ff` for actions, links, focus and the current page, green, amber and pink-red for status, a 1px border ring on cards, bordered fields, a 6px base radius, and the system sans and mono font stacks (no web fonts). The mark is the 🧩 emoji (`EMULATES.icon`).
+`src/tokens.css` sets HeroUI's tokens to the docs site's identity (`docs/DESIGN.md`): neutral GitHub-like surfaces (`#f6f8fa` / `#0d1117` page, white / `#161b22` cards), blue `#2563eb` / `#58a6ff` for actions, links, focus and the current page, green, amber and pink-red for status, a 1px border ring on cards, bordered fields, a 6px base radius, and the system sans and mono font stacks (no web fonts). `Logo` renders the emulator display SVG inline. `EMULATES.icon` points to the hosted file.
 
 Light and dark follow the system preference by default. `class="dark"` or `data-theme="dark"` (or `light`) on `<html>`, or on any element, pins that subtree: the switch HeroUI itself reads. `ThemeSwitch` (or `renderDocument({ rememberTheme: true })`) stores the visitor's choice under `mb:theme`, the key the docs site uses.
 
@@ -139,7 +139,7 @@ An emulator serves its pages as strings from a runtime that must stay portable (
 
    `bun ../../../packages/ui/scripts/bundle.ts --ssr src/ui/server.tsx --client src/ui/client.tsx --global EmulatesOAuth` adds `dist-ui/client.bundle.js` (`export const BUNDLE: string`). Map it with `"#ui/client-bundle": { "types": "./src/ui/client-bundle.d.ts", "default": "./dist-ui/client.bundle.js" }` (a committed one-line `export declare const BUNDLE: string`), import it lazily beside the server module, and pass `script: { source: BUNDLE, call: "EmulatesOAuth.mountInspector", props }` to `renderPage`.
 
-`emulates/ui/document` is the framework-free half, safe on any request path: `renderDocument({ title, css, body?, head?, script?, theme?, rememberTheme?, lang?, rootId?, nonce? })` returns the `<!doctype html>` document (viewport, color scheme, `<title>… · emulates`, the puzzle piece favicon, the stylesheet, a root `<div id="root">`, the bundle and its start call with JSON props escaped for `<script>`), plus `escapeHtml`, `scriptJson` and `scriptSource`. `renderPage(element, options)` from `emulates/ui/react/server` is `renderDocument` with `body` rendered by `renderToString`; `renderToHtml(element)` renders a fragment.
+`emulates/ui/document` is the framework-free half, safe on any request path: `renderDocument({ title, css, body?, head?, script?, theme?, rememberTheme?, lang?, rootId?, nonce? })` returns the `<!doctype html>` document (viewport, color scheme, `<title>… · emulates`, the emulator favicon, the stylesheet, a root `<div id="root">`, the bundle and its start call with JSON props escaped for `<script>`), plus `escapeHtml`, `scriptJson` and `scriptSource`. `renderPage(element, options)` from `emulates/ui/react/server` is `renderDocument` with `body` rendered by `renderToString`; `renderToHtml(element)` renders a fragment.
 
 ### The docs site (Astro)
 

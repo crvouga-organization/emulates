@@ -1,7 +1,7 @@
 /**
  * The HTML document around every page emulates serves as a string: an emulator's sign-in,
  * consent or pairing page, an inspector, a report, a harness. One function, so every one of them
- * has the same head (charset, viewport, color scheme, title suffix, the puzzle piece favicon), the same
+ * has the same head (charset, viewport, color scheme, title suffix, the emulator favicon), the same
  * stylesheet, the same theme switch and the same way of starting a prebuilt client bundle.
  *
  * Framework-free and DOM-free: it runs in any runtime, on the request path, and pulls in neither
@@ -9,7 +9,7 @@
  * `@crvouga/emulates-ui/react/server` renders it with React) and the CSS (`EMULATES_CSS`
  * from `@crvouga/emulates-ui/styles`, or a URL the page links to).
  */
-import { EMULATES, MARK_FONT_FAMILY } from "./brand.js"
+import { EMULATES, MARK_DATA_URL } from "./brand.js"
 import { THEME_SCRIPT } from "./theme-preference.js"
 
 export type DocumentTheme = "system" | "light" | "dark"
@@ -80,10 +80,8 @@ export const scriptJson = (value: unknown): string =>
 /** A JavaScript source that is safe inside `<script>`: no `</script` can end the element. */
 export const scriptSource = (source: string): string => source.replace(/<\/script/gi, "<\\/script")
 
-/** The puzzle piece, as a favicon that needs no request. */
-export const MARK_FAVICON = `data:image/svg+xml,${encodeURIComponent(
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><text x="32" y="53" text-anchor="middle" font-size="54" font-family='${MARK_FONT_FAMILY}'>${EMULATES.icon}</text></svg>`,
-)}`
+/** Self-contained so embedded pages work offline. */
+export const MARK_FAVICON = MARK_DATA_URL
 
 const CALL = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/
 
