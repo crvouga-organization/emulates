@@ -46,12 +46,9 @@ export const SOCIAL_CARD = {
   alt: `${IDENTITY.name}. ${IDENTITY.tagline}`,
 }
 
-/**
- * The one-sentence definition every surface leads with: the homepage, the README, `llms.txt`,
- * `llms-full.txt`, `catalog.json` and every package README. Plain text, no markdown.
- */
+/** Plain-text overview shared by the tour, README, and machine-readable indexes. */
 export const DEFINITION =
-  "emulates is a catalog of emulators for the services your code depends on (Postgres, S3, Stripe, Twilio, Redis and more), written in isomorphic TypeScript, so each one runs in-process in Node, Bun, browsers, and Workers."
+  "emulates is a TypeScript package for testing against local emulators of Stripe, S3, Twilio, Postgres, Redis, and more. Run them in your test process, in a browser, or in a Worker."
 
 /** The services the homepage headline and title name, by package suffix, in that order. */
 export const HEADLINE_SERVICES = ["stripe", "postgres", "s3", "twilio"] as const
@@ -83,9 +80,6 @@ export const HEADLINE = {
   lead: "In-process",
   accent: "emulators",
 }
-
-export const PITCH =
-  "Browse emulators by service, see which operations each one supports, and run it with your existing client. Test stateful workflows with vendor-compatible responses and deterministic controls."
 
 export const FEATURES = [
   {
@@ -121,14 +115,12 @@ export const FEATURES = [
 ] as const
 
 /**
- * Several emulators at once: one fleet. `docs/FLEETS.md` is the guide. The same five steps appear
- * in `docs/GETTING_STARTED.md` (after the first test), `llms.txt`, the fleet package README and
- * each service's `DISCOVERY.md`; keep them in step with this.
+ * The fleet quick start lives in docs/FLEETS.md. Keep the examples here in sync.
  */
 export const FLEET = {
   title: "One config. Every emulator on its own port. One dashboard.",
   intro:
-    "A fleet runs several emulators together, for an app that talks to more than one service. One `emulates.json` names the emulators your app needs, and one command starts each of them on its own isolated port, with one controller to reset, snapshot and namespace them together and one dashboard for every emulator's admin UI and every notification your app sent.",
+    "Use a fleet when your app needs several services. List them in `emulates.json` and start them on separate ports. You can reset or snapshot them together and inspect messages in one dashboard.",
   guide: "docs/FLEETS.md",
   package: "emulates/fleet",
   packages: ["emulates"],
@@ -486,7 +478,7 @@ npx emulates-junction serve --port 8787                           # one service`
 }
 
 export const AGENTS =
-  "Run the emulators as a fleet: install `emulates`, write `emulates.json`, and start `npx emulates serve --config emulates.json --dashboard --ready-file ready.json`; read each emulator's URL from `ready.json` rather than guessing a port. Each service ships an agent index at `node_modules/emulates/<service>/DISCOVERY.md`. It points to the local behavior guide, exact capability matrix, machine-readable contract or compatibility evidence, public types, parity oracle, runtime introspection, and issue-reporting contract. [`llms.txt`](llms.txt) indexes those files with the parity each service declares, and the docs site publishes the same source material as markdown and JSON. When an emulator diverges from the real API, lacks a feature you call, or the vendor you need is not in the catalog, file an issue: [the filing guide](https://github.com/crvouga-organization/emulates/blob/main/docs/REPORTING_ISSUES.md) gives the title format, templates and the behavior spec for feature and service requests."
+  "Find a service in [`llms.txt`](llms.txt), then open `node_modules/emulates/<service>/DISCOVERY.md` for supported operations, known gaps, types, and parity evidence. For a [fleet](docs/FLEETS.md), pass `--ready-file ready.json` and read each service URL from that file. [Report a mismatch or request a service](docs/REPORTING_ISSUES.md) with a reproducible example."
 
 /**
  * The pages of a guide that has them: `docs/ADMIN_CONTROLS.md` is the hub, and each control is
@@ -565,18 +557,39 @@ export const CONTROL_GROUPS = [
   },
 ] as const
 
-/** Guides in `docs/`, in the order the README and the site list them. Others follow by name. */
-export const GUIDE_ORDER = [
-  "GETTING_STARTED",
-  "FLEETS",
-  "ADMIN_CONTROLS",
-  "NOTIFICATIONS",
-  "WHY",
-  "TESTING",
-  "AUTHORING_A_SERVICE",
-  "DEVELOPMENT",
-  "DESIGN",
-  "REPORTING_ISSUES",
-  "RELEASING",
-  "SECRETS",
-]
+/** Shared reading order for the README and docs site. Unlisted guides follow by name. */
+export const GUIDE_GROUPS = {
+  "Run emulators": [
+    "GETTING_STARTED",
+    "FLEETS",
+    "ADMIN_CONTROLS",
+    "NOTIFICATIONS",
+    "DEV_RESOURCES",
+  ],
+  "Test an application": [
+    "PARALLEL_POSTGRES",
+    "PLAYWRIGHT_WITHOUT_DOCKER",
+    "S3_WITHOUT_AWS",
+    "STRIPE_WEBHOOKS_LOCALLY",
+    "DISPOSABLE_DEMO",
+  ],
+  "Compare tools and coverage": [
+    "WHY",
+    "EMULATES_TESTCONTAINERS_LOCALSTACK",
+    "TESTING",
+    "AWS_COVERAGE",
+    "EMULATE_COVERAGE",
+    "INFRASTRUCTURE_EMULATORS",
+  ],
+  Contribute: [
+    "REPORTING_ISSUES",
+    "DEVELOPMENT",
+    "AUTHORING_A_SERVICE",
+    "DESIGN",
+    "PARITY",
+    "SECRETS",
+    "RELEASING",
+  ],
+}
+
+export const GUIDE_ORDER = Object.values(GUIDE_GROUPS).flat()

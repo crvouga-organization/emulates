@@ -1,19 +1,18 @@
 # Fleets: run every emulator from one emulates.json
 
-A fleet is a set of emulators started together from one `emulates.json`, and it is the
-recommended way to run emulates. One process runs every emulator your application calls on its
-own port, one controller resets and snapshots them together, and one dashboard shows their admin
-UIs and the notifications your app sent.
+Run several emulators from one `emulates.json`. Each gets its own port, and a shared controller lets you reset or snapshot them together.
 
 <!-- search: fleet emulates.json emulates-fleet serve dashboard ready file connections controller namespace reset snapshot ports -->
 
 ## Quick start
 
+Use Node.js 22 or newer. Install the package in your app’s directory.
+
 ```sh
 npm install -D emulates
 ```
 
-`emulates.json`:
+Save this as `emulates.json` next to `package.json`.
 
 ```json
 {
@@ -32,24 +31,22 @@ npx emulates serve --config emulates.json --dashboard --ready-file ready.json
 # dashboard:   http://127.0.0.1:8790
 ```
 
-Point each SDK's base URL at `services.<name>.url` from `ready.json`, and open the dashboard: the
-**Emulators** tab is every emulator's admin UI, the **Notifications** tab is every message your app
-sent. `curl -X POST http://127.0.0.1:9000/__admin/fleet/namespaces/default/reset` puts every
-emulator back to its boot state. [Getting started](GETTING_STARTED.md#run-a-fleet) walks through
-the same steps.
+Read each SDK’s base URL from `services.<name>.url` in `ready.json`. The example uses fixed ports.
+Set a service’s `port` to `0` to let the system choose a free port for each test run.
 
-| You get | How |
-| --- | --- |
-| One config, one process | `services` lists every emulator; Ctrl+C stops them all |
-| A port per emulator | A fixed `port`, or `0` for a free one; the ready file lists what was bound |
-| One controller | `control.port`, then `/__admin/fleet`: reset, snapshot, restore, clock, [namespaces](admin-controls/NAMESPACES.md) |
-| One dashboard | `--dashboard`: every admin UI on one page |
-| Notifications | The same `--dashboard`: phone, inbox and chat views, and a JSON API for tests |
+| Service | Example URL | SDK configuration |
+| --- | --- | --- |
+| Stripe | `http://127.0.0.1:9001` | Pass `host`, `port`, and `protocol` to the Stripe constructor |
+| Twilio | `http://127.0.0.1:9002` | Route requests through `twilioMockUrl(uri, base)` |
+| Resend | `http://127.0.0.1:9003` | Set `RESEND_BASE_URL` |
 
-A service is named by its package suffix: `stripe` loads `emulates/stripe`
-from the project's `node_modules`. To run two instances of one emulator, give each entry a name of
-its own and a `target` (`"billing": { "target": "stripe", "port": 0 }`). The fleet never installs
-packages. Node.js 22 or newer.
+Open [the dashboard](http://127.0.0.1:8790) to inspect state under **Emulators** or
+[send a test message](GETTING_STARTED.md#run-a-fleet) and see it under **Notifications**.
+Press Ctrl+C to stop the fleet.
+
+The fleet loads installed services by name. For example, `stripe` loads `emulates/stripe`.
+To run two instances, give each a distinct name and the same `target`, as in
+`"billing": { "target": "stripe", "port": 0 }`.
 
 ## Configuration
 

@@ -1,9 +1,9 @@
 # Scheduled live business parity
 
-`bun run parity:service -- <service…>` runs the existing package OpenAPI walks and the named
-business corpus in `scripts/parity-scenarios/`. The Parity workflow runs warm services weekly
-(Monday 06:17 UTC). Release runs affected hot services on merges to main. This is advisory live
-verification, not an onboarding requirement or a release gate.
+Check how live tests compare emulator behavior with vendor sandboxes and which scenarios run on a schedule.
+
+Run `bun run parity:service -- <service…>` for OpenAPI walks and the scenarios in `scripts/parity-scenarios/`.
+[Parity tiers](TESTING.md#parity-tiers) determine when CI runs them. Live results are advisory and do not block releases.
 
 | Service | Tier | Scheduled evidence | Credentials |
 | --- | --- | --- | --- |

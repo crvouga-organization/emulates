@@ -1,10 +1,8 @@
 # Dev resources: switch an emulator to a real sandbox
 
-Dev resources let an app that runs against its emulators point any one third-party service at a
-real **non-production** resource. That can be Stripe test mode, Junction's sandbox or your dev
-Resend account, and switching needs no rebuild, no redeploy and no credential in the browser.
-Production is never reachable: every credential must match a non-production allow-list you write,
-and known production formats are refused regardless.
+Switch one service in a browser preview to a non-production sandbox without rebuilding the app or exposing credentials in the browser.
+
+Credentials must match your non-production allow-list. The proxy also rejects known production formats.
 
 Every emulator in a browser preview starts **Emulated**: it answers in-process, with fictional
 data. The System screen lists every service the app uses and switches each one, independently,

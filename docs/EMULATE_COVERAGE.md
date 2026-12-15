@@ -1,7 +1,9 @@
 # Emulate coverage audit: providers and parity
 
-This audit records how emulates covers the 14 public providers in [Emulate](https://emulate.dev/) and
-[vercel-labs/emulate](https://github.com/vercel-labs/emulate). The comparison target is the npm
+Compare coverage for the 14 public providers in [Emulate](https://emulate.dev/) and
+[vercel-labs/emulate](https://github.com/vercel-labs/emulate).
+
+The comparison target is the npm
 package `emulate@0.12.1`, pinned in `packages/parity/package-oracle/package.json` and `bun.lock`.
 Licensed handler sources are pinned to commit `c77cb73e7ab525c5260dd36c04c91a54a23e7e75`;
 `packages/http/provider/port.json` records every source path and SHA-256 digest.

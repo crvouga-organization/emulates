@@ -2,31 +2,25 @@
 
 <div align="center">
 
-<h1><img src="https://emulates.dev/identity/emulates.svg" alt="" width="36" height="36" align="center"> emulates</h1>
-
-**In-process emulators**
+<h1><img src="sites/docs/public/identity/emulates.svg" alt="" width="48" height="48"><br>emulates</h1>
 
 [![CI](https://github.com/crvouga-organization/emulates/actions/workflows/pr.yml/badge.svg)](https://github.com/crvouga-organization/emulates/actions/workflows/pr.yml) [![License](https://img.shields.io/badge/license-MIT-2563eb)](#license)
 
-[Catalog](https://emulates.dev/services) · [Quick start](#quick-start) · [Fleets](#run-several-emulators-as-a-fleet) · [Notifications](#notifications) · [Why](docs/WHY.md) · [Guides](#guides) · [llms.txt](llms.txt)
+[Service catalog](https://emulates.dev/services) · [Quick start](#quick-start) · [Guides](#guides) · [Contributing](#contributing)
 
 </div>
 
-**emulates** is a catalog of emulators for the services your code depends on (Postgres, S3, Stripe, Twilio, Redis and more), written in isomorphic TypeScript, so each one runs in-process in Node, Bun, browsers, and Workers. No Docker, no network, no vendor account.
-
-Browse emulators by service, see which operations each one supports, and run it with your existing client. Test stateful workflows with vendor-compatible responses and deterministic controls.
-
-Install one package and import only the services you use. Find examples, supported operations and gaps on the [docs site](https://emulates.dev/services).
+emulates is a TypeScript package for testing against local emulators of Stripe, S3, Twilio, Postgres, Redis, and more. Run them in your test process, in a browser, or in a Worker.
 
 ## Quick start
 
-A passing test against the Stripe emulator, in-process, with the official Stripe SDK:
+Use Node 22+ or Bun 1.2+ to create and retrieve a customer with the official Stripe SDK. The test runs in memory without Docker or a Stripe account.
 
 ```bash
 npm install -D emulates stripe vitest
 ```
 
-`stripe.test.ts`:
+Save the test as `stripe.test.ts`.
 
 ```ts
 import Stripe from "stripe"
@@ -54,342 +48,50 @@ test("creates a customer and reads it back", async () => {
 npx vitest run
 ```
 
-Every HTTP emulator works the same way with its own SDK. [Getting started](docs/GETTING_STARTED.md) walks through it, and each emulator's page on the [docs site](https://emulates.dev/services) leads with its own example.
+The SDK sends requests to the emulator’s Fetch handler. Each call to `createRuntime()` gives you fresh state.
 
-## Run several emulators as a fleet
+See the [service catalog](https://emulates.dev/services) for SDK examples, supported operations, and known gaps. If your app expects a URL, [serve one emulator](docs/GETTING_STARTED.md#serve-an-emulator-on-a-local-port) or [start a fleet](docs/FLEETS.md#quick-start).
 
-A fleet runs several emulators together, for an app that talks to more than one service. One `emulates.json` names the emulators your app needs, and one command starts each of them on its own isolated port, with one controller to reset, snapshot and namespace them together and one dashboard for every emulator's admin UI and every notification your app sent.
+## Guides
 
-1. **Install.** Install emulates once as a development dependency.
+### Run emulators
 
-   ```bash
-   npm install -D emulates
-   ```
+- [Getting started: your first test against an emulator](docs/GETTING_STARTED.md)
+- [Fleets: run every emulator from one emulates.json](docs/FLEETS.md)
+- [Admin controls: reset, snapshots, clock and faults](docs/ADMIN_CONTROLS.md)
+- [Notifications harness for SMS, email and push](docs/NOTIFICATIONS.md)
+- [Dev resources: switch an emulator to a real sandbox](docs/DEV_RESOURCES.md)
 
-2. **Declare.** `emulates.json` names each emulator by its service name and gives it a port. `"port": 0` takes a free one.
+### Test an application
 
-   ```json
-   {
-     "control": { "port": 9000 },
-     "services": {
-       "stripe": { "port": 9001 },
-       "twilio": { "port": 9002 },
-       "resend": { "port": 9003 }
-     }
-   }
-   ```
+- [Isolate PostgreSQL data across parallel test workers](docs/PARALLEL_POSTGRES.md)
+- [Run Playwright signup tests without Docker](docs/PLAYWRIGHT_WITHOUT_DOCKER.md)
+- [Test S3 uploads without an AWS account](docs/S3_WITHOUT_AWS.md)
+- [Test Stripe webhook handling without a Stripe account](docs/STRIPE_WEBHOOKS_LOCALLY.md)
+- [Deploy a full-stack demo without provisioning separate data services](docs/DISPOSABLE_DEMO.md)
 
-3. **Start.** One process starts every emulator, the controller, and with `--dashboard` the dashboard. Ctrl+C stops them all.
+### Compare tools and coverage
 
-   ```bash
-   npx emulates serve --config emulates.json --dashboard --ready-file ready.json
-   # fleet ready: http://127.0.0.1:9000/__admin/fleet
-   # dashboard:   http://127.0.0.1:8790
-   ```
+- [Why emulates: local emulators of third-party APIs](docs/WHY.md)
+- [emulates, Testcontainers and LocalStack for TypeScript integration tests](docs/EMULATES_TESTCONTAINERS_LOCALSTACK.md)
+- [Testing emulators for parity with vendor APIs](docs/TESTING.md)
+- [AWS emulator coverage and parity status](docs/AWS_COVERAGE.md)
+- [Emulate coverage audit: providers and parity](docs/EMULATE_COVERAGE.md)
+- [Infrastructure emulators: Docker, Hermes and GitHub](docs/INFRASTRUCTURE_EMULATORS.md)
 
-4. **Point your app at it.** Set each SDK's base URL to that emulator's `services.<name>.url` in `ready.json` (here `http://127.0.0.1:9001/` for Stripe). Each package README shows the SDK option to set.
+### Contribute
 
-5. **Open the dashboard.** `http://127.0.0.1:8790` has an **Emulators** tab, with every emulator's state, clock, faults and request journal, and a **Notifications** tab, with every SMS, WhatsApp message, email, push and chat message your app sent, on a phone, an inbox and a chat window.
-
-The controller drives every emulator at once:
-
-```bash
-# Every emulator back to its boot state, in one call
-curl -X POST http://127.0.0.1:9000/__admin/fleet/namespaces/default/reset
-```
-
-- **One config, one process.** `emulates.json` is the whole stack: HTTP emulators, PostgreSQL and Redis. One command starts it and Ctrl+C stops it; a failed boot names the service and closes the rest.
-- **A port per emulator.** Every emulator listens on its own port. Give it a fixed one, or `"port": 0` for a free one so two fleets never collide; `ready.json` lists the URLs that were actually bound.
-- **One controller.** `/__admin/fleet` resets, snapshots and restores a namespace across every emulator in one call, moves their clocks together, and waits until they are idle.
-- **One dashboard.** `--dashboard` serves every emulator's admin UI from one origin, under an **Emulators** tab. Nothing else to install.
-- **Notifications, with the same flag.** The **Notifications** tab shows what Twilio, Resend, FCM, SES, SNS, Customer.io, Mailosaur, Slack and Cognito accepted, and tests read the same messages from the dashboard's JSON API.
-
-The full guide: [docs/FLEETS.md](docs/FLEETS.md).
-
-## Other ways to run it
-
-Besides in-process and a fleet:
-
-- **One emulator.** `npx emulates-stripe serve --port 8787` serves a single emulator with the same admin controls. Use it when the app talks to one vendor.
-- **In-process, in a test.** `createRuntime().fetch(request)` answers the SDK inside the test process, with no port and no server. See the checkout below.
-- **Mounted in your app.** `createRuntime().mount("/api/mock/google")` serves an emulator under your own origin. See [Getting started](docs/GETTING_STARTED.md#mount-an-emulator-inside-your-app).
-- **From code.** `startFleet(config, { load, dashboard: true })` from `emulates/fleet` starts the same fleet inside a test runner's global setup. See [Fleets](docs/FLEETS.md#dashboard).
-
-### In-process, in a test
-
-```bash
-npm install -D emulates stripe
-```
-
-Build a checkout with a PostgreSQL product catalog and a Stripe payment. Save these three files together, then run `bun client.ts` (or `npx tsx client.ts` with Node). The API calls the `stripe` SDK your application already depends on; in an empty project, install it first.
-
-#### Data · `data.ts`
-
-Seed a product catalog and an orders table in the PostgreSQL emulator.
-
-```ts
-import { Database } from "emulates/postgres"
-
-export const db = new Database()
-
-db.exec(`
-  CREATE TABLE products (id text PRIMARY KEY, name text, price integer);
-  CREATE TABLE orders (id text PRIMARY KEY, product_id text, payment_id text);
-
-  INSERT INTO products VALUES ('starter-kit', 'Developer starter kit', 2900);
-`)
-
-// Real SQL, in memory. No database server to configure.
-console.log(db.query("SELECT name, price FROM products"))
-// [{ name: "Developer starter kit", price: 2900 }]
-```
-
-#### API · `api.ts`
-
-Read a product, charge it with the Stripe SDK, and persist the order. The emulator answers the SDK in this process.
-
-```ts
-import Stripe from "stripe"
-import { createRuntime } from "emulates/stripe"
-import { db } from "./data.ts"
-
-// The Stripe SDK your application already uses. Only its HTTP client changes:
-// requests reach the emulator in this process instead of api.stripe.com.
-const emulator = createRuntime()
-export const stripe = new Stripe("sk_test_emulates", {
-  httpClient: Stripe.createFetchHttpClient((url: string, init: RequestInit) =>
-    emulator.fetch(new Request(url, init)),
-  ),
-})
-
-export const api = {
-  async fetch(request: Request) {
-    if (request.method !== "POST" || new URL(request.url).pathname !== "/orders") {
-      return Response.json({ error: "Not found" }, { status: 404 })
-    }
-    const { productId } = await request.json()
-    const [product] = db.query<{ price: number }>(
-      "SELECT price FROM products WHERE id = $1", [productId],
-    )
-    if (!product) return Response.json({ error: "Product not found" }, { status: 404 })
-
-    const intent = await stripe.paymentIntents.create({
-      amount: product.price, currency: "usd",
-      payment_method: "pm_card_visa", confirm: true,
-    })
-    if (intent.status !== "succeeded") {
-      return Response.json({ paymentStatus: intent.status }, { status: 402 })
-    }
-
-    const orderId = crypto.randomUUID()
-    db.prepare("INSERT INTO orders VALUES ($1, $2, $3)").run(orderId, productId, intent.id)
-    return Response.json({ orderId, paymentStatus: intent.status }, { status: 201 })
-  },
-}
-```
-
-#### Client · `client.ts`
-
-Place an order through the application's Fetch handler. The whole flow stays local.
-
-```ts
-import { api } from "./api.ts"
-
-// The same Request / Response interface your client already uses.
-export const response = await api.fetch(new Request("http://app.local/orders", {
-  method: "POST",
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify({ productId: "starter-kit" }),
-}))
-
-export const order = await response.json()
-console.log(response.status)       // 201
-console.log(order.paymentStatus)   // "succeeded"
-
-// Product read → payment confirmed → order saved.
-// PostgreSQL + Stripe + your API, without a single network request.
-```
-
-Every package is self-contained ESM with TypeScript types. Every emulator is isomorphic and runs in Node >= 22, Bun >= 1.2, browsers, and Workers. Browse every emulator, with a live playground, on the [docs site](https://emulates.dev/services).
-
-## Why emulates
-
-- **The vendor's real surface.** Each emulator answers the provider's own paths, headers, status codes and error envelopes through `fetch(Request) → Response`. Point the official SDK at it.
-- **State that behaves.** Records persist in an in-memory SQL engine. Created customers can be listed, orders move through their lifecycle, webhooks fire, and reset or snapshot takes one call.
-- **Checked against the real thing.** Random walks generated from each vendored OpenAPI contract run against two emulator instances in CI, and against the live sandbox when credentials exist.
-- **No network, no waiting.** Everything runs in your test process. No sandbox keys, rate limits, shared test accounts or flaky round trips.
-- **Runs anywhere JavaScript runs.** Every emulator is isomorphic: the same package runs in Node, Bun, browsers, and Workers. The playgrounds on this site run that package in your browser tab.
-- **One set of controls for every service.** Every HTTP emulator takes the same admin controls: isolation by key, reset, snapshot and restore, time travel, faults, latency and timeouts, all replayed from a seed. Set them at boot, through `/__admin`, or in a request header.
-
-The full rationale, and when not to use it: [docs/WHY.md](docs/WHY.md).
-
-## Admin controls
-
-**Put any emulator in any state. Then do it again.**
-
-Every HTTP emulator answers the same admin controls. Isolate state by key, reset it, snapshot and restore it, move the clock, and inject faults, latency and timeouts. Each one is a field in a single document that means the same thing at boot, over `/__admin`, and in a request header, and all of it replays from a seed.
-
-- **[Isolation by key](docs/admin-controls/NAMESPACES.md).** `x-emulates-namespace: worker-3` gives a request its own records, clock, random streams, faults, latency, journal and snapshots. Parallel workers share one process and never see each other.
-- **[Reset](docs/admin-controls/RESET.md).** `POST /__admin/reset` returns a namespace to its boot state: seed data, clock, faults and ids. A reset namespace cannot be told apart from a new one.
-- **[Snapshot and restore](docs/admin-controls/SNAPSHOT_AND_RESTORE.md).** `POST /__admin/snapshots` captures records, the clock, the random streams and the fault counters. Restore it, export it as JSON, commit it, or boot another process from it.
-- **[Time travel](docs/admin-controls/CLOCK.md).** Freeze the clock, set it, or advance it by `15m`. Expiries and retry windows arrive in milliseconds. Read state as it was at any checkpoint, or branch from one.
-- **[Faults](docs/admin-controls/FAULTS.md).** Answer `503`, drop the connection, or cut a response off mid-body. Match by operation, path or header; fire on the third request, every fifth, for the next five minutes, or at a seeded rate.
-- **[Latency and timeouts](docs/admin-controls/LATENCY_AND_TIMEOUTS.md).** Give every response a delay with seeded jitter, or make one request hang. With `virtualTime` the wait is spent on the mock clock, so a thirty-second timeout costs no test time.
-
-At boot:
-
-```ts
-const stripe = createRuntime({
-  seed: 7,
-  adminControls: {
-    clock: {
-      now: "2030-01-01T00:00:00Z",
-      frozen: true,
-    },
-    latency: "40ms",
-    faults: [{ preset: "rate_limited" }],
-  },
-})
-```
-
-Over /__admin:
-
-```bash
-curl -X POST :8787/__admin/snapshots \
-  -d '{"name": "base"}'
-curl -X POST :8787/__admin/clock \
-  -d '{"advance": "15m"}'
-curl -X POST :8787/__admin/faults \
-  -d '{"status": 503, "count": 2}'
-curl -X POST :8787/__admin/snapshots/base/restore
-```
-
-In a request header:
-
-```http
-POST /v1/charges
-x-emulates-namespace: worker-3
-x-emulates-time: 2030-01-01T00:00:00Z
-x-emulates-fault: status=503; delay=2s
-```
-
-The same seed and the same requests give the same bytes: ids, timestamps, which requests a `rate` fault hits, and the request journal. Reset and restore rewind the random streams with the state, so a test passes or fails the same way whether it runs first or last, alone or beside forty workers.
-
-Start at [docs/ADMIN_CONTROLS.md](docs/ADMIN_CONTROLS.md). Each control has its own page, with its routes, body fields, headers, boot options and errors:
-
-| Control | |
-| --- | --- |
-| [Namespaces: isolate state per test worker](docs/admin-controls/NAMESPACES.md) | A namespace is an isolation key that lets parallel test workers share one emulator without seeing each other. Each key has its own records, clock, random streams, faults, latency, [journal](JOURNAL_AND_STATE.md), metrics and snapshots. |
-| [Reset an emulator to its boot state](docs/admin-controls/RESET.md) | Reset returns a [namespace](NAMESPACES.md) to exactly the state it booted in: records, ids, clock, seed, faults, latency, snapshots, [journal](JOURNAL_AND_STATE.md) and metrics. A reset namespace cannot be told apart from a new one, which is what makes a test independent of the tests before it. |
-| [Snapshot and restore emulator state](docs/admin-controls/SNAPSHOT_AND_RESTORE.md) | A snapshot is a saved copy of a whole [namespace](NAMESPACES.md). Take one after setting up the state a test needs, and restore it before each test: the namespace goes back to exactly that state, so the requests that follow give the same responses every time. |
-| [Freeze and advance the emulator clock](docs/admin-controls/CLOCK.md) | Set, freeze or advance the clock that every emulator timestamp reads from. Expiries, retry windows and renewals then arrive in milliseconds instead of being waited for. |
-| [Checkpoints and branches: read and fork past state](docs/admin-controls/CHECKPOINTS_AND_BRANCHES.md) | Every successful write checkpoints the [namespace](NAMESPACES.md) it wrote to. Read the namespace as it was at any checkpoint, or branch from one and take a different path, without touching the main line. |
-| [Fault injection: make an emulator fail on purpose](docs/admin-controls/FAULTS.md) | A fault makes the emulator fail on purpose: answer `503`, drop the connection, cut a response off mid-body, or hold it back. It is how a test reaches a vendor's failure modes without the vendor. |
-| [Simulate latency and request timeouts](docs/admin-controls/LATENCY_AND_TIMEOUTS.md) | Make responses slow, or make them never arrive. Latency is how long every request takes; a timeout holds a request and then drops it. With virtual time, the waits are spent on the mock clock and cost no test time. |
-| [Seed an emulator for deterministic responses](docs/admin-controls/SEED_AND_DETERMINISM.md) | Given the same boot controls and the same requests in the same order, an emulator answers the same bytes. That covers ids, timestamps, which requests a fault hits, jitter, and the [journal](JOURNAL_AND_STATE.md). The seed is what fixes every random choice. |
-| [Control document: one JSON schema for every control](docs/admin-controls/CONTROL_DOCUMENT.md) | The control document describes every admin control once, as JSON. The same document boots an emulator, is read and written over the admin API, and is what the request headers stand for. This page is its schema. |
-| [Boot an emulator with its starting controls](docs/admin-controls/BOOT.md) | An emulator starts with whatever controls you give it at boot: in code, on the command line, in the environment or in a [fleet](../FLEETS.md)'s `emulates.json`. That starting point is also what a [reset](RESET.md) returns to. |
-| [Set admin controls with request headers](docs/admin-controls/REQUEST_HEADERS.md) | A request can carry its own [admin controls](../ADMIN_CONTROLS.md) in `x-emulates-*` headers. Nothing needs to be set up first, and a client that can only set default headers still reaches every control. |
-| [Request journal, metrics and stored state](docs/admin-controls/JOURNAL_AND_STATE.md) | Three ways to see what an emulator did and what it holds: the journal, metrics and state. The journal lists every request it received, metrics count them, and state reads and edits the stored rows directly. |
-| [Admin controls reference: routes, headers, errors](docs/admin-controls/REFERENCE.md) | This page lists every admin route, every control header, the error shape and how access is guarded. Each row links to the page that defines it. |
-
-## Notifications
-
-**See every text, email, push and chat message your app sends.**
-
-The notifications harness reads the Twilio, Resend, FCM, SES, SNS, Customer.io, Mailosaur, Slack and Cognito emulators your app already sends through, and shows each message the way the person receiving it would: in a phone's Messages app or a WhatsApp chat, on a lock screen or notification shade, in a webmail inbox, and in a team chat window. Tests read the same messages through a JSON API, and every element carries a test id.
-
-- **Text messages** (Twilio · SNS · Customer.io · Mailosaur · Cognito). Threads per sender, bubbles, and the one-time code offered above the keyboard. Twilio Verify and Cognito codes included, and WhatsApp messages open as a WhatsApp chat.
-- **Push** (Firebase Cloud Messaging). An iOS lock screen or an Android notification shade, picked from the device token, with title, body, image, data, badge and sound.
-- **Email** (Resend · SES · SNS · Customer.io · Mailosaur · Cognito). An inbox per recipient, to, cc and bcc, with the rendered HTML, attachments and headers. SES raw MIME is parsed.
-- **Chat** (Slack). A team chat window: channels, bot messages with mrkdwn, Block Kit blocks, attachments and reactions, from chat.postMessage and incoming webhooks.
-
-With a fleet:
-
-```bash
-npx emulates serve \
-  --config emulates.json \
-  --dashboard
-# dashboard: http://127.0.0.1:8790
-# Emulators tab · Notifications tab
-```
-
-In a test:
-
-```ts
-const inbox = new NotificationClient(
-  "http://127.0.0.1:8790",
-)
-const code = await inbox.waitForCode(
-  "+12025550123",
-)
-await page.goto(inbox.link({
-  channel: "email",
-  to: "ada@example.com",
-}))
-```
-
-In your app:
-
-```ts
-const harness = createNotificationHarness({
-  services: { twilio, resend, fcm },
-})
-mountNotifications(panel, {
-  harness,
-  title: "My app notifications",
-})
-```
-
-Start at [docs/NOTIFICATIONS.md](docs/NOTIFICATIONS.md), or open the [lab ordering example](https://emulates.dev/examples/medical-testing) and its Notifications tab:
-
-| Page | |
-| --- | --- |
-| [Run the notifications harness with a fleet](docs/notifications/RUN_AGAINST_A_FLEET.md) | The recommended way to run the notifications harness is to start it with a [fleet](../FLEETS.md) (the emulators one `emulates.json` runs), with one flag. It can also run next to a fleet that is already running, or next to emulators you started yourself. It finds the messaging emulators, skips everything else, and serves the devices and the API on one port. |
-| [Notification devices: phone, lock screen, inbox, chat](docs/notifications/DEVICES.md) | The [notifications harness](../NOTIFICATIONS.md) page shows each message on one of four devices, side by side. They are a phone's Messages app, a push lock screen or notification shade, a webmail inbox, and a team chat window. Each one behaves like the real app, in a generic style with no vendor marks. |
-| [Assert notifications in end-to-end tests](docs/notifications/END_TO_END_TESTS.md) | Assert on a text, WhatsApp message, email, push or chat message the way the user would see it. The harness UI is built to be driven by Playwright, Cypress or any WebDriver client: it says when it is ready, gives everything a test id, and puts the notification's fields on each element that shows it. |
-| [Notifications client and in-process harness](docs/notifications/CLIENT.md) | Read what your application sent from a test, with no browser: wait for a text, pull the one-time code out of it, or check an email's HTML. Use `NotificationClient` against a running [notifications harness](../NOTIFICATIONS.md), or run the harness inside the test process. |
-| [Embed the notifications UI in your own page](docs/notifications/EMBED.md) | Mount the notification [devices](DEVICES.md) inside your own page, for example as a tab of your development shell. With an in-process harness, the emulators, the harness and the UI all run in one browser tab, with no server. |
-| [Notifications harness HTTP API](docs/notifications/HTTP_API.md) | This page lists every route of a running notifications harness, its filters, and the shape of a notification. The client and the devices page use the same API. |
-| [Notifications harness reference](docs/notifications/REFERENCE.md) | This page lists every export of `emulates/notifications`, and what the harness does not show. |
-
-## One contract for every HTTP service
-
-Every HTTP service ships an in-process `fetch`, a Node server and a CLI, runs in a fleet, and answers the same control surface in each, so a stack learns it once. Every internal path is under `/__admin` by default. Set `adminPrefix` or `serve --admin-prefix` (`EMULATES_ADMIN_PREFIX`) to relocate the entire tree; `/health` and `/ns` aliases are removed.
-
-```bash
-npx emulates serve --config emulates.json --dashboard  # recommended: every service in the config
-npx emulates-junction serve --port 8787                           # one service
-```
-
-| Surface | What it gives you |
-| --- | --- |
-| `createRuntime()` · `createServer()` (`./server`) · `emulates-<service> serve` | The emulator as one runtime-neutral `fetch`, or a listening server from Node or the CLI |
-| `GET /__admin/health` | Unauthenticated readiness probe, outside the vendor's auth gate |
-| `/__admin/*` (`x-emulates-admin-key` optional) | The [admin controls](docs/ADMIN_CONTROLS.md): reset, snapshot and restore, clock, faults, latency, a request journal, metrics with unmatched-route counts, plus service-specific routes. `GET /__admin` lists every route and header |
-| `GET /__admin/state` | The collections in the selected namespace: declared shape, live `Collection` fields, and stored rows. Create, replace, merge, and delete records through the same paths on every emulator |
-| `GET /__admin/ui` | The shared admin UI. An emulator can add panels or replace the document; the shell still reads the same state API. Its header fetches that service's logo, website, and docs from the docs site when the page opens |
-| `x-emulates-namespace` | Per-request isolation: parallel workers share one process without sharing data, clocks, faults or ids |
-| `adminControls` · `--admin-controls` · `x-emulates-*` | The same control document at boot, on the command line, and in request headers |
-| `--seed`, a frozen clock, `virtualTime` | Seeded randomness, a clock that moves only when told to, and waits that cost no time, so a run replays byte for byte |
-| `--log json` | One structured line per request: operation id, status, duration, namespace, fault |
-
-```json
-{
-  "services": {
-    "junction": { "port": 8787, "options": { "corpus": "./test/junction-corpus.json" } },
-    "stripe": { "port": 0 },
-    "postgres": { "protocol": "postgres", "port": 0 },
-    "redis": { "protocol": "redis", "port": 0 }
-  }
-}
-```
-
-`emulates.json` names services by their package suffix. HTTP services, PostgreSQL and Redis share a supervisor that gives each its own port (`0` picks a free one), readiness discovery and namespace controls. Use `--ready-file` or `--ready-json` to discover endpoints and `--dashboard` for the combined admin and notifications page; see [Fleets](docs/FLEETS.md). SQLite remains an in-process engine.
+- [Report an emulator bug or request a new emulator](docs/REPORTING_ISSUES.md)
+- [Developing emulates: setup, packages and checks](docs/DEVELOPMENT.md)
+- [Build a custom emulator or add one to the catalog](docs/AUTHORING_A_SERVICE.md)
+- [Design guide: product language, color and components](docs/DESIGN.md)
+- [Scheduled live business parity](docs/PARITY.md)
+- [Secrets runbook: credentials and live parity](docs/SECRETS.md)
+- [Releasing emulates](docs/RELEASING.md)
 
 ## For coding agents
 
-Run the emulators as a fleet: install `emulates`, write `emulates.json`, and start `npx emulates serve --config emulates.json --dashboard --ready-file ready.json`; read each emulator's URL from `ready.json` rather than guessing a port. Each service ships an agent index at `node_modules/emulates/<service>/DISCOVERY.md`. It points to the local behavior guide, exact capability matrix, machine-readable contract or compatibility evidence, public types, parity oracle, runtime introspection, and issue-reporting contract. [`llms.txt`](llms.txt) indexes those files with the parity each service declares, and the docs site publishes the same source material as markdown and JSON. When an emulator diverges from the real API, lacks a feature you call, or the vendor you need is not in the catalog, file an issue: [the filing guide](https://github.com/crvouga-organization/emulates/blob/main/docs/REPORTING_ISSUES.md) gives the title format, templates and the behavior spec for feature and service requests.
+Find a service in [`llms.txt`](llms.txt), then open `node_modules/emulates/<service>/DISCOVERY.md` for supported operations, known gaps, types, and parity evidence. For a [fleet](docs/FLEETS.md), pass `--ready-file ready.json` and read each service URL from that file. [Report a mismatch or request a service](docs/REPORTING_ISSUES.md) with a reproducible example.
 
 ## Contributing
 
@@ -399,35 +101,7 @@ bun run setup   # install, build every package, create .env.local
 bun test
 ```
 
-Building, testing and `bun run check` need no secrets and no accounts. Live parity against the real provider sandboxes runs on GitHub Actions with the repo's secrets, so anyone with write access runs it without holding a key: `bun run parity:remote -- <service>`. See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and [docs/SECRETS.md](docs/SECRETS.md).
-
-## Guides
-
-| Guide | |
-| --- | --- |
-| [Getting started: your first test against an emulator](docs/GETTING_STARTED.md) | Install emulates, point the vendor's own SDK at it, and run a passing test, with no Docker, no network and no vendor account. |
-| [Fleets: run every emulator from one emulates.json](docs/FLEETS.md) | A fleet is a set of emulators started together from one `emulates.json`, and it is the recommended way to run emulates. One process runs every emulator your application calls on its own port, one controller resets and snapshots them together, and one dashboard shows their admin UIs and the notifications your app sent. |
-| [Admin controls: reset, snapshots, clock and faults](docs/ADMIN_CONTROLS.md) | Admin controls are the test controls every emulates HTTP emulator answers: isolate state by key, reset it, snapshot and restore it, and move the clock. They also inject faults, latency and timeouts, and replay all of it from a seed. They are the same on every emulator, and the same whether you set them at boot, call the admin API, or send a request header. |
-| [Notifications harness for SMS, email and push](docs/NOTIFICATIONS.md) | The notifications harness shows every SMS, WhatsApp message, email, push and chat message your app sends, as the person receiving it would see it. It draws them on a phone's Messages app, an iOS lock screen or Android notification shade, a webmail inbox, and a team chat window. It reads the Twilio, Resend, FCM, SES, SNS, Customer.io, Mailosaur, Slack and Cognito emulators your app already sends through, and gives tests the same messages through a JSON API and a small client. |
-| [Why emulates: local emulators of third-party APIs](docs/WHY.md) | emulates is a catalog of high-fidelity emulators for public third-party APIs and databases. Each entry documents the vendor operations it supports and how to run them with your client. The project focuses on expanding that coverage and matching vendor behavior, including state changes, errors, and webhooks. |
-| [Testing emulators for parity with vendor APIs](docs/TESTING.md) | How every emulator is proven to behave like its vendor: differential contracts, property-based walks, and live parity against real sandboxes. |
-| [Build a custom emulator or add one to the catalog](docs/AUTHORING_A_SERVICE.md) | Build a custom HTTP emulator in your own project with the public runtime, or contribute a vendor emulator to the emulates catalog. |
-| [Developing emulates: setup, packages and checks](docs/DEVELOPMENT.md) | This guide covers working on the emulates repository: requirements, how the packages are layered, and the quality gates every change passes. |
-| [Design guide: product language, color and components](docs/DESIGN.md) | This guide sets emulates’ product language, mark, color, typography, components and documentation surfaces. emulates is a developer toolkit for local API and database emulation. Its documentation uses neutral surfaces, clear navigation, technical examples, and explicit coverage. The project name stays emulates; describe each service as an **emulator**. |
-| [Report an emulator bug or request a new emulator](docs/REPORTING_ISSUES.md) | How coding agents in other projects report an emulator that diverges from its oracle, lacks a feature they call, or breaks, as a GitHub issue. Agents also file an issue when they need a service emulated that the catalog does not have yet. Agents in this repository pick the issues up and resolve them. |
-| [Releasing emulates](docs/RELEASING.md) | The [Release workflow](../.github/workflows/ci.yml) publishes one ESM package, `emulates`. All workspaces are private. Each workspace with `emulatesEntry: true` contributes its exports, commands, types and documentation to the same version. |
-| [Secrets runbook: credentials and live parity](docs/SECRETS.md) | Where every credential lives, who needs it, and how to run live parity without ever holding a sandbox key. GitHub Actions repo secrets are the only secret store. |
-| [AWS emulator coverage and parity status](docs/AWS_COVERAGE.md) | This page lists the implementation status of each AWS service emulator and whether its parity with AWS is verified. The LocalStack expansion is work in progress. No new LocalStack or live AWS oracle run was performed during integration. Implemented services have local transport and state tests; scaffold packages explicitly reject vendor operations. `bun run parity` fails when no scenario exists or the local oracle is unavailable. |
-| [Dev resources: switch an emulator to a real sandbox](docs/DEV_RESOURCES.md) | Dev resources let an app that runs against its emulators point any one third-party service at a real **non-production** resource. That can be Stripe test mode, Junction's sandbox or your dev Resend account, and switching needs no rebuild, no redeploy and no credential in the browser. Production is never reachable: every credential must match a non-production allow-list you write, and known production formats are refused regardless. |
-| [Deploy a full-stack demo without provisioning separate data services](docs/DISPOSABLE_DEMO.md) | A demo that resets between visits can keep its database, cache and object store inside the app. The deployment still needs a place to run the code. It can skip separate database, cache and storage accounts. |
-| [Emulate coverage audit: providers and parity](docs/EMULATE_COVERAGE.md) | This audit records how emulates covers the 14 public providers in [Emulate](https://emulate.dev/) and [vercel-labs/emulate](https://github.com/vercel-labs/emulate). The comparison target is the npm package `emulate@0.12.1`, pinned in `packages/parity/package-oracle/package.json` and `bun.lock`. Licensed handler sources are pinned to commit `c77cb73e7ab525c5260dd36c04c91a54a23e7e75`; `packages/http/provider/port.json` records every source path and SHA-256 digest. |
-| [emulates, Testcontainers and LocalStack for TypeScript integration tests](docs/EMULATES_TESTCONTAINERS_LOCALSTACK.md) | Start with the failure you want the test to catch. A database migration, a retry after an API error and an AWS deployment exercise different parts of a system. |
-| [Infrastructure emulators: Docker, Hermes and GitHub](docs/INFRASTRUCTURE_EMULATORS.md) | This document defines the boundaries and planned evidence for the Docker Engine, Hermes peer-run, and GitHub REST packages. |
-| [Isolate PostgreSQL data across parallel test workers](docs/PARALLEL_POSTGRES.md) | Two workers can both create a row with the same unique email when they each have a private database. A shared database turns that fixture into a race. A global cleanup step can also erase another worker’s data mid-test. |
-| [Scheduled live business parity](docs/PARITY.md) | `bun run parity:service -- <service…>` runs the existing package OpenAPI walks and the named business corpus in `scripts/parity-scenarios/`. The Parity workflow runs warm services weekly (Monday 06:17 UTC). Release runs affected hot services on merges to main. This is advisory live verification, not an onboarding requirement or a release gate. |
-| [Run Playwright signup tests without Docker](docs/PLAYWRIGHT_WITHOUT_DOCKER.md) | A browser, the app server and a Playwright worker usually run in separate processes. A mock installed inside the test worker cannot intercept requests made by the app server. Start the email emulator on a local port so the server and test can share an inbox. |
-| [Test S3 uploads without an AWS account](docs/S3_WITHOUT_AWS.md) | A useful upload test checks what the application can read back. It catches errors such as writing to the wrong object key or encoding binary data as text. |
-| [Test Stripe webhook handling without a Stripe account](docs/STRIPE_WEBHOOKS_LOCALLY.md) | A successful API call tells you that your app requested a payment. A webhook test checks a different path. The app must verify the incoming event, update the right order and avoid duplicating side effects on redelivery. |
+Run `bun run check` before submitting changes. Local tests and checks require no accounts or secrets. See [Development](docs/DEVELOPMENT.md) for prerequisites and [live parity](docs/SECRETS.md) for testing against vendor sandboxes.
 
 ## License
 

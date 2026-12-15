@@ -1,6 +1,6 @@
 # emulates, Testcontainers and LocalStack for TypeScript integration tests
 
-Start with the failure you want the test to catch. A database migration, a retry after an API error and an AWS deployment exercise different parts of a system.
+Choose a tool based on what you need to test, from API retries to database migrations and AWS workflows.
 
 | Tool | What runs | Example reason to choose it |
 | --- | --- | --- |

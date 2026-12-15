@@ -1,6 +1,6 @@
 # Test S3 uploads without an AWS account
 
-A useful upload test checks what the application can read back. It catches errors such as writing to the wrong object key or encoding binary data as text.
+Read back the uploaded object to catch incorrect keys, missing metadata, and binary encoding errors.
 
 ## Connect the application’s storage client
 

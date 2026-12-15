@@ -1,24 +1,12 @@
 # Why emulates: local emulators of third-party APIs
 
-emulates is a catalog of high-fidelity emulators for public third-party APIs and databases.
-Each entry documents the vendor operations it supports and how to run them with your client.
-The project focuses on expanding that coverage and matching vendor behavior, including state
-changes, errors, and webhooks.
+Test stateful API and database workflows locally with the client your application already uses.
 
 ## Local execution
 
-Each HTTP emulator accepts the vendor's request paths, headers, and payload shapes through
-`fetch(Request) → Response`. It returns vendor-compatible responses and error envelopes,
-and stores records in an in-memory SQL engine. Run the ones your application calls as a [fleet](FLEETS.md): one `emulates.json`, one
-`emulates-fleet serve --dashboard`, each emulator on its own port, and one dashboard for their
-admin UIs and the notifications your app sent. Then point each official SDK at its emulator's URL.
-In a test that can inject a `fetch`, hand the client the emulator's Fetch handler instead and no
-port is opened at all.
-
-The runtime gives development and CI the same [admin controls](ADMIN_CONTROLS.md): isolated
-[namespaces](admin-controls/NAMESPACES.md), reproducible randomness, reset, snapshots, faults, and
-request [journals](admin-controls/JOURNAL_AND_STATE.md). Exercise payment declines, rate
-limits, and repeated webhook deliveries using the service's documented controls.
+Pass the emulator’s `fetch` handler to your SDK to run a [test in memory](GETTING_STARTED.md).
+If your application expects service URLs, [start a fleet](FLEETS.md) and point each client at its local port.
+Use [admin controls](ADMIN_CONTROLS.md) to reproduce payment declines, rate limits, and repeated webhook deliveries.
 
 ## Stateful emulation
 
@@ -55,25 +43,14 @@ show that statement, generated from that one field. The current list is the
 
 ## Docs that cannot drift
 
-Nothing about a service is written down twice. Names, categories, parity, and surfaces
-come from each package's `package.json`. Operations and coverage come from the built module's
-contract. A service's documentation is its package README, the same file npm ships.
-
-The repo README is the short overview (`bun run readme:sync`), and CI fails when it is stale. The
-name, the sentence, and the mark live in `sites/docs/src/lib/content.ts`. The README header,
-`llms.txt`, and the opening line of every published package README are generated or checked from
-that file. The catalog of emulators is the docs site, `llms.txt`, and `catalog.json`. The rules are in
-[docs/DESIGN.md](DESIGN.md). The docs site renders the package
-READMEs, these guides and the same shared copy at build time. It sends every playground sample request to a fresh emulator and runs the quick start and
-every SQL snippet against the real packages, so an example that stops working fails the build.
+The [catalog](https://emulates.dev/services) takes service names and parity statements from package metadata
+and operation coverage from the built contracts. The docs build runs the quick start, playground samples,
+and SQL snippets against the packages. See the [design guide](DESIGN.md) for how to update shared copy.
 
 ## For coding agents
 
-Agents integrate an emulator the same way people do, starting with a [fleet](FLEETS.md#quick-start), so the same sources are published in forms they
-read well: [`llms.txt`](../llms.txt) indexes every service with the parity it declares, each package README is the
-integration guide (also at `node_modules/<package>/README.md`), and the docs site serves every
-README as markdown at `/services/<name>.md`, all of them in `/llms-full.txt`, and a machine-readable
-`/catalog.json`.
+Start with [`llms.txt`](../llms.txt) for service links and parity statements. The docs site also serves
+individual guides at `/services/<name>.md`, all service guides at `/llms-full.txt`, and metadata at `/catalog.json`.
 
 ## When not to use it
 
