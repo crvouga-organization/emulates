@@ -90,8 +90,8 @@ The Worker buffers the response before committing. It writes changed 128 KiB chu
 the document length and SHA-256, usage counters and last activity in one SQLite
 transaction. A failed commit discards the speculative runtime. Unchanged warm HTTP
 GETs defer metadata writes in memory (persisting hit rate limits and syncing at
-most hourly or every 32 reads). A mutation still serializes the affected HTTP
-SQLite row writes with zero long-term data loss. PostgreSQL journal appends coalesce in memory
+most hourly or every 32 reads). A mutation still serializes the affected document
+in full with zero long-term data loss. PostgreSQL journal appends coalesce in memory
 up to 16 frames, 16 KiB, or 50 ms (and flush synchronously on disconnect, close, reset, or
 alarm), trading a bounded ≤50 ms crash window for an order-of-magnitude reduction in
 SQLite row writes with zero long-term data loss. Treat an interrupted client

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { ceiling, DURATION_TARGET, RELAY_PER_SECOND } from "../bench/ceiling.js"
-import { MESSAGE_CPU_MS } from "../src/tcp-budget.js"
+import { EXTENDED, MESSAGE_CPU_MS, TCP_SECONDS } from "../src/tcp-budget.js"
 
 // The fixed bill is $5 Workers Paid plus the $4 relay. However the pools are spent,
 // abuse may add at most this much on top, and never cross a billing cliff.
@@ -47,4 +47,9 @@ test("the deployed limits are the ones the ceiling assumes", () => {
   expect(wrangler.ratelimits.map((r) => r.name).sort()).toEqual(["CREATE_LIMIT", "SOURCE_LIMIT"])
   for (const limit of wrangler.ratelimits) expect([10, 60]).toContain(limit.simple.period)
   expect(RELAY_PER_SECOND).toBe(1)
+  const publish = readFileSync(
+    new URL("../../../.github/workflows/publish.yml", import.meta.url),
+    "utf8",
+  )
+  expect(publish).toContain(`then ${EXTENDED.seconds} else ${TCP_SECONDS} end`)
 })
