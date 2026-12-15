@@ -82,7 +82,9 @@ official SDK at its URL. When the
 [TCP gateway](../../infra/tcp/README.md) is enabled, fleet creation also
 returns private `tcpUrls` for the default namespace. `tcpUrls.postgres` and the
 existing `databaseUrl` contain the same connection string. Its dedicated WebSocket
-route carries PostgreSQL traffic to the same Fleet object. HTTP service paths reject
+route carries PostgreSQL traffic to the same Fleet object, including `replication=database`
+connections that stream `pgoutput` over CopyBoth. Each fleet holds at most two in-memory
+replication slots of 4 MB retained changes each; eviction drops them. HTTP service paths reject
 upgrades. Redis sockets, Slack Socket Mode, upstream proxying and outbound delivery remain
 unavailable. On the API host, cookies, redirects, active HTML and custom response headers are
 filtered. GitHub webhook deliveries are recorded and listed by the API, never sent. S3 responses keep `ETag`, `Last-Modified`, range,

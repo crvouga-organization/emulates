@@ -72,6 +72,13 @@ Every acknowledged commit is durable before the client hears back. The database 
 `default` namespace: resetting `default` empties it, and other namespaces leave it alone. See the
 [PostgreSQL emulator](https://emulates.dev/services/postgres) for supported SQL.
 
+The same URL can feed a logical replication subscriber such as a [Zero](https://zero.rocicorp.dev)
+cache: point its upstream database at `databaseUrl`. The wire server answers
+`replication=database` connections with `pgoutput` changes. A fleet holds at most two slots, and
+a slot keeps up to 4 MB of unconfirmed changes. Slots live in memory, so a sleeping or restarted
+fleet drops them and the subscriber copies the tables again. A replication stream stays connected,
+so it spends the TCP active-seconds budget for as long as it runs.
+
 ## S3 and R2
 
 Point the S3 client's endpoint at `urls.s3` with path-style addressing. Any access key works. An

@@ -147,6 +147,9 @@ export async function openPostgres(
 
   const server = await createWireServer({
     databaseName: "postgres",
+    // Logical replication (Zero and other pgoutput subscribers) holds slots in memory: keep a
+    // fleet's share small, well under its 5 MB of state. A lost slot means a fresh copy.
+    replication: { maxSlots: 2, maxRetainedBytes: 4 * 1024 * 1024 },
     durable: {
       async read() {
         if (!hasFleet()) {
