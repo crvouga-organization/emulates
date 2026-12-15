@@ -46,6 +46,8 @@ import {
   regprocIn,
   regprocName,
   regprocOid,
+  regprocedureName,
+  regprocedureOid,
   regtypeIn,
   regtypeName,
   regtypeOid,
@@ -1668,6 +1670,8 @@ setCatalogBuilder(buildCatalogRelation);
 setRegResolver({
   typeIn: regtypeIn,
   procIn: regprocIn,
+  procedureOid: regprocedureOid,
+  procedureName: regprocedureName,
   oid: (state, t, name) => (t === "regtype" ? regtypeOid(state, name) : regprocOid(state, name)),
   name: (state, t, oid) => (t === "regtype" ? regtypeName(state, oid) : regprocName(state, oid)),
 });

@@ -130,6 +130,8 @@ const IMPLICIT_CASTS = new Set([
   "cidr->inet",
   "regclass->oid",
   "oid->regclass",
+  "regprocedure->oid",
+  "oid->regprocedure",
   // regtype / regproc compare with an oid as the oid (the explicit oid -> reg* casts stay explicit here)
   "regtype->oid",
   "regproc->oid",
@@ -357,18 +359,21 @@ export function castTo(env: CastEnv, value: TypedValue, target: TypeId, opts: Ca
   if (from === "inet" && target === "cidr") return tv(target, networkToCidr(v as string));
 
   // oid family
-  if (from === "oid" && (target === "regnamespace" || target === "regclass" || target === "regrole")) {
+  if (
+    from === "oid" &&
+    (target === "regnamespace" || target === "regclass" || target === "regrole" || target === "regprocedure")
+  ) {
     return tv(target, v);
   }
   if (
-    (from === "regnamespace" || from === "regclass" || from === "regrole") &&
+    (from === "regnamespace" || from === "regclass" || from === "regrole" || from === "regprocedure") &&
     (target === "oid" || target === "int4" || target === "int8")
   ) {
     return tv(target, target === "int8" ? BigInt(v as number) : v);
   }
   if (
     (from === "int4" || from === "int8" || from === "int2") &&
-    (target === "oid" || target === "regnamespace" || target === "regrole")
+    (target === "oid" || target === "regnamespace" || target === "regrole" || target === "regprocedure")
   ) {
     return tv(target, oidFromInteger(v as number | bigint));
   }

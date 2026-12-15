@@ -25,6 +25,8 @@ export function getCatalogBuilder(): CatalogBuilder | null {
 export interface RegResolver {
   typeIn(state: DatabaseState, text: string): string;
   procIn(state: DatabaseState, text: string): string;
+  procedureOid(state: DatabaseState, text: string): number;
+  procedureName(state: DatabaseState, oid: number): string | null;
   oid(state: DatabaseState, t: "regtype" | "regproc", name: string): number | null;
   name(state: DatabaseState, t: "regtype" | "regproc", oid: number): string | null;
 }

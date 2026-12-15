@@ -2183,7 +2183,6 @@
     "to_regcollation": "not implemented in this milestone; calls fail loud with SQLSTATE 42883",
     "to_regoper": "not implemented in this milestone; calls fail loud with SQLSTATE 42883",
     "to_regoperator": "not implemented in this milestone; calls fail loud with SQLSTATE 42883",
-    "to_regprocedure": "not implemented in this milestone; calls fail loud with SQLSTATE 42883",
     "to_regtypemod": "not implemented in this milestone; calls fail loud with SQLSTATE 42883",
     "trigger_in": "type I/O / wire-protocol support function; not part of the SQL dialect surface",
     "trigger_out": "type I/O / wire-protocol support function; not part of the SQL dialect surface",
