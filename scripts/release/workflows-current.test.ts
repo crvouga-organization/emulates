@@ -4,6 +4,17 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { $ } from "bun"
 
+test("every main merge queues a stable release, including docs-only changes", () => {
+  const workflow = readFileSync(join(import.meta.dir, "../../.github/workflows/ci.yml"), "utf8")
+  expect(workflow).toContain("push:\n    branches: [main]")
+  expect(workflow).toContain("concurrency:\n  group: release-${{ github.ref }}\n  queue: max\n\n")
+  expect(workflow).not.toContain("schedule:")
+  expect(workflow).not.toContain("canary")
+  expect(workflow).not.toContain("git diff --quiet")
+  expect(workflow).toContain("git tag --points-at HEAD --list 'emulates@*'")
+  expect(workflow).toContain('npm publish "$tarball" --access public --provenance --tag latest')
+})
+
 test("a stale workflow skips the npm publish", () => {
   const workflow = readFileSync(join(import.meta.dir, "../../.github/workflows/ci.yml"), "utf8")
   expect(workflow).toContain("steps.workflows.outputs.current")

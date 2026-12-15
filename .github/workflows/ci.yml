@@ -1,16 +1,14 @@
-# Weekly stable releases and a canary per merge. Only ci.yml has npm publishing rights.
+# Only ci.yml has npm publishing rights. Queue merges so each gets a stable release.
 name: Release
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
-  schedule:
-    - cron: "17 5 * * 1"
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: false
+  queue: max
 
 permissions:
   contents: read
@@ -306,26 +304,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          latest=$(npm view emulates version)
-          tag=latest
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            tag=canary
-            version="$latest-canary.$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
-          else
-            previous="emulates@$latest"
-            if git rev-parse -q --verify "$previous" >/dev/null && git diff --quiet "$previous" HEAD -- packages scripts/release README.md bun.lock; then exit 0; fi
-            IFS=. read -r major minor _ <<< "$latest"
-            version="$major.$((minor+1)).0"
+          # A retry or manual dispatch must not release the same commit twice.
+          if [[ -n "$(git tag --points-at HEAD --list 'emulates@*')" ]]; then
+            echo "Already released $GITHUB_SHA"
+            exit 0
           fi
+          latest=$(npm view emulates version)
+          IFS=. read -r major minor _ <<< "$latest"
+          version="$major.$((minor+1)).0"
           bun scripts/release/distribution.ts "$version"
           bun scripts/release/consumer-smoke.ts --built
           # A bare dist/name can be interpreted as a GitHub repository by npm.
           tarball="./dist/emulates-$version.tgz"
           test -s "$tarball"
-          npm publish "$tarball" --access public --provenance --tag "$tag"
-          if [[ "$tag" == latest ]]; then
-            gh release create "emulates@$version" --target "$GITHUB_SHA" --generate-notes
-          fi
+          npm publish "$tarball" --access public --provenance --tag latest
+          gh release create "emulates@$version" --target "$GITHUB_SHA" --generate-notes
 
   report-release:
     name: Report release

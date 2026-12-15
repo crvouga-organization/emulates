@@ -250,7 +250,7 @@ repo owner runs `bun github:resolve-issues setup` once first.
 
 ### Package publishing
 
-See [Releasing emulates](RELEASING.md) for the weekly stable release, per-merge canaries and consumer verification.
+See [Releasing emulates](RELEASING.md) for stable releases on merge and consumer verification.
 
 ### Docs site hosting
 

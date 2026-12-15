@@ -2,9 +2,9 @@
 
 The [Release workflow](../.github/workflows/ci.yml) publishes one ESM package, `emulates`. All workspaces are private. Each workspace with `emulatesEntry: true` contributes its exports, commands, types and documentation to the same version.
 
-## Channels
+## Stable releases
 
-A merge to `main` publishes a prerelease under `canary` after the release checks pass. On Mondays at 05:17 UTC the workflow publishes a stable minor release when distribution inputs change. A manual run on main can ship a stable release earlier. The stable Git tag is `emulates@<version>`.
+Each merge to `main` queues a stable minor release under npm’s `latest` tag after the release checks pass. This includes documentation-only merges. A manual run on `main` can retry a missed release. The workflow skips commits already tagged `emulates@<version>`.
 
 ## Verify locally
 
