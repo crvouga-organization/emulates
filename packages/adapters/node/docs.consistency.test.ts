@@ -5,7 +5,8 @@ test("Node README uses supported distribution and matches streaming/error behavi
   const readme = await readFile(new URL("./README.md", import.meta.url), "utf8")
   expect(readme).not.toContain("npm install @crvouga/emulates-adapter-node")
   expect(readme).not.toContain("(no streaming)")
-  expect(readme).toContain("@crvouga/emulates-service-stripe/fleet")
+  expect(readme).toContain("npm install -D emulates")
+  expect(readme).toContain("emulates/stripe/fleet")
   for (const documented of [
     "EMULATES_DROP",
     "Set-Cookie",
