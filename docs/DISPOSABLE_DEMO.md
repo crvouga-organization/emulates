@@ -1,6 +1,6 @@
 # Deploy a full-stack demo without provisioning separate data services
 
-A demo that resets between visits can keep its database, cache and object store inside the app. The deployment still needs a place to run the code. It can skip separate database, cache and storage accounts.
+Run the database, cache, and object store inside a disposable demo so each visitor starts with fresh data.
 
 ## Decide who owns the data
 

@@ -11,19 +11,11 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { MARK_SVG } from "../packages/ui/src/brand.ts"
 import {
-  ADMIN_CONTROLS,
   AGENTS,
-  CONTRACT,
   DEFINITION,
-  FEATURES,
-  FLEET,
-  GUIDE_CHILDREN,
-  HEADLINE,
+  GUIDE_GROUPS,
   IDENTITY,
   MARK_REPO_PATH,
-  NOTIFICATIONS,
-  PITCH,
-  QUICK_START,
   RISK_DISCLAIMER,
 } from "../sites/docs/src/lib/content.ts"
 import { guideInfo, sortGuides } from "../sites/docs/src/lib/guides.ts"
@@ -67,28 +59,20 @@ const guides = sortGuides(
     ),
 )
 
-/** The admin controls guide's pages, one per control, in the order the docs site shows them. */
-const controlPages = GUIDE_CHILDREN.ADMIN_CONTROLS.map((name) => {
-  const path = `${ADMIN_CONTROLS.pages}/${name}.md`
-  return {
-    name,
-    path,
-    ...guideInfo({ file: name, markdown: readFileSync(join(root, path), "utf8") }),
-  }
-})
-const controlPath = (name: string) => `${ADMIN_CONTROLS.pages}/${name}.md`
+const guideLinks = new Map(guides.map((g) => [g.file, `- [${g.title}](docs/${g.file}.md)`]))
+const sections = Object.entries(GUIDE_GROUPS).flatMap(([heading, files]) => [
+  `### ${heading}`,
+  "",
+  ...files.map((file) => {
+    const link = guideLinks.get(file)
+    if (!link) throw new Error(`Missing or duplicate guide: ${file}`)
+    guideLinks.delete(file)
+    return link
+  }),
+  "",
+])
+if (guideLinks.size) sections.push("### Other guides", "", ...guideLinks.values(), "")
 
-/** The notifications guide's pages, in the order the docs site shows them. */
-const notificationPages = GUIDE_CHILDREN.NOTIFICATIONS.map((name) => {
-  const path = `${NOTIFICATIONS.pages}/${name}.md`
-  return {
-    name,
-    path,
-    ...guideInfo({ file: name, markdown: readFileSync(join(root, path), "utf8") }),
-  }
-})
-
-const cell = (s: string) => s.replace(/\|/g, "\\|")
 const badge = (label: string, message: string | number, color: string) =>
   `https://img.shields.io/badge/${encodeURIComponent(label.replace(/-/g, "--").replace(/ /g, "_"))}-${encodeURIComponent(String(message))}-${color}`
 
@@ -99,35 +83,29 @@ const body = [
   "",
   '<div align="center">',
   "",
-  `<h1><img src="${IDENTITY.icon}" alt="" width="36" height="36" align="center"> ${IDENTITY.name}</h1>`,
-  "",
-  `**${HEADLINE.lead} ${HEADLINE.accent}**`,
+  `<h1><img src="${MARK_REPO_PATH}" alt="" width="48" height="48"><br>${IDENTITY.name}</h1>`,
   "",
   [
     `[![CI](https://github.com/${REPO}/actions/workflows/pr.yml/badge.svg)](https://github.com/${REPO}/actions/workflows/pr.yml)`,
     `[![License](${badge("license", license, "2563eb")})](#license)`,
   ].join(" "),
   "",
-  `[Catalog](${catalog}) · [Quick start](#quick-start) · [Fleets](#run-several-emulators-as-a-fleet) · [Notifications](#notifications) · [Why](docs/WHY.md) · [Guides](#guides) · [llms.txt](llms.txt)`,
+  `[Service catalog](${catalog}) · [Quick start](#quick-start) · [Guides](#guides) · [Contributing](#contributing)`,
   "",
   "</div>",
   "",
   ...(RISK_DISCLAIMER.enabled ? [`> ⚠️ ${RISK_DISCLAIMER.text}`, ""] : []),
-  `${DEFINITION.replace(/^emulates is /, "**emulates** is ")} No Docker, no network, no vendor account.`,
-  "",
-  PITCH,
-  "",
-  `Install one package and import only the services you use. Find examples, supported operations and gaps on the [docs site](${catalog}).`,
+  DEFINITION,
   "",
   "## Quick start",
   "",
-  "A passing test against the Stripe emulator, in-process, with the official Stripe SDK:",
+  "Use Node 22+ or Bun 1.2+ to create and retrieve a customer with the official Stripe SDK. The test runs in memory without Docker or a Stripe account.",
   "",
   "```bash",
   `npm install -D ${FIRST_TEST.packages.join(" ")}`,
   "```",
   "",
-  `\`${FIRST_TEST.file}\`:`,
+  `Save the test as \`${FIRST_TEST.file}\`.`,
   "",
   "```ts",
   FIRST_TEST.code,
@@ -137,135 +115,13 @@ const body = [
   FIRST_TEST.run,
   "```",
   "",
-  `Every HTTP emulator works the same way with its own SDK. [Getting started](docs/GETTING_STARTED.md) walks through it, and each emulator's page on the [docs site](${catalog}) leads with its own example.`,
+  "The SDK sends requests to the emulator’s Fetch handler. Each call to `createRuntime()` gives you fresh state.",
   "",
-  "## Run several emulators as a fleet",
+  `See the [service catalog](${catalog}) for SDK examples, supported operations, and known gaps. If your app expects a URL, [serve one emulator](docs/GETTING_STARTED.md#serve-an-emulator-on-a-local-port) or [start a fleet](docs/FLEETS.md#quick-start).`,
   "",
-  FLEET.intro,
+  "## Guides",
   "",
-  ...FLEET.steps.flatMap((step, i) => [
-    `${i + 1}. **${step.title}.** ${step.body}`,
-    "",
-    ...(i === 0
-      ? ["   ```bash", `   npm install -D ${FLEET.packages.join(" ")}`, "   ```", ""]
-      : i === 1
-        ? ["   ```json", ...FLEET.config.split("\n").map((line) => `   ${line}`), "   ```", ""]
-        : i === 2
-          ? ["   ```bash", ...FLEET.serve.split("\n").map((line) => `   ${line}`), "   ```", ""]
-          : []),
-  ]),
-  "The controller drives every emulator at once:",
-  "",
-  "```bash",
-  FLEET.control,
-  "```",
-  "",
-  ...FLEET.benefits.map((benefit) => `- **${benefit.title}.** ${benefit.body}`),
-  "",
-  `The full guide: [${FLEET.guide}](${FLEET.guide}).`,
-  "",
-  "## Other ways to run it",
-  "",
-  "Besides in-process and a fleet:",
-  "",
-  ...FLEET.alternatives.map((way) => `- **${way.title}.** ${way.body}`),
-  "",
-  "### In-process, in a test",
-  "",
-  "```bash",
-  `npm install -D ${QUICK_START.packages.join(" ")}`,
-  "```",
-  "",
-  `Build a checkout with a PostgreSQL product catalog and a Stripe payment. Save these three files together, then run \`bun client.ts\` (or \`npx tsx client.ts\` with Node). The API calls the \`${QUICK_START.sdk}\` SDK your application already depends on; in an empty project, install it first.`,
-  "",
-  ...QUICK_START.steps.flatMap((step) => [
-    `#### ${step.title} · \`${step.file}\``,
-    "",
-    step.description,
-    "",
-    "```ts",
-    step.code,
-    "```",
-    "",
-  ]),
-  `Every package is self-contained ESM with TypeScript types. Every emulator is isomorphic and runs in Node >= 22, Bun >= 1.2, browsers, and Workers. Browse every emulator, with a live playground, on the [docs site](${catalog}).`,
-  "",
-  "## Why emulates",
-  "",
-  ...FEATURES.map((f) => `- **${f.title}.** ${f.body}`),
-  "",
-  "The full rationale, and when not to use it: [docs/WHY.md](docs/WHY.md).",
-  "",
-  "## Admin controls",
-  "",
-  `**${ADMIN_CONTROLS.title}**`,
-  "",
-  ADMIN_CONTROLS.intro,
-  "",
-  ...ADMIN_CONTROLS.controls.map(
-    (control) => `- **[${control.title}](${controlPath(control.page)}).** ${control.body}`,
-  ),
-  "",
-  ...ADMIN_CONTROLS.carriers.flatMap((carrier) => [
-    `${carrier.label}:`,
-    "",
-    `\`\`\`${carrier.lang}`,
-    carrier.code,
-    "```",
-    "",
-  ]),
-  ADMIN_CONTROLS.determinism,
-  "",
-  `Start at [${ADMIN_CONTROLS.guide}](${ADMIN_CONTROLS.guide}). Each control has its own page, with its routes, body fields, headers, boot options and errors:`,
-  "",
-  "| Control | |",
-  "| --- | --- |",
-  ...controlPages.map((page) => `| [${cell(page.title)}](${page.path}) | ${cell(page.summary)} |`),
-  "",
-  "## Notifications",
-  "",
-  `**${NOTIFICATIONS.title}**`,
-  "",
-  NOTIFICATIONS.intro,
-  "",
-  ...NOTIFICATIONS.channels.map(
-    (channel) => `- **${channel.title}** (${channel.services}). ${channel.body}`,
-  ),
-  "",
-  ...NOTIFICATIONS.carriers.flatMap((carrier) => [
-    `${carrier.label}:`,
-    "",
-    `\`\`\`${carrier.lang}`,
-    carrier.code,
-    "```",
-    "",
-  ]),
-  `Start at [${NOTIFICATIONS.guide}](${NOTIFICATIONS.guide}), or open the [lab ordering example](${IDENTITY.docs}/examples/medical-testing) and its Notifications tab:`,
-  "",
-  "| Page | |",
-  "| --- | --- |",
-  ...notificationPages.map(
-    (page) => `| [${cell(page.title)}](${page.path}) | ${cell(page.summary)} |`,
-  ),
-  "",
-  "## One contract for every HTTP service",
-  "",
-  CONTRACT.intro,
-  "",
-  "```bash",
-  CONTRACT.serve,
-  "```",
-  "",
-  "| Surface | What it gives you |",
-  "| --- | --- |",
-  ...CONTRACT.rows.map(([surface, detail]) => `| ${cell(surface)} | ${cell(detail)} |`),
-  "",
-  "```json",
-  CONTRACT.config,
-  "```",
-  "",
-  CONTRACT.configNote,
-  "",
+  ...sections,
   "## For coding agents",
   "",
   AGENTS,
@@ -278,13 +134,7 @@ const body = [
   "bun test",
   "```",
   "",
-  "Building, testing and `bun run check` need no secrets and no accounts. Live parity against the real provider sandboxes runs on GitHub Actions with the repo's secrets, so anyone with write access runs it without holding a key: `bun run parity:remote -- <service>`. See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and [docs/SECRETS.md](docs/SECRETS.md).",
-  "",
-  "## Guides",
-  "",
-  "| Guide | |",
-  "| --- | --- |",
-  ...guides.map((g) => `| [${cell(g.title)}](docs/${g.file}.md) | ${cell(g.summary)} |`),
+  "Run `bun run check` before submitting changes. Local tests and checks require no accounts or secrets. See [Development](docs/DEVELOPMENT.md) for prerequisites and [live parity](docs/SECRETS.md) for testing against vendor sandboxes.",
   "",
   "## License",
   "",

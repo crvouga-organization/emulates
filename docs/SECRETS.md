@@ -1,6 +1,6 @@
 # Secrets runbook: credentials and live parity
 
-Where every credential lives, who needs it, and how to run live parity without ever holding a sandbox key. GitHub Actions repo secrets are the only secret store.
+Use GitHub Actions repository secrets to run live parity checks without storing vendor credentials locally.
 
 There is no self-hosted secret store and no remote build cache to log in to. A fresh clone needs
 nothing but Bun:
@@ -17,7 +17,7 @@ seeing a value (GitHub never returns a secret's value, to anyone):
 
 | Workflow | Secrets it reads | How to run it |
 | --- | --- | --- |
-| [Parity](../.github/workflows/parity.yml) | the `<SERVICE>_*` keys its live-parity step maps | `bun run parity:remote -- <service…>`, `-- --all` or `-- --tier=warm`; by [tier](TESTING.md#parity-tiers) also on each PR that changes a hot service ([Advisory](../.github/workflows/advisory.yml), non-blocking, not for forks) and weekly for warm services |
+| [Parity](../.github/workflows/parity.yml) | The selected services’ `<SERVICE>_*` keys | Run `bun run parity:remote -- <service…>` manually. See [parity tiers](TESTING.md#parity-tiers) for automatic runs. |
 | [Verify](../.github/workflows/verify.yml) | `JUNCTION_API_KEY` | manual (`gh workflow run verify.yml`) |
 | [Deploy docs](../.github/workflows/publish.yml) | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | push to `main` or manual (`gh workflow run publish.yml`) |
 

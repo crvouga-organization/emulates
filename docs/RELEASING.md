@@ -1,6 +1,8 @@
 # Releasing emulates
 
-The [Release workflow](../.github/workflows/ci.yml) publishes one ESM package, `emulates`. All workspaces are private. Each workspace with `emulatesEntry: true` contributes its exports, commands, types and documentation to the same version.
+Publish the CLI, service entry points, types, and documentation together as one version of the emulates npm package.
+
+The [Release workflow](../.github/workflows/ci.yml) builds one ESM package from private workspaces marked `emulatesEntry: true`.
 
 ## Stable releases
 

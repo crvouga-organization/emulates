@@ -1,20 +1,13 @@
 # Design guide: product language, color and components
 
-This guide sets emulates’ product language, mark, color, typography, components and documentation surfaces.
-emulates is a developer toolkit for local API and database emulation. Its documentation
-uses neutral surfaces, clear navigation, technical examples, and explicit coverage. The
-project name stays emulates; describe each service as an **emulator**.
+Use these conventions for product names, logos, colors, typography, components, and documentation.
 
 ## Product language
 
 **Local emulators. Real API contracts.**
 
-Every surface leads with one sentence, `DEFINITION`: "emulates is a catalog of emulators for
-the services your code depends on (Postgres, S3, Stripe, Twilio, Redis and more), written in
-isomorphic TypeScript, so each one runs in-process in Node, Bun, browsers, and Workers." The
-homepage, the README, `llms.txt`, `llms-full.txt` and `catalog.json` open with it. Fleets, the
-admin controls and the notifications harness are documented in full, but they follow it and
-never compete with it for a page's title, H1 or description.
+Use the shared `DEFINITION` for the project overview in the README, tour, and machine-readable indexes.
+Keep fleet setup, admin controls, and notifications in their own sections.
 
 Write for developers who arrive from a search for the service they need to fake: name the
 service first, say **emulator**, and use "mock", "fake", "in-memory" and "local" only where they
@@ -37,7 +30,7 @@ remain compatible with consumers.
 
 The emulates mark is a blue monitor with a terminal prompt and a green cursor.
 The shared `Logo` component and the favicon for embedded pages use the same self-contained
-SVG, so they work offline. The docs site and README use the hosted copy.
+SVG, so they work offline. The README centers the repository SVG above the title on its own line.
 
 Edit `MARK_SVG` in `packages/ui/src/brand.ts`, then run `bun run readme:sync` to refresh
 `sites/docs/public/identity/emulates.svg`. The README check verifies that the files match.

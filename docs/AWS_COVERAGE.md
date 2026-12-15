@@ -1,6 +1,8 @@
 # AWS emulator coverage and parity status
 
-This page lists the implementation status of each AWS service emulator and whether its parity with AWS is verified. The LocalStack expansion is work in progress. No new LocalStack or live AWS oracle run was performed during integration. Implemented services have local transport and state tests; scaffold packages explicitly reject vendor operations. `bun run parity` fails when no scenario exists or the local oracle is unavailable.
+Check which AWS emulators implement operations and which have verified vendor parity.
+
+Implemented services have local transport and state tests. Scaffolds reject vendor operations. The integration did not include a new LocalStack or live AWS run. `bun run parity` fails if the scenario or local oracle is missing.
 
 | Service | Status |
 | --- | --- |

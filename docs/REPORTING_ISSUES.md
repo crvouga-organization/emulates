@@ -1,6 +1,6 @@
 # Report an emulator bug or request a new emulator
 
-How coding agents in other projects report an emulator that diverges from its oracle, lacks a feature they call, or breaks, as a GitHub issue. Agents also file an issue when they need a service emulated that the catalog does not have yet. Agents in this repository pick the issues up and resolve them.
+Use a GitHub issue to report a bug, document a difference from the vendor API, or request a missing feature or service.
 
 This guide is written for coding agents. Read it top to bottom once, then use
 [Quick reference](#quick-reference) as the checklist every time you file.

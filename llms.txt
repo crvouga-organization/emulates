@@ -1,6 +1,6 @@
 # emulates
 
-> emulates is a catalog of emulators for the services your code depends on (Postgres, S3, Stripe, Twilio, Redis and more), written in isomorphic TypeScript, so each one runs in-process in Node, Bun, browsers, and Workers. Browse emulators by service, see which operations each one supports, and run it with your existing client. Test stateful workflows with vendor-compatible responses and deterministic controls. Every HTTP emulator is a Fetch handler (`createRuntime().fetch(request) → Promise<Response>`) published to npm as `emulates/<name>`. Runtimes: Node >= 22, Bun >= 1.2, browsers, and Workers. Each emulator's page is `https://emulates.dev/services/<name>` (markdown: `/services/<name>.md`).
+> emulates is a TypeScript package for testing against local emulators of Stripe, S3, Twilio, Postgres, Redis, and more. Run them in your test process, in a browser, or in a Worker. Import each HTTP emulator from `emulates/<name>` and call `createRuntime().fetch(request)`. Use Node 22+ or Bun 1.2+ for local tests. Each emulator's page is `https://emulates.dev/services/<name>` (markdown: `/services/<name>.md`).
 
 ## Quick start: one emulator in a test
 
@@ -36,9 +36,9 @@ Run it with `npx vitest run`. Every HTTP emulator works the same way; its packag
 
 ## Several emulators: run a fleet
 
-A fleet runs several emulators together, for an app that talks to more than one service. One `emulates.json` names the emulators your app needs, and one command starts each of them on its own isolated port, with one controller to reset, snapshot and namespace them together and one dashboard for every emulator's admin UI and every notification your app sent. When an application calls several services at base URLs, agents should set it up this way. Node >= 22.
+Use a fleet when your app needs several services. List them in `emulates.json` and start them on separate ports. You can reset or snapshot them together and inspect messages in one dashboard. Use Node 22 or newer.
 
-1. Install the emulates package the application calls:
+1. Install emulates in your application.
 
    ```sh
    npm install -D emulates
@@ -76,7 +76,7 @@ curl -X POST http://127.0.0.1:9000/__admin/fleet/namespaces/default/reset
 ```
 
 - [emulates integration skill](https://raw.githubusercontent.com/crvouga-organization/emulates/main/.agents/commands/emulates.md): configure SDKs, parallel workers and ephemeral demos.
-- [Getting started](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/GETTING_STARTED.md): the same steps, then the other ways to run an emulator.
+- [Getting started](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/GETTING_STARTED.md): run one emulator in a test, serve it on a port, or mount it in your app.
 - [Fleets](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/FLEETS.md): configuration, discovery, the controller's routes, archives and the dashboard.
 - [Notifications](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/NOTIFICATIONS.md): the devices, the JSON API and the test client.
 - [emulates/adapter-browser](https://raw.githubusercontent.com/crvouga-organization/emulates/main/packages/adapters/browser/README.md): Browser runtime adapters for examples that run with emulators in a tab.
@@ -88,9 +88,9 @@ curl -X POST http://127.0.0.1:9000/__admin/fleet/namespaces/default/reset
 
 ## Other ways to run an emulator
 
-Install emulates once as a devDependency. In a test that can inject a `fetch`, use the emulator in-process (`createRuntime().fetch`), with no port. For one emulator on a port, run `npx emulates-<service> serve` (or `createServer` from `./server`). Every HTTP service answers `GET /__admin/health`, `/__admin/*` (including `GET /__admin/state` and `GET /__admin/ui`) and `x-emulates-namespace`. All internal paths use the configurable `adminPrefix` (config key `adminPrefix`; on a service CLI `--admin-prefix`, env `EMULATES_ADMIN_PREFIX`), including namespace URLs `/__admin/ns/<name>/…`; there are no unprefixed health or namespace aliases. Read the README of each package you use — it is the integration guide for coding agents (also shipped in `node_modules/emulates/<service>/README.md`).
+For a local port, run `npx emulates-<service> serve` or import `createServer` from the service’s `./server` entry. For in-process tests, pass the emulator’s Fetch handler to your SDK.
 
-The sentence above is the product's identity. The rules for the mark, the colors, and where that sentence has to appear: [Design](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/DESIGN.md).
+Check readiness at `GET /__admin/health`, inspect state at `GET /__admin/state`, and open `/__admin/ui` for the dashboard. Use `x-emulates-namespace` to isolate workers. Set `adminPrefix`, `--admin-prefix`, or `EMULATES_ADMIN_PREFIX` to move all internal routes together, including `/__admin/ns/<name>/…`.
 
 Each service declares its own parity: a short statement of the vendor surface it keeps in step. Read that statement, and the package README, before you depend on an emulator.
 

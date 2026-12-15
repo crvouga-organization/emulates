@@ -1,6 +1,6 @@
 # Isolate PostgreSQL data across parallel test workers
 
-Two workers can both create a row with the same unique email when they each have a private database. A shared database turns that fixture into a race. A global cleanup step can also erase another worker’s data mid-test.
+Give each worker its own database so shared fixtures and cleanup steps cannot interfere with other tests.
 
 ## Give each worker its own connection
 

@@ -1,6 +1,6 @@
 # Run Playwright signup tests without Docker
 
-A browser, the app server and a Playwright worker usually run in separate processes. A mock installed inside the test worker cannot intercept requests made by the app server. Start the email emulator on a local port so the server and test can share an inbox.
+Run the email emulator on a local port so your app server and Playwright worker can share an inbox across processes.
 
 ## Start the local email service
 
