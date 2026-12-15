@@ -1,3 +1,4 @@
+import { Database as BunDatabase } from "bun:sqlite";
 import { expect } from "bun:test";
 import { expectParity } from "../../harness/assert.ts";
 import { matrixBoth } from "../../harness/matrix.ts";
@@ -7,6 +8,40 @@ import { errorParity, execParity, parity, queryErrorParity } from "../helpers.ts
 // Public SQLite Geopoly documentation plus version-3.53.2/ext/rtree/geopoly.c.
 // Native SQLite, including its float32 rounding and exact BLOB bytes, is the oracle.
 const square = "[[0,0],[4,0],[4,4],[0,4],[0,0]]";
+
+// SQLite 3.54 changed geopoly_regular: it reads the side count as a 64-bit integer before
+// clamping to 1000 sides, and answers NULL for a non-finite radius. The engine follows
+// 3.53.2, the version the repository-pinned Bun bundles, so a newer platform oracle is only
+// compared for those cases on 3.53.x; elsewhere the engine must still give the captured
+// 3.53.4 result (𝔇 oracle-platform-sqlite-version).
+const oracleSqliteVersion = (() => {
+  const oracle = new BunDatabase(":memory:");
+  try {
+    return (oracle.query("SELECT sqlite_version() AS v").get() as { v: string }).v;
+  } finally {
+    oracle.close();
+  }
+})();
+const oracleHasSqlite353Geopoly = (() => {
+  const [major = 0, minor = 0] = oracleSqliteVersion.split(".").map(Number);
+  return major < 3 || (major === 3 && minor < 54);
+})();
+function geopoly353Parity(
+  name: string,
+  sql: string,
+  params: SqlValue[],
+  captured: Record<string, SqlValue>,
+): void {
+  if (oracleHasSqlite353Geopoly) {
+    parity(name, [], sql, params);
+    return;
+  }
+  matrixBoth(name, (memory) => {
+    const result = memory.query(sql, params);
+    expect(result.error).toBeUndefined();
+    expect(result.rows).toEqual([captured]);
+  });
+}
 const clockwise = "[[0,0],[0,4],[4,4],[4,0],[0,0]]";
 const shapes = [
   square,
@@ -104,12 +139,16 @@ for (const polygon of [
 }
 
 for (const count of [0, 2, 3, 4, 5, 7, 12, 99, 1000, 1001, 4294967299]) {
-  parity(
-    `Geopoly regular approximate sine and side count ${count}`,
-    [],
-    "SELECT hex(geopoly_regular(0.125,-1.75,2.5,?1)) AS b, geopoly_area(geopoly_regular(0.125,-1.75,2.5,?1)) AS a, geopoly_json(geopoly_regular(0,0,1,?1)) AS j",
-    [count],
-  );
+  const name = `Geopoly regular approximate sine and side count ${count}`;
+  const sql =
+    "SELECT hex(geopoly_regular(0.125,-1.75,2.5,?1)) AS b, geopoly_area(geopoly_regular(0.125,-1.75,2.5,?1)) AS a, geopoly_json(geopoly_regular(0,0,1,?1)) AS j";
+  if (count === 4294967299) {
+    geopoly353Parity(name, sql, [count], {
+      b: "01000003C20228400000E0BF2AFC8FBFA397D43E2AFC8FBFF4927AC0",
+      a: 8.119683980941772,
+      j: "[[1.00007,0.0],[-0.499953,0.866088],[-0.499953,-0.866088],[1.00007,0.0]]",
+    });
+  } else parity(name, [], sql, [count]);
 }
 for (const radius of [0, -1, null, "bad", "2.5abc", 1e-30, 1e30]) {
   parity(
@@ -256,16 +295,20 @@ parity(
   "SELECT geopoly_json(?1) AS j,geopoly_svg(?1) AS s",
   [polygonBlob([25135450, 0, 0, 1, 1, 0], true)],
 );
-parity(
+geopoly353Parity(
   "Geopoly affine overflow retains native float32 Infinity and NaN bytes",
-  [],
   "SELECT hex(geopoly_xform(?1,1e999,0,0,1,0,0)) AS b,hex(geopoly_regular(0,0,1e999,3)) AS r",
   [square],
+  {
+    b: "010000040000C0FF000000000000807F000000000000807F000080400000C0FF00008040",
+    r: "010000030000807F0000C0FF000080FF0000807F000080FF000080FF",
+  },
 );
-parity(
+geopoly353Parity(
   "Geopoly regular converts side count to signed int32",
-  [],
   "SELECT geopoly_regular(0,0,1,9223372036854775807) AS a,geopoly_regular(0,0,1,-9223372036854775808) AS b",
+  [],
+  { a: null, b: null },
 );
 queryErrorParity(
   "Geopoly group_bbox arity is checked even for no input rows",

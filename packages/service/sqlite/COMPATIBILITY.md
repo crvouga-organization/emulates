@@ -159,6 +159,13 @@ predicates, transforms, aggregate bounds, virtual-table writes, rollback, and re
 The native polynomial sine approximation and malformed-input parse-status distinctions are preserved.
 `geopoly_group_bbox` is an aggregate but cannot be used as a window function.
 
+SQLite 3.54 (for example Bun 1.4.5's bundled 3.54.1) changed `geopoly_regular`. It reads the
+side count as a 64-bit integer before clamping to 1000 sides, so `9223372036854775807` gives a
+1000-sided polygon instead of NULL and `4294967299` gives 1000 sides instead of 3. It also
+answers NULL for a non-finite radius. The engine keeps the 3.53.2 behavior. On a 3.54 platform
+oracle, the three affected contracts check the engine against results captured from SQLite
+3.53.4 instead of comparing live.
+
 **Limits:** spatial queries use full scans; no physical R-Tree shadow layout is modeled.
 `changes()` and `total_changes()` count logical rows without native shadow maintenance writes;
 `last_insert_rowid()` retains the last logical INSERT. Direct shadow-table access, random rowid
