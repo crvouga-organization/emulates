@@ -319,7 +319,10 @@ jobs:
           fi
           bun scripts/release/distribution.ts "$version"
           bun scripts/release/consumer-smoke.ts --built
-          npm publish "dist/emulates-$version.tgz" --access public --provenance --tag "$tag"
+          # A bare dist/name can be interpreted as a GitHub repository by npm.
+          tarball="./dist/emulates-$version.tgz"
+          test -s "$tarball"
+          npm publish "$tarball" --access public --provenance --tag "$tag"
           if [[ "$tag" == latest ]]; then
             gh release create "emulates@$version" --target "$GITHUB_SHA" --generate-notes
           fi

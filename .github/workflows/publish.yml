@@ -27,6 +27,9 @@ jobs:
     # Build the relay against the same libc as the Droplet image.
     runs-on: ubuntu-24.04
     timeout-minutes: 50
+    env:
+      # The initial check and each Wrangler deployment run check-plan.ts.
+      ALLOW_FIRST_DEPLOY: "1"
     steps:
       - uses: actions/checkout@v5
         with:
@@ -78,7 +81,6 @@ jobs:
 
       - name: Check the target zone and carry forward production resource identities
         env:
-          ALLOW_FIRST_DEPLOY: "1"
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
