@@ -50,7 +50,7 @@ consumer-side workaround.
 
 ## Parity and oracle
 
-- Declared parity surface: **Function lifecycle and Invoke from the AWS API reference; no live oracle run**.
+- Declared parity surface: **Function lifecycle and Invoke; LocalStack differential scenarios**.
 - Parity tier: **cold** (the repository controls when live checks run).
 - Oracle: **Live vendor API or sandbox**.
 - Repository command: `bun run parity:service -- lambda`.

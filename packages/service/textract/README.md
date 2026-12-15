@@ -85,6 +85,30 @@ console.log(result.Blocks?.filter((block) => block.BlockType === "LINE").map((bl
 await server.close()
 ```
 
+#### Reading from the emulates S3 emulator over HTTP
+
+`httpS3Reader(endpoint, { namespace?, fetch? })` is a ready-made `readS3Object` for an S3-compatible endpoint such as the emulates S3 emulator. It sends an unsigned, path-style `GET {endpoint}/{bucket}/{key}` (each key segment percent-encoded, slashes kept), adds `?versionId=` when `S3Object.Version` is set and `x-emulates-namespace` when `namespace` is given. A 404 (`NoSuchKey`, `NoSuchBucket`, `NoSuchVersion`) resolves `undefined`, so the call answers `InvalidS3ObjectException`; any other failure throws, with the same result. The S3 emulator accepts unsigned requests in its default `lenient` authentication mode; a `strict` one refuses them.
+
+```ts
+import { createServer as createS3Server } from "emulates/s3/server"
+import { httpS3Reader } from "emulates/textract"
+import { createServer } from "emulates/textract/server"
+
+const s3 = await createS3Server()
+const textract = await createServer({ readS3Object: httpS3Reader(s3.url), jobDurationMs: 0 })
+console.log(textract.url)
+
+await textract.close()
+await s3.close()
+```
+
+Under `emulates serve` or a fleet, where functions cannot be passed, use the `--s3-endpoint <url>` serve flag or the `EMULATES_S3_ENDPOINT` environment variable (the flag wins) to read documents from a sibling S3 emulator the same way:
+
+```sh
+emulates-textract serve --s3-endpoint http://127.0.0.1:8812
+EMULATES_S3_ENDPOINT=http://127.0.0.1:8812 emulates-textract serve
+```
+
 Where the blocks come from, in order:
 
 1. A seeded corpus for the S3 bucket, key and version (`corpora` or `POST /__admin/corpora`) is a scripted override and wins. Use it for scanned images and PDFs without a text layer.
@@ -132,6 +156,7 @@ Terminal jobs with a NotificationChannel publish an SNS-compatible Textract stat
 
 - `TextractAPI`, `TextractAPIOptions`, `TextractNotification`: handler and notification contract.
 - `TextractS3Reader`: `(input: { bucket: string; key: string; version?: string }) => Promise<Uint8Array | undefined>`, the `readS3Object` option.
+- `httpS3Reader`, `HttpS3ReaderOptions`: `httpS3Reader(endpoint: string, options?: { namespace?: string; fetch?: typeof fetch }): TextractS3Reader`, a reader that GETs objects from an S3 endpoint over HTTP.
 - `deriveDocument`, `detectFormat`, `DerivedDocument`, `DocumentFormat`, `TEXT_LAYER_CONFIDENCE`: the document-to-blocks derivation on its own.
 - `TextractBlock`, `TextractCorpus`, `TextractJob`, `TextractJobApi`, `TextractJobStatus`: fixtures and durable state.
 - `createRuntime`, `TextractRuntime`, `TextractRuntimeOptions`: full emulates runtime and webhook hub.
@@ -141,6 +166,6 @@ Terminal jobs with a NotificationChannel publish an SNS-compatible Textract stat
 
 ## Deliberately not modelled
 
-OCR of images or scanned pages, handwriting (`TextType: "HANDWRITING"`), rotated or vertical text, page `/Rotate`, encrypted PDFs, LZW/DCT/JBIG2 content streams, Type3 glyph procedures, CID fonts without a ToUnicode CMap, derived KEY_VALUE_SET/SELECTION_ELEMENT/QUERY/SIGNATURE/LAYOUT blocks, merged cells, table titles and headers, direct S3 access (it goes through `readS3Object`), IAM evaluation, adapters, `OutputConfig` delivery, document size and page limits, billing, dashboards, and Textract operations outside the documented subset (expense, lending, ID analysis, adapters) are not modelled.
+OCR of images or scanned pages, handwriting (`TextType: "HANDWRITING"`), rotated or vertical text, page `/Rotate`, encrypted PDFs, LZW/DCT/JBIG2 content streams, Type3 glyph procedures, CID fonts without a ToUnicode CMap, derived KEY_VALUE_SET/SELECTION_ELEMENT/QUERY/SIGNATURE/LAYOUT blocks, merged cells, table titles and headers, signed S3 access (`readS3Object` and `httpS3Reader` read through your code or unsigned HTTP), IAM evaluation, adapters, `OutputConfig` delivery, document size and page limits, billing, dashboards, and Textract operations outside the documented subset (expense, lending, ID analysis, adapters) are not modelled.
 
 Official oracle: [Amazon Textract API Reference](https://docs.aws.amazon.com/textract/latest/dg/API_Reference.html).

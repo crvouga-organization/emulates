@@ -62,7 +62,7 @@
       "description": "API Gateway REST API public AWS API.",
       "color": "#FF9900"
     },
-    "parity": "Documented REST API operations and Lambda proxy data plane; no oracle run",
+    "parity": "REST APIs and Lambda proxy data plane; LocalStack differential scenarios",
     "parityTier": "cold",
     "aws": {
       "localstackService": "apigateway",

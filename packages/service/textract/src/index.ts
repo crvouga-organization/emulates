@@ -15,6 +15,7 @@ export type { DerivedDocument, DocumentFormat } from "./document.js"
 export { deriveDocument, detectFormat, TEXT_LAYER_CONFIDENCE } from "./document.js"
 export type { TextractRuntime, TextractRuntimeOptions } from "./runtime.js"
 export { createRuntime, TEXTRACT_PRESETS } from "./runtime.js"
+export { type HttpS3ReaderOptions, httpS3Reader } from "./s3-reader.js"
 export type {
   TextractBlock,
   TextractCorpus,

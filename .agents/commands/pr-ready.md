@@ -168,8 +168,9 @@ bun run pr:ready checks
 ```
 
 `checks` covers **every** check on the PR. The required ones are Commitlint, Check (Biome
-format and lint), and SQL verification (database histories and differential oracles). A failing Check
-is a lint or format finding; a failing SQL verification is a database regression to reproduce and fix.
+format and lint), SQL verification (database histories and differential oracles), and the CodeQL
+`Analyze (<language>)` jobs. A failing Check is a lint or format finding; a failing SQL verification
+is a database regression to reproduce and fix; a failing Analyze job is a code-scanning finding to fix.
 The remaining build, tests and `bun run check` tasks are release checks: they run on `main` after the
 merge and never appear on the PR. A check that ran outside the CI
 workflow and is not in that list fails this command — add its name to `REQUIRED_CHECKS` in

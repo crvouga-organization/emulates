@@ -18,6 +18,7 @@ export {
   SUPPORTED_INTRINSICS,
   TaskFailure,
 } from "./asl.js"
+export { type HttpDispatchOptions, httpLambdaInvoker, httpSqsSender } from "./http-dispatch.js"
 export type {
   InvokeLambda,
   SendSqsMessage,

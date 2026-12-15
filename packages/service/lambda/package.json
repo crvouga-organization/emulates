@@ -62,7 +62,7 @@
       "description": "Lambda public AWS API.",
       "color": "#FF9900"
     },
-    "parity": "Function lifecycle and Invoke from the AWS API reference; no live oracle run",
+    "parity": "Function lifecycle and Invoke; LocalStack differential scenarios",
     "parityTier": "cold",
     "aws": {
       "localstackService": "lambda",
