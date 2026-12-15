@@ -36,6 +36,12 @@ export function emptyRelation(): Relation {
  * subqueries and LATERAL.
  */
 export class RowScope {
+  /**
+   * The aggregate values of the group this scope represents, keyed by call node: a subquery reads
+   * the aggregates that belong to this query level (PostgreSQL's agglevelsup) from here.
+   */
+  aggs: ReadonlyMap<object, TypedValue> | null = null;
+
   constructor(
     readonly columns: RelColumn[],
     public row: Datum[],
@@ -109,6 +115,11 @@ export class RowScope {
   hasRangeVar(name: string): boolean {
     if (this.rangeVars.has(name)) return true;
     return this.parent?.hasRangeVar(name) ?? false;
+  }
+
+  /** The value an enclosing query level computed for an aggregate call that belongs to it. */
+  lookupAgg(call: object): TypedValue | undefined {
+    return this.aggs?.get(call) ?? this.parent?.lookupAgg(call);
   }
 }
 

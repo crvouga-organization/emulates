@@ -788,6 +788,8 @@ export type AlterTableAction =
   | { kind: "reloptions"; options: RelOption[]; reset: boolean }
   /** `{ ENABLE | DISABLE } ROW LEVEL SECURITY` / `[NO] FORCE ROW LEVEL SECURITY` */
   | { kind: "row_security"; enable?: boolean; force?: boolean }
+  /** `REPLICA IDENTITY { DEFAULT | FULL | NOTHING | USING INDEX name }` */
+  | { kind: "replica_identity"; identity: "d" | "f" | "n" | "i"; index: string | null }
   | { kind: "attach_partition"; name: string[]; bound: PartitionBoundSpec }
   | { kind: "detach_partition"; name: string[]; concurrently: boolean; finalize: boolean };
 

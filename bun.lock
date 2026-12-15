@@ -1215,6 +1215,7 @@
         "@crvouga/emulates-service-tavily": "workspace:*",
         "@crvouga/emulates-service-tempo": "workspace:*",
         "@crvouga/emulates-service-textract": "workspace:*",
+        "@crvouga/emulates-service-tmdb": "workspace:*",
         "@crvouga/emulates-service-turnstile": "workspace:*",
         "@crvouga/emulates-service-twilio": "workspace:*",
         "@crvouga/emulates-service-unsplash": "workspace:*",
@@ -1226,6 +1227,7 @@
         "@crvouga/emulates-service-wholescripts": "workspace:*",
         "@crvouga/emulates-service-whoop": "workspace:*",
         "@crvouga/emulates-service-workos": "workspace:*",
+        "@crvouga/emulates-service-youtube": "workspace:*",
       },
     },
     "packages/service/core": {
@@ -4037,6 +4039,34 @@
         "fast-check": "4.9.0",
       },
     },
+    "packages/service/tmdb": {
+      "name": "@crvouga/emulates-service-tmdb",
+      "version": "0.0.0-development",
+      "bin": {
+        "emulates-tmdb": "./dist/cli.js",
+      },
+      "dependencies": {
+        "@crvouga/emulates-runtime": "workspace:*",
+        "@crvouga/emulates-service-sqlite": "workspace:*",
+        "hono": "4.13.11",
+      },
+      "devDependencies": {
+        "@crvouga/emulates-adapter-node": "workspace:*",
+        "@crvouga/emulates-core": "workspace:*",
+        "@crvouga/emulates-credentials": "workspace:*",
+        "@crvouga/emulates-http-codec": "workspace:*",
+        "@crvouga/emulates-openapi": "workspace:*",
+        "@crvouga/emulates-openapi-codegen": "workspace:*",
+        "@crvouga/emulates-openapi-metadata": "workspace:*",
+        "@crvouga/emulates-parity": "workspace:*",
+        "@crvouga/emulates-service": "workspace:*",
+        "@crvouga/emulates-service-sqlite": "workspace:*",
+        "@crvouga/emulates-sqlite": "workspace:*",
+        "@crvouga/emulates-testing": "workspace:*",
+        "@faker-js/faker": "10.6.0",
+        "fast-check": "4.9.0",
+      },
+    },
     "packages/service/turnstile": {
       "name": "@crvouga/emulates-service-turnstile",
       "version": "0.0.0-development",
@@ -4345,6 +4375,35 @@
         "react-dom": "19.2.3",
       },
     },
+    "packages/service/youtube": {
+      "name": "@crvouga/emulates-service-youtube",
+      "version": "0.0.0-development",
+      "bin": {
+        "emulates-youtube": "./dist/cli.js",
+      },
+      "dependencies": {
+        "@crvouga/emulates-runtime": "workspace:*",
+        "@crvouga/emulates-service-sqlite": "workspace:*",
+        "hono": "4.13.11",
+      },
+      "devDependencies": {
+        "@crvouga/emulates-adapter-node": "workspace:*",
+        "@crvouga/emulates-core": "workspace:*",
+        "@crvouga/emulates-credentials": "workspace:*",
+        "@crvouga/emulates-http-codec": "workspace:*",
+        "@crvouga/emulates-openapi": "workspace:*",
+        "@crvouga/emulates-openapi-codegen": "workspace:*",
+        "@crvouga/emulates-openapi-metadata": "workspace:*",
+        "@crvouga/emulates-parity": "workspace:*",
+        "@crvouga/emulates-service": "workspace:*",
+        "@crvouga/emulates-service-sqlite": "workspace:*",
+        "@crvouga/emulates-service-tmdb": "workspace:*",
+        "@crvouga/emulates-sqlite": "workspace:*",
+        "@crvouga/emulates-testing": "workspace:*",
+        "@faker-js/faker": "10.6.0",
+        "fast-check": "4.9.0",
+      },
+    },
     "packages/sqlite": {
       "name": "@crvouga/emulates-sqlite",
       "version": "0.0.0-development",
@@ -4557,6 +4616,7 @@
         "@crvouga/emulates-service-tavily": "workspace:*",
         "@crvouga/emulates-service-tempo": "workspace:*",
         "@crvouga/emulates-service-textract": "workspace:*",
+        "@crvouga/emulates-service-tmdb": "workspace:*",
         "@crvouga/emulates-service-turnstile": "workspace:*",
         "@crvouga/emulates-service-twilio": "workspace:*",
         "@crvouga/emulates-service-unsplash": "workspace:*",
@@ -4567,6 +4627,7 @@
         "@crvouga/emulates-service-wholescripts": "workspace:*",
         "@crvouga/emulates-service-whoop": "workspace:*",
         "@crvouga/emulates-service-workos": "workspace:*",
+        "@crvouga/emulates-service-youtube": "workspace:*",
         "@crvouga/emulates-storybook": "workspace:*",
         "@playwright/test": "1.65.0",
         "@types/node": "22.20.1",
@@ -4585,13 +4646,17 @@
         "@crvouga/emulates-service": "workspace:*",
         "@crvouga/emulates-service-airtable": "workspace:*",
         "@crvouga/emulates-service-expo-push": "workspace:*",
+        "@crvouga/emulates-service-github": "workspace:*",
+        "@crvouga/emulates-service-oauth": "workspace:*",
         "@crvouga/emulates-service-postgres": "workspace:*",
         "@crvouga/emulates-service-resend": "workspace:*",
         "@crvouga/emulates-service-s3": "workspace:*",
         "@crvouga/emulates-service-slack": "workspace:*",
         "@crvouga/emulates-service-stripe": "workspace:*",
+        "@crvouga/emulates-service-tmdb": "workspace:*",
         "@crvouga/emulates-service-turnstile": "workspace:*",
         "@crvouga/emulates-service-twilio": "workspace:*",
+        "@crvouga/emulates-service-youtube": "workspace:*",
       },
       "devDependencies": {
         "@aws-sdk/client-s3": "3.1132.0",
@@ -5386,6 +5451,8 @@
 
     "@crvouga/emulates-service-textract": ["@crvouga/emulates-service-textract@workspace:packages/service/textract"],
 
+    "@crvouga/emulates-service-tmdb": ["@crvouga/emulates-service-tmdb@workspace:packages/service/tmdb"],
+
     "@crvouga/emulates-service-turnstile": ["@crvouga/emulates-service-turnstile@workspace:packages/service/turnstile"],
 
     "@crvouga/emulates-service-twilio": ["@crvouga/emulates-service-twilio@workspace:packages/service/twilio"],
@@ -5407,6 +5474,8 @@
     "@crvouga/emulates-service-whoop": ["@crvouga/emulates-service-whoop@workspace:packages/service/whoop"],
 
     "@crvouga/emulates-service-workos": ["@crvouga/emulates-service-workos@workspace:packages/service/workos"],
+
+    "@crvouga/emulates-service-youtube": ["@crvouga/emulates-service-youtube@workspace:packages/service/youtube"],
 
     "@crvouga/emulates-sqlite": ["@crvouga/emulates-sqlite@workspace:packages/sqlite"],
 
@@ -5503,6 +5572,8 @@
     "@esbuild/win32-x64": ["@esbuild/win32-x64@0.28.2", "", { "os": "win32", "cpu": "x64" }, "sha512-5ebpxr3nWMzrL/rnUI755Jkuee0bHL/Gq0WTF9lvcpv73wAp5eu8MfBUgWK9bhWvZjj7yX8etf/8tI8Ney695g=="],
 
     "@eshaz/web-worker": ["@eshaz/web-worker@1.2.2", "", {}, "sha512-WxXiHFmD9u/owrzempiDlBB1ZYqiLnm9s6aPc8AlFQalq2tKmqdmMr9GXOupDgzXtqnBipj8Un0gkIm7Sjf8mw=="],
+
+    "@faker-js/faker": ["@faker-js/faker@10.6.0", "", {}, "sha512-3RQHgEtvL1Frl/d1cSreo7qhJ3Gk1OdNUai/CtZ8G+wYeRQnJih3s9xJ9/kgYekPQRdwgh0HXRPqMlzWGwivIQ=="],
 
     "@fastify/ajv-compiler": ["@fastify/ajv-compiler@4.0.7", "", { "dependencies": { "ajv": "^8.12.0", "ajv-formats": "^3.0.1", "fast-uri": "^4.0.0" } }, "sha512-VP0yIfwlc1ohj733keYDqyHm1VWeP9VQxYomunhr90jkC4aNNibbkrRiaNgPgqj1ORxUenILR4qzA/ppYBNAtQ=="],
 

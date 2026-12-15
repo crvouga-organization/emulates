@@ -510,6 +510,9 @@ Do not work around an emulator in your own project: file a GitHub issue on crvou
 - [emulates/textract](https://raw.githubusercontent.com/crvouga-organization/emulates/main/packages/service/textract/README.md): Stateful Amazon Textract emulator with document analysis jobs, graph blocks, pagination, and deterministic notifications. Parity: Document analysis jobs.
 - [emulates/textract DISCOVERY.md](https://raw.githubusercontent.com/crvouga-organization/emulates/main/packages/service/textract/DISCOVERY.md): coverage matrix
 - [emulates/textract SUPPORT.md](https://raw.githubusercontent.com/crvouga-organization/emulates/main/packages/service/textract/SUPPORT.md): coverage matrix
+- [emulates/tmdb](https://raw.githubusercontent.com/crvouga-organization/emulates/main/packages/service/tmdb/README.md): TMDB API v3 emulator: a seeded synthetic movie, TV and people catalog with locally served placeholder images. Parity: Movie, TV and people lookup, search, discover, lists and images.
+- [emulates/tmdb DISCOVERY.md](https://raw.githubusercontent.com/crvouga-organization/emulates/main/packages/service/tmdb/DISCOVERY.md): coverage matrix
+- [emulates/tmdb SUPPORT.md](https://raw.githubusercontent.com/crvouga-organization/emulates/main/packages/service/tmdb/SUPPORT.md): coverage matrix
 - [emulates/turnstile](https://raw.githubusercontent.com/crvouga-organization/emulates/main/packages/service/turnstile/README.md): Cloudflare Turnstile emulator: deterministic Siteverify token validation. Parity: Siteverify JSON/form tokens, expiry and replay.
 - [emulates/turnstile DISCOVERY.md](https://raw.githubusercontent.com/crvouga-organization/emulates/main/packages/service/turnstile/DISCOVERY.md): coverage matrix
 - [emulates/turnstile SUPPORT.md](https://raw.githubusercontent.com/crvouga-organization/emulates/main/packages/service/turnstile/SUPPORT.md): coverage matrix
@@ -543,3 +546,6 @@ Do not work around an emulator in your own project: file a GitHub issue on crvou
 - [emulates/workos](https://raw.githubusercontent.com/crvouga-organization/emulates/main/packages/service/workos/README.md): Stateful WorkOS AuthKit emulator with signed sessions, rotating refresh tokens and user pagination. Parity: AuthKit codes, signed sessions, refresh and user pagination.
 - [emulates/workos DISCOVERY.md](https://raw.githubusercontent.com/crvouga-organization/emulates/main/packages/service/workos/DISCOVERY.md): coverage matrix
 - [emulates/workos SUPPORT.md](https://raw.githubusercontent.com/crvouga-organization/emulates/main/packages/service/workos/SUPPORT.md): coverage matrix
+- [emulates/youtube](https://raw.githubusercontent.com/crvouga-organization/emulates/main/packages/service/youtube/README.md): YouTube Data API v3 emulator: seeded synthetic videos and channels for search, video and channel lookups, with Google error envelopes and quota simulation. Parity: Video search, video and channel lookups, paging, errors and quota.
+- [emulates/youtube DISCOVERY.md](https://raw.githubusercontent.com/crvouga-organization/emulates/main/packages/service/youtube/DISCOVERY.md): coverage matrix
+- [emulates/youtube SUPPORT.md](https://raw.githubusercontent.com/crvouga-organization/emulates/main/packages/service/youtube/SUPPORT.md): coverage matrix

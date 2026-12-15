@@ -18,6 +18,11 @@ returns a fleet: one private URL per service, a PostgreSQL connection string and
 | Resend | Resend email | `RESEND_BASE_URL` = `urls.resend` |
 | Twilio | Twilio SMS, Verify and Lookup | an `httpClient` that sends `https://<product>.twilio.com/…` to `urls.twilio/<product>/…` |
 | Stripe | Stripe test mode | an `httpClient` that sends to `urls.stripe` |
+| Sign in with Google | Google OAuth / OpenID Connect | issuer = `origins.google` |
+| OpenID Connect | Auth0, Keycloak, any OIDC provider | issuer = `origins.oidc` |
+| GitHub | GitHub OAuth apps and the REST API | OAuth and API base URL = `origins.github` |
+| TMDB | The Movie Database API v3 | base URL = `urls.tmdb`, token `mock_tmdb_token` |
+| YouTube | YouTube Data API v3 | base URL = `urls.youtube`, key `mock_youtube_key` |
 | Slack, Airtable, Expo Push, Turnstile | Their public APIs | the SDK's base URL = `urls.<service>` |
 
 Each emulator answers the vendor's own API, with the same paths, IDs, errors and status codes,
@@ -66,6 +71,13 @@ await db.end()
 Every acknowledged commit is durable before the client hears back. The database belongs to the
 `default` namespace: resetting `default` empties it, and other namespaces leave it alone. See the
 [PostgreSQL emulator](https://emulates.dev/services/postgres) for supported SQL.
+
+The same URL can feed a logical replication subscriber such as a [Zero](https://zero.rocicorp.dev)
+cache: point its upstream database at `databaseUrl`. The wire server answers
+`replication=database` connections with `pgoutput` changes. A fleet holds at most two slots, and
+a slot keeps up to 4 MB of unconfirmed changes. Slots live in memory, so a sleeping or restarted
+fleet drops them and the subscriber copies the tables again. A replication stream stays connected,
+so it spends the TCP active-seconds budget for as long as it runs.
 
 ## S3 and R2
 
@@ -145,6 +157,79 @@ await client.verify.v2.services(service.sid).verifications.create({ to: "+150055
 
 Texts and Verify codes land in the captured inbox, and `verificationChecks.create` approves the
 captured code. Status callbacks and inbound webhooks are not sent.
+
+## Sign in with Google, OpenID Connect and GitHub
+
+Sign-in needs pages, redirects and cookies, which the API host never serves. Each fleet therefore
+gets an origin of its own per provider, listed in `origins`:
+
+```json
+{
+  "google": "https://google-u….emulates.dev",
+  "oidc": "https://oidc-u….emulates.dev",
+  "github": "https://github-u….emulates.dev"
+}
+```
+
+An origin names the fleet without being its key: it reaches that one emulator, never the fleet's
+other services, its controls or its database. Anyone who sees a sign-in page can use that
+provider, so treat it like the rest of the fleet: synthetic accounts only. Every page says it is a
+test sign-in, and none asks for a password.
+
+Register the app's callback once with the admin token. The match is exact, scheme, port and path
+included:
+
+```http
+POST https://fleet.emulates.dev/v1/fleets/<id>/admin/google/clients
+Authorization: Bearer <adminToken>
+Content-Type: application/json
+
+{ "id": "my-app", "name": "My app", "secret": "fixture-secret",
+  "redirectUris": ["http://localhost:3000/auth/callback"] }
+```
+
+Then point the OIDC client at the issuer. Discovery, the chooser, consent, the code exchange,
+`id_token` verification against JWKS and userinfo work as they do against Google:
+
+```js
+import * as client from "openid-client"
+
+const config = await client.discovery(new URL(origins.google), "my-app", "fixture-secret")
+```
+
+The chooser offers `test.user@example.test` and `second.user@example.test`. Add others with
+`POST …/admin/google/accounts` and `{ "id", "name", "email" }`; `GET` on either path lists them.
+`oidc` takes the same calls. Signing keys live in memory: when an idle fleet sleeps, its key
+rotates and JWKS follows, so verify each `id_token` against a fresh JWKS rather than a pinned key.
+
+GitHub's origin serves both the OAuth app flow and the REST API, so a token from sign-in works
+on `/user`, `/repos/…` and the rest. Point the OAuth endpoints (`/login/oauth/authorize`,
+`/login/oauth/access_token`) and the API base URL (Octokit's `baseUrl`) at `origins.github`. Any
+client id and secret work until you seed OAuth apps. Seed repositories with
+`POST …/admin/github/repositories`. Webhook deliveries are recorded and readable through the API's
+`/hooks/<id>/deliveries`, never sent.
+
+## Movies and trailers with TMDB and YouTube
+
+TMDB and YouTube serve one synthetic catalog: invented films, people, shows, channels and
+trailers, the same on every fleet. A TMDB movie's `videos` with `site: "YouTube"` resolve on the
+YouTube API with the same title, so a trailer lookup works end to end. Point the base URLs at
+`urls.tmdb` (paths start with `/3/`) and `urls.youtube` (paths start with `/youtube/v3/`) and use
+the emulators' fixed credentials: `Authorization: Bearer mock_tmdb_token` (or `?api_key=`) and
+`?key=mock_youtube_key`.
+
+```js
+const tmdb = (path) =>
+  fetch(`${process.env.TMDB_BASE_URL}/3${path}`, {
+    headers: { authorization: `Bearer ${process.env.TMDB_API_READ_ACCESS_TOKEN}` },
+  }).then((r) => r.json())
+
+const { results } = await tmdb("/movie/popular")
+const movie = await tmdb(`/movie/${results[0].id}?append_to_response=videos,credits`)
+```
+
+Poster and thumbnail paths point at the emulators' own placeholder images, which the hosted copy
+serves as text: render real artwork only against the real APIs.
 
 ## The captured inbox
 
@@ -231,8 +316,10 @@ lists every limit.
   Use synthetic data and fake credentials only.
 - **Not the vendor.** Nothing is delivered, charged or posted. Behavior follows each emulator's
   [coverage](https://emulates.dev/services); report gaps as [issues](REPORTING_ISSUES.md).
-- **No outbound calls.** Webhooks, status callbacks, OAuth sign-in pages and upstream proxying
-  are off on the hosted copy. Redis and the rest of the catalog are not hosted.
+- **No outbound calls.** Webhooks, status callbacks and upstream proxying are off on the hosted
+  copy. Redis and the rest of the catalog are not hosted.
+- **Toy-sized storage.** S3 holds small objects only (see the limits): database backups,
+  Litestream replicas and large media need real storage.
 - **No SLA.** It is built so that acknowledged writes are never lost, but it is a free service.
 
 Everything above, without limits and with webhooks, runs on your own machine with

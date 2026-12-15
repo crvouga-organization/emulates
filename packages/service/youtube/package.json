@@ -1,0 +1,135 @@
+{
+  "name": "@crvouga/emulates-service-youtube",
+  "version": "0.0.0-development",
+  "description": "YouTube Data API v3 emulator: seeded synthetic videos and channels for search, video and channel lookups, with Google error envelopes and quota simulation.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "DISCOVERY.md",
+    "SUPPORT.md",
+    "openapi.yaml"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "default": "./dist/server.js"
+    }
+  },
+  "bin": {
+    "emulates-youtube": "./dist/cli.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/crvouga-organization/emulates.git",
+    "directory": "packages/service/youtube"
+  },
+  "homepage": "https://emulates.dev/services/youtube",
+  "keywords": [
+    "emulates",
+    "service",
+    "youtube",
+    "video",
+    "emulator",
+    "mock",
+    "fake",
+    "testing",
+    "typescript",
+    "in-memory"
+  ],
+  "emulates": {
+    "runtime": "portable",
+    "entries": {
+      "server": "node",
+      "cli": "node"
+    },
+    "layer": "service",
+    "category": "media",
+    "displayName": "YouTube Data API",
+    "vendor": {
+      "website": "https://www.youtube.com",
+      "docs": "https://developers.google.com/youtube/v3/docs",
+      "name": "YouTube",
+      "icon": "youtube",
+      "description": "Video search and metadata for YouTube videos and channels."
+    },
+    "parity": "Video search, video and channel lookups, paging, errors and quota",
+    "parityTier": "cold",
+    "playground": {
+      "headers": {
+        "X-Goog-Api-Key": "mock_youtube_key"
+      },
+      "operation": "SearchList"
+    },
+    "status": "wip",
+    "discovery": {
+      "guide": "DISCOVERY.md",
+      "behavior": "README.md",
+      "capabilities": "SUPPORT.md",
+      "contract": "openapi.yaml",
+      "types": "dist/index.d.ts",
+      "oracle": {
+        "kind": "Live vendor API or sandbox",
+        "command": "bun run parity:service -- youtube",
+        "note": "Run from an emulates checkout; credentials come only from .env.local or GitHub Actions secrets. Missing credentials exit 2."
+      },
+      "introspection": [
+        "GET /__admin/health",
+        "GET /__admin",
+        "GET /__admin/controls",
+        "GET /__admin/state",
+        "GET /__admin/requests",
+        "GET /__admin/metrics",
+        "GET /__admin/faults/presets",
+        "GET /__admin/ui"
+      ],
+      "reporting": "https://github.com/crvouga-organization/emulates/blob/main/docs/REPORTING_ISSUES.md"
+    }
+  },
+  "scripts": {
+    "generate": "bun ../../openapi/codegen/dist/cli.js",
+    "generate:check": "bun ../../openapi/codegen/dist/cli.js --check",
+    "generate:corpus": "bun scripts/generate-corpus.ts",
+    "openapi:check": "bun ../../openapi/codegen/dist/cli.js --validate",
+    "build": "bun ../../../scripts/bundle-service.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "biome check .",
+    "test": "bun test",
+    "parity": "bun scripts/parity.ts",
+    "portability": "bun ../../../scripts/portability.ts",
+    "pack:check": "bun ../../../scripts/pack-check.ts"
+  },
+  "dependencies": {
+    "@crvouga/emulates-runtime": "workspace:*",
+    "@crvouga/emulates-service-sqlite": "workspace:*",
+    "hono": "4.13.11"
+  },
+  "devDependencies": {
+    "@crvouga/emulates-adapter-node": "workspace:*",
+    "@crvouga/emulates-core": "workspace:*",
+    "@crvouga/emulates-credentials": "workspace:*",
+    "@crvouga/emulates-http-codec": "workspace:*",
+    "@crvouga/emulates-openapi": "workspace:*",
+    "@crvouga/emulates-openapi-codegen": "workspace:*",
+    "@crvouga/emulates-openapi-metadata": "workspace:*",
+    "@crvouga/emulates-parity": "workspace:*",
+    "@crvouga/emulates-service": "workspace:*",
+    "@crvouga/emulates-service-sqlite": "workspace:*",
+    "@crvouga/emulates-service-tmdb": "workspace:*",
+    "@crvouga/emulates-sqlite": "workspace:*",
+    "@crvouga/emulates-testing": "workspace:*",
+    "@faker-js/faker": "10.6.0",
+    "fast-check": "4.9.0"
+  },
+  "private": true,
+  "emulatesEntry": true
+}

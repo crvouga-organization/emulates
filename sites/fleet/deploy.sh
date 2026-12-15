@@ -33,6 +33,8 @@ jq 'if (env.FLEET_TRANSFER_FROM // "") != "" then
 if [[ ${1:-} == --dry-run ]]; then
   node node_modules/.bin/wrangler deploy "${args[@]}" --dry-run
 else
+  # Per-fleet browser origins ride the *.emulates.dev/* route and a proxied wildcard record.
+  bun ../fleet/dns.ts
   verifier=$(bun ../fleet/pressure.ts verifier)
   bun run deploy "${args[@]}" --var "BUDGET_VERIFIER:$verifier" --var "HOSTED_REVISION:$GITHUB_SHA" --var "TCP_ENABLED:$1"
 fi

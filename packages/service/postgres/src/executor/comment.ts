@@ -4,6 +4,7 @@ import { findIndex, otherRelationKind } from "../schema/index-catalog.ts";
 import type { DatabaseState, FunctionData, TableData } from "../storage/database-state.ts";
 import { resolveTypeName } from "../types/resolve.ts";
 import { commandResult, type ExecEnv, type ExecResult } from "./relation.ts";
+import { commentOnPublication } from "./publication.ts";
 
 /**
  * COMMENT ON. Comments are kept on the object itself (so they follow renames and go with DROP) and
@@ -50,6 +51,9 @@ export function executeComment(env: ExecEnv, stmt: CommentStmt): ExecResult {
     case "type":
     case "domain":
       commentOnType(state, stmt, comment);
+      break;
+    case "publication":
+      commentOnPublication(state, stmt.objectName.at(-1)!, comment);
       break;
     default:
       break;

@@ -101,4 +101,10 @@ export const PG_CATALOG_RELATIONS: ReadonlySet<string> = new Set([
   "pg_operator",
   "pg_stat_all_tables",
   "pg_stat_sys_tables",
+  // logical replication
+  "pg_publication",
+  "pg_publication_rel",
+  "pg_publication_namespace",
+  "pg_publication_tables",
+  "pg_replication_slots",
 ]);

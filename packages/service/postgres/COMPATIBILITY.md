@@ -67,6 +67,53 @@ one cluster exactly as TCP connections to `serve()` do; `serve()` is that server
 an emulates transport, not a PostgreSQL behaviour, so it has no oracle comparison; real `pg`
 drives it over in-memory streams in `tests/wire/transport.test.ts`.
 
+The wire server is a **logical replication publisher** (`wal_level` is `logical`), for subscribers
+that speak the streaming replication protocol, such as Zero's change source or a `pgoutput` client.
+What works, with SQLSTATEs as PostgreSQL 18 raises them (`tests/wire/replication.test.ts`):
+
+- `CREATE` / `ALTER` / `DROP PUBLICATION`: `FOR TABLE` with column lists, `FOR ALL TABLES`,
+  `FOR TABLES IN SCHEMA`, `publish`, `publish_via_partition_root` and `publish_generated_columns`,
+  plus `pg_publication`, `pg_publication_rel`, `pg_publication_namespace` and `pg_publication_tables`.
+  Row filters (`WHERE`) fail with `0A000`.
+- `ALTER TABLE ... REPLICA IDENTITY DEFAULT | FULL | NOTHING | USING INDEX`, shown in `pg_class.relreplident`
+  and `pg_index.indisreplident`.
+- `replication=database` connections, which also run SQL. A role without `REPLICATION` or superuser
+  gets FATAL `42501`, `replication=true` (physical) gets FATAL `0A000`, and other values get FATAL `22023`.
+- The walsender commands:
+  - `IDENTIFY_SYSTEM`
+  - `CREATE_REPLICATION_SLOT ... [TEMPORARY] LOGICAL pgoutput`, with `EXPORT_SNAPSHOT` (the default),
+    `NOEXPORT_SNAPSHOT` and `USE_SNAPSHOT`, in old or new option syntax
+  - `DROP_REPLICATION_SLOT`
+  - `START_REPLICATION SLOT ... LOGICAL X/Y`, with `pgoutput`'s `proto_version` 1–4,
+    `publication_names`, `messages`, `streaming`, `two_phase` and `origin`
+  - Physical commands (`BASE_BACKUP`, `START_REPLICATION PHYSICAL`, …) fail with `0A000`.
+- `SET TRANSACTION SNAPSHOT` imports the exported snapshot into a REPEATABLE READ or SERIALIZABLE
+  transaction, so an initial copy matches the slot's consistent point. It fails with `25P01`, `25001`,
+  `0A000` or `22023` where PostgreSQL does.
+- The stream is CopyBoth `XLogData` carrying Begin / Relation / Type / Insert / Update / Delete /
+  Truncate / Message / Commit, plus primary keepalives. A keepalive requests a reply after half of
+  `wal_sender_timeout` of silence, and the walsender ends with `08006` past it. A standby status update
+  advances `confirmed_flush_lsn`, and a reconnecting subscriber resumes after it.
+- Changes are sent once per committed transaction, in commit order. A rollback, a failed statement
+  and a rolled-back savepoint send nothing.
+- `pg_replication_slots`, `pg_create_logical_replication_slot`, `pg_drop_replication_slot`,
+  `pg_logical_emit_message` (transactional and not), `pg_partition_tree` and `pg_partition_ancestors`.
+- Event triggers fire for `CREATE` / `ALTER` / `DROP PUBLICATION`, and `pg_event_trigger_ddl_commands()`
+  reports `publication`, `publication relation` and `publication namespace` objects, which is how
+  Zero detects schema changes.
+
+The limits are documented divergences (`logical-replication-*` in [DIVERGENCES.md](DIVERGENCES.md)):
+
+- Slots and their retained changes live in memory. They do not survive a restart, and durable mode
+  does not persist them.
+- Each slot may retain at most `replication.maxRetainedBytes` (64 MiB by default) of unconfirmed
+  changes. Past that it is invalidated (`wal_status = 'lost'`), and `START_REPLICATION` fails with `55000`.
+- Changes are derived per statement from the tuples it replaced, not decoded from a WAL. An UPDATE
+  that changes the replica identity key of several rows at once may arrive as DELETE + INSERT.
+- In-progress transactions are never streamed, and `binary` output is `0A000`.
+- `pg_export_snapshot()`, subscriptions (`CREATE SUBSCRIPTION` is `0A000`), replication origins and the
+  `pg_logical_slot_*_changes` SQL functions are not implemented.
+
 ## Status vocabulary
 
 | Status | Meaning |
@@ -74,7 +121,7 @@ drives it over in-memory streams in `tests/wire/transport.test.ts`.
 | **VERIFIED** | Differential contracts (+ fuzz where applicable) cover happy path **and** meaningful edges vs oracle |
 | **PARTIALLY VERIFIED** | Implemented; coverage thin or known edges remain |
 | **UNSUPPORTED** | Missing from SQL surface (must fail loud; gate fails if oracle-exposed and unregistered) |
-| **NOT APPLICABLE** | Outside the SQL-dialect surface (roles/auth, replication, storage). The wire protocol is provided by the optional `/server` entry, documented in the README. |
+| **NOT APPLICABLE** | Outside the SQL-dialect surface (roles/auth, physical replication and subscriptions, storage). The wire protocol, including logical replication as a publisher, is provided by the optional `/server` entry, documented in the README. |
 
 ## Scope bound
 
@@ -83,7 +130,7 @@ Anything a PostgreSQL application can invoke through SQL against the PGlite **18
 1. **Snapshot format** — custom binary codec (`PGMM`), not `pg_dump` / on-disk clusters (logical state still round-trips). Decoding PGMM v3 preserves bigint-backed SQL datums (including small `bigint`, `money`, `time`, `timestamp`, and `timestamptz` values) using their catalog types, so arithmetic remains valid after repeated restores, including materialized views (`tests/contract/snapshots/basic.test.ts`).
 2. **Deterministic `random()` / `now()`** — seeded PRNG and fixed clock by default (injectable).
 3. **Single-session sync API** — no concurrent sessions. Both APIs enforce `25P02` after a failed transaction statement. The optional wire server provides per-session workspaces, row and relation locks, READ COMMITTED, REPEATABLE READ and conservative SERIALIZABLE validation.
-4. **NOT APPLICABLE** rows in `compat/coverage.json` (default privileges and `REASSIGN` / `DROP OWNED`, user mappings, replication, VACUUM internals, LISTEN/NOTIFY, full PL/pgSQL, extensions other than `pgcrypto`'s `digest()`, `pg_trgm`'s functions, operators, thresholds and `gin_trgm_ops`, `fuzzystrmatch`'s `levenshtein` / `soundex` / `difference` / `metaphone` and `pg_stat_statements`' views).
+4. **NOT APPLICABLE** rows in `compat/coverage.json` (default privileges and `REASSIGN` / `DROP OWNED`, user mappings, physical replication and subscriptions, VACUUM internals, LISTEN/NOTIFY, full PL/pgSQL, extensions other than `pgcrypto`'s `digest()`, `pg_trgm`'s functions, operators, thresholds and `gin_trgm_ops`, `fuzzystrmatch`'s `levenshtein` / `soundex` / `difference` / `metaphone` and `pg_stat_statements`' views).
 
 The oracle exposes **2787 builtin functions** and **74 operators** in `pg_catalog`; postgres-mem implements **306 functions** and **41 operators**, and every remaining item is an explicit entry in [`compat/unsupported-register.json`](compat/unsupported-register.json) with a reason (trigger/internal plumbing, admin/monitoring, unsupported type families, …). The gate fails closed on silence.
 
@@ -172,7 +219,7 @@ The oracle exposes **2787 builtin functions** and **74 operators** in `pg_catalo
 | `ON DELETE SET NULL (cols)` / `SET DEFAULT (cols)` | VERIFIED | Only the listed referencing columns are set; `confdelsetcols` and `pg_get_constraintdef` show the list; `0A000` for a list on `ON UPDATE`, `42P10` for a column outside the key (`tests/contract/issue-692/virtual-and-set-columns.test.ts`) |
 | `TABLESAMPLE BERNOULLI / SYSTEM (p) [REPEATABLE (seed)]` | PARTIALLY VERIFIED | `0` and `100` are exact; rows are chosen by hashing their place in the table and the seed as PostgreSQL's samplers hash (page, line), so a `REPEATABLE` sample is deterministic, and for a freshly loaded table of fixed-width rows it is the very sample PostgreSQL takes; without `REPEATABLE` the seed comes from the session's deterministic generator. PostgreSQL's errors (`2202H` percentages and argument counts, `2202G` NULL seed, `42704` unknown method, `0A000` on a view). The engine's page layout is an estimate, so after updates or with variable-width rows the sampled rows differ from PostgreSQL's (`tests/contract/issue-692/tablesample-merge-cte.test.ts`) |
 | `JSON_TABLE` (PostgreSQL 17) | PARTIALLY VERIFIED | Row path with `AS name` and `PASSING`, regular columns (`PATH`, default path from the name, JSON_VALUE coercion through the type's input, `FORMAT JSON`, `WITH [CONDITIONAL / UNCONDITIONAL] WRAPPER`, `KEEP / OMIT QUOTES`, json / jsonb / array columns as JSON_QUERY), `EXISTS` columns, `FOR ORDINALITY`, `NESTED PATH` (left-joined to the parent row, siblings unioned), `NULL / ERROR / DEFAULT ... ON EMPTY / ON ERROR` and `ERROR / EMPTY ON ERROR` for the table, lateral references, column aliases (`tests/contract/issue-692/json-table.test.ts`). Not modelled: `PLAN` clauses; `pg_get_viewdef` of a view over `JSON_TABLE` fails loud |
-| Event triggers | PARTIALLY VERIFIED | `CREATE FUNCTION ... RETURNS event_trigger`, `CREATE EVENT TRIGGER ... ON ddl_command_start / ddl_command_end / sql_drop / table_rewrite [WHEN TAG IN (...)] EXECUTE { FUNCTION / PROCEDURE }`, `ALTER EVENT TRIGGER ... ENABLE [REPLICA / ALWAYS] / DISABLE / RENAME TO / OWNER TO`, `DROP EVENT TRIGGER [IF EXISTS]`, `pg_event_trigger`; triggers fire in name order around the DDL commands of PostgreSQL's firing matrix with `TG_EVENT` / `TG_TAG`, an error in one takes the command back, `pg_event_trigger_ddl_commands()` (tables, their key indexes, indexes, views, sequences, functions), `pg_event_trigger_dropped_objects()` (tables with their types, constraints and key indexes; views with their types and rule; sequences; indexes), `pg_event_trigger_table_rewrite_oid()` / `_reason()`; a function an event trigger uses cannot be dropped (`2BP01`) (`tests/contract/issue-692/event-triggers.test.ts`). `login` triggers can be created but never fire; the `command` column of `pg_event_trigger_ddl_commands()` is NULL; other DDL commands report no objects |
+| Event triggers | PARTIALLY VERIFIED | `CREATE FUNCTION ... RETURNS event_trigger`, `CREATE EVENT TRIGGER ... ON ddl_command_start / ddl_command_end / sql_drop / table_rewrite [WHEN TAG IN (...)] EXECUTE { FUNCTION / PROCEDURE }`, `ALTER EVENT TRIGGER ... ENABLE [REPLICA / ALWAYS] / DISABLE / RENAME TO / OWNER TO`, `DROP EVENT TRIGGER [IF EXISTS]`, `pg_event_trigger`; triggers fire in name order around the DDL commands of PostgreSQL's firing matrix with `TG_EVENT` / `TG_TAG`, an error in one takes the command back, `pg_event_trigger_ddl_commands()` (tables, their key indexes, indexes, views, sequences, functions, publications and their `publication relation` / `publication namespace` members), `pg_event_trigger_dropped_objects()` (tables with their types, constraints and key indexes; views with their types and rule; sequences; indexes), `pg_event_trigger_table_rewrite_oid()` / `_reason()`; a function an event trigger uses cannot be dropped (`2BP01`) (`tests/contract/issue-692/event-triggers.test.ts`). `login` triggers can be created but never fire; the `command` column of `pg_event_trigger_ddl_commands()` is NULL; other DDL commands report no objects |
 | COPY FROM/TO (text, csv) | VERIFIED | Via `copyFrom` API hook / rows out |
 | PREPARE / EXECUTE / DEALLOCATE, SET / SHOW / RESET | VERIFIED | Every PostgreSQL 18 run-time parameter, including dump and migration-client preambles |
 | Run-time parameters, `pg_settings` | PARTIALLY VERIFIED | All of PostgreSQL 18's parameters (`pg_settings` with `setting` in base units, `unit`, `category`, `context`, `vartype`, `source`, `min_val` / `max_val`, `enumvals`, `boot_val`, `reset_val`); `SET` checks the context (`55P02` for server-start, reload and connection-start parameters), Boolean / enum spellings, integer and real units and ranges (`22023`), and `SHOW` prints the largest whole unit (`8MB`, `1s`). Values are kept and most have no effect on the engine; `session_replication_role = replica` stops triggers and foreign-key checks. Defaults are a stock server's, except the C locale, the UTC time zone and no TCP keepalive (`tests/contract/set-show/run-time-parameters.test.ts`, `tests/wire/settings.test.ts`) |
@@ -194,6 +241,8 @@ The oracle exposes **2787 builtin functions** and **74 operators** in `pg_catalo
 | LISTEN / NOTIFY | PARTIALLY VERIFIED | Transactional wire delivery, duplicate suppression, listener transaction boundaries and rollback/savepoint semantics; synchronous API raises `0A000` |
 | VACUUM / LOCK | PARTIALLY VERIFIED | VACUUM has no physical effect; wire LOCK TABLE uses the eight-mode relation conflict matrix |
 | Wire protocol / multi-session concurrency | PARTIALLY VERIFIED | Retained workspaces and concrete delta commits, READ COMMITTED / REPEATABLE READ / conservative SERIALIZABLE, row/relation/advisory locks, waits/timeouts and transactional notifications; native PostgreSQL 18 differential evidence |
+| Publications, `REPLICA IDENTITY`, `pg_publication*` | PARTIALLY VERIFIED | `CREATE` / `ALTER` / `DROP PUBLICATION` (tables with column lists, `ALL TABLES`, `TABLES IN SCHEMA`, `publish`, `publish_via_partition_root`, `publish_generated_columns`, `RENAME`, `OWNER`), `COMMENT ON PUBLICATION`, event-trigger objects, the four catalogs; `REPLICA IDENTITY` and `relreplident` / `indisreplident`; PostgreSQL's errors (`42710`, `42704`, `42809`, `55000`, `42501`, `0A000` for row filters) (`tests/wire/replication.test.ts`) |
+| Logical replication (walsender, `pgoutput`, slots) | PARTIALLY VERIFIED | Wire server only: `replication=database`, `IDENTIFY_SYSTEM`, `CREATE` / `DROP_REPLICATION_SLOT`, `START_REPLICATION ... LOGICAL` with `pgoutput` protocol 1–4, exported snapshots and `SET TRANSACTION SNAPSHOT`, keepalives, feedback and resume, `pg_replication_slots`, `pg_logical_emit_message`. In-memory slots with a retention cap; changes derived per statement (see above). Physical replication and subscriptions are `0A000`. Checked against the PostgreSQL 18 protocol documentation and Zero's subscriber, not a live differential (`tests/wire/replication.test.ts`) |
 | On-disk PostgreSQL format | NOT APPLICABLE | PGMM snapshots are the persistence format, also for the wire server's opt-in durable mode (snapshot persistence, not WAL) |
 
 ## How to verify

@@ -8,12 +8,18 @@ const baseline: Schema = { current: 1, steps: [] }
 const serviceSchemas: Readonly<Record<string, Schema>> = {
   airtable: baseline,
   "expo-push": baseline,
+  github: baseline,
+  oauth: baseline,
+  "oauth-google": baseline,
+  "oauth-oidc": baseline,
   resend: baseline,
   s3: baseline,
   slack: baseline,
   stripe: baseline,
+  tmdb: baseline,
   turnstile: baseline,
   twilio: baseline,
+  youtube: baseline,
 }
 const registered = (name: string) =>
   Object.hasOwn(serviceSchemas, name) ? serviceSchemas[name] : undefined

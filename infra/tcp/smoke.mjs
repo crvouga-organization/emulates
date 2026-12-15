@@ -65,6 +65,51 @@ async function close(pool) {
   await pool.end()
   pools.delete(pool)
 }
+// A pgoutput subscriber (Zero's upstream) through the relay: a replication=database startup,
+// a slot, and a committed row arriving over CopyBoth as XLogData.
+async function replicate(url, pool) {
+  await pool.query("create table feed (id serial primary key, body text not null)")
+  await pool.query("create publication smoke_pub for table feed")
+  const walsender = new pg.Client({
+    connectionString: url,
+    replication: "database",
+    connectionTimeoutMillis: 10000,
+  })
+  walsender.on("error", () => {})
+  await walsender.connect()
+  try {
+    assert.equal((await walsender.query("IDENTIFY_SYSTEM")).rows[0].dbname, "postgres")
+    await walsender.query("CREATE_REPLICATION_SLOT smoke_slot TEMPORARY LOGICAL pgoutput")
+    const body = Buffer.from(randomUUID())
+    const ignore = () => {}
+    const received = new Promise((resolve, reject) =>
+      walsender.query({
+        submit: (connection) =>
+          connection.query(
+            "START_REPLICATION SLOT smoke_slot LOGICAL 0/0 (proto_version '1', publication_names 'smoke_pub')",
+          ),
+        handleCopyData: ({ chunk }) => {
+          if (chunk[0] === 0x77 && chunk.subarray(25).includes(body)) resolve()
+        },
+        handleError: reject,
+        handleReadyForQuery: ignore,
+        handleRowDescription: ignore,
+        handleDataRow: ignore,
+        handleCommandComplete: ignore,
+        handleEmptyQuery: ignore,
+        handleCopyInResponse: ignore,
+        handlePortalSuspended: ignore,
+      }),
+    )
+    await pool.query("insert into feed (body) values ($1)", [body.toString()])
+    await Promise.race([
+      received,
+      sleep(10000, null, { ref: false }).then(() => assert.fail("Replication")),
+    ])
+  } finally {
+    await walsender.end().catch(() => {})
+  }
+}
 async function run() {
   if (local) {
     const seeded = connect(await create("demo"))
@@ -119,6 +164,7 @@ async function run() {
   assert.equal((await a.query("select $1::text as value", [large])).rows[0].value, large)
   await a.query("create table notes (id serial primary key, body text not null)")
   await a.query("insert into notes (body) values ($1)", [key])
+  if (dir) await replicate(url, a)
   const client = await a.connect()
   try {
     if (dir) {
@@ -198,7 +244,7 @@ try {
     if (!shared) await Promise.all(fleets.map((f) => admin(f, "")))
   }
   console.log(
-    "Postgres TLS, pooling, commits, rollback, reconnect, isolation, reset and cleanup passed.",
+    "Postgres TLS, pooling, commits, rollback, replication, reconnect, isolation, reset and cleanup passed.",
   )
 } catch (error) {
   console.error("Postgres smoke failed", error.code ?? error.name)

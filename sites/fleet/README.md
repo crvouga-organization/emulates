@@ -46,22 +46,48 @@ through Resend and texts and Verify codes sent through Twilio stay in the fleet.
 `GET /v1/fleets/<id>/admin/resend/outbox` and `/admin/twilio/outbox`, with the admin token and
 an optional namespace header, return them as `{ "messages": [...] }`. Each read is one request
 against the fleet's limits. A namespace that never used the service answers an empty list without
-loading it, and an unused signed grant answers an empty list without being created. Namespace separation is for concurrent tests. Create separate fleets for
+loading it, and an unused signed grant answers an empty list without being created. The same
+owner-only tree registers sign-in clients and accounts (`/admin/google|oidc/clients|accounts`,
+GET or POST) and seeds GitHub (`POST /admin/github/repositories|scenarios`). Nothing else under
+`/__admin` is reachable. Namespace separation is for concurrent tests. Create separate fleets for
 independent trust boundaries.
+
+## Browser origins
+
+Sign-in with Google, generic OpenID Connect and GitHub (its OAuth app flow and REST API) need
+pages, redirects and cookies, so they never answer on `fleet.emulates.dev`. Each fleet gets one
+origin per provider, returned as `origins` at creation:
+`https://<google|oidc|github>-<s|u><base32 sha256(id)>.emulates.dev`. The label routes to the
+fleet's object, named by the same hash, without carrying the fleet key, so a visitor who sees it
+reaches that one emulator in the `default` namespace and nothing else: no controls, no admin
+tree, no other emulator, no database. The fleet must already exist; an unknown label is a cached
+404 like an unknown key, and only the one canonical spelling of a hash is accepted.
+
+Pages keep the emulator's own nonce-based policy plus `frame-ancestors 'none'`, and a note on
+every page says it is a test sign-in. Cookies are host-only and `Secure`. `Location`,
+`WWW-Authenticate`, `Link`, GitHub scope and rate-limit headers and the emulator's CORS answers
+pass through; everything else is filtered, nothing is indexed or cached. The OAuth emulator offers
+no password fields and redirects only to a client's exactly registered URIs. Its RS256 key lives
+in memory and rotates when the fleet sleeps. Browser origins share the fleet's limits and
+admission. They ride the `*.emulates.dev/*` route and a proxied wildcard DNS record that
+[`dns.ts`](dns.ts) keeps in place on deploy (the deploy token needs Zone DNS Edit).
 
 ## Scope and limits
 
 The public allowlist is Airtable, Expo Push, Resend, S3, Slack, Stripe v1, Turnstile and
-Twilio (Messaging, Verify and Lookup). These are the repository's HTTP emulators with their
+Twilio (Messaging, Verify and Lookup), TMDB v3 and YouTube Data v3 on the API host, and Google sign-in, OpenID Connect and
+GitHub on [browser origins](#browser-origins). These are the repository's HTTP emulators with their
 existing operation coverage. [Free infra](../../docs/FREE_INFRA.md) shows how an app points each
 official SDK at its URL. When the
 [TCP gateway](../../infra/tcp/README.md) is enabled, fleet creation also
 returns private `tcpUrls` for the default namespace. `tcpUrls.postgres` and the
 existing `databaseUrl` contain the same connection string. Its dedicated WebSocket
-route carries PostgreSQL traffic to the same Fleet object. HTTP service paths reject
-upgrades. Redis sockets, Slack Socket Mode, interactive pages, upstream proxying
-and outbound delivery remain unavailable. Cookies, redirects, active HTML and
-custom response headers are filtered. S3 responses keep `ETag`, `Last-Modified`, range,
+route carries PostgreSQL traffic to the same Fleet object, including `replication=database`
+connections that stream `pgoutput` over CopyBoth. Each fleet holds at most two in-memory
+replication slots of 4 MB retained changes each; eviction drops them. HTTP service paths reject
+upgrades. Redis sockets, Slack Socket Mode, upstream proxying and outbound delivery remain
+unavailable. On the API host, cookies, redirects, active HTML and custom response headers are
+filtered. GitHub webhook deliveries are recorded and listed by the API, never sent. S3 responses keep `ETag`, `Last-Modified`, range,
 `x-amz-*` metadata and stored content types, except types a browser could run, which stay
 `text/plain` under the sandbox policy. Presigned S3 URLs fail because their signature covers the
 unprefixed path, compressed or `aws-chunked` request bodies are refused, and S3 bucket

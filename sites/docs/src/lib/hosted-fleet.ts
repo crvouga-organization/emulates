@@ -5,6 +5,8 @@ export type HostedFleet = {
   adminToken: string
   retentionDays?: number
   urls: Record<string, string>
+  /** Per-fleet sign-in and GitHub origins. */
+  origins?: Record<string, string>
 }
 
 export const STRIPE_EXAMPLE = `import Stripe from "stripe"
@@ -60,6 +62,14 @@ export const HOSTED_SERVICES = [
   { name: "resend", title: "Resend", replaces: "Resend email" },
   { name: "twilio", title: "Twilio", replaces: "Twilio SMS, Verify and Lookup" },
   { name: "stripe", title: "Stripe", replaces: "Stripe test mode" },
+  {
+    name: "oauth",
+    title: "Sign in with Google",
+    replaces: "Google OAuth, any OpenID Connect provider",
+  },
+  { name: "github", title: "GitHub", replaces: "GitHub OAuth apps and REST API" },
+  { name: "tmdb", title: "TMDB", replaces: "The Movie Database API" },
+  { name: "youtube", title: "YouTube Data API", replaces: "YouTube search and video lookups" },
   { name: "slack", title: "Slack", replaces: "Slack Web API" },
   { name: "airtable", title: "Airtable", replaces: "Airtable bases" },
   { name: "expo-push", title: "Expo Push", replaces: "Expo push notifications" },
@@ -92,6 +102,21 @@ export const SWAP_TABLE = [
     service: "Stripe",
     set: "httpClient that sends to urls.stripe",
     notes: "API calls only. No webhook delivery.",
+  },
+  {
+    service: "Google sign-in or OpenID Connect",
+    set: "issuer = origins.google or origins.oidc",
+    notes: "Register the callback with the admin token. Test accounts only, no passwords.",
+  },
+  {
+    service: "GitHub",
+    set: "OAuth endpoints and API base URL = origins.github",
+    notes: "Sign-in tokens work on the REST API. Webhook deliveries recorded, never sent.",
+  },
+  {
+    service: "TMDB and YouTube",
+    set: "Base URL = urls.tmdb / urls.youtube, mock_tmdb_token / mock_youtube_key",
+    notes: "One synthetic catalog; TMDB trailer keys resolve on YouTube. No real artwork.",
   },
   {
     service: "Slack, Airtable, Expo Push, Turnstile",

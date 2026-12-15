@@ -11,9 +11,20 @@ export type Fleet = {
   tcpUrls?: Record<string, string>
   adminToken: string
   urls: Record<
-    "stripe" | "resend" | "slack" | "airtable" | "turnstile" | "expo-push" | "twilio" | "s3",
+    | "stripe"
+    | "resend"
+    | "slack"
+    | "airtable"
+    | "turnstile"
+    | "expo-push"
+    | "twilio"
+    | "s3"
+    | "tmdb"
+    | "youtube",
     string
   >
+  /** Per-fleet browser origins: sign-in providers and GitHub. */
+  origins: Record<"google" | "oidc" | "github", string>
 }
 type Status = { loaded: string[]; writes: number; bytes: number }
 

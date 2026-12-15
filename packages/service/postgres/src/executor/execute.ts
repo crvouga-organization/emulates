@@ -80,6 +80,7 @@ const SELF_CONTAINED_ALTER_ACTIONS: ReadonlySet<AlterTableStmt["actions"][number
   "set_logged",
   "owner_to",
   "reloptions",
+  "replica_identity",
 ]);
 
 function alterTableIsSelfContained(stmt: AlterTableStmt): boolean {
@@ -238,6 +239,9 @@ function dispatchStatement(env: ExecEnv, stmt: Statement): ExecResult {
     case "alter_composite_type":
     case "create_event_trigger":
     case "alter_event_trigger":
+    case "create_publication":
+    case "alter_publication":
+    case "drop_publication":
       return dispatch692(env, stmt);
     default: {
       const t: never = stmt;

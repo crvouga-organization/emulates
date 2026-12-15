@@ -33,6 +33,7 @@ import type { StatementObserver } from "../runtime/statement-observer.ts";
 import type { ServerLog } from "./connection.ts";
 import type { DurableOptions, DurableStorage } from "./durable.ts";
 import { fileStorage } from "./file-storage.ts";
+import type { ReplicationOptions } from "./replication.ts";
 import { createWireServer, type WireAuth, type WireServer, type WireServerOptions } from "./transport.ts";
 
 export type ServeOptions = {
@@ -99,6 +100,11 @@ export type ServeOptions = {
    * (the default), state lives in memory only and no filesystem is touched.
    */
   durable?: string | DurableStorage | DurableOptions;
+  /**
+   * Logical replication limits (slots, the bytes one slot may retain before it is invalidated,
+   * walsender keepalive and timeout). See {@link ReplicationOptions}.
+   */
+  replication?: ReplicationOptions;
 };
 
 /** A listening {@link WireServer}: the same controls, plus the TCP address. */
@@ -184,6 +190,7 @@ const start = async (options: ServeOptions): Promise<PostgresServer> => {
     ...(options.databaseName !== undefined ? { databaseName: options.databaseName } : {}),
     ...(options.allowDatabaseSelection !== undefined ? { allowDatabaseSelection: options.allowDatabaseSelection } : {}),
     ...(durable !== undefined ? { durable } : {}),
+    ...(options.replication !== undefined ? { replication: options.replication } : {}),
   });
   const host = options.host ?? "127.0.0.1";
   const user = options.user || "postgres";

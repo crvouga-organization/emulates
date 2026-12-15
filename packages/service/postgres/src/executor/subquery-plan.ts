@@ -123,6 +123,11 @@ export class OuterAccessTracker extends RowScope {
     this.touched = true;
     return this.target?.hasRangeVar(name) ?? false;
   }
+  override lookupAgg(call: object): TypedValue | undefined {
+    const value = this.target?.lookupAgg(call);
+    if (value !== undefined) this.touched = true;
+    return value;
+  }
 }
 
 /** Builtins whose result or side effects differ between calls (PostgreSQL `provolatile = 'v'`). */

@@ -121,6 +121,9 @@ export function documents(storage: DurableObjectStorage) {
   return durableObjectStorage(storage, { chunkBytes: 128 * 1024 })
 }
 
+/** One emulator can answer under several hosted names: each sign-in provider is the OAuth one. */
+const emulatorName = (name: string) => (name.startsWith("oauth-") ? "oauth" : name)
+
 function validate(name: string, state: Readonly<ServiceState>, phase: "save" | "restore") {
   // Public services have one internal namespace and no admin replay log.
   // The runtime validates individual records, sequences, clocks and webhooks.
@@ -131,7 +134,7 @@ function validate(name: string, state: Readonly<ServiceState>, phase: "save" | "
     Object.keys(state.namespaces).length !== 1 ||
     !record(snapshot) ||
     snapshot.format !== "emulates.snapshot/v1" ||
-    snapshot.service !== name ||
+    snapshot.service !== emulatorName(name) ||
     (snapshot.schemaVersion !== undefined &&
       (!Number.isSafeInteger(snapshot.schemaVersion) ||
         Number(snapshot.schemaVersion) < 1 ||

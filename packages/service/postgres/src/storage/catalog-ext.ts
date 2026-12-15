@@ -97,6 +97,44 @@ export interface TableExt {
   readonly policies?: readonly PolicyData[];
   /** relowner, when not the bootstrap superuser */
   readonly owner?: number;
+  /** pg_class.relreplident when not `d` (DEFAULT): `n` NOTHING, `f` FULL, `i` USING INDEX */
+  readonly replicaIdentity?: "n" | "f" | "i";
+  /** the index of REPLICA IDENTITY USING INDEX, by oid */
+  readonly replicaIndex?: number;
+}
+
+/** One table of a publication (a pg_publication_rel row). */
+export interface PublicationRelData {
+  /** the pg_publication_rel row's own oid */
+  readonly oid: number;
+  readonly relid: number;
+  /** a column list, by name; absent publishes every column */
+  readonly columns?: readonly string[];
+}
+
+/** One schema of a publication (`FOR TABLES IN SCHEMA`, a pg_publication_namespace row). */
+export interface PublicationSchemaData {
+  readonly oid: number;
+  readonly nspid: number;
+}
+
+/** A publication (CREATE PUBLICATION), as pg_publication stores it. */
+export interface PublicationData {
+  readonly oid: number;
+  readonly name: string;
+  readonly owner: number;
+  readonly allTables: boolean;
+  readonly insert: boolean;
+  readonly update: boolean;
+  readonly delete: boolean;
+  readonly truncate: boolean;
+  /** publish_via_partition_root */
+  readonly viaRoot: boolean;
+  /** publish_generated_columns = stored (pubgencols `s`); absent is `n` (none) */
+  readonly generatedStored?: boolean;
+  readonly tables: readonly PublicationRelData[];
+  readonly schemas: readonly PublicationSchemaData[];
+  readonly comment?: string;
 }
 
 export interface EventTriggerData {
@@ -135,6 +173,8 @@ export interface CatalogExt {
   /** keyed by table oid */
   readonly tables: ReadonlyMap<number, TableExt>;
   readonly eventTriggers: ReadonlyMap<string, EventTriggerData>;
+  /** publications by name; absent when there are none */
+  readonly publications?: ReadonlyMap<string, PublicationData>;
 }
 
 /** The bootstrap superuser every cluster has. */

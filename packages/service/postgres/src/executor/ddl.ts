@@ -113,6 +113,7 @@ function checkForeignKeyTargets(
 
 import { dropComposite, findComposite, renameComposite } from "./composite.ts";
 import { dropEventTrigger, eventTriggersUsing } from "./event-triggers.ts";
+import { alterReplicaIdentity, noteTruncate } from "./publication.ts";
 import {
   checkNoVirtualKey,
   checkVirtualGenerationExpr,
@@ -1643,6 +1644,9 @@ export function executeAlterTable(env: ExecEnv, stmt: AlterTableStmt): ExecResul
       case "row_security":
         alterRowSecurity(state, table, action.enable, action.force);
         break;
+      case "replica_identity":
+        alterReplicaIdentity(state, table, action);
+        break;
       case "attach_partition":
         attachPartition(env, table, action.name, action.bound);
         break;
@@ -2114,5 +2118,11 @@ export function executeTruncate(env: ExecEnv, stmt: TruncateStmt): ExecResult {
       }
     }
   }
+  noteTruncate(
+    state,
+    [...set].map((t) => t.oid),
+    !!stmt.cascade,
+    !!stmt.restartIdentity,
+  );
   return commandResult("TRUNCATE TABLE", 0);
 }

@@ -121,6 +121,7 @@ import type { createRuntime as createSwf } from "@crvouga/emulates-service-swf"
 import type { createRuntime as createTavily } from "@crvouga/emulates-service-tavily"
 import type { createRuntime as createTempo } from "@crvouga/emulates-service-tempo"
 import type { createRuntime as createTextract } from "@crvouga/emulates-service-textract"
+import type { createRuntime as createTmdb } from "@crvouga/emulates-service-tmdb"
 import type { createRuntime as createTurnstile } from "@crvouga/emulates-service-turnstile"
 import type { createRuntime as createTwilio } from "@crvouga/emulates-service-twilio"
 import type { createRuntime as createUnsplash } from "@crvouga/emulates-service-unsplash"
@@ -132,6 +133,7 @@ import type { createRuntime as createVpi } from "@crvouga/emulates-service-vpi"
 import type { createRuntime as createWholescripts } from "@crvouga/emulates-service-wholescripts"
 import type { createRuntime as createWhoop } from "@crvouga/emulates-service-whoop"
 import type { createRuntime as createWorkos } from "@crvouga/emulates-service-workos"
+import type { createRuntime as createYoutube } from "@crvouga/emulates-service-youtube"
 
 /**
  * Every HTTP mock is created the same way and returns the same surface.
@@ -229,6 +231,8 @@ export type SurfaceProof = [
   Assert<typeof createEventBridge>,
   Assert<typeof createVibe>,
   Assert<typeof createUnsplash>,
+  Assert<typeof createTmdb>,
+  Assert<typeof createYoutube>,
   Assert<typeof createMeta>,
   Assert<typeof createShopify>,
   Assert<typeof createSinch>,

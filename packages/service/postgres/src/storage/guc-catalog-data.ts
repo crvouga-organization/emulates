@@ -458,7 +458,7 @@ export const GUC_ROWS: readonly GucRow[] = [
   ["wal_decode_buffer_size",1,1,1,"524288","524288",42,"Buffer size for reading ahead in the WAL during recovery.","65536","1073741823",0],
   ["wal_init_zero",0,5,0,"on","on",44,"Writes zeroes to new WAL files before first use.",null,0],
   ["wal_keep_size",1,2,4,"0","0",18,"Sets the size of WAL files held for standby servers.","0","2147483647",0],
-  ["wal_level",4,1,0,"replica","replica",44,"Sets the level of information written to the WAL.",["minimal","replica","logical"],0],
+  ["wal_level",4,1,0,"logical","logical",44,"Sets the level of information written to the WAL.",["minimal","replica","logical"],0],
   ["wal_log_hints",0,1,0,"off","off",44,"Writes full pages to WAL when first modified after a checkpoint, even for a non-critical modification.",null,0],
   ["wal_receiver_create_temp_slot",0,2,0,"off","off",19,"Sets whether a WAL receiver should create a temporary replication slot if no permanent slot is configured.",null,0],
   ["wal_receiver_status_interval",1,2,6,"10","10",19,"Sets the maximum interval between WAL receiver status reports to the sending server.","0","2147483",0],

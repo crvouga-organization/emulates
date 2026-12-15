@@ -1,5 +1,13 @@
 import { routeToFleet } from "@crvouga/emulates-fleet/cloudflare"
 import { readBounded } from "./body.js"
+import {
+  adminRoute,
+  browserHeaders,
+  browserOnly,
+  browserOrigins,
+  browserTarget,
+  labelPage,
+} from "./browser.js"
 import { authorize, issue, templates, verify } from "./capability.js"
 import { services } from "./fleet.js"
 import { control as negotiate } from "./negotiation.js"
@@ -34,7 +42,9 @@ type Env = {
 }
 const hostname = "fleet.emulates.dev"
 const origin = `https://${hostname}`
-const names = Object.keys(services)
+const allNames = Object.keys(services)
+/** Emulators on the API host. Sign-in and GitHub answer only on a fleet's browser origins. */
+const names = allNames.filter((name) => !browserOnly.has(name))
 const namespace = "x-emulates-namespace"
 const idPattern = /^[0-9a-f]{32}(?:[0-9a-f]{32})?$/
 let pendingTier: Promise<number> | undefined
@@ -460,13 +470,15 @@ async function gateway(request: Request, env: Env): Promise<Response> {
     url.pathname,
   )
   const path = /^\/f\/([0-9a-f]{32}(?:[0-9a-f]{32})?)\/([a-z0-9-]+)(\/.*)?$/.exec(url.pathname)
-  // The captured inbox: what an app "sent" through Resend or Twilio, readable only with the
-  // fleet's admin token. Nothing is ever delivered.
-  const outbox =
-    /^\/v1\/fleets\/([0-9a-f]{32}(?:[0-9a-f]{32})?)\/admin\/(resend|twilio)\/outbox$/.exec(
+  // Owner-only emulator administration: the captured inbox (what an app "sent" through Resend
+  // or Twilio, never delivered), sign-in clients and accounts, and GitHub seeding.
+  const adminPath =
+    /^\/v1\/fleets\/([0-9a-f]{32}(?:[0-9a-f]{32})?)\/admin\/([a-z0-9-]+)\/([a-z]+)$/.exec(
       url.pathname,
     )
-  if (outbox && method !== "GET") return fail(405)
+  const adminCall = adminPath && adminRoute(adminPath[2] as string, adminPath[3] as string)
+  if (adminPath && !adminCall) return fail(404)
+  if (adminCall && !adminCall.methods.includes(method)) return fail(405)
   const ephemeral = url.searchParams.get("ephemeral") === "1"
   if (create && env.FLEET_SIGNING_KEY) {
     if (request.body && Number(input.get("content-length") ?? 1) > 0) return fail(400)
@@ -501,7 +513,7 @@ async function gateway(request: Request, env: Env): Promise<Response> {
   headers.set(namespace, ns)
   const id = create
     ? token()
-    : (control?.[1] ?? outbox?.[1] ?? path?.[1] ?? input.get("x-emulates-fleet"))
+    : (control?.[1] ?? adminPath?.[1] ?? path?.[1] ?? input.get("x-emulates-fleet"))
   if (!id || !idPattern.test(id)) return fail(404)
   const grant = id.length === 64 ? await verify(env.FLEET_SIGNING_KEY, id) : undefined
   if (id.length === 64 && !grant) return fail(404)
@@ -526,12 +538,19 @@ async function gateway(request: Request, env: Env): Promise<Response> {
       body = JSON.stringify({ adminToken })
       headers.set("content-type", "application/json")
     }
-  } else if (outbox) {
-    if (request.body && Number(input.get("content-length") ?? 1) > 0) return fail(400)
-    headers.set("x-emulates-service", outbox[2] as string)
+  } else if (adminCall) {
+    if (method === "GET") {
+      if (request.body && Number(input.get("content-length") ?? 1) > 0) return fail(400)
+    } else {
+      const content = await readBody(request)
+      if (content === "timeout") return fail(408)
+      if (content === false) return fail(413)
+      body = content
+    }
+    headers.set("x-emulates-service", adminCall.service)
     // Set only here, after every client x-emulates-* header was stripped above.
-    headers.set("x-emulates-outbox", "1")
-    vendorPath = "/__admin/outbox"
+    headers.set("x-emulates-admin", "1")
+    vendorPath = adminCall.path
   } else {
     const service = path?.[2] ?? input.get("x-emulates-service")
     if (!service || !names.includes(service)) return fail(404)
@@ -567,7 +586,7 @@ async function gateway(request: Request, env: Env): Promise<Response> {
       body,
       redirect: "manual",
     }),
-    { services: names, objectPer: "key" },
+    { services: allNames, objectPer: "key" },
   )
   if (route instanceof Response) return route
   // The Fleet pays for its writes and storage from the same shard as its TCP sessions.
@@ -609,7 +628,7 @@ async function gateway(request: Request, env: Env): Promise<Response> {
   )
 }
 
-function created(
+async function created(
   env: Env,
   id: string,
   adminToken: string,
@@ -621,16 +640,93 @@ function created(
     env.TCP_ENABLED === "1"
       ? Object.fromEntries([...tcpServices].map(([name, service]) => [name, service.url(password)]))
       : undefined
+  // Each sign-in provider, and GitHub, answers on an origin of its own for this fleet.
+  const origins = await browserOrigins(id)
   return Response.json(
-    { id, adminToken, retentionDays, urls, tcpUrls, databaseUrl: tcpUrls?.postgres },
+    { id, adminToken, retentionDays, urls, origins, tcpUrls, databaseUrl: tcpUrls?.postgres },
     { status: 201 },
   )
+}
+
+/**
+ * A fleet's browser origin: pages, redirects and cookies for one emulator, and nothing else.
+ * No admin, no namespaces, no other emulators. The fleet must already exist.
+ */
+async function browser(
+  request: Request,
+  env: Env,
+  target: NonNullable<ReturnType<typeof browserTarget>>,
+): Promise<Response> {
+  const url = new URL(request.url)
+  const { method } = request
+  const input = request.headers
+  if (url.protocol !== "https:" || input.has("upgrade") || input.has("content-encoding"))
+    return fail(400)
+  if (!["GET", "HEAD", "POST", "OPTIONS"].includes(method)) return fail(405)
+  if (/^\/[/%_]/.test(url.pathname) || /%(?:2f|5c|25)/i.test(url.pathname)) return fail(404)
+  const source = sourceOf(input.get("cf-connecting-ip"))
+  if (await limited(env.SOURCE_LIMIT, source)) return slow()
+  if (hasActive(httpMisses, target.object)) return fail(404)
+  if (!underLimit(httpMissSources, source, 16)) return slow()
+  const known = cachedDenial(fleetDenied, target.object)
+  if (known) return known
+  const content = await readBody(request)
+  if (content === "timeout") return fail(408)
+  if (content === false) return fail(413)
+  const share = await sourceKey(env.FLEET_SIGNING_KEY, String(today()), source)
+  const decision = await admit(env, share)
+  if (!decision.ok) return decision
+  const headers = new Headers()
+  for (const [name, value] of input)
+    if (
+      !name.startsWith("x-emulates-") &&
+      !name.startsWith("cf-") &&
+      !name.startsWith("x-forwarded-") &&
+      !["referer", "forwarded", "content-length", "x-real-ip"].includes(name)
+    )
+      headers.set(name, value)
+  headers.set("x-emulates-service", target.service)
+  headers.set(namespace, "default")
+  headers.set("x-emulates-shard", shardFor(target.hash))
+  headers.set("x-emulates-source", share)
+  const response = await env.FLEETS.getByName(target.object).fetch(
+    new Request(url, {
+      method,
+      headers,
+      body: method === "GET" || method === "HEAD" ? null : content,
+      redirect: "manual",
+    }),
+  )
+  if (response.headers.get("x-emulates-limit") === "fleet")
+    remember(
+      fleetDenied,
+      target.object,
+      Date.now() + 1000 * Number(response.headers.get("retry-after") || Number.NaN),
+    )
+  if (response.status === 404 && response.headers.get("x-emulates-missing") === "1") {
+    remember(httpMisses, target.object, Date.now() + 60_000)
+    countWithin(httpMissSources, source, 16)
+  }
+  return response
 }
 
 export default {
   async fetch(request: Request, env: Env) {
     const url = new URL(request.url)
-    if (url.hostname !== hostname) return env.ASSETS.fetch(request)
+    if (url.hostname !== hostname) {
+      const target = browserTarget(url.hostname)
+      if (!target) {
+        // The wildcard route brings every other subdomain here too: only the site answers.
+        if (url.hostname.endsWith(".emulates.dev") && url.hostname !== "www.emulates.dev")
+          return fail(404)
+        return env.ASSETS.fetch(request)
+      }
+      const response = labelPage(await browser(request, env, target).catch(() => fail(503)))
+      return new Response(request.method === "HEAD" ? null : response.body, {
+        status: response.status,
+        headers: browserHeaders(response),
+      })
+    }
     const response = await gateway(request, env).catch(() => fail(503))
     if (response.status === 101) return response
     // Never let an emulator serve active content or set cookies on the parent domain.

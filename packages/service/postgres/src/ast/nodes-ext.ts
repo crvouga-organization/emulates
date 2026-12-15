@@ -272,7 +272,55 @@ export interface FromJsonTable {
   readonly colAliases: string[] | null;
 }
 
+// --- publications (logical replication) ---------------------------------------
+
+/** One `publication_object` of CREATE / ALTER PUBLICATION. */
+export type PublicationObject =
+  | {
+      readonly kind: "table";
+      readonly name: string[];
+      readonly columns: string[] | null;
+      /** a row filter `WHERE (expr)` */
+      readonly where: Expr | null;
+    }
+  /** `TABLES IN SCHEMA name`; null for CURRENT_SCHEMA */
+  | { readonly kind: "schema"; readonly name: string | null };
+
+export interface PublicationOption {
+  readonly name: string;
+  readonly value: string | null;
+}
+
+/** `CREATE PUBLICATION name [FOR ALL TABLES | FOR object, ...] [WITH (...)]` */
+export interface CreatePublicationStmt {
+  readonly type: "create_publication";
+  readonly name: string;
+  readonly allTables: boolean;
+  readonly objects: PublicationObject[];
+  readonly options: PublicationOption[];
+}
+
+export interface AlterPublicationStmt {
+  readonly type: "alter_publication";
+  readonly name: string;
+  readonly action:
+    | { readonly kind: "add" | "set" | "drop"; readonly objects: PublicationObject[] }
+    | { readonly kind: "options"; readonly options: PublicationOption[] }
+    | { readonly kind: "rename"; readonly to: string }
+    | { readonly kind: "owner"; readonly to: string };
+}
+
+export interface DropPublicationStmt {
+  readonly type: "drop_publication";
+  readonly names: string[];
+  readonly ifExists: boolean;
+  readonly cascade: boolean;
+}
+
 export type Statement692 =
+  | CreatePublicationStmt
+  | AlterPublicationStmt
+  | DropPublicationStmt
   | DeclareCursorStmt
   | FetchStmt
   | CloseCursorStmt
