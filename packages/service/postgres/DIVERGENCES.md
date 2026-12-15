@@ -2,7 +2,7 @@
 
 > Auto-generated from [`compat/divergences.json`](compat/divergences.json). Do not edit by hand — run `bun run divergences`.
 
-Generated: 2026-12-11 · 19 entries
+Generated: 2026-12-15 · 22 entries
 
 | ID | Scope | Predicate | Pinned by |
 | --- | --- | --- | --- |
@@ -25,6 +25,9 @@ Generated: 2026-12-11 · 19 entries
 | `pg-index-catalog-subset` | catalog | pg_index exposes indexrelid, indrelid, indnatts, indnkeyatts and the boolean flags; indexprs and indpred are the deparsed text that pg_get_expr() returns rather than pg_node_tree, and indkey, indcollation, indclass and indoption are absent. Index access methods other than btree are recorded and rendered (USING hash / gin / gist / spgist / brin) but every index is maintained the same way | `tests/contract/catalogs/index-definitions.test.ts` |
 | `system-columns-xmax-ctid` | engine | There is no heap: a scanned row's xmax is always 0 and ctid is (0,n) for the row's position in the table | `tests/contract/returning/old-new.test.ts` |
 | `pg-stat-statements-modelled-subset` | engine | pg_stat_statements counts the statements that complete from CREATE EXTENSION until DROP EXTENSION (PostgreSQL counts from server start once the library is preloaded) in counters kept on the engine: not in snapshots, not shared between wire sessions, kept across ROLLBACK like shared memory. Execution times are measured with the database clock, so they are exactly 0 under the default fixed clock; queryid is a stable FNV-1a hash of the normalized statement text, not PostgreSQL's parse-tree hash, so statements that differ only in the type of a constant share an entry; plans, buffer, WAL, JIT and parallel-worker counters read 0. The set-returning functions pg_stat_statements(showtext) and pg_stat_statements_info(), the pg_stat_statements.* settings and the views' rows in pg_class are not provided | `tests/contract/extensions/pg-stat-statements.test.ts` |
+| `logical-replication-wal-level` | oracle | SHOW wal_level / current_setting('wal_level') / pg_settings report logical; the PGlite oracle (and a default PostgreSQL 18 server) report replica | `tests/wire/replication.test.ts`, `tests/contract/set-show/run-time-parameters.test.ts` |
+| `logical-replication-in-memory-slots` | api | Logical replication slots and the committed changes they retain live in the wire server's memory: a restart loses them (also in durable mode), a slot may retain at most replication.maxRetainedBytes (64 MiB by default) of unconfirmed changes before it is invalidated (wal_status 'lost', START_REPLICATION 55000), and IDENTIFY_SYSTEM reports a fixed system identifier and timeline 1 | `tests/wire/replication.test.ts` |
+| `logical-replication-statement-changes` | engine | Replicated changes are derived per statement from the tuples it replaced, not decoded from a write-ahead log: an UPDATE is paired with its old row by replica identity key, so a statement that changes the key of several rows at once may be sent as DELETE + INSERT; tables written by a statement are sent in catalog order, not in the order the rows were written; in-progress transactions are never streamed (the streaming option is accepted and ignored), and binary output, row filters, replication origins, subscriptions and pg_export_snapshot() are 0A000 | `tests/wire/replication.test.ts` |
 
 ## Specified behavior
 
@@ -103,4 +106,16 @@ RETURNING reports xmax as the writing transaction for an ON CONFLICT DO UPDATE t
 ### `pg-stat-statements-modelled-subset`
 
 PostgreSQL 18 pg_stat_statements 1.12 keeps per-statement counters in shared memory from server start, times execution with the wall clock, hashes the parse tree for queryid and builds its views on pg_stat_statements(showtext) / pg_stat_statements_info(). The normalized query text, calls, rows, column names and types, catalog rows and errors are compared against the oracle (the PGlite build that preloads the extension); the remainder is asserted on the engine only.
+
+### `logical-replication-wal-level`
+
+The wire server is a logical replication publisher, and subscribers such as Zero refuse an upstream whose wal_level is not logical, so the default is the setting such a server is configured with. The value is a server-start parameter (SET is 55P02) and changes nothing else in the engine.
+
+### `logical-replication-in-memory-slots`
+
+PostgreSQL keeps slots on disk and retains WAL up to max_slot_wal_keep_size (unlimited by default), invalidating a slot that falls further behind with the same 55000 error. A subscriber whose slot was lost or whose server restarted re-creates its slot and copies again, as it does after a real invalidation. The engine alone (no wire server) has no slots: pg_create_logical_replication_slot is 0A000 there, and SET TRANSACTION SNAPSHOT is accepted without effect.
+
+### `logical-replication-statement-changes`
+
+pgoutput sends each committed transaction in commit order with Begin, Relation, Type, Insert, Update, Delete, Truncate, Message and Commit as PostgreSQL 18 encodes them, with the old key or old row the replica identity calls for, and nothing for a rolled-back transaction, failed statement or rolled-back savepoint. A subscriber that applies changes idempotently by key (Zero, Debezium-style consumers) ends in the same state either way.
 

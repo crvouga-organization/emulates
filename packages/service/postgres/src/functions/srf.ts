@@ -2,8 +2,11 @@ import { pgError } from "../errors/error.ts";
 import { ddlCommandsRelation, droppedObjectsRelation } from "../executor/event-trigger-context.ts";
 import type { EngineCtx } from "../expressions/context.ts";
 import { pgRegexToJs, regexFlags } from "../expressions/pattern.ts";
+import { databaseCatalogContext } from "../runtime/database-context.ts";
 import { checkStatementTimeout } from "../runtime/statement-timeout.ts";
 import { createHypotheticalIndex } from "../schema/hypothetical.ts";
+import { tableExt } from "../storage/catalog-ext.ts";
+import type { TableData } from "../storage/database-state.ts";
 import { ACL_PRIVILEGES, decodeAclItem } from "../types/acl.ts";
 import { castTo } from "../types/cast.ts";
 import {
@@ -537,6 +540,98 @@ for (const name of ["jsonb_path_query", "jsonb_path_query_tz"]) {
 // event trigger inquiry functions (issue #692): what the firing DDL command did
 SRFS.set("pg_event_trigger_ddl_commands", () => ddlCommandsRelation());
 SRFS.set("pg_event_trigger_dropped_objects", () => droppedObjectsRelation());
+
+// pg_create_logical_replication_slot(slot_name, plugin [, temporary [, twophase [, failover]]]):
+// a slot of the wire server, whose changes START_REPLICATION streams (the engine alone has none)
+SRFS.set("pg_create_logical_replication_slot", (ctx, args) => {
+  const columns = [
+    { name: "slot_name", type: "name" as TypeId },
+    { name: "lsn", type: "text" as TypeId },
+  ];
+  if (args.length < 2 || args.length > 5) {
+    throw pgError(
+      "undefined_function",
+      `function pg_create_logical_replication_slot(${args.map((a) => a.t).join(", ")}) does not exist`,
+      "42883",
+    );
+  }
+  if (args[0]!.v === null || args[1]!.v === null) return { columns, rows: [] };
+  const replication = databaseCatalogContext(ctx.state).replication;
+  if (!replication) {
+    throw pgError("feature_not_supported", "logical replication slots need the wire server", "0A000");
+  }
+  const temporary = args[2] ? castTo(ctx, args[2], "bool", {}).v === true : false;
+  const slot = replication.createSlot(argText(ctx, args[0]!), argText(ctx, args[1]!), temporary);
+  return { columns, rows: [[slot.slotName, slot.lsn]] };
+});
+
+// pg_partition_tree(regclass) / pg_partition_ancestors(regclass)
+// (https://www.postgresql.org/docs/18/functions-admin.html#FUNCTIONS-INFO-PARTITION): no rows unless
+// the relation is a partition or a partitioned table. The partition metadata is read from catalogExt
+// here: executor/partition.ts imports the executor, which imports this registry.
+function isPartitioned(ctx: EngineCtx, table: TableData): boolean {
+  return tableExt(ctx.state.catalogExt, table.oid).partitionKey !== undefined;
+}
+
+/** The direct partitions of `parent`, in creation (oid) order. */
+function partitionsOf(ctx: EngineCtx, parent: TableData): TableData[] {
+  const out: TableData[] = [];
+  for (const schema of ctx.state.schemas.values()) {
+    for (const table of schema.tables.values()) {
+      if (tableExt(ctx.state.catalogExt, table.oid).partitionOf?.parent === parent.oid) out.push(table);
+    }
+  }
+  return out.sort((a, b) => a.oid - b.oid);
+}
+
+function partitionTable(ctx: EngineCtx, name: string, args: TypedValue[]): TableData | null {
+  if (args.length !== 1) {
+    throw pgError("undefined_function", `function ${name}(${args.map((a) => a.t).join(", ")}) does not exist`, "42883");
+  }
+  if (args[0]!.v === null) return null;
+  const oid = Number(castTo(ctx, args[0]!, "regclass", { explicit: true }).v);
+  for (const schema of ctx.state.schemas.values()) {
+    for (const table of schema.tables.values()) {
+      if (table.oid !== oid) continue;
+      const partition = tableExt(ctx.state.catalogExt, oid).partitionOf !== undefined;
+      return partition || isPartitioned(ctx, table) ? table : null;
+    }
+  }
+  return null;
+}
+
+SRFS.set("pg_partition_tree", (ctx, args) => {
+  const columns = [
+    { name: "relid", type: "regclass" as TypeId },
+    { name: "parentrelid", type: "regclass" as TypeId },
+    { name: "isleaf", type: "bool" as TypeId },
+    { name: "level", type: "int4" as TypeId },
+  ];
+  const root = partitionTable(ctx, "pg_partition_tree", args);
+  if (!root) return { columns, rows: [] };
+  const rows: Datum[][] = [];
+  const visit = (table: TableData, level: number) => {
+    const parent = tableExt(ctx.state.catalogExt, table.oid).partitionOf?.parent ?? null;
+    const partitioned = isPartitioned(ctx, table);
+    rows.push([table.oid, parent, !partitioned, level]);
+    if (partitioned) for (const child of partitionsOf(ctx, table)) visit(child, level + 1);
+  };
+  visit(root, 0);
+  return { columns, rows };
+});
+
+SRFS.set("pg_partition_ancestors", (ctx, args) => {
+  const columns = [{ name: "relid", type: "regclass" as TypeId }];
+  const table = partitionTable(ctx, "pg_partition_ancestors", args);
+  if (!table) return { columns, rows: [] };
+  const rows: Datum[][] = [];
+  let oid: number | undefined = table.oid;
+  while (oid !== undefined && rows.length < 1000) {
+    rows.push([oid]);
+    oid = tableExt(ctx.state.catalogExt, oid).partitionOf?.parent;
+  }
+  return { columns, rows };
+});
 
 export function getSrfFunctions(): Map<string, SrfFn> {
   return SRFS;

@@ -8,6 +8,7 @@ import { runInImplicitTransaction } from "../executor/call.ts";
 import { type CursorData, copyCursors } from "../executor/cursors.ts";
 import { finishCreateIndex, prepareCreateIndex } from "../executor/ddl.ts";
 import { leavesInvalidIndexOnFailure, refusedInTransactionBlock } from "../executor/maintenance.ts";
+import { takeTruncate } from "../executor/publication.ts";
 import { inferColumnName } from "../executor/relation.ts";
 import { executeCopyFromData } from "../executor/session.ts";
 import { EngineCtx } from "../expressions/context.ts";
@@ -19,6 +20,7 @@ import { statementTimeoutError, timeoutSettingMs } from "../runtime/statement-ti
 import { type IndexBuildProgress, recordTransaction, withoutUsageTracking } from "../schema/statistics.ts";
 import { splitStatements } from "../sql/split.ts";
 import type { DatabaseState, IndexMeta, PreparedStatement, TableData } from "../storage/database-state.ts";
+import { findRole } from "../storage/roles.ts";
 import { resolveCollation } from "../types/collation.ts";
 import { UNIX_EPOCH_MICROS_FROM_PG } from "../types/datetime.ts";
 import { datumText, typeOid, UTC_OUTPUT } from "../types/value.ts";
@@ -39,6 +41,15 @@ import {
   ProtocolError,
   utf8,
 } from "./protocol.ts";
+import { formatLsn } from "./pgoutput.ts";
+import {
+  captureInto,
+  commandRows,
+  parseReplicationCommand,
+  ReplicationBuffer,
+  type ReplicationCommand,
+  type WalSender,
+} from "./replication.ts";
 import { type ScramCredentialStore, ScramServer } from "./scram.ts";
 import { applyStartupSettings, StartupError, startupSettings } from "./startup.ts";
 import type { StreamSocket } from "./stream.ts";
@@ -78,6 +89,8 @@ type TransactionWorkspace = {
     notifyCount: number;
     listens: Map<string, boolean>;
     locks: Map<string, Map<LockMode, number>>;
+    /** what the transaction had captured for logical replication */
+    replication: { changes: number; bytes: number };
   }>;
 };
 type Portal = {
@@ -104,7 +117,14 @@ type CopyIn = {
   rowCount: number;
   headerPending: boolean;
   loggedData: string;
+  /** Logical replication: the table state the COPY started from, while a slot captures changes. */
+  replicaBefore: DatabaseState | null;
+  replicaMark: { changes: number; bytes: number };
 };
+
+const SET_TRANSACTION_SNAPSHOT = /^set\s+transaction\s+snapshot\s+'((?:[^']|'')*)'\s*$/i;
+/** `system_identifier` IDENTIFY_SYSTEM reports (a cluster's is fixed at initdb). */
+const SYSTEM_IDENTIFIER = "7400000000000000001";
 
 export type ServerFaults = {
   /** Destroy the socket of the next connection that runs a statement inside a transaction block. */
@@ -272,6 +292,10 @@ const errorFields = (error: unknown): ErrorFields => {
     if (constraint) fields.constraint = constraint;
     if (table) fields.table = table;
     if (column) fields.column = column;
+    // DETAIL / HINT an engine error carries (publications and replication set them)
+    const { detail, hint } = error as { detail?: unknown; hint?: unknown };
+    if (typeof detail === "string") fields.detail = detail;
+    if (typeof hint === "string") fields.hint = hint;
     return fields;
   }
   if (error instanceof ProtocolError) return { code: "08P01", message: error.message, severity: "FATAL" };
@@ -450,6 +474,19 @@ export class Connection implements Session {
   private readonly unacknowledged: DurableCommit[] = [];
   /** A commit of this session is being persisted; it still owns the statement turn. */
   private persisting: Promise<void> | null = null;
+  /** Changes captured for logical replication in the open transaction, logged when it commits. */
+  replicationBuffer = new ReplicationBuffer();
+  /** The xid of the transaction block that just committed, for its replicated Begin message. */
+  private committedXid: number | null = null;
+  /** `replication=database` in the startup packet: a walsender that also runs SQL. */
+  private replicationMode = false;
+  /** START_REPLICATION is streaming over CopyBoth. */
+  private walsender: WalSender | null = null;
+
+  /** An explicit transaction block of this session is open and has written. */
+  hasOpenWrites(): boolean {
+    return this.transaction?.writes ?? false;
+  }
 
   constructor(
     private readonly socket: StreamSocket,
@@ -511,6 +548,7 @@ export class Connection implements Session {
     if (
       !this.started ||
       this.closed ||
+      this.replicationMode ||
       !this.frames.atBoundary ||
       this.busy ||
       this.aborted ||
@@ -560,6 +598,8 @@ export class Connection implements Session {
   private dispose(): void {
     if (this.closed) return;
     this.closed = true;
+    this.walsender?.stop();
+    this.walsender = null;
     if (this.transaction) this.endTransaction(false);
     // An interrupted COPY began its engine transaction with this session's settings in place.
     const copy = this.copyIn;
@@ -681,6 +721,10 @@ export class Connection implements Session {
       this.fatal("08P01", "expected startup or password message");
       return;
     }
+    if (this.walsender && message.kind === "typed") {
+      this.handleWalsender(this.walsender, message.type, message.body);
+      return;
+    }
     if (this.copyIn && message.kind === "typed") {
       await this.handleCopyIn(message.type, message.body);
       return;
@@ -746,6 +790,25 @@ export class Connection implements Session {
       return;
     }
     this.user = parameters.user ?? "postgres";
+    // `replication=database` opens a logical walsender (which also runs SQL); the packet's other
+    // parameters are run-time settings, so the option is taken out before they are applied.
+    if (parameters.replication !== undefined) {
+      const { replication, ...settings } = parameters;
+      parameters = settings;
+      const mode = replication.toLowerCase();
+      if (mode === "database") this.replicationMode = true;
+      else if (["true", "on", "yes", "1"].includes(mode)) {
+        this.fatal("0A000", "physical replication is not supported by this server", {
+          hint: 'Connect with "replication=database" for logical replication.',
+        });
+        return;
+      } else if (!["false", "off", "no", "0"].includes(mode)) {
+        this.fatal("22023", `invalid value for parameter "replication": "${replication}"`, {
+          hint: 'Valid values are: "false", 0, "true", 1, "database".',
+        });
+        return;
+      }
+    }
     const requested = parameters.database && parameters.database.length > 0 ? parameters.database : this.user;
     const database = this.cluster.getDatabase(requested);
     if (!database || (this.options.database !== undefined && requested !== this.options.database)) {
@@ -797,6 +860,15 @@ export class Connection implements Session {
     this.startupParameters = parameters;
     if (this.scram && !this.scramStarted) return;
     this.write(backend.authenticationOk());
+    if (this.replicationMode) {
+      const role = findRole(this.database.state, this.user);
+      if (role && !role.superuser && !role.replication) {
+        this.fatal("42501", "permission denied to start WAL sender", {
+          detail: 'Only roles with the "REPLICATION" attribute may start a WAL sender process.',
+        });
+        return;
+      }
+    }
     // PostgreSQL applies the packet's run-time parameters after authentication: the `options`
     // switches, then the parameters sent by name. A bad one ends the connection with FATAL.
     const settings = new Map(this.database.state.settings);
@@ -971,6 +1043,8 @@ export class Connection implements Session {
     if (isClusterDdl(text)) {
       return this.cluster.durability ? this.durableClusterDdl(text) : this.executeClusterDdl(text);
     }
+    const importSnapshot = SET_TRANSACTION_SNAPSHOT.exec(text);
+    if (importSnapshot) return this.setTransactionSnapshot((importSnapshot[1] as string).replaceAll("''", "'"));
     for (;;) {
       if (this.cancelled) throw pgError("internal", "canceling statement due to user request", "57014");
       if (this.statementDeadline !== null && performance.now() >= this.statementDeadline) throw statementTimeoutError();
@@ -987,17 +1061,22 @@ export class Connection implements Session {
         throw new ConnectionDropped();
       }
       const notifyCount = this.pendingNotifies.length;
+      const replicationMark = this.replicationBuffer.mark();
       this.sequenceCursor = 0;
       try {
         const undo = this.durableUndo(text, control);
         const outcome = this.runStatement(text, params, control);
         const commit = undo ? await this.persist(text, [this.database], undo) : null;
+        // committed (and persisted): its changes go to the replication log, in commit order
+        if (!this.inTransaction) this.publishReplication();
         if (!control && !this.inTransaction) recordTransaction(this.database.state, true);
         this.afterStatement();
         if (commit) await this.cluster.durability?.beforeAcknowledge(commit);
         return outcome;
       } catch (error) {
         this.pendingNotifies.splice(notifyCount);
+        this.replicationBuffer.restore(replicationMark);
+        if (!this.inTransaction) this.replicationBuffer.clear();
         if (error instanceof LockWait) {
           const key = error.key;
           this.cluster.releaseTurn(this);
@@ -1177,11 +1256,17 @@ export class Connection implements Session {
             : runInImplicitTransaction(db.state, () => db.statementTransaction(run));
       const previousDeadline = db.state.statementDeadline;
       db.state.statementDeadline = this.statementDeadline;
+      // logical replication: the statement's changes are what its tuples replaced (only with a slot)
+      const replicaBefore = this.cluster.replication.capturing(this.databaseName) ? capture(db.state) : null;
+      if (replicaBefore) takeTruncate(db.state);
       let outcome: Outcome;
       try {
         outcome = workspace ? statement() : this.inSession(db, statement);
       } finally {
         db.state.statementDeadline = previousDeadline;
+      }
+      if (replicaBefore) {
+        captureInto(this.cluster.replication, this.databaseName, this.replicationBuffer, replicaBefore, db.state);
       }
       if (workspace) this.database.prng.setState(workspace.prng.getState());
       if (this.transaction && (mutatesDatabase(text) || containsWrite(db, parseSql(text))))
@@ -1259,6 +1344,7 @@ export class Connection implements Session {
           notifyCount: this.pendingNotifies.length,
           listens: new Map(this.pendingListens),
           locks: this.cluster.lockSnapshot(this),
+          replication: this.replicationBuffer.mark(),
         });
         return command("SAVEPOINT");
       }
@@ -1278,6 +1364,7 @@ export class Connection implements Session {
         this.pendingNotifies.splice(savepoint.notifyCount);
         this.pendingListens = new Map(savepoint.listens);
         this.cluster.restoreLocks(this, savepoint.locks);
+        this.replicationBuffer.restore(savepoint.replication);
         tx.savepoints.splice(index + 1);
         this.aborted = false;
         return command("ROLLBACK");
@@ -1305,9 +1392,16 @@ export class Connection implements Session {
           throw serializationFailure(true);
         // Refresh before deferred checks, then commit the actual tuples which RETURNING already described.
         tx.base = refreshWorkspace(tx.base, tx.db.state, this.database.state);
+        // deferred triggers and ON COMMIT actions change tuples too
+        const replicaBefore = this.cluster.replication.capturing(this.databaseName) ? capture(tx.db.state) : null;
+        if (replicaBefore) takeTruncate(tx.db.state);
         this.cluster.as(this, () => tx.db.transactions.commit());
+        if (replicaBefore) {
+          captureInto(this.cluster.replication, this.databaseName, this.replicationBuffer, replicaBefore, tx.db.state);
+        }
         const merged = mergeWorkspace(tx.base, tx.db.state, this.database.state);
         this.database.state.restoreFrom(merged);
+        this.committedXid = tx.xid;
         this.settings = tx.db.state.settings;
         this.cursors = tx.db.state.cursors;
         if (tx.writes) this.cluster.changed(this.databaseName);
@@ -1322,9 +1416,53 @@ export class Connection implements Session {
       this.copyWorkspaceSession(tx.db);
       tx.db.close();
       this.transaction = null;
-      if (!commit) this.pendingNotifies.length = 0;
+      if (!commit) {
+        this.pendingNotifies.length = 0;
+        this.replicationBuffer.clear();
+        this.committedXid = null;
+      }
       this.pendingListens.clear();
     }
+  }
+
+  /** Log what this session's committed transaction captured, as one replicated transaction. */
+  private publishReplication(): void {
+    const xid = this.committedXid;
+    this.committedXid = null;
+    this.cluster.replication.commit(this.databaseName, this.replicationBuffer, xid);
+  }
+
+  /**
+   * `SET TRANSACTION SNAPSHOT 'id'` (https://www.postgresql.org/docs/18/sql-set-transaction.html):
+   * the transaction sees the database as a snapshot CREATE_REPLICATION_SLOT exported, so an
+   * initial copy matches the slot's consistent point.
+   */
+  private setTransactionSnapshot(id: string): Outcome {
+    const tx = this.transaction;
+    if (!tx) throw pgError("internal", "SET TRANSACTION can only be used in transaction blocks", "25P01");
+    if (tx.firstSnapshot) {
+      throw pgError("internal", "SET TRANSACTION SNAPSHOT must be called before any query", "25001");
+    }
+    const isolation = tx.db.state.getSetting("transaction_isolation");
+    if (isolation !== "repeatable read" && isolation !== "serializable") {
+      throw new PostgresError(
+        "feature_not_supported",
+        "a snapshot-importing transaction must have isolation level SERIALIZABLE or REPEATABLE READ",
+        "0A000",
+      );
+    }
+    const snapshot = capture(this.cluster.replication.importSnapshot(id, this.databaseName));
+    const work = tx.db.state;
+    work.freezeShared();
+    work.schemas = snapshot.schemas;
+    work.catalogExt = snapshot.catalogExt;
+    work.collations = snapshot.collations;
+    work.catalogExtensions = snapshot.catalogExtensions;
+    work.defaultCollation = snapshot.defaultCollation;
+    work.tableStats = snapshot.tableStats;
+    tx.base = capture(snapshot);
+    tx.firstSnapshot = true;
+    return command("SET");
   }
 
   private findSavepoint(name: string): number {
@@ -1848,6 +1986,23 @@ export class Connection implements Session {
 
   private async query(script: string): Promise<void> {
     this.busy = true;
+    if (this.replicationMode) {
+      // a snapshot CREATE_REPLICATION_SLOT exported lasts until the next command of its connection
+      this.cluster.replication.releaseSnapshots(this.pid);
+      let replication: ReplicationCommand | null;
+      try {
+        replication = parseReplicationCommand(script);
+      } catch (error) {
+        this.write(backend.errorResponse(errorFields(error)));
+        if (this.inTransaction) this.aborted = true;
+        this.readyForQuery();
+        return;
+      }
+      if (replication) {
+        await this.replicationCommand(replication);
+        return;
+      }
+    }
     const statements = splitStatements(script);
     if (statements.length === 0) {
       this.write(backend.emptyQueryResponse());
@@ -1895,6 +2050,187 @@ export class Connection implements Session {
     if (failed && this.inTransaction) this.aborted = true;
     this.readyForQuery();
     await this.acknowledged();
+  }
+
+  // --- logical replication (walsender) commands ------------------------------------------------
+
+  /**
+   * A replication command of a `replication=database` connection
+   * (https://www.postgresql.org/docs/18/protocol-replication.html).
+   */
+  private async replicationCommand(command: ReplicationCommand): Promise<void> {
+    const replication = this.cluster.replication;
+    try {
+      if (this.aborted) {
+        throw pgError(
+          "internal",
+          "current transaction is aborted, commands ignored until end of transaction block",
+          "25P02",
+        );
+      }
+      switch (command.kind) {
+        case "identify_system": {
+          const lsn = formatLsn(replication.currentLsn(this.databaseName));
+          const rows = commandRows(
+            "IDENTIFY_SYSTEM",
+            [["systemid"], ["timeline", 23], ["xlogpos"], ["dbname"]],
+            [SYSTEM_IDENTIFIER, "1", lsn, this.databaseName],
+          );
+          for (const bytes of rows) this.write(bytes);
+          break;
+        }
+        case "create_replication_slot": {
+          if (command.physical) {
+            throw new PostgresError(
+              "feature_not_supported",
+              "physical replication slots are not supported by this server",
+              "0A000",
+            );
+          }
+          if (command.snapshot === "use") {
+            if (!this.transaction) {
+              throw pgError(
+                "internal",
+                "CREATE_REPLICATION_SLOT ... (SNAPSHOT 'use') must be called inside a transaction",
+                "XX000",
+              );
+            }
+            if (this.transaction.firstSnapshot) {
+              throw pgError(
+                "internal",
+                "CREATE_REPLICATION_SLOT ... (SNAPSHOT 'use') must be called before any query",
+                "XX000",
+              );
+            }
+          } else if (this.transaction) {
+            const option = command.snapshot === "export" ? "export" : "nothing";
+            throw pgError(
+              "internal",
+              `CREATE_REPLICATION_SLOT ... (SNAPSHOT '${option}') must not be called inside a transaction`,
+              "XX000",
+            );
+          }
+          await this.waitForConsistentPoint();
+          await this.cluster.acquireTurn(this);
+          let row: Array<string | null>;
+          try {
+            const slot = replication.createSlot(
+              this.databaseName,
+              command.slot,
+              command.plugin,
+              command.temporary ? this.pid : null,
+            );
+            let snapshotName: string | null = null;
+            if (command.snapshot === "export") {
+              snapshotName = replication.exportSnapshot(this.databaseName, capture(this.database.state), this.pid);
+            } else if (command.snapshot === "use") {
+              const tx = this.transaction!;
+              tx.base = refreshWorkspace(tx.base, tx.db.state, this.database.state);
+              tx.firstSnapshot = true;
+            }
+            row = [slot.name, formatLsn(slot.consistentLsn), snapshotName, slot.plugin];
+          } finally {
+            this.cluster.releaseTurn(this);
+          }
+          const rows = commandRows(
+            "CREATE_REPLICATION_SLOT",
+            [["slot_name"], ["consistent_point"], ["snapshot_name"], ["output_plugin"]],
+            row,
+          );
+          for (const bytes of rows) this.write(bytes);
+          break;
+        }
+        case "drop_replication_slot":
+          replication.dropSlot(command.slot, this.pid, command.wait);
+          this.write(backend.commandComplete("DROP_REPLICATION_SLOT"));
+          break;
+        case "start_replication": {
+          if (this.transaction) {
+            throw pgError("internal", "cannot execute START_REPLICATION inside a transaction block", "25001");
+          }
+          const sender = replication.startStream(this.databaseName, this.pid, command, {
+            write: (bytes) => this.write(bytes),
+            fail: (failure) => this.walsenderFailed(failure),
+          });
+          if (sender.active) {
+            // streaming: no ReadyForQuery until the client ends the copy
+            this.walsender = sender;
+            return;
+          }
+          break;
+        }
+        case "unsupported":
+          throw new PostgresError(
+            "feature_not_supported",
+            `${command.command} is not supported by this server: it has logical replication only`,
+            "0A000",
+          );
+      }
+    } catch (error) {
+      this.write(backend.errorResponse(errorFields(error)));
+      if (this.inTransaction) this.aborted = true;
+    }
+    this.readyForQuery();
+  }
+
+  /**
+   * CREATE_REPLICATION_SLOT waits, as PostgreSQL waits for running transactions, until no other
+   * session of the database has an open transaction that wrote: their changes are not captured.
+   */
+  private async waitForConsistentPoint(): Promise<void> {
+    for (;;) {
+      if (this.cancelled) throw pgError("internal", "canceling statement due to user request", "57014");
+      const writing = [...this.cluster.sessions.values()].some(
+        (session) =>
+          session !== this &&
+          session.databaseName === this.databaseName &&
+          (session as Partial<Connection>).hasOpenWrites?.() === true,
+      );
+      if (!writing) return;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+  }
+
+  /** CopyData, CopyDone, CopyFail or Terminate from the client of a streaming walsender. */
+  private handleWalsender(sender: WalSender, type: string, body: ByteReader): void {
+    switch (type) {
+      case "d":
+        sender.receive(body.rest());
+        return;
+      case "c":
+        sender.stop();
+        this.walsender = null;
+        this.write(backend.copyDone());
+        this.write(backend.commandComplete("START_REPLICATION"));
+        this.readyForQuery();
+        return;
+      case "f":
+        sender.stop();
+        this.walsender = null;
+        this.write(backend.errorResponse({ code: "57014", message: `COPY from stdin failed: ${body.cstring()}` }));
+        this.readyForQuery();
+        return;
+      case "X":
+        this.socket.end();
+        this.dispose();
+        return;
+      default:
+        this.fatal("08P01", `unexpected message type ${JSON.stringify(type)} during COPY`);
+    }
+  }
+
+  /** The stream ended from the server side: a replication timeout ends the connection. */
+  private walsenderFailed(failure: PostgresError): void {
+    const streaming = this.walsender !== null;
+    this.walsender = null;
+    if (failure.sqlState === "08006") {
+      this.write(backend.errorResponse({ ...errorFields(failure), severity: "FATAL" }));
+      this.socket.end();
+      this.dispose();
+      return;
+    }
+    this.write(backend.errorResponse(errorFields(failure)));
+    if (streaming) this.readyForQuery();
   }
 
   private copyStatement(sql: string): CopyStmt | null {
@@ -1956,6 +2292,7 @@ export class Connection implements Session {
     this.inCopy({ database, workspace: workspace !== null }, () =>
       workspace ? database.transactions.savepoint("__wire_copy", true) : database.transactions.begin(),
     );
+    takeTruncate(database.state);
     this.copyIn = {
       stmt,
       sql,
@@ -1967,6 +2304,8 @@ export class Connection implements Session {
       rowCount: 0,
       headerPending: stmt.options.header === true || String(stmt.options.header ?? "").toLowerCase() === "true",
       loggedData: "",
+      replicaBefore: this.cluster.replication.capturing(this.databaseName) ? capture(database.state) : null,
+      replicaMark: this.replicationBuffer.mark(),
     };
     this.write(backend.copyInResponse(this.copyColumnCount(stmt)));
   }
@@ -1976,14 +2315,29 @@ export class Connection implements Session {
     try {
       copy.buffer += copy.decoder.decode();
       this.flushCopyRecords(copy, true);
+      const replicate = () => {
+        if (!copy.replicaBefore) return;
+        const { replicaBefore } = copy;
+        copy.replicaBefore = null;
+        captureInto(
+          this.cluster.replication,
+          this.databaseName,
+          this.replicationBuffer,
+          replicaBefore,
+          copy.database.state,
+        );
+      };
       if (copy.workspace) {
         tx.releaseSavepoint("__wire_copy");
+        replicate();
         this.transaction!.writes = true;
       } else {
+        replicate();
         tx.commit();
         this.cluster.changed(this.databaseName);
       }
       const commit = copy.undo ? await this.persist(copy.sql, [copy.database], copy.undo) : null;
+      if (!copy.workspace) this.publishReplication();
       this.copyIn = null;
       this.cluster.releaseTurn(this);
       if (commit) await this.cluster.durability?.beforeAcknowledge(commit);
@@ -2033,6 +2387,8 @@ export class Connection implements Session {
     const tx = copy.database.transactions;
     if (tx.inTransaction)
       this.inCopy(copy, () => (copy.workspace ? tx.rollbackToSavepoint("__wire_copy") : tx.rollback()));
+    this.replicationBuffer.restore(copy.replicaMark);
+    if (!copy.workspace) this.replicationBuffer.clear();
     if (this.inTransaction) this.aborted = true;
     this.cluster.releaseTurn(this);
     this.copyIn = null;

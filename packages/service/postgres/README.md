@@ -507,6 +507,45 @@ calls it concurrently and passes the same `Uint8Array` for a database that did n
 `beforeAcknowledge` / `afterAcknowledge` receive `{ pid, database, sql }` and are awaited, which
 is how a crash-regression test stops the server on either side of the acknowledgement.
 
+### Logical replication
+
+The wire server is a logical replication publisher (`wal_level = logical`). A subscriber that
+speaks the streaming replication protocol with `pgoutput`, such as Zero's `zero-cache`
+(`ZERO_UPSTREAM_DB`) or a Debezium-style client, connects with `replication=database`. It creates
+a slot, copies the tables under the slot's exported snapshot and then streams the committed changes:
+
+```ts
+import { serve } from "emulates/postgres/wire"
+
+const server = await serve({
+  port: 55432,
+  // optional limits: max_replication_slots, bytes a slot may hold back, keepalive and wal_sender_timeout
+  replication: { maxSlots: 10, maxRetainedBytes: 64 * 1024 * 1024, keepaliveMs: 10_000, walSenderTimeoutMs: 60_000 },
+})
+// psql: CREATE PUBLICATION app FOR TABLE issue, comment;
+// subscriber: postgres://…/postgres?replication=database
+//   CREATE_REPLICATION_SLOT "app_slot" LOGICAL pgoutput        → consistent_point, snapshot_name
+//   BEGIN ISOLATION LEVEL REPEATABLE READ; SET TRANSACTION SNAPSHOT '<snapshot_name>'; COPY …
+//   START_REPLICATION SLOT "app_slot" LOGICAL <consistent_point> (proto_version '1', publication_names 'app', messages 'true')
+```
+
+| | Behaviour |
+| --- | --- |
+| Publications | `CREATE` / `ALTER` / `DROP PUBLICATION`: tables with column lists, `FOR ALL TABLES`, `FOR TABLES IN SCHEMA`, and the `publish`, `publish_via_partition_root` and `publish_generated_columns` options. The `pg_publication*` catalogs. Row filters (`WHERE`) are `0A000`. |
+| Replica identity | `ALTER TABLE … REPLICA IDENTITY DEFAULT \| FULL \| NOTHING \| USING INDEX` decides what an Update / Delete carries as its old row. An UPDATE or DELETE on a table that a publication publishes those actions for, and that has no replica identity, fails with `55000` as in PostgreSQL. |
+| Slots | `CREATE_REPLICATION_SLOT … [TEMPORARY] LOGICAL pgoutput` with `EXPORT_SNAPSHOT` / `NOEXPORT_SNAPSHOT` / `USE_SNAPSHOT`, `DROP_REPLICATION_SLOT`, `pg_create_logical_replication_slot` / `pg_drop_replication_slot`, `pg_replication_slots`. A slot keeps the changes after its confirmed position. A temporary slot goes with its connection. `DROP DATABASE` refuses (`55006`) while a slot uses the database. |
+| Consistency | The slot's consistent point waits for open write transactions. Its exported snapshot (until the next command on that connection) is what `SET TRANSACTION SNAPSHOT` shows, so the copy and the stream neither overlap nor leave a gap. |
+| Stream | `pgoutput` protocol 1–4: Begin, Relation, Type, Insert, Update, Delete, Truncate, Message (`pg_logical_emit_message`, with `messages 'true'`), Commit. One transaction per commit, in commit order. A rollback, a failed statement or a rolled-back savepoint sends nothing. |
+| Feedback | Standby status updates advance `confirmed_flush_lsn`. A reconnect resumes after it, or after the requested start LSN when that is later. Keepalives ask for a reply after half of `walSenderTimeoutMs` of silence, and the walsender ends with `08006` past it. |
+| Bounds | Capture costs nothing until a database has a slot. Plain sessions never wait for a walsender. A slot that holds back more than `maxRetainedBytes` is invalidated (`wal_status = 'lost'`), and `START_REPLICATION` on it fails with `55000`. |
+
+Slots and their changes are in memory: a restart, and durable mode, lose them, so a subscriber
+starts over with a new slot. The changes are derived from the rows each statement replaced, not
+decoded from a write-ahead log. An UPDATE that changes the replica identity key of several rows at
+once may arrive as DELETE + INSERT, and in-progress transactions are never streamed (`streaming` is
+accepted and ignored). Physical replication, `BASE_BACKUP`, subscriptions, replication origins,
+`binary` output and `pg_export_snapshot()` are `0A000` (see [COMPATIBILITY.md](COMPATIBILITY.md)).
+
 ### Method semantics
 
 | Method | Behaviour |

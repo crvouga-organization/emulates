@@ -10,6 +10,12 @@ import {
 import type { AdvisoryLockKey } from "../storage/database-state.ts";
 import type { Durability } from "./durable.ts";
 import { conflicts, type LockMode } from "./lock-modes.ts";
+import {
+  type ReplicationBuffer,
+  ReplicationManager,
+  type ReplicationOptions,
+  type ReplicationSession,
+} from "./replication.ts";
 
 /**
  * What every connection of one server shares: the engine, and the coordination the engine
@@ -46,13 +52,24 @@ export class Cluster {
   }
 
   private readonly databases = new Map<string, Database>();
+  /** Logical replication: slots, the changes they retain, and their walsenders. */
+  readonly replication: ReplicationManager;
   /** Set in durable mode: commits are persisted through it before they are acknowledged. */
   durability: Durability | null = null;
 
   constructor(
     db: Database,
     readonly defaultDatabaseName = "postgres",
+    replication: ReplicationOptions = {},
   ) {
+    this.replication = new ReplicationManager(
+      {
+        database: (name) => this.databases.get(name),
+        currentSession: () => (this.current as ReplicationSession | null) ?? null,
+        now: () => Date.now(),
+      },
+      replication,
+    );
     this.installDatabase(defaultDatabaseName, db);
   }
 
@@ -72,6 +89,7 @@ export class Cluster {
     if (!points.has(this.defaultDatabaseName)) throw new Error("snapshot lacks default database");
     for (const db of this.databases.values()) db.close();
     this.databases.clear();
+    this.replication.reset();
     for (const [name, point] of points) this.installDatabase(name, point.open());
   }
 
@@ -121,6 +139,20 @@ export class Cluster {
         "object_not_in_prerequisite_state",
         `database "${name}" is being accessed by other users`,
         "55006",
+      );
+    }
+    const slots = this.replication.slotsOf(name);
+    if (slots.length > 0) {
+      const active = slots.filter((slot) => slot.activePid !== null).length;
+      throw Object.assign(
+        new PostgresError(
+          "object_not_in_prerequisite_state",
+          `database "${name}" is used by an active logical replication slot`,
+          "55006",
+        ),
+        {
+          detail: `There ${slots.length === 1 ? "is 1 slot" : `are ${slots.length} slots`}, ${active} of them active.`,
+        },
       );
     }
     if (!this.databases.delete(name)) {
@@ -222,6 +254,7 @@ export class Cluster {
         else target.terminate?.();
         return true;
       },
+      replication: this.replication.hooks(name),
     };
   }
 
@@ -425,6 +458,7 @@ export class Cluster {
   /** Forget a session: its transaction, turn, locks, waits and subscriptions. */
   drop(session: Session): void {
     this.sessions.delete(session.pid);
+    this.replication.sessionEnded(session.pid);
     for (const set of this.listeners.values()) set.delete(session);
     if (session.waitingForTurn) {
       const at = this.turnQueue.indexOf(session.waitingForTurn);
@@ -511,6 +545,8 @@ export interface Session {
   waitingForLock: string | null;
   /** NOTIFYs issued inside the current transaction block, sent at commit. */
   pendingNotifies: { channel: string; payload: string }[];
+  /** Changes captured for logical replication in the open transaction, logged at commit. */
+  replicationBuffer?: ReplicationBuffer;
   queueNotification(pid: number, channel: string, payload: string): void;
   /** pg_stat_activity's state: active, idle, idle in transaction, ... */
   activityState?(): string;

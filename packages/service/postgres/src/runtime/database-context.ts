@@ -43,6 +43,39 @@ export type DatabaseCatalogContext = {
   advisoryLocks?: () => readonly AdvisoryLockEntry[];
   /** pg_cancel_backend / pg_terminate_backend for another session: false when there is no such session */
   signalBackend?: (pid: number, signal: "cancel" | "terminate") => boolean;
+  /** Logical replication of the wire server: slots, the WAL position and logical messages. */
+  replication?: ReplicationHooks;
+};
+
+/** A replication slot, as pg_replication_slots lists it. */
+export type ReplicationSlotInfo = {
+  slotName: string;
+  plugin: string;
+  databaseOid: number;
+  database: string;
+  temporary: boolean;
+  activePid: number | null;
+  catalogXmin: number | null;
+  restartLsn: string | null;
+  confirmedFlushLsn: string | null;
+  /** `reserved`, or `lost` once the slot exceeded its retention cap */
+  walStatus: string;
+  safeWalSize: bigint | null;
+  /** PG-epoch micros */
+  inactiveSince: bigint | null;
+  invalidationReason: string | null;
+};
+
+export type ReplicationHooks = {
+  slots: () => readonly ReplicationSlotInfo[];
+  /** pg_current_wal_lsn() and friends, as `X/X` text */
+  currentLsn: () => string;
+  /** pg_logical_emit_message: the message's LSN */
+  emitMessage: (transactional: boolean, prefix: string, content: Uint8Array, flush: boolean) => string;
+  /** pg_create_logical_replication_slot: the slot name and its consistent point */
+  createSlot: (name: string, plugin: string, temporary: boolean) => { slotName: string; lsn: string };
+  /** pg_drop_replication_slot */
+  dropSlot: (name: string) => void;
 };
 
 /**

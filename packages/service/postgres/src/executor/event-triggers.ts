@@ -1,12 +1,13 @@
 import type { AlterEventTriggerStmt, CreateEventTriggerStmt, Statement } from "../ast/nodes.ts";
 import { pgError } from "../errors/error.ts";
-import type { EventTriggerData } from "../storage/catalog-ext.ts";
+import type { EventTriggerData, PublicationData } from "../storage/catalog-ext.ts";
 import type { DatabaseState, TableData } from "../storage/database-state.ts";
 import { replicaRole } from "../storage/guc.ts";
 import { currentRole } from "../storage/roles.ts";
 import { typeDisplayName } from "../types/value.ts";
 import { type DdlCommand, type DroppedObject, type FiringContext, firing } from "./event-trigger-context.ts";
 import { callPlpgsqlEventTrigger } from "./plpgsql.ts";
+import { publications, tableByOid } from "./publication.ts";
 import { commandResult, type ExecEnv, type ExecResult } from "./relation.ts";
 
 /**
@@ -30,6 +31,15 @@ const DDL_TAGS = new Set([
   "ALTER MATERIALIZED VIEW",
   "ALTER POLICY",
   "ALTER PROCEDURE",
+  "ALTER PUBLICATION",
+  "ALTER COLLATION",
+  "ALTER SUBSCRIPTION",
+  "CREATE COLLATION",
+  "CREATE PUBLICATION",
+  "CREATE SUBSCRIPTION",
+  "DROP COLLATION",
+  "DROP PUBLICATION",
+  "DROP SUBSCRIPTION",
   "ALTER ROUTINE",
   "ALTER SCHEMA",
   "ALTER SEQUENCE",
@@ -230,6 +240,14 @@ export function ddlCommandTag(stmt: Statement): string | null {
       return "ALTER POLICY";
     case "refresh_materialized_view":
       return "REFRESH MATERIALIZED VIEW";
+    case "create_publication":
+      return "CREATE PUBLICATION";
+    case "alter_publication":
+      return "ALTER PUBLICATION";
+    case "drop_publication":
+      return "DROP PUBLICATION";
+    case "create_collation":
+      return "CREATE COLLATION";
     default:
       return null;
   }
@@ -269,7 +287,12 @@ function relationIdentity(schema: string, name: string): string {
 }
 
 /** What a command created or altered, as pg_event_trigger_ddl_commands() lists it. */
-function commandsOf(state: DatabaseState, stmt: Statement, tag: string): DdlCommand[] {
+function commandsOf(
+  state: DatabaseState,
+  stmt: Statement,
+  tag: string,
+  previousPublication: PublicationData | null = null,
+): DdlCommand[] {
   const table = (parts: string[]): TableData | null => state.findTable(parts);
   const row = (classid: number, objid: number, objectType: string, schema: string, name: string, commandTag = tag) => ({
     classid,
@@ -329,10 +352,68 @@ function commandsOf(state: DatabaseState, stmt: Statement, tag: string): DdlComm
         },
       ];
     }
+    case "create_publication":
+    case "alter_publication":
+    case "comment": {
+      if (stmt.type === "comment" && stmt.objectKind !== "publication") return [];
+      const name =
+        stmt.type === "comment"
+          ? stmt.objectName.at(-1)!
+          : stmt.type === "alter_publication" && stmt.action.kind === "rename"
+            ? stmt.action.to
+            : stmt.name;
+      const pub = publications(state).get(name);
+      if (!pub) return [];
+      const quote = (s: string) => (/^[a-z_][a-z0-9_$]*$/.test(s) ? s : `"${s.replaceAll('"', '""')}"`);
+      const publication: DdlCommand = {
+        classid: PG_PUBLICATION,
+        objid: pub.oid,
+        commandTag: tag,
+        objectType: "publication",
+        schemaName: null,
+        objectIdentity: quote(pub.name),
+      };
+      const action = stmt.type === "alter_publication" ? stmt.action.kind : null;
+      if (stmt.type === "comment" || (action !== null && action !== "add" && action !== "set")) return [publication];
+      // the members the command added, as PostgreSQL collects them (before the publication itself)
+      const before = action === null ? null : previousPublication;
+      const members: DdlCommand[] = [];
+      for (const rel of pub.tables) {
+        if (before?.tables.some((r) => r.oid === rel.oid)) continue;
+        const t = tableByOid(state, rel.relid);
+        if (!t) continue;
+        members.push({
+          classid: PG_PUBLICATION_REL,
+          objid: rel.oid,
+          commandTag: tag,
+          objectType: "publication relation",
+          schemaName: null,
+          objectIdentity: `${relationIdentity(t.schema, t.name)} in publication ${quote(pub.name)}`,
+        });
+      }
+      for (const ns of pub.schemas) {
+        if (before?.schemas.some((s) => s.oid === ns.oid)) continue;
+        const schema = [...state.schemas.values()].find((s) => s.oid === ns.nspid);
+        if (!schema) continue;
+        members.push({
+          classid: PG_PUBLICATION_NAMESPACE,
+          objid: ns.oid,
+          commandTag: tag,
+          objectType: "publication namespace",
+          schemaName: null,
+          objectIdentity: `${quote(schema.name)} in publication ${quote(pub.name)}`,
+        });
+      }
+      return action === null ? [...members, publication] : members.length > 0 ? members : [publication];
+    }
     default:
       return [];
   }
 }
+
+const PG_PUBLICATION = 6104;
+const PG_PUBLICATION_REL = 6106;
+const PG_PUBLICATION_NAMESPACE = 6237;
 
 /** What a DROP removes, captured before it runs. */
 function droppedBy(state: DatabaseState, stmt: Statement): DroppedObject[] {
@@ -428,8 +509,14 @@ export function withEventTriggers(env: ExecEnv, stmt: Statement, run: () => Exec
     const t = state.findTable(stmt.table);
     if (t) fire(env, "table_rewrite", tag, { commands: [], dropped: [], rewrite: { oid: t.oid, reason } });
   }
+  // the publication an ALTER PUBLICATION starts from, to tell the members it adds
+  const previousPublication = stmt.type === "alter_publication" ? (publications(state).get(stmt.name) ?? null) : null;
   const result = run();
   if (dropped.length > 0) fire(env, "sql_drop", tag, { commands: [], dropped, rewrite: null });
-  fire(env, "ddl_command_end", tag, { commands: commandsOf(state, stmt, tag), dropped: [], rewrite: null });
+  fire(env, "ddl_command_end", tag, {
+    commands: commandsOf(state, stmt, tag, previousPublication),
+    dropped: [],
+    rewrite: null,
+  });
   return result;
 }

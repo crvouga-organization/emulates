@@ -235,6 +235,34 @@
       "pinnedBy": [
         "tests/contract/extensions/pg-stat-statements.test.ts"
       ]
+    },
+    {
+      "id": "logical-replication-wal-level",
+      "scope": "oracle",
+      "predicate": "SHOW wal_level / current_setting('wal_level') / pg_settings report logical; the PGlite oracle (and a default PostgreSQL 18 server) report replica",
+      "specifiedBehavior": "The wire server is a logical replication publisher, and subscribers such as Zero refuse an upstream whose wal_level is not logical, so the default is the setting such a server is configured with. The value is a server-start parameter (SET is 55P02) and changes nothing else in the engine.",
+      "pinnedBy": [
+        "tests/wire/replication.test.ts",
+        "tests/contract/set-show/run-time-parameters.test.ts"
+      ]
+    },
+    {
+      "id": "logical-replication-in-memory-slots",
+      "scope": "api",
+      "predicate": "Logical replication slots and the committed changes they retain live in the wire server's memory: a restart loses them (also in durable mode), a slot may retain at most replication.maxRetainedBytes (64 MiB by default) of unconfirmed changes before it is invalidated (wal_status 'lost', START_REPLICATION 55000), and IDENTIFY_SYSTEM reports a fixed system identifier and timeline 1",
+      "specifiedBehavior": "PostgreSQL keeps slots on disk and retains WAL up to max_slot_wal_keep_size (unlimited by default), invalidating a slot that falls further behind with the same 55000 error. A subscriber whose slot was lost or whose server restarted re-creates its slot and copies again, as it does after a real invalidation. The engine alone (no wire server) has no slots: pg_create_logical_replication_slot is 0A000 there, and SET TRANSACTION SNAPSHOT is accepted without effect.",
+      "pinnedBy": [
+        "tests/wire/replication.test.ts"
+      ]
+    },
+    {
+      "id": "logical-replication-statement-changes",
+      "scope": "engine",
+      "predicate": "Replicated changes are derived per statement from the tuples it replaced, not decoded from a write-ahead log: an UPDATE is paired with its old row by replica identity key, so a statement that changes the key of several rows at once may be sent as DELETE + INSERT; tables written by a statement are sent in catalog order, not in the order the rows were written; in-progress transactions are never streamed (the streaming option is accepted and ignored), and binary output, row filters, replication origins, subscriptions and pg_export_snapshot() are 0A000",
+      "specifiedBehavior": "pgoutput sends each committed transaction in commit order with Begin, Relation, Type, Insert, Update, Delete, Truncate, Message and Commit as PostgreSQL 18 encodes them, with the old key or old row the replica identity calls for, and nothing for a rolled-back transaction, failed statement or rolled-back savepoint. A subscriber that applies changes idempotently by key (Zero, Debezium-style consumers) ends in the same state either way.",
+      "pinnedBy": [
+        "tests/wire/replication.test.ts"
+      ]
     }
   ]
 }

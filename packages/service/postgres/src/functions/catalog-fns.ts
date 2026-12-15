@@ -46,6 +46,9 @@ function description(ctx: EngineCtx, objoid: number, classoid: number | null, ob
 
 /** Oid of the current WAL position: it moves on with every transaction that writes. */
 function walLsn(ctx: EngineCtx): string {
+  // a wire server keeps one WAL position per database, which logical replication streams from
+  const replication = databaseCatalogContext(ctx.state).replication;
+  if (replication) return replication.currentLsn();
   const position = 0x1000000 + ctx.state.xidCounter * 0x100;
   return `0/${position.toString(16).toUpperCase()}`;
 }
@@ -272,5 +275,35 @@ export function getCatalogFunctions(): Map<string, ScalarFn> {
   m.set("pg_current_wal_lsn", (ctx) => tv("text", walLsn(ctx)));
   m.set("pg_current_wal_insert_lsn", (ctx) => tv("text", walLsn(ctx)));
   m.set("pg_current_wal_flush_lsn", (ctx) => tv("text", walLsn(ctx)));
+
+  // --- logical replication ---------------------------------------------------------------
+  // pg_logical_emit_message(transactional, prefix, content [, flush]): a message logical decoding
+  // streams to the slots (pgoutput sends it with `messages 'true'`); returns its LSN
+  m.set("pg_logical_emit_message", (ctx, args) => {
+    if (args.length < 3 || args.length > 4) {
+      throw pgError(
+        "undefined_function",
+        `function pg_logical_emit_message(${args.map((a) => a.t).join(", ")}) does not exist`,
+        "42883",
+      );
+    }
+    if (args.some(isNull)) return tv("text", null);
+    const transactional = castTo(ctx, args[0]!, "bool", {}).v === true;
+    const prefix = argText(ctx, args[1]!);
+    const raw = args[2]!;
+    const content = raw.v instanceof Uint8Array ? raw.v : new TextEncoder().encode(argText(ctx, raw));
+    const flush = args[3] ? castTo(ctx, args[3], "bool", {}).v === true : false;
+    const replication = databaseCatalogContext(ctx.state).replication;
+    if (!replication) return tv("text", walLsn(ctx));
+    return tv("text", replication.emitMessage(transactional, prefix, content, flush));
+  });
+  m.set("pg_drop_replication_slot", (ctx, args) => {
+    if (isNull(args[0])) return tv("void", null);
+    const name = argText(ctx, args[0]!);
+    const replication = databaseCatalogContext(ctx.state).replication;
+    if (!replication) throw pgError("undefined_object", `replication slot "${name}" does not exist`, "42704");
+    replication.dropSlot(name);
+    return tv("void", null);
+  });
   return m;
 }

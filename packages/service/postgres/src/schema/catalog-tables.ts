@@ -1,4 +1,5 @@
 import type { Relation, RelColumn } from "../executor/relation.ts";
+import { replicaIdentity, replicaIndexOid } from "../executor/publication.ts";
 import type { EngineCtx } from "../expressions/context.ts";
 import { PGVECTOR_ACCESS_METHODS, pgvectorSchema } from "../functions/pgvector.ts";
 import { databaseCatalogContext } from "../runtime/database-context.ts";
@@ -11,6 +12,7 @@ import { allSettings, gucBaseSetting, gucDef, gucDefaultDisplay } from "../stora
 import { UNIX_EPOCH_MICROS_FROM_PG } from "../types/datetime.ts";
 import { BUILTIN_NAMESPACES, builtinNamespaceOid } from "../types/regnamespace.ts";
 import {
+  ARRAY_OIDS,
   type Datum,
   EXTENSION_ARRAY_OIDS,
   EXTENSION_TYPE_OIDS,
@@ -192,6 +194,7 @@ function pgClass(ctx: EngineCtx): Relation {
         relPersistence(t),
       );
       rows[rows.length - 1]![8] = state.tableStats.get(t.oid)?.pages ?? Math.ceil(tableBytes(t) / 8192);
+      rows[rows.length - 1]![24] = replicaIdentity(state, t);
       if (t.options?.length)
         rows[rows.length - 1]![RELOPTIONS] = makeArray(
           "text",
@@ -285,6 +288,25 @@ function pgClass(ctx: EngineCtx): Relation {
   );
 }
 
+const COLLATABLE = new Set(["text", "varchar", "bpchar", "char", "name", "citext"]);
+const COLLATION_OIDS: Record<string, number> = {
+  default: 100,
+  c: 950,
+  posix: 951,
+  ucs_basic: 962,
+  en_us: 12340,
+  "en-us": 12340,
+  "und-x-icu": 12341,
+};
+
+/** `attcollation`: 0 for a type without collation, else the column's (default 100; `name` is C). */
+function attCollation(typeId: string, collate: string | null | undefined): number {
+  const base = isArrayType(typeId) ? typeId.slice(0, -2) : typeId;
+  if (!COLLATABLE.has(base)) return 0;
+  if (!collate) return base === "name" ? 950 : 100;
+  return COLLATION_OIDS[collate.toLowerCase()] ?? 100;
+}
+
 function pgAttribute(ctx: EngineCtx): Relation {
   const rows: Datum[][] = [];
   // atthasdef: a default expression or a stored generated column (an identity column has neither)
@@ -305,6 +327,7 @@ function pgAttribute(ctx: EngineCtx): Relation {
         c.generated ? (c.virtual ? "v" : "s") : "",
         isArrayType(c.type.id) ? 1 : 0,
         columnStorage(c),
+        attCollation(c.type.id, c.collate),
       ]);
     });
   }
@@ -325,6 +348,7 @@ function pgAttribute(ctx: EngineCtx): Relation {
         "",
         isArrayType(a.type.id) ? 1 : 0,
         "x",
+        attCollation(a.type.id, null),
       ]);
     });
   }
@@ -343,6 +367,7 @@ function pgAttribute(ctx: EngineCtx): Relation {
       ["attgenerated", "bpchar"],
       ["attndims", "int2"],
       ["attstorage", "bpchar"],
+      ["attcollation", "oid"],
     ],
     rows,
     "pg_attribute",
@@ -366,11 +391,20 @@ function pgType(ctx: EngineCtx): Relation {
       "b",
       isArr ? "A" : "U",
       isArr ? (TYPE_OIDS[name.slice(1)] ?? 0) : 0,
-      isArr ? 0 : (TYPE_OIDS[`_${name}`] ?? 0),
+      isArr ? 0 : (TYPE_OIDS[`_${name}`] ?? ARRAY_OIDS[name] ?? 0),
       0,
       0,
       -1,
     ]);
+  }
+  // The array type of each builtin type, such as _text (1009), which a column
+  // of type text[] names in pg_attribute.atttypid
+  const known = new Set(rows.map((r) => r[0] as number));
+  for (const [elem, oid] of Object.entries(ARRAY_OIDS)) {
+    const elemOid = TYPE_OIDS[elem];
+    if (elemOid === undefined || known.has(oid)) continue;
+    known.add(oid);
+    rows.push([oid, `_${elem}`, NS_PG_CATALOG, "b", "A", elemOid, 0, 0, 0, -1]);
   }
   for (const schema of ctx.state.schemas.values()) {
     for (const e of schema.enums.values()) {
@@ -588,6 +622,12 @@ function indexKey(table: TableData | undefined, index: IndexMeta): Datum {
   return makeArray("int2", numbers, [numbers.length], [0]);
 }
 
+/** pg_index.indoption: per key column, bit 1 DESC and bit 2 NULLS FIRST (int2vector, from 0). */
+function indexOptions(index: IndexMeta): Datum {
+  const options = index.columns.map((column) => (column.dir === "desc" ? 1 : 0) | (column.nulls === "first" ? 2 : 0));
+  return makeArray("int2", options, [options.length], [0]);
+}
+
 function pgIndex(ctx: EngineCtx): Relation {
   const rows: Datum[][] = [];
   for (const schema of ctx.state.schemas.values()) {
@@ -597,6 +637,12 @@ function pgIndex(ctx: EngineCtx): Relation {
         i.isConstraint && table?.constraints.some((c) => c.kind === "primary_key" && c.indexOid === i.oid) === true;
       // a build that did not finish is neither usable for queries nor maintained by writes
       const valid = i.valid !== false;
+      // a DEFERRABLE key constraint's index checks uniqueness at commit, not immediately
+      const deferrable =
+        i.isConstraint &&
+        table?.constraints.some(
+          (c) => (c.kind === "primary_key" || c.kind === "unique") && c.indexOid === i.oid && c.deferrable === true,
+        ) === true;
       rows.push([
         i.oid ?? 0,
         table?.oid ?? i.tableOid ?? 0,
@@ -606,16 +652,17 @@ function pgIndex(ctx: EngineCtx): Relation {
         i.nullsNotDistinct,
         isPrimary,
         false,
-        true,
+        !deferrable,
         false,
         valid,
         false,
         valid,
         true,
-        false,
+        table !== undefined && i.oid !== undefined && replicaIndexOid(ctx.state, table.oid) === i.oid,
         deparseIndexExpressions(ctx, i),
         deparseIndexPredicate(ctx, i),
         indexKey(table, i),
+        indexOptions(i),
       ]);
     }
   }
@@ -641,6 +688,7 @@ function pgIndex(ctx: EngineCtx): Relation {
       ["indpred", "text"],
       // int2vector in PostgreSQL: here an int2 array subscripted from 0 the way int2vector is
       ["indkey", "int2[]"],
+      ["indoption", "int2[]"],
     ],
     rows,
     "pg_index",

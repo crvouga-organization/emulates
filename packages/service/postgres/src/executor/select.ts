@@ -198,13 +198,15 @@ export function makeEvalScope(env: ExecEnv, scope: RowScope | null, extras?: Sco
     },
     aggValue(node) {
       const map = extras?.aggMap;
-      if (!map) return undefined;
-      const direct = map.get(node);
-      if (direct !== undefined) return direct;
-      for (const [call, value] of map) {
-        if (exprEq(call, node)) return value;
+      if (map) {
+        const direct = map.get(node);
+        if (direct !== undefined) return direct;
+        for (const [call, value] of map) {
+          if (exprEq(call, node)) return value;
+        }
       }
-      return undefined;
+      // an aggregate of an enclosing query level, read in its FROM-less subquery
+      return scope?.lookupAgg(node);
     },
     windowValue(node) {
       if (!node.over) return undefined;
@@ -1857,6 +1859,11 @@ interface AggCollector {
   aggs: FuncCall[];
   windows: FuncCall[];
   groupings: Expr[];
+  /**
+   * Aggregates of FROM-less subqueries: those whose column references resolve at this level belong
+   * to it (PostgreSQL's agglevelsup), as `ARRAY(SELECT json_object_keys(json_object_agg(t.a, t.b)))`
+   */
+  nested?: FuncCall[];
 }
 
 function exprHasAggregateCall(e: Expr | null | undefined): boolean {
@@ -1865,9 +1872,58 @@ function exprHasAggregateCall(e: Expr | null | undefined): boolean {
   return collector.aggs.length > 0;
 }
 
+/**
+ * The aggregates in a subquery that may belong to the enclosing level. Only a FROM-less query is
+ * searched: one with a FROM resolves its column references, and so its aggregates, itself.
+ */
+function collectNestedAggregates(q: SelectStmt, out: AggCollector): void {
+  const core = q.body;
+  if (q.with !== null || core.type !== "select_core" || core.from.length > 0) return;
+  const nested: AggCollector = { aggs: [], windows: [], groupings: [] };
+  for (const t of core.targets) collectCalls(t.expr.type === "star" ? null : t.expr, nested);
+  collectCalls(core.where, nested);
+  collectCalls(core.having, nested);
+  for (const ob of q.orderBy) collectCalls(ob.expr, nested);
+  out.nested ??= [];
+  for (const agg of [...nested.aggs, ...(nested.nested ?? [])]) {
+    if (!out.nested.includes(agg)) out.nested.push(agg);
+  }
+}
+
+function columnRefs(node: unknown, out: string[][] = []): string[][] {
+  if (!node || typeof node !== "object") return out;
+  if (Array.isArray(node)) {
+    for (const v of node) columnRefs(v, out);
+    return out;
+  }
+  const o = node as Record<string, unknown>;
+  if (o.type === "colref") {
+    out.push(o.parts as string[]);
+    return out;
+  }
+  for (const v of Object.values(o)) columnRefs(v, out);
+  return out;
+}
+
+/** An aggregate belongs to the innermost level any of its column references resolve at. */
+function readsLevel(agg: FuncCall, probe: RowScope): boolean {
+  return columnRefs(agg).some((parts) => {
+    try {
+      return probe.lookup(parts) !== undefined;
+    } catch {
+      return true;
+    }
+  });
+}
+
 function collectCalls(e: Expr | null | undefined, out: AggCollector): void {
   if (!e || typeof e !== "object") return;
-  if (e.type === "subquery_expr") return; // separate query level
+  if (e.type === "subquery_expr" || e.type === "array_query" || (e.type === "in_expr" && e.query)) {
+    // a separate query level, but for the aggregates of this level it holds
+    if (e.type !== "array_query") collectCalls(e.left, out);
+    collectNestedAggregates(e.query!, out);
+    return;
+  }
   if (e.type === "func") {
     const name = e.name[e.name.length - 1]!;
     if (e.over) {
@@ -2927,6 +2983,22 @@ export function executeCore(
   if (core.distinct?.on) {
     for (const e of core.distinct.on) collectCalls(e, collector);
   }
+  if (collector.nested?.length) {
+    const probe = new RowScope(
+      srcCols,
+      srcCols.map(() => null),
+      null,
+      rangeVars,
+    );
+    for (const agg of collector.nested) {
+      if (!collector.aggs.includes(agg) && readsLevel(agg, probe)) collector.aggs.push(agg);
+    }
+  }
+  if (core.from.length === 0 && env.outer) {
+    // this is a FROM-less subquery: an aggregate an enclosing level computed is that level's value
+    const outer = env.outer;
+    collector.aggs = collector.aggs.filter((agg) => outer.lookupAgg(agg) === undefined);
+  }
 
   const grouped = core.groupBy !== null || collector.aggs.length > 0 || core.having !== null;
 
@@ -3013,6 +3085,7 @@ export function executeCore(
         for (const agg of collector.aggs) {
           aggMap.set(agg, computeAggregate(env, agg, groupScopes, repScope));
         }
+        repScope.aggs = aggMap;
         ctxs.push({
           scope: repScope,
           grouped: true,
