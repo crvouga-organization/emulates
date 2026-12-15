@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Optimal DX partner API (Emulates subset)
+  title: Optimal DX partner API (emulates subset)
   description: |
     Stateful emulator of the Optimal DX (ODX) partner API our backend calls: partner labs and their
     biomarker elements, practice patients (create, update, delete, partner link, search), lab

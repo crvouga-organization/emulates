@@ -229,7 +229,7 @@ const adminRoutes = (runtime: ServiceRuntime<SpeechAPI>): AdminRoutes => {
 }
 
 /**
- * The Polly + Transcribe mock with Emulates’ full service contract: `/__admin/health`,
+ * The Polly + Transcribe mock with emulates’ full service contract: `/__admin/health`,
  * `/__admin/*`, namespaces by header, by `/__admin/ns/<name>` prefix, or by SigV4 access key id
  * (`PUT /__admin/credentials {"credentials": {"<AWS_ACCESS_KEY_ID>": "<namespace>"}}`), the
  * mock clock (batch jobs complete on it), fault presets and a metadata-only journal.

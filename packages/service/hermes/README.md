@@ -1,6 +1,6 @@
 # emulates/hermes
 
-> **Hermes Agent emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/hermes).
+> **Hermes Agent emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/hermes).
 
 Work-in-progress emulator for the Hermes Agent public peer-run API pinned to
 `v2026.8.31`. Submission, polling and stop work with explicit synthetic lifecycle observations.
@@ -172,7 +172,7 @@ Python cannot UTF-8 encode that fingerprint either.
 
 `POST /__admin/hermes/scope` with `{ "profile": "synthetic-profile",
 "identity": "synthetic-listener" }` selects an explicit synthetic scope within
-the current Emulates namespace. Defaults are `default` and
+the current emulates namespace. Defaults are `default` and
 `unauthenticated-test-listener`. Use only synthetic labels, never credentials.
 Changing scope isolates reservations and public polling; returning to it restores
 access to its runs. Session IDs and memory keys are not scope selectors, and

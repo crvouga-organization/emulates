@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Resend API (Emulates subset)",
+    "title": "Resend API (emulates subset)",
     "description": "Stateful emulator subset of the Resend email API: send (with `Idempotency-Key`), retrieve a sent\nemail, and the received-email (inbound) endpoints our care-chat hydration reads, including\nthe attachment download URL. Trimmed from Resend's published API reference to what\n`resend@4.8.0` and our backend call.\n",
     "version": "1",
     "x-emulates-upstream": {

@@ -104,7 +104,7 @@ async function verify() {
       await Promise.all(tabs.map((tab) => check(tab, false)))
       if (isolated)
         await show(
-          "Give each test its own Emulates stack.",
+          "Give each test its own emulates stack.",
           "Each app starts four emulators in memory. The two tests now use different local ports.",
           "RUN",
           "const stacks = await Promise.all([start(), start()])",

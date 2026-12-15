@@ -30,7 +30,7 @@ describe("renderDocument", () => {
   test("a complete document with the title, stylesheet and root", () => {
     const html = renderDocument({ title: "Consent <x>", css: "body{}", body: "<p>hi</p>" })
     expect(html.startsWith("<!doctype html>")).toBe(true)
-    expect(html).toContain("<title>Consent &lt;x&gt; · Emulates</title>")
+    expect(html).toContain("<title>Consent &lt;x&gt; · emulates</title>")
     expect(html).toContain("<style>body{}</style>")
     expect(html).toContain('<div id="root" data-emulates-root><p>hi</p></div>')
     expect(html).toContain('content="light dark"')
@@ -92,8 +92,8 @@ describe("server rendering", () => {
         <LoadingState />
       </AppShell>,
     )
-    // A named surface shows its own name, not the Emulates lockup.
-    expect(html).not.toContain(">Emulates<")
+    // A named surface shows its own name, not the emulates lockup.
+    expect(html).not.toContain(">emulates<")
     for (const text of ["Admin", "Customers", "Succeeded", "cus_1", "Nothing yet", "boom"])
       expect(html).toContain(text)
     expect(html).toContain('aria-current="page"')

@@ -1,6 +1,6 @@
 # emulates/redis
 
-> **Redis emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/redis).
+> **Redis emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/redis).
 
 In-process Redis for tests. `createRedis()` is a pure TypeScript RESP store: call commands on
 `redis.client()`, or speak RESP to the TCP server (`emulates-redis`, or `serve` from
@@ -109,7 +109,7 @@ endpoints, readiness, shutdown and coordinated state controls.
 - Cluster redirects (`MOVED`, `ASK`) and replica replication. `ROLE` stays `master`.
 - Redis 8 modules, and the full Redis command set. `ACL SETUSER`/`GETUSER`/`DELUSER`/`CAT`/`LOG`/
   `GENPASS`/`DRYRUN`/`LOAD`/`SAVE`, `MEMORY DOCTOR`/`STATS`/`MALLOC-STATS`, `COMMAND GETKEYSANDFLAGS`
-  and `COMMAND HELP` return an explicit "not supported by the Emulates Redis emulator" error.
+  and `COMMAND HELP` return an explicit "not supported by the emulates Redis emulator" error.
 - Best guess, not oracle-verified: `MEMORY USAGE` byte counts, `OBJECT ENCODING` thresholds, the
   `HSCAN`/`SSCAN`/`ZSCAN` cursor of collections too large for a compact encoding, and a `SLOWLOG`
   that never records. `MONITOR` is supported; see [SUPPORT.md](SUPPORT.md).

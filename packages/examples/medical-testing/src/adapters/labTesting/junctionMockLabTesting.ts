@@ -29,7 +29,7 @@ type JunctionOrderResponse = { order: { id: string } }
 type JunctionCatalogResponse = { data: { id: string; method: string }[] }
 
 /**
- * Implements `LabTestingClient` against Emulates’ in-process Junction
+ * Implements `LabTestingClient` against emulates’ in-process Junction
  * (Vital-shaped) mock. `dispatch` delivers this adapter's own webhooks back
  * into the app's `/api/webhooks/lab-testing` route — the same in-process,
  * no-socket call pattern used everywhere else in this app.

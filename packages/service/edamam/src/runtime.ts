@@ -200,7 +200,7 @@ const adminRoutes = (runtime: ServiceRuntime<EdamamAPI>): AdminRoutes => ({
 })
 
 /**
- * The Edamam mock with Emulates’ full service contract: `/__admin/health`, `/__admin/*`,
+ * The Edamam mock with emulates’ full service contract: `/__admin/health`, `/__admin/*`,
  * namespaces by header, by `/__admin/ns/<name>` path prefix, or by application id
  * (`PUT /__admin/credentials {"credentials": {"<app_id>": "<namespace>"}}`), clock control,
  * fault presets and a request journal.

@@ -35,12 +35,12 @@ on Linux with Bun 1.4.0 and an AMD Ryzen 9 9955HX. Each engine ran five trials a
 
 | Engine | Fresh database and table | 150 SQL statements |
 | --- | ---: | ---: |
-| Emulates | 0.26 ms | 4.13 ms |
+| emulates | 0.26 ms | 4.13 ms |
 | PGlite 0.5.8 | 580.71 ms | 14.86 ms |
 | PostgreSQL 18.7 via Docker Compose | 1,183.88 ms | 4.11 ms |
 
 Most of the difference came from setup. Once PostgreSQL was running, this query workload
-took about the same time as Emulates. A suite that reuses a container pays startup once.
+took about the same time as emulates. A suite that reuses a container pays startup once.
 
 Docker setup includes Compose, database initialization, readiness checks and a connection.
 PostgreSQL used a Unix socket and tmpfs. The other two engines ran in process. Timings exclude

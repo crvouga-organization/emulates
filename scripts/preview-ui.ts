@@ -1,5 +1,5 @@
 /**
- * Run the Emulates-owned UI (System, Lab, Emulators, Notifications) from this checkout and make
+ * Run the emulates-owned UI (System, Lab, Emulators, Notifications) from this checkout and make
  * it reachable from another device, such as a phone.
  *
  * Serves the lab's system preview from the dev server (`devPreview`): built in memory, rebuilt
@@ -194,7 +194,7 @@ const lan = Object.values(networkInterfaces())
   .filter((address) => address && address.family === "IPv4" && !address.internal)
   .map((address) => `http://${address?.address}:${port}`)
 
-console.log(`\nEmulates UI preview`)
+console.log(`\nemulates UI preview`)
 console.log(`  This machine:  http://localhost:${port}`)
 if (published) console.log(`  Phone (HTTPS): https://${dnsName}:${httpsPort}  (tailnet only)`)
 console.log(`  Plain HTTP:    ${lan.join("  ")}`)

@@ -239,7 +239,7 @@ async function checkPackedParity(app: string) {
           {
             detail: `synthetic failure for fake@example.test and ${key}`,
             access_token: "fixture-response-token",
-            input: { text: "Emulates parity." },
+            input: { text: "emulates parity." },
           },
           { status: 403 },
         )
@@ -354,7 +354,7 @@ async function checkPackedParity(app: string) {
       key,
       "fixture-response-token",
       "fake@example.test",
-      "Emulates parity.",
+      "emulates parity.",
     ]) {
       expect(raw).not.toContain(forbidden)
       expect(failed.stderr + failed.stdout).not.toContain(forbidden)

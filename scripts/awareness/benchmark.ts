@@ -23,7 +23,7 @@ interface Engine {
 }
 
 const emulates: Engine = {
-  name: "Emulates PostgreSQL",
+  name: "emulates PostgreSQL",
   async open() {
     const db = new Postgres()
     return { query: async (sql) => db.query(sql) }

@@ -1,4 +1,4 @@
-/*! Adapted from vercel-labs/emulate (Apache-2.0), modified for Emulates. See port.json, LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
+/*! Adapted from vercel-labs/emulate (Apache-2.0), modified for emulates. See port.json, LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
 import { Buffer } from "buffer";
 import { randomBytes } from "../core/crypto.js";
 import type { Context } from "../core/index.js";
@@ -211,7 +211,7 @@ export function generateDraftId(clockNow: () => number = Date.now): string {
 }
 
 /**
- * Emulates: with a store, the id only has to exceed that store's own history, so it
+ * emulates: with a store, the id only has to exceed that store's own history, so it
  * replays with the store's state instead of depending on what another mailbox minted.
  */
 export function generateHistoryId(clockNow: () => number = Date.now, gs?: GoogleStore): string {

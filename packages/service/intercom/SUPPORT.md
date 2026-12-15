@@ -1,4 +1,4 @@
-# Intercom REST API 2.11 (Emulates subset) — operation support
+# Intercom REST API 2.11 (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

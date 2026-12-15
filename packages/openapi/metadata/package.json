@@ -2,7 +2,7 @@
   "name": "@crvouga/emulates-openapi-metadata",
   "version": "0.0.0-development",
   "private": true,
-  "description": "Emulates's x-emulates-* OpenAPI extensions: types, readers, semantic validation and schema-guided value annotation (identities, volatile fields).",
+  "description": "emulates's x-emulates-* OpenAPI extensions: types, readers, semantic validation and schema-guided value annotation (identities, volatile fields).",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,

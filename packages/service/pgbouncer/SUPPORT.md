@@ -1,4 +1,4 @@
-# PgBouncer (Emulates subset) — support
+# PgBouncer (emulates subset) — support
 
 Work in progress. Targets PgBouncer 1.25.x with `pool_mode = transaction` and
 `server_reset_query_always = 0`, speaking PostgreSQL frontend/backend protocol 3.0.

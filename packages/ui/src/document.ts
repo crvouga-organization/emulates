@@ -1,5 +1,5 @@
 /**
- * The HTML document around every page Emulates serves as a string: an emulator's sign-in,
+ * The HTML document around every page emulates serves as a string: an emulator's sign-in,
  * consent or pairing page, an inspector, a report, a harness. One function, so every one of them
  * has the same head (charset, viewport, color scheme, title suffix, the puzzle piece favicon), the same
  * stylesheet, the same theme switch and the same way of starting a prebuilt client bundle.
@@ -29,7 +29,7 @@ export type DocumentScript = {
 }
 
 export type DocumentOptions = {
-  /** The page's own title; " · Emulates" is appended. */
+  /** The page's own title; " · emulates" is appended. */
   title: string
   /**
    * Trusted HTML for the root element: server-rendered HTML, which works without JavaScript (forms
@@ -87,7 +87,7 @@ export const MARK_FAVICON = `data:image/svg+xml,${encodeURIComponent(
 
 const CALL = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/
 
-/** A complete `<!doctype html>` document for an Emulates page. */
+/** A complete `<!doctype html>` document for an emulates page. */
 export function renderDocument(options: DocumentOptions): string {
   const rootId = options.rootId ?? "root"
   const nonce = options.nonce ? ` nonce="${escapeHtml(options.nonce)}"` : ""

@@ -28,7 +28,7 @@ provider behavior is specified from memory in this boundary document.
 All packages use the standard health, reset, [namespace](admin-controls/NAMESPACES.md), clock, fault, metrics and
 metadata-only [journal](admin-controls/JOURNAL_AND_STATE.md) controls described in
 [Authoring a service](AUTHORING_A_SERVICE.md#the-service-contract-what-crvougaemulates-service-gives-you).
-Scenario controls belong to Emulates admin/runtime interfaces; they must not
+Scenario controls belong to emulates admin/runtime interfaces; they must not
 masquerade as vendor endpoints. Synthetic identity scopes and scripted denied
 responses are observations for tests and do not implement authentication policy.
 Fixtures contain generic synthetic data, never real customers, credentials,
@@ -44,7 +44,7 @@ report their evidence separately.
 | `portable` | Deterministic Fetch/runtime state and contract behavior in the emulator, including independent local HTTP consumers where applicable | Vendor fidelity from self-parity alone; OS or process guarantees |
 | `socket` | Node transport behavior through a package-owned raw HTTP/Unix-socket/attach consumer | Host provenance, confinement, or a real daemon's restart behavior |
 | `oracle` | Recorded comparisons with the explicit real provider/version and authorized disposable resources | Operations, versions or failure modes not actually exercised |
-| `external-consumer` | Evidence owned by the consuming application or native host | A Emulates delivery dependency or a guarantee supplied by a fixture |
+| `external-consumer` | Evidence owned by the consuming application or native host | A emulates delivery dependency or a guarantee supplied by a fixture |
 
 Scenario IDs are stable references for future tests and evidence records. The story
 column points to the required implementation/verification owner; it is not an
@@ -100,7 +100,7 @@ consumer intake IDs remain separate identities.
 These requirements belong to the
 [separate Initiative handoff](../tasks/avengers-initiative-mock-integration-handoff.md).
 No edits, execution or test results in Initiative are needed to complete US-001
-or any other Emulates story.
+or any other emulates story.
 
 | ID | Class | External responsibility | Handoff |
 | --- | --- | --- | --- |

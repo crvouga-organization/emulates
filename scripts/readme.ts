@@ -1,5 +1,5 @@
 /**
- * Generates the repo README.md: the overview of Emulates. The catalog of emulators, including
+ * Generates the repo README.md: the overview of emulates. The catalog of emulators, including
  * each service's parity, lives on the docs site and in llms.txt. Every word comes from the
  * shared copy (sites/docs/src/lib/content.ts), the published packages' license, and the guides
  * in docs/. Edit those, never README.md.
@@ -109,7 +109,7 @@ const body = [
   "</div>",
   "",
   ...(RISK_DISCLAIMER.enabled ? [`> ⚠️ ${RISK_DISCLAIMER.text}`, ""] : []),
-  `${DEFINITION.replace(/^Emulates is /, "**Emulates** is ")} No Docker, no network, no vendor account.`,
+  `${DEFINITION.replace(/^emulates is /, "**emulates** is ")} No Docker, no network, no vendor account.`,
   "",
   PITCH,
   "",
@@ -186,7 +186,7 @@ const body = [
   ]),
   `Every package is self-contained ESM with TypeScript types. Every emulator is isomorphic and runs in Node >= 22, Bun >= 1.2, browsers, and Workers. Browse every emulator, with a live playground, on the [docs site](${catalog}).`,
   "",
-  "## Why Emulates",
+  "## Why emulates",
   "",
   ...FEATURES.map((f) => `- **${f.title}.** ${f.body}`),
   "",

@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Firebase Cloud Messaging HTTP v1 (Emulates subset)
+  title: Firebase Cloud Messaging HTTP v1 (emulates subset)
   description: >
     Stateful emulator of FCM HTTP v1 `projects.messages.send`, the send surface firebase-admin
     calls. Hand-authored from the FCM REST reference and firebase-admin 12.7.0 / 13.5.0.

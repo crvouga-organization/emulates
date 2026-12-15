@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Pharmetika provider portal API (Emulates subset)
+  title: Pharmetika provider portal API (emulates subset)
   description: |
     Stateful emulator subset of the Pharmetika compounding-pharmacy provider portal: clinic and
     patient lookup, patient create, medication-order validate / EPCS prepare / submit / lookup,

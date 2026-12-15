@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Amazon SQS (Emulates subset)
+  title: Amazon SQS (emulates subset)
   version: "2012-11-05"
   description: >-
     SQS contract used by AWS SDKs. AWS JSON (AWS SDK v3 and current SDKs) names the operation in

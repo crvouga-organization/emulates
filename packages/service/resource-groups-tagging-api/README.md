@@ -1,6 +1,6 @@
 # emulates/resource-groups-tagging-api
 
-> **Amazon Resource Groups Tagging API emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/resource-groups-tagging-api).
+> **Amazon Resource Groups Tagging API emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/resource-groups-tagging-api).
 
 Stateful local emulator of Amazon Resource Groups Tagging API. ESM; Node 22+ or Bun 1.2+.
 

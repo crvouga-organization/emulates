@@ -211,7 +211,7 @@ const adminRoutes = (runtime: ServiceRuntime<TempoAPI>): AdminRoutes => ({
 })
 
 /**
- * The Tempo emulator with Emulates’ full service contract: `/__admin/health`, `/__admin/*`
+ * The Tempo emulator with emulates’ full service contract: `/__admin/health`, `/__admin/*`
  * (traces, spans, settings), namespaces by header, by `/__admin/ns/<name>` path prefix or by
  * credential (a bearer token or a Basic username), clock control, checkpoints and fault presets.
  */

@@ -359,7 +359,7 @@ export async function createAhaSftpServer(options: AhaSftpServerOptions): Promis
   const server = new Server(
     {
       hostKeys: [HOST_KEY],
-      ident: "SSH-2.0-Emulates_AHA",
+      ident: "SSH-2.0-emulates_AHA",
       algorithms: { serverHostKey: ["ssh-ed25519"] },
     },
     (client) => {

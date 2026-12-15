@@ -1,6 +1,6 @@
-# Developing Emulates: setup, packages and checks
+# Developing emulates: setup, packages and checks
 
-This guide covers working on the Emulates repository: requirements, how the packages are layered, and the quality gates every change passes.
+This guide covers working on the emulates repository: requirements, how the packages are layered, and the quality gates every change passes.
 
 ## Requirements
 
@@ -250,7 +250,7 @@ repo owner runs `bun github:resolve-issues setup` once first.
 
 ### Package publishing
 
-See [Releasing Emulates](RELEASING.md) for the weekly stable release, per-merge canaries and consumer verification.
+See [Releasing emulates](RELEASING.md) for the weekly stable release, per-merge canaries and consumer verification.
 
 ### Docs site hosting
 

@@ -1,4 +1,4 @@
-/*! Adapted from vercel-labs/emulate (Apache-2.0), modified to exercise Emulates native services. See LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
+/*! Adapted from vercel-labs/emulate (Apache-2.0), modified to exercise emulates native services. See LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
 import { describe, it, expect, beforeEach } from "vitest";
 import { Hono } from "../core.js";
 import { Store, WebhookDispatcher, authMiddleware, type TokenMap } from "../core.js";

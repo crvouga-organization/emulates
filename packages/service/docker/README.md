@@ -1,10 +1,10 @@
 # emulates/docker
 
-> **Docker Engine emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/docker).
+> **Docker Engine emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/docker).
 
 Work-in-progress Docker Engine API 1.52 emulator. It implements GET/HEAD `/_ping`,
 GET `/version`, `/info`, `/containers/json`, and `/containers/{id}/json`, plus
-Emulates’ shared runtime controls. POST `/containers/create` persists a stopped
+emulates’ shared runtime controls. POST `/containers/create` persists a stopped
 container. Start, wait, stop, kill, and removal use explicit simulated completion.
 The Node entry supports non-TTY attach and scripted duplex streams. The contract is
 pinned in [API_EVIDENCE.md](API_EVIDENCE.md); [SUPPORT.md](SUPPORT.md) lists operations.
@@ -269,7 +269,7 @@ The portable `emulates/docker` entry exports:
 
 - `DockerAPI`: provider Fetch handler with `fetch`, `reset`, and `close`.
 - `DOCKER_NAMESPACE`: default storage namespace (`docker`).
-- `createRuntime`: provider plus standard Emulates controls and Timeline.
+- `createRuntime`: provider plus standard emulates controls and Timeline.
 - `document`: annotated OpenAPI contract.
 - `operationIds`: all inventoried operation IDs, including unsupported routes.
 - `supportedOperationIds`: currently implemented operation IDs.
@@ -287,7 +287,7 @@ Type exports include `DockerAPIOptions`, `DockerRuntime`, `DockerRuntimeOptions`
 
 ## Deliberately not modelled
 
-Fetch attach and unsupported options return Emulates-specific 501 JSON errors;
+Fetch attach and unsupported options return emulates-specific 501 JSON errors;
 unknown routes return 404. The emulator never starts real containers or executes
 commands. The Node server supports the documented non-TTY attach handshake and
 scripted duplex streams; a Fetch response cannot represent that upgrade.
@@ -348,7 +348,7 @@ return transport-specific 413 or 408 and close the connection without invoking a
 provider operation. Response waits have no artificial execution deadline. Header
 size is limited to 16 KiB, header/request receive time to 30 seconds, idle
 keep-alive to 5 seconds, and simultaneous connections to `maxConnections` (default
-128). These limits are Emulates controls, not Docker Engine parity claims.
+128). These limits are emulates controls, not Docker Engine parity claims.
 The existing CLI/shared fleet target still uses the shared TCP adapter; Unix
 sockets and these Docker transport limits currently require `createServer`.
 No peer credentials, procfs provenance, host isolation or real Engine access is

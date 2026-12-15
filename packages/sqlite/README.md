@@ -2,7 +2,7 @@
 
 > **Internal package — not published to npm.** The emulates distribution bundles the helpers it needs. It is documented here for contributors to this repo.
 
-The synchronous `SqliteClient` port every Emulates emulator stores its state in, plus the default
+The synchronous `SqliteClient` port every emulates emulator stores its state in, plus the default
 client and an idempotent migration runner. Use it to type the optional `sqlite` option you pass to a
 provider emulator (to share one database, or to inspect state), or when building a custom service. You
 do not need it just to use an emulator: omit `sqlite` and each emulator creates its own in-memory database.

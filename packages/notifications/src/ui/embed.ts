@@ -14,7 +14,7 @@ import type { AppHandle, DashboardHandle, DashboardOptions, MountOptions } from 
 
 export { createApp, DASHBOARD_ROOT_CLASS, ROOT_CLASS, STYLES }
 
-/** Everything the dashboard needs besides Emulates’ stylesheet: the device skins. */
+/** Everything the dashboard needs besides emulates’ stylesheet: the device skins. */
 export const DASHBOARD_STYLES: string = STYLES
 
 /** Add one stylesheet, once, to the document or shadow root `host` lives in. */

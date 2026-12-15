@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Formbricks client + management API (Emulates subset)
+  title: Formbricks client + management API (emulates subset)
   description: |
     Stateful emulator subset of open-source Formbricks (6.x): the client environment state (surveys)
     and response creation the JS SDK uses, the v1 management API for responses and surveys

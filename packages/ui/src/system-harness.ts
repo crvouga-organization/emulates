@@ -310,7 +310,7 @@ const SYSTEM_APP: Required<
  * The surfaces draw into panels (`section[data-surface]`) inside `host`, styled by the host
  * page. The harness's own UI (the switcher bar, its tooltip and update toast, the notice over
  * the apps, each panel's loading and error state, and the System screen) is React and HeroUI
- * with Emulates’ stylesheet scoped to it, so it restyles nothing else on the page. The view
+ * with emulates’ stylesheet scoped to it, so it restyles nothing else on the page. The view
  * loads lazily (`system-view.tsx`), so importing this module costs no React.
  *
  * The switcher is a thin bar across the top of the shell (`SWITCHER_BAR_HEIGHT`), part of the

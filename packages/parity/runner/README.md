@@ -8,7 +8,7 @@ Differential property-based test runner. From an OpenAPI spec it generates rando
 
 ## Usage
 
-Self-parity with a tiny inline spec and emulator (swap in `document` and `new StripeAPI()` from an Emulates service to test a real one):
+Self-parity with a tiny inline spec and emulator (swap in `document` and `new StripeAPI()` from an emulates service to test a real one):
 
 ```ts
 import { parseOpenAPIDocument } from "@crvouga/emulates-openapi"

@@ -9,7 +9,7 @@ import { markup } from "../../../src/story.js"
 import { Showcase, SignIn } from "./showcase.js"
 
 /**
- * The Emulates design system (packages/ui): the HeroUI v3 theme and the shared React
+ * The emulates design system (packages/ui): the HeroUI v3 theme and the shared React
  * components every surface is built from, drawn the two ways surfaces ship them. A page served as
  * a string is rendered on the server with `renderPage` (works without JavaScript); a client-side
  * surface mounts with `mount`, which hydrates server-rendered markup.

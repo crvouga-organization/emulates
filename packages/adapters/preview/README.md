@@ -1,6 +1,6 @@
 # emulates/preview
 
-> Local emulators. Real API contracts. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on, written in isomorphic TypeScript.
+> Local emulators. Real API contracts. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on, written in isomorphic TypeScript.
 
 Reusable infrastructure for static application previews: a streaming Fetch bridge over MessagePort,
 shared worker lifecycle, verified compressed assets, a Node test adapter, and Cloudflare named

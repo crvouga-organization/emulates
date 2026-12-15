@@ -1621,7 +1621,7 @@ export const orderHandlers = (state: JunctionState) => ({
         date_reported: "2024-11-02",
         specimen_number: opaqueToken(`junction:specimen:${order.id}`, 24),
         status: "final",
-        laboratory: "Emulates Central Lab",
+        laboratory: "emulates Central Lab",
         provider: null,
         interpretation: null,
         patient_id: null,
@@ -1825,6 +1825,6 @@ const biomarker = (order: OrderRecord, created_at: string) =>
     timestamp: created_at,
     reference_range: null,
     interpretation: "normal",
-    performing_laboratory: "Emulates Central Lab",
+    performing_laboratory: "emulates Central Lab",
     source_sample_id: null,
   }))

@@ -2,7 +2,7 @@
   "name": "@crvouga/emulates-storybook",
   "private": true,
   "type": "module",
-  "description": "The Emulates UI catalog: every screen, page, section and component of every emulator, admin UI, example app and the docs site, in one Storybook that composes the notifications Storybook.",
+  "description": "The emulates UI catalog: every screen, page, section and component of every emulator, admin UI, example app and the docs site, in one Storybook that composes the notifications Storybook.",
   "scripts": {
     "build": "bun scripts/build.ts",
     "dev": "bun scripts/dev.ts",

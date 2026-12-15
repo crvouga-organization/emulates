@@ -2,7 +2,7 @@
   "name": "@crvouga/emulates-adapter-bun",
   "version": "0.0.0-development",
   "private": true,
-  "description": "Serve any Emulates FetchAPI with Bun.serve.",
+  "description": "Serve any emulates FetchAPI with Bun.serve.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,

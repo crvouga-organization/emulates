@@ -1,7 +1,7 @@
 /*
  * The entry `bun run build` compiles into dist/styles.css (`@crvouga/emulates-ui/styles.css`,
  * and as a string, `EMULATES_CSS` from `@crvouga/emulates-ui/styles`). One stylesheet for
- * every Emulates surface, so the utilities any of them uses are in it: Tailwind only emits the
+ * every emulates surface, so the utilities any of them uses are in it: Tailwind only emits the
  * classes it finds in these sources. Only `.tsx` files are scanned, so utility classes belong in
  * React components, and editing a surface's logic (`.ts`) does not rebuild this stylesheet and
  * everything that depends on it. A surface that adds a UI directory adds it here and to

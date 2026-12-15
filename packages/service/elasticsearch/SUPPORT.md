@@ -1,4 +1,4 @@
-# Amazon Elasticsearch Service (Emulates subset) — operation support
+# Amazon Elasticsearch Service (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

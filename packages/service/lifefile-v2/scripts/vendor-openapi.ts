@@ -312,7 +312,7 @@ schemas.RecordedErrorResult = envelopeError
 const document = {
   openapi: "3.1.0",
   info: {
-    title: "LifeFile API v2, vendored for Emulates",
+    title: "LifeFile API v2, vendored for emulates",
     version: (upstream.info as Json).version,
     "x-emulates-upstream": {
       sandbox: "https://apitest.lifefile.net:10165/api/v2",

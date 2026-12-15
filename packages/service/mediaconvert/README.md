@@ -1,6 +1,6 @@
 # emulates/mediaconvert
 
-> **AWS Elemental MediaConvert emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/mediaconvert).
+> **AWS Elemental MediaConvert emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/mediaconvert).
 
 Stateful AWS Elemental MediaConvert emulator for the official SDK v3 client. It supports endpoint discovery, asynchronous jobs, deterministic controls, EventBridge-compatible events, and output writes to a configured emulator S3 service.
 
@@ -71,7 +71,7 @@ The shared runtime provides reset, clock, journal, metrics, faults, and namespac
 
 - `MediaConvertAPI`, `MediaConvertAPIOptions`, `MediaConvertEvent`, `TransitionOptions`: handler, events, and deterministic controls.
 - `MediaConvertJob`, `MediaConvertJobStatus`, `OutputGroupDetail`: durable job state.
-- `createRuntime`, `MediaConvertRuntime`, `MediaConvertRuntimeOptions`: full Emulates runtime and webhook hub.
+- `createRuntime`, `MediaConvertRuntime`, `MediaConvertRuntimeOptions`: full emulates runtime and webhook hub.
 - `MEDIACONVERT_NAMESPACE`, `MEDIACONVERT_PRESETS`, `accessKeyCredential`: constants and fault controls.
 - `document`, `operationIds`, `supportedOperationIds`: generated OpenAPI metadata.
 - `createServer`, `MediaConvertServerOptions`, `DEFAULT_PORT`, `serveTarget` from `./server`: Node HTTP adapter and CLI integration.

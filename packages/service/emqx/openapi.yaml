@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: EMQX REST API v5 (Emulates subset)
+  title: EMQX REST API v5 (emulates subset)
   description: |
     The two management endpoints the consumer calls on an EMQX 5 broker: publish a message
     and kick a client out. Trimmed from EMQX's own schema

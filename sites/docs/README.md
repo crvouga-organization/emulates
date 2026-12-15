@@ -1,6 +1,6 @@
 # @crvouga/emulates-docs
 
-The Emulates documentation site: a static [Astro](https://astro.build) build with nothing
+The emulates documentation site: a static [Astro](https://astro.build) build with nothing
 hand-maintained. Everything a page shows comes from the service packages at build time.
 
 ```bash

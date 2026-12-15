@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Klaviyo events API (Emulates subset)
+  title: Klaviyo events API (emulates subset)
   description: |
     Stateful emulator subset of Klaviyo's JSON:API: create an event (what our backend posts for
     `Ordered Product` and `Placed Order` after checkout), and read events back. Trimmed from

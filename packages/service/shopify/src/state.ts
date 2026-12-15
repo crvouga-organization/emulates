@@ -174,7 +174,7 @@ export type Settings = {
 export const DEFAULT_SETTINGS: Settings = {
   accessTokens: [],
   apiSecret: "emulates_shopify_api_secret",
-  shopName: "Emulates Test Store",
+  shopName: "emulates Test Store",
   shopDomain: "emulates-test.myshopify.com",
   currency: "USD",
   appId: "1000001",
@@ -244,10 +244,10 @@ export type IdKind = keyof typeof ID_BASES
 const PRODUCTS: Array<ProductRecord & { variants: Array<Omit<VariantRecord, "productId">> }> = [
   {
     id: "7000000001",
-    title: "Emulates Tee",
+    title: "emulates Tee",
     handle: "emulates-tee",
     status: "ACTIVE",
-    vendor: "Emulates",
+    vendor: "emulates",
     variants: [
       variant("41000000001", "Small", "MB-TEE-S", "25.00", 40),
       variant("41000000002", "Medium", "MB-TEE-M", "25.00", 25),
@@ -255,10 +255,10 @@ const PRODUCTS: Array<ProductRecord & { variants: Array<Omit<VariantRecord, "pro
   },
   {
     id: "7000000002",
-    title: "Emulates Mug",
+    title: "emulates Mug",
     handle: "emulates-mug",
     status: "ACTIVE",
-    vendor: "Emulates",
+    vendor: "emulates",
     variants: [variant("41000000003", "Default Title", "MB-MUG", "12.50", 100)],
   },
 ]
@@ -361,7 +361,7 @@ export class ShopifyState {
       title: seed.title,
       handle: seed.handle ?? handleOf(seed.title),
       status: seed.status ?? "ACTIVE",
-      vendor: seed.vendor ?? "Emulates",
+      vendor: seed.vendor ?? "emulates",
     }
     this.products.insert(product.id, product)
     const variants = (seed.variants?.length ? seed.variants : [{}]).map((input) => {

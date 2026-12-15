@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Meta Marketing and Conversions APIs (Emulates subset)
+  title: Meta Marketing and Conversions APIs (emulates subset)
   version: v26.0
   x-emulates-upstream:
     repository: facebook/facebook-nodejs-business-sdk

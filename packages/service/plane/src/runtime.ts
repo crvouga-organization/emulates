@@ -271,7 +271,7 @@ const adminRoutes = (runtime: ServiceRuntime<PlaneAPI>): AdminRoutes => ({
 })
 
 /**
- * The Plane mock with Emulates’ full service contract: `/__admin/health`, `/__admin/*`,
+ * The Plane mock with emulates’ full service contract: `/__admin/health`, `/__admin/*`,
  * namespaces by header, by `/__admin/ns/<name>` path prefix, or by API key
  * (`PUT /__admin/credentials {"credentials": {"<PLANE_ACCESS_TOKEN>": "<namespace>"}}`),
  * clock control, fault presets and a request journal.

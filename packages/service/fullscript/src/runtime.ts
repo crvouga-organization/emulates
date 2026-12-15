@@ -297,7 +297,7 @@ const adminRoutes =
   })
 
 /**
- * The Fullscript mock with Emulates’ full service contract: `/__admin/health`, `/__admin/*`,
+ * The Fullscript mock with emulates’ full service contract: `/__admin/health`, `/__admin/*`,
  * namespaces by header, by `/__admin/ns/<name>` path prefix on FULLSCRIPT_API_URL, or by OAuth client
  * (for API calls), clock control, fault presets, signed webhooks and a request journal.
  */

@@ -1,4 +1,4 @@
-# Amazon Support API (Emulates subset) — operation support
+# Amazon Support API (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

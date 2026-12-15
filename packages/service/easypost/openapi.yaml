@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: EasyPost Trackers API (Emulates subset)
+  title: EasyPost Trackers API (emulates subset)
   description: |
     Stateful emulator subset of the EasyPost v2 API: create (or re-use) a tracker for a tracking
     code, retrieve it, and list trackers. Trimmed from EasyPost's published reference to what

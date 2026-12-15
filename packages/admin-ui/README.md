@@ -1,9 +1,9 @@
 # Shared admin UI
 
-React and [HeroUI](https://heroui.com/docs/react/getting-started), on Emulates’ design system
+React and [HeroUI](https://heroui.com/docs/react/getting-started), on emulates’ design system
 (`emulates/ui`), power the complete service admin shell: the shared top bar, a sidebar
 of screens (a picker on a phone), tables, forms, dialogs, the theme switch, and loading, error and
-success feedback, so it reads as the same product as every other Emulates surface. All
+success feedback, so it reads as the same product as every other emulates surface. All
 structured data uses HeroUI's Table with bounded columns, horizontal scrolling, search, sorting,
 pagination, and each row's full JSON in a details dialog.
 

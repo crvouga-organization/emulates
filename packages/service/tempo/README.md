@@ -1,6 +1,6 @@
 # emulates/tempo
 
-> **Grafana Tempo emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/tempo).
+> **Grafana Tempo emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/tempo).
 
 Stateful emulator of **Grafana Tempo** for test suites: the OTLP/HTTP trace receiver
 (`POST /v1/traces`, JSON and protobuf) and the query routes a trace reader calls (TraceQL search,
@@ -104,7 +104,7 @@ Anything else is a 400 and never a looser match:
   `{ user.id = "u" }` (the dot is missing).
 - Valid TraceQL outside the subset (`=~`, `!=`, `>`, `||`, intrinsics such as `status` or
   `duration`, `event.`/`link.`/`parent.` scopes, pipelines, spanset operators, hints) answers
-  `invalid TraceQL query: <construct> not yet supported (Emulates emulates a TraceQL subset)`.
+  `invalid TraceQL query: <construct> not yet supported (emulates emulates a TraceQL subset)`.
   The first part is the wording Tempo's validator uses for features it lacks; a real Tempo
   evaluates these queries.
 

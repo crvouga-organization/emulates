@@ -5,7 +5,7 @@ import { FIRST_TEST } from "../lib/quick-start.ts"
 
 export const GET: APIRoute = () => {
   const parts = [
-    "# Emulates",
+    "# emulates",
     "",
     `> ${DEFINITION}`,
     "",

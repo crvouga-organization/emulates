@@ -5,7 +5,7 @@ import { createJournal } from "./src/journal.js"
 import { createMetrics } from "./src/metrics.js"
 import { EMULATES_HEADER } from "./src/runtime.js"
 
-test("admin clock rejects a non-object body with the Emulates error", async () => {
+test("admin clock rejects a non-object body with the emulates error", async () => {
   expect(NAMESPACE_HEADER).toBe("x-emulates-namespace")
   expect(ADMIN_KEY_HEADER).toBe("x-emulates-admin-key")
   expect(EMULATES_HEADER).toBe("x-emulates")

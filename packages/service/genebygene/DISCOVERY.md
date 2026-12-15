@@ -54,10 +54,10 @@ consumer-side workaround.
 - Parity tier: **cold** (the repository controls when live checks run).
 - Oracle: **Live vendor API or sandbox**.
 - Repository command: `bun run parity:service -- genebygene`.
-- Evidence model: Run from an Emulates checkout; credentials come only from .env.local or GitHub Actions secrets. Missing credentials exit 2.
+- Evidence model: Run from an emulates checkout; credentials come only from .env.local or GitHub Actions secrets. Missing credentials exit 2.
 
 The npm package contains evidence summaries and the exact contract, not credentials or the
-repository-only parity harness. Self-parity/property and acceptance tests run in the Emulates
+repository-only parity harness. Self-parity/property and acceptance tests run in the emulates
 repository; live parity is an additional oracle check, not a substitute for the packaged matrix.
 
 ## Runtime introspection

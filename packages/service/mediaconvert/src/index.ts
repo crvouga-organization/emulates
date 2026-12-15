@@ -197,7 +197,7 @@ export class MediaConvertAPI {
       ...(status === "ERROR"
         ? {
             errorCode: options.errorCode ?? 1040,
-            errorMessage: options.errorMessage ?? "Emulates injected transcoding failure",
+            errorMessage: options.errorMessage ?? "emulates injected transcoding failure",
           }
         : {}),
     }

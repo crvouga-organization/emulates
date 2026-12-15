@@ -1,6 +1,6 @@
 # emulates/opensearch
 
-> **Amazon OpenSearch Service emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/opensearch).
+> **Amazon OpenSearch Service emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/opensearch).
 
 Transport scaffold for Amazon OpenSearch Service. ESM; Node 22+ or Bun 1.2+.
 

@@ -153,7 +153,7 @@ const adminRoutes = (runtime: ServiceRuntime<PolarAPI>): AdminRoutes => ({
 })
 
 /**
- * The Polar AccessLink mock with Emulates’ full service contract: `/__admin/health`,
+ * The Polar AccessLink mock with emulates’ full service contract: `/__admin/health`,
  * `/__admin/*`, namespaces by header, by `/__admin/ns/<name>` path prefix or by bearer token,
  * clock control (the 30-day exercise window follows it), fault presets and a request journal.
  */

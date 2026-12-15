@@ -76,7 +76,7 @@ const biomarkerLines = (
       timestamp: collected,
       reference_range: null,
       interpretation: flags.interpretation,
-      performing_laboratory: "Emulates Central Lab",
+      performing_laboratory: "emulates Central Lab",
       source_sample_id: order.sample_id,
       notes: null,
       string_value: null,

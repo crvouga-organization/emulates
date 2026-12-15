@@ -2,7 +2,7 @@
 
 > **Internal package — not published to npm.** The emulates distribution bundles the helpers it needs. It is documented here for contributors to this repo.
 
-Types, readers and validation for Emulates’ `x-emulates-*` OpenAPI extensions — the annotations that tell the parity runner which values are resource ids, which are nondeterministic, which operations are safe to call, and so on. Use it when you author a provider spec for [`@crvouga/emulates-parity`](https://github.com/crvouga-organization/emulates/tree/main/packages/parity/runner) and want to lint it, or when building your own tooling on top of the annotations; the parity runner already reads them for you.
+Types, readers and validation for emulates’ `x-emulates-*` OpenAPI extensions — the annotations that tell the parity runner which values are resource ids, which are nondeterministic, which operations are safe to call, and so on. Use it when you author a provider spec for [`@crvouga/emulates-parity`](https://github.com/crvouga-organization/emulates/tree/main/packages/parity/runner) and want to lint it, or when building your own tooling on top of the annotations; the parity runner already reads them for you.
 
 ## Install
 

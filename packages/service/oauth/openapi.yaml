@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Emulates OAuth & Social Login",
+    "title": "emulates OAuth & Social Login",
     "version": "1.0.0"
   },
   "paths": {

@@ -1,4 +1,4 @@
-# EMQX REST API v5 (Emulates subset) — operation support
+# EMQX REST API v5 (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

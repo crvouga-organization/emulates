@@ -38,7 +38,7 @@ export type Demo = {
 
 /**
  * Wires a fresh instance of the whole app together: builds every adapter
- * (each one backed by an in-process Emulates mock), builds the `Db` and
+ * (each one backed by an in-process emulates mock), builds the `Db` and
  * seeds the catalog through it, and constructs the Hono app from nothing
  * but ports. This is the ONLY place that imports from both `app/` and
  * `adapters/` — see `server.ts` and `browser.ts` for the two ways it gets

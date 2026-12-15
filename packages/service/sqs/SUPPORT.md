@@ -1,4 +1,4 @@
-# Amazon SQS (Emulates subset) — operation support
+# Amazon SQS (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

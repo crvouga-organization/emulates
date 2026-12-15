@@ -1,8 +1,8 @@
 # emulates/notifications
 
-> Local emulators. Real API contracts. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on, written in isomorphic TypeScript.
+> Local emulators. Real API contracts. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on, written in isomorphic TypeScript.
 
-A notification test harness for an Emulates fleet. It reads the same emulators your application
+A notification test harness for an emulates fleet. It reads the same emulators your application
 sends through and shows every SMS, WhatsApp message, email, push and chat message the way the
 recipient would see it: a phone's Messages app, a phone lock screen (iOS) or notification shade
 (Android), a webmail inbox, and a team chat window.
@@ -91,7 +91,7 @@ the tab); a harness you serve yourself takes `admin: adminGateway()` from `./ser
 
 ## The UI
 
-`/` shows four devices side by side, in the same Emulates UI as the admin
+`/` shows four devices side by side, in the same emulates UI as the admin
 (React and HeroUI, light or dark): a header with the **Live** status and the **Devices** and
 **Timeline** switch, then the filter, the **Namespace** select, **Follow new**, **Sound** and a
 status chip per emulator. Each device has a recipient picker (phone number, push token,
@@ -228,7 +228,7 @@ ui.destroy()
 ```
 
 The UI is React and HeroUI inside, prebuilt into this package, so your app needs neither. It adds
-Emulates’ stylesheet (`emulates/ui/styles`) and the device skins (`STYLES`, scoped to
+emulates’ stylesheet (`emulates/ui/styles`) and the device skins (`STYLES`, scoped to
 `.mb-notifications`) once to the document, or to the shadow root that holds `panel`; pass
 `injectStyles: false` to serve them yourself. Options: `harness`, or `fetch` and `baseUrl` for a harness on
 another origin; `channels` (which devices to show); `layout` (`auto`, `tabs` or `grid`) and `tabs` (show the
@@ -237,7 +237,7 @@ channel tabs); `chrome` (show the header and filters); `scale` (draw the devices
 links on the page. The [lab ordering example](https://github.com/crvouga-organization/emulates/tree/main/packages/examples/medical-testing)
 mounts it as its Notifications tab.
 
-`mountDashboard` puts the Emulates shell and tabs over that UI and an emulators panel you draw:
+`mountDashboard` puts the emulates shell and tabs over that UI and an emulators panel you draw:
 
 ```ts
 import { createNotificationHarness } from "emulates/notifications"
@@ -360,7 +360,7 @@ forwards to Mailosaur (`--forward-to-inbox`), the Mailosaur copy is hidden so th
 | `CHANNELS` | value | Every channel, in device order: `sms`, `push`, `email`, `chat`. |
 | `TEST_IDS`, `selectors` | values | Every `data-testid` the UI renders, and CSS selector builders for browser tests. Also exported from `./ui`. |
 | `mountNotifications` (`./ui`) | function | `(element, {harness, …})` → `{ready, show, setNamespace, setSound, render, destroy}`. Mounts the UI on an element. |
-| `mountDashboard` (`./ui`) | function | `(element, {emulators, notifications, tabs, …})` → `{show, active, tabs, aside, notifications, destroy}`. The Emulates shell and tabs over an emulators panel and the notifications UI. Also `DASHBOARD_STYLES` and `DASHBOARD_ROOT_CLASS`. |
+| `mountDashboard` (`./ui`) | function | `(element, {emulators, notifications, tabs, …})` → `{show, active, tabs, aside, notifications, destroy}`. The emulates shell and tabs over an emulators panel and the notifications UI. Also `DASHBOARD_STYLES` and `DASHBOARD_ROOT_CLASS`. |
 | `createApp`, `STYLES`, `ROOT_CLASS` (`./ui`) | browser | The UI without the style injection and embedded defaults, the device skins' scoped stylesheet (pair it with `EMULATES_CSS`), and its root class. |
 | `createServer`, `manifestFile`, `DEFAULT_PORT` (`./server`) | Node | Serve the harness over `node:http`; `manifestFile(path)` re-reads a fleet ready file. Port 8790. |
 | `adminGateway` (`./server`) | Node | The harness's `admin` option: fronts every emulator's admin API and admin UI under `/admin/`. `createServer` passes it by default. |

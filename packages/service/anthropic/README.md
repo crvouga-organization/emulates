@@ -1,6 +1,6 @@
 # emulates/anthropic
 
-> **Anthropic emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/anthropic).
+> **Anthropic emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/anthropic).
 
 Messages tool streams and scripted rate limits. This WIP follows the [vendor documentation](https://platform.claude.com/docs/en/build-with-claude/streaming) and synthetic consumer examples.
 Script timing, faults and response details are a **best guess, not oracle-verified**.

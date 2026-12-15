@@ -25,7 +25,7 @@ export const version = () => ({
   KernelVersion: "emulates-simulated",
   BuildTime: "2025-11-14T00:00:00.000000000+00:00",
   Experimental: false,
-  Platform: { Name: "Emulates simulated Docker Engine" },
+  Platform: { Name: "emulates simulated Docker Engine" },
   Components: [
     { Name: "Engine", Version: "29.1.0", Details: { ApiVersion: "1.52", MinAPIVersion: "1.44" } },
   ],
@@ -44,7 +44,7 @@ export const info = (state: DockerState, now: () => number) => {
     Driver: "overlay2",
     OSType: "linux",
     Architecture: "x86_64",
-    OperatingSystem: "Emulates simulation (no host attestation)",
+    OperatingSystem: "emulates simulation (no host attestation)",
     KernelVersion: "emulates-simulated",
     DockerRootDir: state.daemon().rootless
       ? "/home/synthetic/.local/share/docker"
@@ -108,7 +108,7 @@ const nameMatcher = (value: string) => {
   )
     throw new DockerInputError(
       501,
-      "Emulates: name regex outside supported literal/anchor/single .* subset",
+      "emulates: name regex outside supported literal/anchor/single .* subset",
     )
   try {
     return new RegExp(value)
@@ -169,7 +169,7 @@ export const list = (state: DockerState, url: URL, now: () => number) => {
   const filters: Record<string, string[]> = {}
   for (const [key, value] of Object.entries(parsed)) {
     if (!["id", "name", "status", "label", "exited"].includes(key))
-      throw new DockerInputError(501, `Emulates: unsupported filter ${key}`)
+      throw new DockerInputError(501, `emulates: unsupported filter ${key}`)
     // Engine accepts both current boolean sets and legacy string arrays.
     const values =
       value === null

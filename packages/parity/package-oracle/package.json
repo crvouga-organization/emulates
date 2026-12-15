@@ -4,7 +4,7 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "Pinned package oracles compare public provider APIs, independently of Emulates runtime implementations.",
+  "description": "Pinned package oracles compare public provider APIs, independently of emulates runtime implementations.",
   "emulates": {
     "runtime": "node",
     "layer": "parity"

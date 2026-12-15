@@ -1,6 +1,6 @@
 # emulates/aws-iot
 
-> **AWS IoT Core emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/aws-iot).
+> **AWS IoT Core emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/aws-iot).
 
 Stateful emulator of the **AWS IoT Core data plane** for test suites and local development:
 IoTDataPlane `Publish` over HTTP with Signature Version 4 verification, and the MQTT 5 message
@@ -113,7 +113,7 @@ mapping itself; the emulator, like AWS, never sees the first form.
 | errors | `{"message": "…", "traceId": "…"}` with `x-amzn-ErrorType`. `400 InvalidRequestException` for a topic that is empty, has wildcards, exceeds 256 bytes or 7 slashes, or starts with `$`; a `qos` other than 0 or 1; a bad `retain`, `messageExpiry` or MQTT 5 header; a malformed percent escape; a payload over 128 KB. `401 UnauthorizedException` when the signing identity's policy does not allow `iot:Publish` on the topic. `403` (`Forbidden`) when the request is unsigned or its signature does not verify. `405 MethodNotAllowedException` for any other verb or path. An `x-emulates-reason` header says which check failed. |
 
 **SigV4.** With `credentials` empty, any request carrying a well-formed
-`Authorization: AWS4-HMAC-SHA256 …` header is accepted unverified (as Emulates’ other AWS
+`Authorization: AWS4-HMAC-SHA256 …` header is accepted unverified (as emulates’ other AWS
 emulators do), and an unsigned request is still refused. With credentials configured the
 signature must verify: service `iotdata`, the configured region, `host` and `x-amz-date` signed,
 the path encoded a second time in the canonical request (as every service but S3), the payload

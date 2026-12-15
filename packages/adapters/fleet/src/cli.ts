@@ -89,7 +89,7 @@ async function main() {
   return runCli(
     {
       bin: "emulates-fleet",
-      description: "Run and manage installed Emulates emulators",
+      description: "Run and manage installed emulates emulators",
       commands: {
         ...fleetCommands(load),
         catalog: {

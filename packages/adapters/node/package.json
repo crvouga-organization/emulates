@@ -2,7 +2,7 @@
   "name": "@crvouga/emulates-adapter-node",
   "version": "0.0.0-development",
   "private": true,
-  "description": "Serve any Emulates FetchAPI over node:http.",
+  "description": "Serve any emulates FetchAPI over node:http.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,

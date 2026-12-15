@@ -1,5 +1,5 @@
 /**
- * The visitor's theme choice, outside React: the docs site and every Emulates surface keep it
+ * The visitor's theme choice, outside React: the docs site and every emulates surface keep it
  * under one localStorage key, so it holds across the pages of an origin.
  */
 export const THEME_STORAGE_KEY = "mb:theme"

@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Hermes Agent peer runs (Emulates)
+  title: Hermes Agent peer runs (emulates)
   version: "2026.8.31"
   description: Pinned public peer-run submission and polling with explicit synthetic
     observations. No agent or inference executes.

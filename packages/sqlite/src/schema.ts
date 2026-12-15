@@ -2,7 +2,7 @@ import type { SqliteClient } from "./client.js"
 import { type Migration, migrate } from "./migrate.js"
 
 /**
- * Core Emulates service schema: namespaced JSON records and counters.
+ * Core emulates service schema: namespaced JSON records and counters.
  *
  * Applied on every service boot via {@link migrateCore}.
  */

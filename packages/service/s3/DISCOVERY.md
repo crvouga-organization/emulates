@@ -57,7 +57,7 @@ consumer-side workaround.
 - Evidence model: bun test replays every recorded MinIO transcript against the emulator offline; the live run needs a MinIO you start (packages/service/s3/oracle/README.md) and exits 2 when it is unreachable.
 
 The npm package contains evidence summaries and the exact contract, not credentials or the
-repository-only parity harness. Self-parity/property and acceptance tests run in the Emulates
+repository-only parity harness. Self-parity/property and acceptance tests run in the emulates
 repository; live parity is an additional oracle check, not a substitute for the packaged matrix.
 
 ## Runtime introspection

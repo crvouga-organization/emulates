@@ -232,7 +232,7 @@ const adminRoutes = (runtime: ServiceRuntime<MedplumAPI>): AdminRoutes => ({
 })
 
 /**
- * The Medplum mock with Emulates’ full service contract: unauthenticated `/__admin/health`, the
+ * The Medplum mock with emulates’ full service contract: unauthenticated `/__admin/health`, the
  * `/__admin/*` control plane (reset, snapshot/restore, clock, faults, journal, metrics, plus
  * `/__admin/medplum/*` for clients, users, tokens and seed resources), and per-request
  * namespaces — by `x-emulates-namespace`, by `/__admin/ns/<name>/` base URL prefix, or by client:

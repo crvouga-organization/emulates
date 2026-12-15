@@ -282,7 +282,7 @@ const adminRoutes = (runtime: ServiceRuntime<GoogleMapsAPI>): AdminRoutes => ({
 })
 
 /**
- * The Google Maps mock with Emulates’ full service contract: `/__admin/health`, `/__admin/*`,
+ * The Google Maps mock with emulates’ full service contract: `/__admin/health`, `/__admin/*`,
  * namespaces by header, by `/__admin/ns/<name>` path prefix, or by API key
  * (`PUT /__admin/credentials {"credentials": {"<PLACES_KEY>": "<namespace>"}}`), clock control,
  * fault presets and a request journal. Google Maps sends no webhooks.

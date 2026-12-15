@@ -10,7 +10,7 @@ info:
     an instant.
 servers:
 - url: http://127.0.0.1:8931
-  description: Standalone Emulates emulator
+  description: Standalone emulates emulator
 security:
 - ApiKey: []
 paths:

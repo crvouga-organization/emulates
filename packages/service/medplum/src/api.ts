@@ -469,7 +469,7 @@ export class MedplumAPI implements FetchAPI {
     const project = await system.updateResource<Project>({
       resourceType: "Project",
       id: defaults?.id ?? DEFAULT_PROJECT_ID,
-      name: defaults?.name ?? "Emulates",
+      name: defaults?.name ?? "emulates",
       strictMode: true,
       ...(defaults?.features ? { features: defaults.features } : {}),
     })
@@ -477,7 +477,7 @@ export class MedplumAPI implements FetchAPI {
       meta: { project: project.id },
       resourceType: "ClientApplication",
       id: defaults?.clientId ?? DEFAULT_CLIENT_ID,
-      name: "Emulates Client",
+      name: "emulates Client",
       secret: defaults?.clientSecret ?? DEFAULT_CLIENT_SECRET,
     })
     await system.createResource<ProjectMembership>({

@@ -1,6 +1,6 @@
 # Admin controls: reset, snapshots, clock and faults
 
-Admin controls are the test controls every Emulates HTTP emulator answers: isolate state by key, reset it, snapshot and restore it, and move the clock. They also inject faults, latency and timeouts, and replay all of it from a seed. They are the same on every emulator, and the same whether you set them at boot, call the admin API, or send a request header.
+Admin controls are the test controls every emulates HTTP emulator answers: isolate state by key, reset it, snapshot and restore it, and move the clock. They also inject faults, latency and timeouts, and replay all of it from a seed. They are the same on every emulator, and the same whether you set them at boot, call the admin API, or send a request header.
 
 <!-- search: admin controls control plane __admin snapshot restore reset clock time travel faults latency timeout namespace isolation seed deterministic headers -->
 

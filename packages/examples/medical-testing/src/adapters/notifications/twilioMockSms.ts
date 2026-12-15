@@ -17,7 +17,7 @@ const MESSAGES_URL = `https://api.twilio.com/2010-04-01/Accounts/${ACCOUNT_SID}/
 const VERIFY_URL = `https://verify.twilio.com/v2/Services/${VERIFY_SERVICE_SID}`
 
 /**
- * Texts through Emulates’ in-process Twilio emulator with the same calls
+ * Texts through emulates’ in-process Twilio emulator with the same calls
  * a production integration makes, form-encoded with HTTP Basic auth. The
  * emulator routes by the request's host, so the URLs are the real ones:
  *

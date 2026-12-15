@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: AHA (Advanced Health Academy) partner API (Emulates subset)
+  title: AHA (Advanced Health Academy) partner API (emulates subset)
   description: |
     Stateful emulator of the AHA at-home phlebotomy partner API: create-or-update order and cancel.
     The vendor has no pull API; order state reaches the partner only as inbound webhooks, which

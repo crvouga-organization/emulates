@@ -143,7 +143,7 @@ export function ServiceHeader({
       <Card className="max-w-3xl" aria-label={`About ${s.brand.vendor}`}>
         <Card.Content className="flex flex-col gap-2 text-sm">
           <p className="text-muted">
-            <strong className="font-semibold text-foreground">Emulates {s.brand.vendor}.</strong>
+            <strong className="font-semibold text-foreground">emulates {s.brand.vendor}.</strong>
             {s.brand.description ? ` ${s.brand.description}` : ""}
           </p>
           <div className="flex flex-wrap gap-x-4 gap-y-1">

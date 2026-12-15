@@ -10,7 +10,7 @@ import { renderPage } from "@crvouga/emulates-ui/react/server"
 import { EMULATES_CSS } from "@crvouga/emulates-ui/styles"
 
 const PRODUCT = "Stripe"
-const NOTICE = "A Emulates emulator: no real account is used."
+const NOTICE = "A emulates emulator: no real account is used."
 
 /** A hosted-page link whose session the emulator does not know, and why. */
 export function notFoundPage(message: string): string {

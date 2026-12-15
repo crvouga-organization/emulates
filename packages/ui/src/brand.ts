@@ -1,10 +1,10 @@
 /**
- * Emulates’ identity as every UI shows it. The docs site's `IDENTITY`
+ * emulates’ identity as every UI shows it. The docs site's `IDENTITY`
  * (sites/docs/src/lib/content.ts) is the source of the copy; this package cannot import a private
  * site, so the few values a UI draws are repeated here and kept equal by brand.test.ts.
  */
 export const EMULATES = {
-  name: "Emulates",
+  name: "emulates",
   /** The project mark: the puzzle piece emoji, drawn natively (no image to load). */
   icon: "🧩",
   tagline: "Local emulators. Real API contracts.",

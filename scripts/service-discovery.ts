@@ -184,7 +184,7 @@ function oracleFor(name: string): Discovery["oracle"] {
   return {
     kind: "Live vendor API or sandbox",
     command: `bun run parity:service -- ${name}`,
-    note: "Run from an Emulates checkout; credentials come only from .env.local or GitHub Actions secrets. Missing credentials exit 2.",
+    note: "Run from an emulates checkout; credentials come only from .env.local or GitHub Actions secrets. Missing credentials exit 2.",
   }
 }
 
@@ -328,7 +328,7 @@ ${tier ? `- Parity tier: **${tier}** (the repository controls when live checks r
 - Evidence model: ${discovery.oracle.note}
 
 The npm package contains evidence summaries and the exact contract, not credentials or the
-repository-only parity harness. Self-parity/property and acceptance tests run in the Emulates
+repository-only parity harness. Self-parity/property and acceptance tests run in the emulates
 repository; live parity is an additional oracle check, not a substitute for the packaged matrix.
 
 ## Runtime introspection

@@ -1,6 +1,6 @@
-# Why Emulates: local emulators of third-party APIs
+# Why emulates: local emulators of third-party APIs
 
-Emulates is a catalog of high-fidelity emulators for public third-party APIs and databases.
+emulates is a catalog of high-fidelity emulators for public third-party APIs and databases.
 Each entry documents the vendor operations it supports and how to run them with your client.
 The project focuses on expanding that coverage and matching vendor behavior, including state
 changes, errors, and webhooks.
@@ -34,7 +34,7 @@ limits, and repeated webhook deliveries using the service's documented controls.
 
 ## Verification against contracts and oracles
 
-Emulates verifies the supported behavior with
+emulates verifies the supported behavior with
 property-based tests driven by each contract (details in [TESTING.md](TESTING.md)):
 
 1. **Self-parity, in CI.** Random stateful walks generated from the OpenAPI spec run against two
@@ -78,6 +78,6 @@ README as markdown at `/services/<name>.md`, all of them in `/llms-full.txt`, an
 ## When not to use it
 
 - For a final check against the real vendor before a release. Run a small live suite for that.
-  Emulates’ own live parity exists for the same reason.
+  emulates’ own live parity exists for the same reason.
 - For vendor behavior an emulator does not model yet. Each package's README and `SUPPORT.md` say what
   is deliberately not modelled.

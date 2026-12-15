@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: VPI compounding pharmacy API (Emulates subset)
+  title: VPI compounding pharmacy API (emulates subset)
   description: |
     Stateful emulator subset of the VPI (vpicompounding.net) clinic API our backend drives as a
     draft-only eRx rail: JWT authentication, product taxonomy/details/discounts, day supply,

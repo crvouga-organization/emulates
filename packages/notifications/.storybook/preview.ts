@@ -2,7 +2,7 @@ import { EMULATES_CSS } from "@crvouga/emulates-ui/styles"
 import type { Preview } from "@storybook/html-vite"
 import { STYLES } from "../src/ui/skins.js"
 
-// What the harness page carries: Emulates’ stylesheet and the device skins.
+// What the harness page carries: emulates’ stylesheet and the device skins.
 const style = document.createElement("style")
 style.textContent = EMULATES_CSS + STYLES
 document.head.append(style)
@@ -15,7 +15,7 @@ const preview: Preview = {
   },
   globalTypes: {
     theme: {
-      description: "Light or dark, as Emulates’ theme switch sets it",
+      description: "Light or dark, as emulates’ theme switch sets it",
       toolbar: {
         title: "Theme",
         icon: "mirror",

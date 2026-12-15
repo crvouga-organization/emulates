@@ -1,4 +1,4 @@
-/*! Adapted from vercel-labs/emulate (Apache-2.0), modified to exercise Emulates native services. See LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
+/*! Adapted from vercel-labs/emulate (Apache-2.0), modified to exercise emulates native services. See LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
 import twilio from "twilio";
 import { beforeEach, describe, expect, it } from "vitest";
 import { DEFAULT_ACCOUNT_SID, DEFAULT_AUTH_TOKEN, DEFAULT_PHONE_NUMBER, DEFAULT_VERIFY_SERVICE_SID } from "../../../../http/provider/src/vendor/twilio/index.js";

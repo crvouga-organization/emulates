@@ -1,6 +1,6 @@
 # emulates/adapter-browser
 
-> Local emulators. Real API contracts. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on, written in isomorphic TypeScript.
+> Local emulators. Real API contracts. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on, written in isomorphic TypeScript.
 
 Run server-oriented JavaScript in static, browser-local system previews. This adapter supplies a
 shared virtual filesystem and network plus a bundler configuration for Node standard-library

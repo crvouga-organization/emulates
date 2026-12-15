@@ -1,4 +1,4 @@
-# Emulates OAuth & Social Login — operation support
+# emulates OAuth & Social Login — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

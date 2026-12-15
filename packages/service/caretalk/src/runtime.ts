@@ -184,7 +184,7 @@ const adminRoutes = (runtime: ServiceRuntime<CareTalkAPI>): AdminRoutes => ({
 })
 
 /**
- * The CareTalk mock with Emulates’ full service contract: `/__admin/health`, `/__admin/*`,
+ * The CareTalk mock with emulates’ full service contract: `/__admin/health`, `/__admin/*`,
  * namespaces by header, by `/__admin/ns/<name>` path prefix, or by credential (the API user a token
  * was issued to, or a static API key), clock control, fault presets and a request journal.
  */

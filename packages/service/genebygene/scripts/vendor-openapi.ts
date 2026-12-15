@@ -348,7 +348,7 @@ const volatile = (kind: string) => ({ "x-emulates-volatile": { kind } })
 
 props(".ProductDto").preassembly = { type: "boolean" }
 
-// Emulates's schema walker does not follow cycles: break the two recursive schemas one
+// emulates's schema walker does not follow cycles: break the two recursive schemas one
 // level down with leaf copies (the live API nests exactly one level: component products carry
 // `components: []`, and a kit-order-line's `orderLines` carry no further `orderLines`).
 schemas[".ProductDto.Leaf"] = structuredClone(schemaNamed(".ProductDto"))
@@ -522,7 +522,7 @@ props("CreateOrder_Shipment").courierServiceCode = {
 // (the production split), zone 8, and the structural refusals.
 const corpusAddress = (row: (typeof ADDRESS_CORPUS)[number], isCommercial = false) => ({
   isCommercial,
-  recipientName: "Emulates Test",
+  recipientName: "emulates Test",
   addressLine1: row.addressLine1,
   addressLine2: null,
   city: row.city,
@@ -713,7 +713,7 @@ paths["/connect/token"] = {
 }
 paths["/__admin/blobs/{key}"] = {
   get: {
-    tags: ["Emulates"],
+    tags: ["emulates"],
     summary:
       "Result bytes behind a presignedUrl (the mock's stand-in for the S3 presigned GET; not a GxG endpoint)",
     operationId: "GetResultBlob",
@@ -754,10 +754,10 @@ paths["/__admin/blobs/{key}"] = {
 Object.assign(paths["/__admin/blobs/{key}"], { "x-emulates-internal": true })
 
 const info = spec.info as Json
-info.title = "Nucleus API v2.0 (Gene by Gene), vendored for Emulates"
+info.title = "Nucleus API v2.0 (Gene by Gene), vendored for emulates"
 info.description = [
   "Gene by Gene's Nucleus API v2, vendored from https://demo-api.genebygene.com/swagger/v2/swagger.json",
-  "by `scripts/vendor-openapi.ts`, with operationIds, Emulates annotations, the fields the live",
+  "by `scripts/vendor-openapi.ts`, with operationIds, emulates annotations, the fields the live",
   "API returns but Swagger omits, the auth host's `/connect/token`, and the mock's `/__admin/blobs/{key}`.",
 ].join("\n")
 info["x-emulates-upstream"] = {

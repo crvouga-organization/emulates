@@ -29,5 +29,5 @@ export const serveTarget: ServeTarget = {
       ...(common.adminControls !== undefined ? { adminControls: common.adminControls } : {}),
       ...(common.onLog ? { onLog: common.onLog } : {}),
     }),
-  banner: () => ["Native Emulates namespaces and /__admin controls"],
+  banner: () => ["Native emulates namespaces and /__admin controls"],
 }

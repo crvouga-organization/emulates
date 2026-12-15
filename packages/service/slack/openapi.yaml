@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Slack incoming webhooks and Web API (Emulates subset)",
+    "title": "Slack incoming webhooks and Web API (emulates subset)",
     "description": "Stateful emulator subset of Slack: incoming webhooks (`POST /services/T/B/X`) and the Web API\nmethods our apps call. Every message lands in an outbox a suite can assert on. Hand-authored\nfrom Slack's documented wire shapes and the consumers (backend `postSlackWebhook`, EMR\n`slack-web-api.ts`, request-intake `SlackClient`, release-conductor).\n",
     "version": "1",
     "x-emulates-upstream": {

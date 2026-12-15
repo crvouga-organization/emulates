@@ -145,7 +145,7 @@ const adminRoutes = (runtime: ServiceRuntime<WholescriptsAPI>): AdminRoutes => (
 })
 
 /**
- * The Wholescripts mock with Emulates’ full service contract: `/__admin/health`, `/__admin/*`,
+ * The Wholescripts mock with emulates’ full service contract: `/__admin/health`, `/__admin/*`,
  * namespaces by header, by `/__admin/ns/<name>` path prefix, or by Basic username
  * (`PUT /__admin/credentials {"credentials": {"<WHOLESCRIPTS_USERNAME>": "<namespace>"}}`),
  * clock control, fault presets and a request journal. Wholescripts sends no webhooks.

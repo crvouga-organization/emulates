@@ -13,7 +13,7 @@ import { Alert, Button, buttonVariants, Input, Label, TextField } from "@heroui/
 import type { ReactNode } from "react"
 
 const PRODUCT = "Flex"
-const NOTICE = "A Emulates emulator: no real account is used."
+const NOTICE = "A emulates emulator: no real account is used."
 
 const document = (title: string, element: ReactNode): string =>
   renderPage(element, {

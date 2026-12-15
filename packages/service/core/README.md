@@ -2,10 +2,10 @@
 
 > **Internal package — not published to npm.** The emulates distribution bundles the helpers it needs. It is documented here for contributors to this repo.
 
-The generic runtime behind every Emulates provider emulator: turns an OpenAPI document plus one handler
+The generic runtime behind every emulates provider emulator: turns an OpenAPI document plus one handler
 per `operationId` into a Fetch-native `FetchAPI` (Hono routing), with SQLite-backed collections,
 deterministic ids, bracket-decoded queries/bodies and schema-driven form parsing. Use it to build a
-emulator for an API Emulates does not ship. To emulator Stripe, Junction, etc., install that provider
+emulator for an API emulates does not ship. To emulator Stripe, Junction, etc., install that provider
 package (e.g. `emulates/stripe`) instead.
 
 ## Install

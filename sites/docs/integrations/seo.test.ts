@@ -35,6 +35,8 @@ const pages = [...new Glob("**/*.html").scanSync(client)]
     ].map((m) => m[1] as string)
     return {
       path,
+      brandNames:
+        html.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, "").match(/\bemulates\b/gi) ?? [],
       title: decode(/<title>([^<]*)<\/title>/.exec(html)?.[1] ?? ""),
       description: decode(/<meta name="description" content="([^"]*)"/.exec(html)?.[1] ?? ""),
       canonical: /<link rel="canonical" href="([^"]+)"/.exec(html)?.[1],
@@ -69,6 +71,15 @@ describe("sitemap and robots", () => {
 })
 
 describe("titles, descriptions and headings", () => {
+  test("the brand stays lowercase in rendered pages and service contracts", () => {
+    for (const page of pages) {
+      expect(
+        page.brandNames.filter((name) => name !== "emulates"),
+        page.path,
+      ).toEqual([])
+    }
+  })
+
   test("indexable pages have unique titles", () => {
     const seen = new Map<string, string[]>()
     for (const p of indexable) seen.set(p.title, [...(seen.get(p.title) ?? []), p.path])
@@ -103,7 +114,7 @@ describe("titles, descriptions and headings", () => {
     for (const p of services) {
       const name = p.h1[0]?.replace(/ emulator$/, "")
       expect(p.h1[0]).toEndWith(" emulator")
-      expect(p.title).toBe(`${name} emulator for TypeScript tests · Emulates`)
+      expect(p.title).toBe(`${name} emulator for TypeScript tests · emulates`)
       expect(p.description.startsWith(`${name} emulator`)).toBe(true)
       expect(p.description).toContain("Node, Bun, browsers and Workers")
     }

@@ -33,7 +33,7 @@ const manifests = (): Array<{ path: string; manifest: Manifest }> => {
   return out
 }
 
-test("workspace packages use Emulates names, bins, and repository URLs", () => {
+test("workspace packages use emulates names, bins, and repository URLs", () => {
   const packages = manifests()
   const rootManifest = packages.find((pkg) => pkg.path === join(root, "package.json"))
   expect(rootManifest?.manifest.name).toBe("emulates-monorepo")
@@ -84,7 +84,7 @@ test("workspace packages use Emulates names, bins, and repository URLs", () => {
 
 const source = (path: string) => readFileSync(join(root, path), "utf8")
 
-test("shipped headers, admin errors, config, env, and docker names are Emulates", () => {
+test("shipped headers, admin errors, config, env, and docker names are emulates", () => {
   // Every control header is named once, in CONTROL_HEADERS; the constants point at it.
   const headers = source("packages/service/core/src/controls.ts")
   expect(headers).toContain('namespace: "x-emulates-namespace"')

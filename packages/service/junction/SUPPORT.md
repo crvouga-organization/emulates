@@ -1,4 +1,4 @@
-# Junction API (Emulates subset) — operation support
+# Junction API (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

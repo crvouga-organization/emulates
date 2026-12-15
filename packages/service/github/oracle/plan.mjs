@@ -39,7 +39,7 @@ export function preparePlan({ repository, runId, apiVersion, comparedOperations 
     origin: "https://api.github.com",
     branches: { base: `${prefix}/base`, head: `${prefix}/head` },
     file: `${prefix}.txt`,
-    title: `Emulates oracle ${runId}`,
+    title: `emulates oracle ${runId}`,
     fixtureOperations: ["git/get-commit", "git/create-tree", "git/create-commit"],
     cleanupOperations: [
       "pulls/update:close-owned-pr",

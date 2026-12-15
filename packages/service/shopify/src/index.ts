@@ -177,14 +177,14 @@ export class ShopifyAPI implements FetchAPI {
       return oauthError(
         400,
         "unsupported_grant_type",
-        "The Emulates emulator supports only grant_type=client_credentials on this endpoint",
+        "The emulates emulator supports only grant_type=client_credentials on this endpoint",
       )
     }
     if (body.client_assertion !== undefined || body.client_assertion_type !== undefined) {
       return oauthError(
         400,
         "invalid_request",
-        "The Emulates emulator does not support client assertion authentication; send client_secret",
+        "The emulates emulator does not support client assertion authentication; send client_secret",
       )
     }
     const settings = this.state.current()

@@ -1,6 +1,6 @@
 # emulates/sqs
 
-> **Amazon SQS emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/sqs).
+> **Amazon SQS emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/sqs).
 
 Stateful Amazon SQS emulator for AWS SDK v3 (AWS JSON) and for older SDKs and clients that speak the AWS query protocol. It models standard and FIFO queues, message attributes, visibility and receipt handles, batches, deduplication, purge locking, and dead-letter redrive without contacting AWS.
 
@@ -114,7 +114,7 @@ Operations outside the surface listed above (queue permissions and message move 
 
 - `SqsAPI`, `SqsAPIOptions`, `SqsSeedQueue`: AWS JSON and AWS query handler and fixtures.
 - `SqsMessage`, `SqsMessageAttribute`, `SqsQueue`: state types.
-- `createRuntime`, `SqsRuntime`, `SqsRuntimeOptions`: full Emulates runtime.
+- `createRuntime`, `SqsRuntime`, `SqsRuntimeOptions`: full emulates runtime.
 - `SQS_NAMESPACE`, `SQS_PRESETS`, `accessKeyCredential`: constants and controls.
 - `document`, `operationIds`, `supportedOperationIds`: generated OpenAPI metadata.
 - `createServer`, `SqsServerOptions`, `DEFAULT_PORT`, `serveTarget` from `./server`: Node HTTP adapter and CLI integration.

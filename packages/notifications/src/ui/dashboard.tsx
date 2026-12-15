@@ -1,5 +1,5 @@
 /**
- * The dashboard: the shared Emulates shell (`AppShell`) with HeroUI tabs over the emulators'
+ * The dashboard: the shared emulates shell (`AppShell`) with HeroUI tabs over the emulators'
  * admin UI, the notifications UI and an embedder's own tabs. The harness page is this, and so is
  * `mountDashboard`. The tab logic lives in `dashboard-model.ts`.
  */

@@ -102,7 +102,7 @@ const instant = (value: unknown, field: string, fallback: string): string => {
 }
 
 const DEFAULT_PATIENT_DETAILS = {
-  first_name: "Emulates",
+  first_name: "emulates",
   last_name: "Fixture",
   dob: "1990-01-01",
   gender: "female",

@@ -1,7 +1,7 @@
 {
   "name": "@crvouga/emulates-runtime",
   "version": "0.0.0-development",
-  "description": "The shared Emulates runtime every emulator service depends on: router, admin API and page, snapshots, faults and clock, installed once however many emulators an application uses.",
+  "description": "The shared emulates runtime every emulator service depends on: router, admin API and page, snapshots, faults and clock, installed once however many emulators an application uses.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,

@@ -2,7 +2,7 @@
 
 > **Internal package — not published to npm.** The emulates distribution bundles the helpers it needs. It is documented here for contributors to this repo.
 
-The one contract shared by every Emulates package: `FetchAPI`, anything that answers a Fetch
+The one contract shared by every emulates package: `FetchAPI`, anything that answers a Fetch
 `Request` with a `Response`. Every emulator service implements it and every runtime adapter consumes it.
 You rarely install this directly. Most users want a provider emulator such as
 `emulates/stripe`; depend on this package
@@ -106,7 +106,7 @@ unsaved mutations. The SQL convenience factories choose relaxed IndexedDB transa
 this mode only; custom adapters retain their own guarantees. LocalStorage still rewrites the
 whole image. Existing controller defaults and SQL snapshot wire formats remain unchanged.
 
-`Timeline` is the only history and branching primitive prescribed for Emulates state. Storage
+`Timeline` is the only history and branching primitive prescribed for emulates state. Storage
 engines may expose immutable COW payloads named `Snapshot` for compatibility and serialization,
 but branch heads, retention, checkout, and garbage collection belong to `Timeline`. Its hot commit
 path is O(1) amortized: an ordered unpinned-node set avoids rescanning history or branch heads.

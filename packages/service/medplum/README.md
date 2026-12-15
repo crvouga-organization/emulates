@@ -1,6 +1,6 @@
 # emulates/medplum
 
-> **Medplum emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/medplum).
+> **Medplum emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/medplum).
 
 Stateful, in-process emulator of a self-hosted [Medplum](https://www.medplum.com/) server (v5.1.37)
 for test suites. It covers:
@@ -71,7 +71,7 @@ await emulator.reset() // back to the seeded state
 
 Every `MedplumAPI` seeds what a fresh self-hosted server seeds, which is the super admin
 (`admin@example.com` / `medplum_admin`) and the R4 base project. It also seeds a ready project,
-**Emulates** (`DEFAULT_PROJECT_ID`), with a project-admin client application
+**emulates** (`DEFAULT_PROJECT_ID`), with a project-admin client application
 (`DEFAULT_CLIENT_ID` / `DEFAULT_CLIENT_SECRET`). Pass `project: false` to seed only what the
 server does.
 
@@ -391,7 +391,7 @@ emulated.
 | Export | Description |
 | --- | --- |
 | `MedplumAPI` | Class. `new MedplumAPI(options?)`; `fetch(request: Request): Promise<Response>` is the Medplum server. |
-| `createRuntime` | `(options?: MedplumRuntimeOptions) => MedplumRuntime` — the served emulator with the Emulates service contract. |
+| `createRuntime` | `(options?: MedplumRuntimeOptions) => MedplumRuntime` — the served emulator with the emulates service contract. |
 | `MEDPLUM_PRESETS` | The fault presets above, as `Record<string, FaultPreset>`. |
 | `MEDPLUM_NAMESPACE` | `"medplum"` — the service name and default namespace. |
 | `MedplumBotHandler` / `MedplumBotContext` | Types of the `bots` option and its context argument. |

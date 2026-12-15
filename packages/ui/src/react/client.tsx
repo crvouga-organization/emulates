@@ -1,5 +1,5 @@
 /**
- * The browser side of a Emulates React page. A client entry (bundled with
+ * The browser side of a emulates React page. A client entry (bundled with
  * packages/ui/scripts/bundle.ts) exports a function that calls `mount`:
  *
  *   export function mountConsent(root: HTMLElement, props: ConsentProps) {

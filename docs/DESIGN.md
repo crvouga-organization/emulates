@@ -1,15 +1,15 @@
 # Design guide: product language, color and components
 
-This guide sets Emulates’ product language, mark, color, typography, components and documentation surfaces.
-Emulates is a developer toolkit for local API and database emulation. Its documentation
+This guide sets emulates’ product language, mark, color, typography, components and documentation surfaces.
+emulates is a developer toolkit for local API and database emulation. Its documentation
 uses neutral surfaces, clear navigation, technical examples, and explicit coverage. The
-project name stays Emulates; describe each service as an **emulator**.
+project name stays emulates; describe each service as an **emulator**.
 
 ## Product language
 
 **Local emulators. Real API contracts.**
 
-Every surface leads with one sentence, `DEFINITION`: "Emulates is a catalog of emulators for
+Every surface leads with one sentence, `DEFINITION`: "emulates is a catalog of emulators for
 the services your code depends on (Postgres, S3, Stripe, Twilio, Redis and more), written in
 isomorphic TypeScript, so each one runs in-process in Node, Bun, browsers, and Workers." The
 homepage, the README, `llms.txt`, `llms-full.txt` and `catalog.json` open with it. Fleets, the
@@ -51,7 +51,7 @@ corner stays empty.
 
 ## Color
 
-Every Emulates UI (this site, the admin, the example apps and the pages
+Every emulates UI (this site, the admin, the example apps and the pages
 emulators serve) is React and [HeroUI v3](https://heroui.com) on one theme,
 `packages/ui/src/tokens.css`, so they read as one product. Style with its tokens, never raw
 colors:

@@ -1,5 +1,5 @@
 /**
- * Emulates’ shared React components: the few compositions of HeroUI v3 every surface repeats,
+ * emulates’ shared React components: the few compositions of HeroUI v3 every surface repeats,
  * so they look the same everywhere. Everything else comes straight from `@heroui/react` (Button,
  * Table, Tabs, TextField, Modal, …) and icons from `@gravity-ui/icons`. Style with the theme's
  * tokens (`bg-surface`, `text-muted`, `border-border`, `text-accent`), never raw colors.

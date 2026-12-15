@@ -1,6 +1,6 @@
 # emulates/postgres
 
-> **PostgreSQL emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/postgres).
+> **PostgreSQL emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/postgres).
 
 Pure TypeScript, completely in-memory PostgreSQL engine aiming for **PostgreSQL 18 SQL dialect
 parity** (same statements, same results). Use it in tests (or the browser) wherever you want real
@@ -21,7 +21,7 @@ isolation.
 - Intentional differences: deterministic `random()` / `now()` by default, and a custom snapshot
   format (not `pg_dump`)
 
-It is not an Emulates HTTP emulator and is not the storage engine Emulates’ HTTP emulators use (they
+It is not an emulates HTTP emulator and is not the storage engine emulates’ HTTP emulators use (they
 use the SQLite-dialect [`emulates/sqlite`](https://github.com/crvouga-organization/emulates/tree/main/packages/service/sqlite#readme)
 through the `SqliteClient` port). Use this package as the database for your own code under test.
 
@@ -48,7 +48,7 @@ npm install -D emulates
 # or: bun add -d emulates
 ```
 
-Requires Node.js >= 20 or Bun >= 1.1 (`engines`); the rest of Emulates targets Node >= 22 /
+Requires Node.js >= 20 or Bun >= 1.1 (`engines`); the rest of emulates targets Node >= 22 /
 Bun >= 1.2. The package is **ESM only** and has no runtime dependencies. Install it as a regular
 dependency instead of `-D` if you ship it to the browser.
 
@@ -728,7 +728,7 @@ can be retried. Saved data remains subject to the browser's storage quota and ev
 `DurablePatch` against an expected revision. `DurableImage` carries the binary image, revision
 and page size. The port and adapters are shared with `@crvouga/emulates-core`.
 `withDurability(api, durable)` serializes Fetch requests and flushes before returning each
-response. For other Emulates services, inject `durable.value` through their existing
+response. For other emulates services, inject `durable.value` through their existing
 `sqlite` option, then send requests through this wrapper. Route all writes through the same
 handle/wrapper to preserve serialization; do not mutate the database during an outstanding save.
 
@@ -944,7 +944,7 @@ A React + Vite SQL playground lives in
 [`tests/contract/api/`](https://github.com/crvouga-organization/emulates/tree/main/packages/service/postgres/tests/contract/api)
 and [`tests/contract/parameters/`](https://github.com/crvouga-organization/emulates/tree/main/packages/service/postgres/tests/contract/parameters).
 
-Released automatically from the [Emulates monorepo](https://github.com/crvouga-organization/emulates)
+Released automatically from the [emulates monorepo](https://github.com/crvouga-organization/emulates)
 (see [Releasing](https://github.com/crvouga-organization/emulates/blob/main/docs/RELEASING.md)). License: MIT ([LICENSE](./LICENSE)).
 
 Part of [emulates](https://github.com/crvouga-organization/emulates) — agent integration guide: [README](https://github.com/crvouga-organization/emulates#readme) · [llms.txt](https://github.com/crvouga-organization/emulates/blob/main/llms.txt) · [report an issue or request a feature](https://github.com/crvouga-organization/emulates/blob/main/docs/REPORTING_ISSUES.md).

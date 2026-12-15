@@ -49,7 +49,7 @@ const shortName: Record<string, string> = { postgres: "Postgres", s3: "S3" }
 const headlineNames = headline.map((s) => shortName[s.name] ?? s.displayName)
 const title = `Emulators for ${headlineNames.join(", ")} and ${totals.services - headline.length} more services`
 const definitionHtml = inline(
-  `${DEFINITION.replace(/^Emulates is /, "**Emulates** is ")} No Docker, no network, no vendor account.`,
+  `${DEFINITION.replace(/^emulates is /, "**emulates** is ")} No Docker, no network, no vendor account.`,
 )
 const firstTestHtml = await highlightSource(FIRST_TEST.code, "ts")
 const fleetConfigHtml = await highlightSource(FLEET.config, "json")
@@ -107,7 +107,7 @@ const beyond = [
 ]
 ---
 
-<Base title="Emulates tour" description="Explore the emulator catalog, run a test with Stripe, start a fleet and try the notifications demo." jsonLd={[breadcrumbNode([{ name: "Tour" }])]}>
+<Base title="emulates tour" description="Explore the emulator catalog, run a test with Stripe, start a fleet and try the notifications demo." jsonLd={[breadcrumbNode([{ name: "Tour" }])]}>
   <Hero title={title} definitionHtml={definitionHtml} headline={headline} />
   <Stats services={totals.services} ops={totals.opsSupported} />
 

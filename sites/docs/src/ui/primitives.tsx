@@ -1,6 +1,6 @@
 /**
- * The docs site's building blocks, composed from HeroUI and the shared Emulates components so
- * every page reads like every other Emulates surface. Pages (`src/pages/*.astro`) only arrange
+ * The docs site's building blocks, composed from HeroUI and the shared emulates components so
+ * every page reads like every other emulates surface. Pages (`src/pages/*.astro`) only arrange
  * these; none of them carries styles of its own.
  */
 

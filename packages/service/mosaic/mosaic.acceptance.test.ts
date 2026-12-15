@@ -599,7 +599,7 @@ test("reference endpoints return the full status vocabulary, cancel reasons, and
   )
 })
 
-test("published out-of-scope paths return Emulates’ 501; unknown routes return 404", async () => {
+test("published out-of-scope paths return emulates’ 501; unknown routes return 404", async () => {
   const { client } = scenario()
   for (const [method, path] of [
     ["POST", "/api/salesorders/PatientOrder/BulkCreate"],

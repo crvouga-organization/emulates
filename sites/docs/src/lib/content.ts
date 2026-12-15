@@ -24,7 +24,7 @@ export const MARK_HREF = docsPublicHref(MARK_REPO_PATH)
 
 /** Shared identity for the site, GitHub and the READMEs published to npm. */
 export const IDENTITY = {
-  name: "Emulates",
+  name: "emulates",
   icon: "🧩",
   tagline: "Local emulators. Real API contracts.",
   /** The social card's summary (identity/social-card.png is a screenshot of it). */
@@ -51,7 +51,7 @@ export const SOCIAL_CARD = {
  * `llms-full.txt`, `catalog.json` and every package README. Plain text, no markdown.
  */
 export const DEFINITION =
-  "Emulates is a catalog of emulators for the services your code depends on (Postgres, S3, Stripe, Twilio, Redis and more), written in isomorphic TypeScript, so each one runs in-process in Node, Bun, browsers, and Workers."
+  "emulates is a catalog of emulators for the services your code depends on (Postgres, S3, Stripe, Twilio, Redis and more), written in isomorphic TypeScript, so each one runs in-process in Node, Bun, browsers, and Workers."
 
 /** The services the homepage headline and title name, by package suffix, in that order. */
 export const HEADLINE_SERVICES = ["stripe", "postgres", "s3", "twilio"] as const
@@ -76,7 +76,7 @@ export const serviceEpigraph = (name: string, displayName: string): string =>
  */
 export const RISK_DISCLAIMER = {
   enabled: false,
-  text: "**Use at your own risk.** Emulates is under active development — APIs, behavior and package names may change without notice.",
+  text: "**Use at your own risk.** emulates is under active development — APIs, behavior and package names may change without notice.",
 }
 
 export const HEADLINE = {

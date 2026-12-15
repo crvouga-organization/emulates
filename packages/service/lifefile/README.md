@@ -1,6 +1,6 @@
 # emulates/lifefile
 
-> **LifeFile emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/lifefile).
+> **LifeFile emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/lifefile).
 
 Work-in-progress LifeFile pharmacy order gateway for synthetic integration tests. This is a
 **best guess, not oracle-verified**. It models order submission, idempotency, configurable shipping

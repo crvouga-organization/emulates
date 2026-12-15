@@ -156,7 +156,7 @@ empty as absent, caps it at256 characters and rejects CR/LF/NUL. In the real
 adapter a nonempty key without configured API-key support gets403. The two header
 validation400 errors have only `message` and `type`, omitting `param` and `code`:
 `Invalid session key` or `Session key too long`. These facts must not become an
-unsolicited auth implementation in Emulates. The pinned run handler passes the
+unsolicited auth implementation in emulates. The pinned run handler passes the
 memory key to the agent but does not derive `session_id` from it; the current-main
 Context7 excerpt does. [A `_parse_session_key_header`; R lines546–607.]
 
@@ -393,7 +393,7 @@ lines7190–7208 returns429, rate_limit_error/rate_limit_exceeded and Retry-Afte
 the fixture message uses the pinned default limit10. The explicit presets do not
 implement automatic capacity accounting or gateway lifecycle.
 
-Response loss and poll delay are Emulates transport scenarios, not invented
+Response loss and poll delay are emulates transport scenarios, not invented
 Hermes error responses. Scripted executor failure uses the existing pinned failed
 observation envelope. The native Node consumer uses literal HTTP contracts and no
 provider state helpers. Eligible self-parity and deliberate lifecycle divergence
@@ -429,7 +429,7 @@ the following boundaries.
   and stream-closed comments. Splitting, loss and the tool boundary are test controls.
 - [v0.22.5 authority runs](https://github.com/NousResearch/hermes-agent/blob/v0.22.5/gateway/platforms/api_server_authority_runs.py)
   exposes generation, admission and pending prompts. It checks exact parameter
-  sets and matching control kind, ID and generation. Emulates scripts the
+  sets and matching control kind, ID and generation. emulates scripts the
   control lifecycle, timeout and stranded turn. It does not run an authority
   process or implement receipt replay for repeated unknown resolution.
 - [v0.22.5 API server](https://github.com/NousResearch/hermes-agent/blob/v0.22.5/gateway/platforms/api_server.py)

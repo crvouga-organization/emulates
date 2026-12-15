@@ -208,7 +208,7 @@ const adminRoutes = (runtime: ServiceRuntime<RxVortexAPI>): AdminRoutes => ({
 })
 
 /**
- * The RxVortex mock with Emulates’ full service contract: `/__admin/health`, `/__admin/*`,
+ * The RxVortex mock with emulates’ full service contract: `/__admin/health`, `/__admin/*`,
  * namespaces by header, by `/__admin/ns/<name>` path prefix, or by client id
  * (`PUT /__admin/credentials {"credentials": {"<RXVORTEX_CLIENT_ID>": "<namespace>"}}`),
  * clock control, fault presets, signed status webhooks and a request journal.

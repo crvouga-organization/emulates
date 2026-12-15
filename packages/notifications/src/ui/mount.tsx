@@ -3,7 +3,7 @@
  * Mounting the harness UI on an element: `createApp` (the notifications UI), `mountDashboardOn`
  * (the dashboard) and `mountHarnessPage` (what the harness's own page runs). These render with
  * React into the host and hand back plain handles. They add no stylesheet: the page, or `embed.tsx`
- * for an embedder, brings Emulates’ stylesheet and the device skins.
+ * for an embedder, brings emulates’ stylesheet and the device skins.
  */
 import { EmulatesProvider, StatusChip } from "@crvouga/emulates-ui/react"
 import { ArrowUpRightFromSquare } from "@gravity-ui/icons"

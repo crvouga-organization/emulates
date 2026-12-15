@@ -1,4 +1,4 @@
-# AWS Elemental MediaConvert (Emulates subset) — operation support
+# AWS Elemental MediaConvert (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

@@ -1,4 +1,4 @@
-# Releasing Emulates
+# Releasing emulates
 
 The [Release workflow](../.github/workflows/ci.yml) publishes one ESM package, `emulates`. All workspaces are private. Each workspace with `emulatesEntry: true` contributes its exports, commands, types and documentation to the same version.
 

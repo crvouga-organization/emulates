@@ -471,7 +471,7 @@ export class ElevenLabsAPI implements FetchAPI {
         501,
         "emulates_not_modelled",
         "no_fixture_for_output_format",
-        `Emulates does not generate ${format} audio. Queue a script for it: POST /__admin/scripts {"match": {"output_format": "${format}"}, "audio_base64": "…"}.`,
+        `emulates does not generate ${format} audio. Queue a script for it: POST /__admin/scripts {"match": {"output_format": "${format}"}, "audio_base64": "…"}.`,
         { param: "output_format" },
       )
     }

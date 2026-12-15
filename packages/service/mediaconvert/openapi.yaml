@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: AWS Elemental MediaConvert (Emulates subset)
+  title: AWS Elemental MediaConvert (emulates subset)
   version: "2017-08-29"
   description: AWS REST-JSON contract used by the pinned MediaConvert client.
 servers:

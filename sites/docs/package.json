@@ -27,7 +27,7 @@
     "shiki": "4.4.3",
     "tailwindcss": "4.3.5"
   },
-  "description": "The Emulates documentation site: a static Astro build generated from the service packages.",
+  "description": "The emulates documentation site: a static Astro build generated from the service packages.",
   "devDependencies": {
     "@crvouga/emulates-example-medical-testing": "workspace:*",
     "@crvouga/emulates-notifications": "workspace:*",

@@ -341,7 +341,7 @@ describe("S21 acceptance: our member app's address flows against the mock", () =
     const { admin, send } = harness()
     await admin("/credentials", { credentials: { "key-worker-a": "a" } }, "PUT")
     const custom = {
-      line1: "77 Emulates Ln",
+      line1: "77 emulates Ln",
       city: "Tempe",
       state: "AZ",
       zip: "85281",
@@ -351,23 +351,23 @@ describe("S21 acceptance: our member app's address flows against the mock", () =
     expect((await admin("/corpus?namespace=a", { addresses: [custom] }, "PUT")).status).toBe(200)
     const a = new NativeAddressAutocomplete(BASE, "key-worker-a", send)
     const b = new NativeAddressAutocomplete(BASE, "key-worker-b", send)
-    const [found] = await a.fetchPredictions("77 Emulates")
+    const [found] = await a.fetchPredictions("77 emulates")
     expect(await a.selectPrediction(found as NonNullable<typeof found>)).toEqual({
-      line1: "77 Emulates Ln",
+      line1: "77 emulates Ln",
       city: "Tempe",
       state: "AZ",
       zip: "85281",
     })
-    expect(await b.fetchPredictions("77 Emulates")).toEqual([])
+    expect(await b.fetchPredictions("77 emulates")).toEqual([])
 
     // `/__admin/ns/a` on the base URL: the shim it serves calls back through `/__admin/ns/a`.
     const win = fakeWindow(send)
     expect(await loadGoogleMapsScript(win, send, `${BASE}/__admin/ns/a`, "any-key")).toBe("loaded")
     const web = new WebAddressAutocomplete(win)
-    expect((await web.fetchPredictions("77 Emulates"))[0]?.mainText).toBe("77 Emulates Ln")
+    expect((await web.fetchPredictions("77 emulates"))[0]?.mainText).toBe("77 emulates Ln")
     const other = fakeWindow(send)
     await loadGoogleMapsScript(other, send, BASE, "any-key")
-    expect(await new WebAddressAutocomplete(other).fetchPredictions("77 Emulates")).toEqual([])
+    expect(await new WebAddressAutocomplete(other).fetchPredictions("77 emulates")).toEqual([])
 
     expect((await admin("/corpus", { addresses: [{ line1: "x" }] }, "PUT")).status).toBe(400)
   })

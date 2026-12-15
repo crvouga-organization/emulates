@@ -162,7 +162,7 @@ const adminRoutes = (runtime: ServiceRuntime<BedrockAPI>): AdminRoutes => {
 }
 
 /**
- * The Bedrock mock with Emulates’ full service contract: `/__admin/health`, `/__admin/*`,
+ * The Bedrock mock with emulates’ full service contract: `/__admin/health`, `/__admin/*`,
  * namespaces by header, by `/__admin/ns/<name>` path prefix, or by SigV4 access key id
  * (`PUT /__admin/credentials {"credentials": {"<AWS_ACCESS_KEY_ID>": "<namespace>"}}`),
  * clock control (script pacing runs on it), fault presets, scripts and a request journal

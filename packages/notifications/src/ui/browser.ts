@@ -48,7 +48,7 @@ const mountAdmin = (panel: HTMLElement, config: unknown) =>
     document.head.append(script)
   })
 
-/** The light or dark choice made with the theme switch on any Emulates page of this origin. */
+/** The light or dark choice made with the theme switch on any emulates page of this origin. */
 const applyStoredTheme = () => {
   try {
     const theme = localStorage.getItem(THEME_STORAGE_KEY)

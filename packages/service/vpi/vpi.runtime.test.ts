@@ -34,7 +34,7 @@ const incomplete = (jwt: string) => ({
   headers: { authorization: `Bearer ${jwt}` },
 })
 
-describe("the Emulates service contract", () => {
+describe("the emulates service contract", () => {
   test("/__admin/health, the x-emulates header, and /__admin lists the VPI routes", async () => {
     const runtime = createRuntime()
     const health = await call(runtime, "/__admin/health")

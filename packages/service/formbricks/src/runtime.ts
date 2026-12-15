@@ -229,7 +229,7 @@ export const formbricksCredential = (request: Request): string | undefined => {
 }
 
 /**
- * The Formbricks mock with Emulates’ full service contract: `/__admin/health`, `/__admin/*`,
+ * The Formbricks mock with emulates’ full service contract: `/__admin/health`, `/__admin/*`,
  * namespaces by header, by `/__admin/ns/<name>` prefix on the app URL, or by workspace id / API key
  * (`PUT /__admin/credentials {"credentials": {"<workspace id or key>": "<namespace>"}}`),
  * clock control, fault presets, and Standard-Webhooks-signed `responseFinished` webhooks.

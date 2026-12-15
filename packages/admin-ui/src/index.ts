@@ -17,8 +17,8 @@ export const composeAdminApis = (
   options: { brandsUrl: string; prefix?: string; title?: string },
 ): { config: AdminConfig; fetch(request: Request): Promise<Response> } => {
   const { config, prefix, fetch: forward } = composeAdminRoutes(apis, options)
-  const title = options.title ?? "Emulates"
-  // The same document head as every Emulates page; the client brings the stylesheet itself.
+  const title = options.title ?? "emulates"
+  // The same document head as every emulates page; the client brings the stylesheet itself.
   const document = renderDocument({
     title: `${title} admin`,
     css: "html,body,[data-emulates-root],#admin-root{min-height:100%}body{margin:0}",

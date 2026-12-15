@@ -3,7 +3,7 @@
   "version": "0.0.0-development",
   "private": true,
   "type": "module",
-  "description": "The self-contained React and HeroUI admin client shared by every emulator, on Emulates's design system.",
+  "description": "The self-contained React and HeroUI admin client shared by every emulator, on emulates's design system.",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

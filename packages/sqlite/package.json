@@ -2,7 +2,7 @@
   "name": "@crvouga/emulates-sqlite",
   "version": "0.0.0-development",
   "private": true,
-  "description": "Owned sync SqliteClient port for Emulates services. Defaults to @crvouga/emulates-service-sqlite; accepts any duck-typed SQLite client.",
+  "description": "Owned sync SqliteClient port for emulates services. Defaults to @crvouga/emulates-service-sqlite; accepts any duck-typed SQLite client.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,

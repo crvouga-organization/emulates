@@ -2,7 +2,7 @@
 
 > **Internal package — not published to npm.** The emulates distribution bundles the helpers it needs. It is documented here for contributors to this repo.
 
-The MQTT 5 broker that Emulates’ MQTT emulators share
+The MQTT 5 broker that emulates’ MQTT emulators share
 ([`emqx`](../../service/emqx), [`aws-iot`](../../service/aws-iot)): the packet codec, sessions,
 subscriptions, QoS 1 flows, offline queues, session expiry on an injected clock, client-id
 takeover, and the TCP and WebSocket transports. A service supplies what its vendor decides

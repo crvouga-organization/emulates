@@ -1,6 +1,6 @@
 /**
  * The benchmark report (`bun run benchmarks/report-html.ts`, and beside every `benchmarks/run.ts`
- * JSON): one static page in the Emulates design system, rendered with React and HeroUI into
+ * JSON): one static page in the emulates design system, rendered with React and HeroUI into
  * `renderDocument` with the stylesheet inlined, so it opens from disk with no JavaScript.
  */
 import { renderDocument } from "@crvouga/emulates-ui/document";

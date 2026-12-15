@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: Polar AccessLink API v3 (Emulates subset)
+  title: Polar AccessLink API v3 (emulates subset)
   description: 'Stateful emulator subset of the Polar AccessLink v3 API: OAuth 2.0 authorization code (consent
     redirect and token exchange), user registration and the non-transactional exercise endpoints.
     Hand-authored from the AccessLink reference (https://www.polar.com/accesslink-api/) and the

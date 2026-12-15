@@ -222,7 +222,7 @@ const adminRoutes = (runtime: ServiceRuntime<VpiAPI>): AdminRoutes => ({
 })
 
 /**
- * The VPI mock with Emulates’ full service contract: `/__admin/health`, `/__admin/*`, namespaces
+ * The VPI mock with emulates’ full service contract: `/__admin/health`, `/__admin/*`, namespaces
  * by header, by `/__admin/ns/<name>` path prefix, or by login email
  * (`PUT /__admin/credentials {"credentials": {"<VPI_API_EMAIL>": "<namespace>"}}`), clock
  * control, fault presets and a request journal. VPI sends no webhooks: our client polls.

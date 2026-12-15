@@ -1,4 +1,4 @@
-# Suunto Cloud API (Emulates subset) — operation support
+# Suunto Cloud API (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

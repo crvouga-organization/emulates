@@ -15,8 +15,8 @@ const read = (): EmulatesTheme => {
 
 /**
  * The visitor's light, dark or system choice, shared with the docs site (`mb:theme` in
- * localStorage, so one choice holds on every Emulates page of an origin) and applied to
- * `<html>` as `data-theme` and a class, which HeroUI and the Emulates tokens both read.
+ * localStorage, so one choice holds on every emulates page of an origin) and applied to
+ * `<html>` as `data-theme` and a class, which HeroUI and the emulates tokens both read.
  */
 export function useEmulatesTheme(): [EmulatesTheme, (theme: EmulatesTheme) => void] {
   const [theme, setThemeState] = useState<EmulatesTheme>("system")

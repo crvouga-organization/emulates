@@ -1,7 +1,7 @@
 {
   "name": "@crvouga/emulates-ui",
   "version": "0.0.0-development",
-  "description": "Emulates's design system: the HeroUI theme, shared React components, the precompiled stylesheet, the page document helper, and the browser system preview shell.",
+  "description": "emulates's design system: the HeroUI theme, shared React components, the precompiled stylesheet, the page document helper, and the browser system preview shell.",
   "license": "MIT",
   "type": "module",
   "sideEffects": [

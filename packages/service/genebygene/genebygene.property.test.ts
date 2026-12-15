@@ -278,7 +278,7 @@ const validAddress = fc
   .map(
     ({ zip, number, commercial }): AddressDto => ({
       isCommercial: commercial,
-      recipientName: "Emulates Test",
+      recipientName: "emulates Test",
       addressLine1: `${number} Main St`,
       addressLine2: null,
       city: "Springfield",

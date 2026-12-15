@@ -13,7 +13,7 @@ import { Alert, buttonVariants } from "@heroui/react"
 import type { ReactNode } from "react"
 
 const PRODUCT = "Persona"
-const NOTICE = "A Emulates emulator: no real account is used."
+const NOTICE = "A emulates emulator: no real account is used."
 
 const document = (title: string, element: ReactNode): string =>
   renderPage(element, {

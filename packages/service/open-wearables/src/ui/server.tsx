@@ -15,7 +15,7 @@ import type { ReactNode } from "react"
 export type PairingProvider = { provider: string; name: string }
 
 const PRODUCT = "Open Wearables"
-const NOTICE = "A Emulates emulator: no real wearable account is accessed."
+const NOTICE = "A emulates emulator: no real wearable account is accessed."
 
 const page = (title: string, element: ReactNode): string =>
   renderPage(element, { title: `${title} · ${PRODUCT}`, css: EMULATES_CSS })

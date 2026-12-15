@@ -161,7 +161,7 @@ async function seed(client: ScenarioClient, trial = false) {
   const product = await client.call(
     "create-product",
     "/v1/products",
-    { method: "POST", form: { name: "Emulates synthetic parity" } },
+    { method: "POST", form: { name: "emulates synthetic parity" } },
     project(["id", "name", "active"]),
     [200],
     (created) => {
@@ -360,7 +360,7 @@ export const stripeScenarios: Scenario[] = [
       const customer = await client.call(
         "create",
         "/v1/customers",
-        { method: "POST", form: { description: "Emulates synthetic parity" } },
+        { method: "POST", form: { description: "emulates synthetic parity" } },
         project(["id", "description"]),
         [200],
         (created) => {

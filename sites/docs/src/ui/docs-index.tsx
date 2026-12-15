@@ -11,7 +11,7 @@ export function DocsIndexHeader() {
       title="Documentation"
       description={
         <>
-          Guides for using, testing and contributing to Emulates emulators. New here? Start with{" "}
+          Guides for using, testing and contributing to emulates emulators. New here? Start with{" "}
           <Link href="/docs/getting-started" className="text-sm">
             getting started
           </Link>

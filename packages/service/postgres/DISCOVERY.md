@@ -55,7 +55,7 @@ consumer-side workaround.
 - Evidence model: Fail-closed differential contracts compare rows, types, errors, row counts and logical state.
 
 The npm package contains evidence summaries and the exact contract, not credentials or the
-repository-only parity harness. Self-parity/property and acceptance tests run in the Emulates
+repository-only parity harness. Self-parity/property and acceptance tests run in the emulates
 repository; live parity is an additional oracle check, not a substitute for the packaged matrix.
 
 ## Runtime introspection

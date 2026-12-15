@@ -4,7 +4,7 @@ import { parseArgs } from "node:util"
 import type { ServiceInput } from "./discovery.js"
 import { createServer, DEFAULT_PORT } from "./server.js"
 
-const HELP = `emulates-notifications — see every SMS, email and push your app sends through Emulates
+const HELP = `emulates-notifications — see every SMS, email and push your app sends through emulates
 
 Usage:
   emulates-notifications serve [options]

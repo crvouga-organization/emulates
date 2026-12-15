@@ -47,7 +47,7 @@ export const refHandlers = (
         if (ref.startsWith("refs/pull/"))
           return jsonRes(501, {
             code: "emulates_unsupported",
-            message: "Emulates does not model provider-managed pull refs",
+            message: "emulates does not model provider-managed pull refs",
           })
         if (kind === "update" && input.force !== undefined && typeof input.force !== "boolean")
           throw new RefError(422, "Invalid request: force must be boolean")

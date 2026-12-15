@@ -429,7 +429,7 @@ const adminRoutes = (runtime: ServiceRuntime<DailyAPI>): AdminRoutes => ({
 })
 
 /**
- * The Daily mock with Emulates’ full service contract: `/__admin/health`, `/__admin/*`, namespaces
+ * The Daily mock with emulates’ full service contract: `/__admin/health`, `/__admin/*`, namespaces
  * by header, by `/__admin/ns/<name>` prefix on `DAILY_API_BASE_URL`, or by API key
  * (`PUT /__admin/credentials {"credentials": {"<DAILY_API_KEY>": "<namespace>"}}`), clock
  * control, fault presets, signed webhooks and a request journal.

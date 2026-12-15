@@ -7,7 +7,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
 /**
- * Semantic checks for Emulates extensions:
+ * Semantic checks for emulates extensions:
  * - malformed extension objects
  * - identities and references must be strings
  * - `supported: false` / `parity.enabled: false` need a reason

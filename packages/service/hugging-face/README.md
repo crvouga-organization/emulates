@@ -1,6 +1,6 @@
 # emulates/hugging-face
 
-> **Hugging Face Hub emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/hugging-face).
+> **Hugging Face Hub emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/hugging-face).
 
 Revision-pinned public file downloads and transfer faults. This WIP follows the [vendor documentation](https://huggingface.co/docs/huggingface_hub/package_reference/file_download) and synthetic consumer examples.
 Script timing, faults and response details are a **best guess, not oracle-verified**.

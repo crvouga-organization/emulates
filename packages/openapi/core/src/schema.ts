@@ -148,7 +148,7 @@ const FORMAT_PATTERNS: Record<string, RegExp> = {
 const graphemeLength = (value: string) => [...value].length
 
 /**
- * Validate `value` against `schema`. Supports the JSON Schema subset Emulates generates from
+ * Validate `value` against `schema`. Supports the JSON Schema subset emulates generates from
  * (see `@crvouga/emulates-openapi-arbitrary`). Returns an empty array when valid.
  */
 export const validateValue = (

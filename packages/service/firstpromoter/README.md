@@ -1,6 +1,6 @@
 # emulates/firstpromoter
 
-> **FirstPromoter emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/firstpromoter).
+> **FirstPromoter emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/firstpromoter).
 
 Stateful emulator of the **FirstPromoter v2** affiliate API for test suites: promoter create (adopt
 before create by `cust_id`), lookups by id / `cust_id` / `ref_token` / email, list, update,
@@ -156,7 +156,7 @@ messages follow the vendor's v1 reference
 [signup tracking](https://docs.firstpromoter.com/api-reference-v1/tracking-api/leads-and-signups.md),
 [campaigns report](https://docs.firstpromoter.com/api-reference-v1/reports-api/campaign.md));
 none of it is oracle-verified. Documented options the emulator has no state for are an
-**emulator limitation**: 501 `{message: "Emulates: …", code: "emulates_unsupported"}`,
+**emulator limitation**: 501 `{message: "emulates: …", code: "emulates_unsupported"}`,
 checked before anything is stored.
 
 | Route | Behaviour |
@@ -168,7 +168,7 @@ checked before anything is stored.
 | `DELETE /v1/promoters/delete` | By `id`, `cust_id`, `ref_id` or `auth_token` → `{"message": "Promoter removed."}`. The emulator archives the promoter (v2 lookups still return it with `archived_at`; v1 show/list no longer do); unknown is 404, none given is 422. |
 | `POST /v1/track/signup` | `email` (+ optional `uid`) attributed by a click `tid` or a `ref_id` → `{id, type: "signup", amount_cents: null, reward: null, lead: {id, state, email, uid, customer_since, …}, promoter: {…}}`. The lead is the same referral v2 lists, and `autoConvert` applies as for v2. Neither `email` nor `uid`: 400 `{"message": "Error. Email and uid can not be blank!"}`; unknown `tid` / `ref_id`: the documented 404 visitor message; an archived promoter: 404 `This promotion is blocked…`; an email or `uid` already tracked: 422 `{"transaction_id": "there is already a signup event registered on this lead"}`. `uid` without `email`, and `promoter_email`, `created_at`, `username`, `first_name`, `last_name`, `website`, `custom_fields`, `sub_id`, `override_existing_lead`, are 501. `ip` is accepted (the emulator has no fraud analysis). |
 | `GET /v1/reports/campaigns` | One row per configured campaign: `{campaign_name, campaign_id, <fields>, items: [{period, <fields>}]}` between `start_date` and `end_date` (`YYYY-MM-DD`, default 12 months ago to today), `group_by=day\|month\|year` (default month; labels `2026-10-04`, `Oct 2026`, `2026`; every period in range is listed). Fields: `selected_fields[]` of `revenue_amount` (sales, as `"$613.17"`), `clicks_count`, `referrals_count` (leads by creation), `customers_count` (by `customer_since`), `sales_count`; default the first four. An unknown field, grouping or date, or day grouping over 90 days, is 422 `{message, code: "invalid_params"}`; the other documented fields (`monthly_churn`, `net_revenue_amount`, the EPC / conversion-rate fields, …) are 501. |
-| `POST /v1/promoters/iframe_login` | **Unsupported (emulator limitation).** The vendor's v1 reference documents no `iframe_login` (only v2 does), so there is no defensible behavior to model: 501 `{message: "Emulates: V1IframeLogin is not implemented", code: "emulates_unsupported"}`, with no token and no state change. Use `POST /v2/promoters/iframe_login`. |
+| `POST /v1/promoters/iframe_login` | **Unsupported (emulator limitation).** The vendor's v1 reference documents no `iframe_login` (only v2 does), so there is no defensible behavior to model: 501 `{message: "emulates: V1IframeLogin is not implemented", code: "emulates_unsupported"}`, with no token and no state change. Use `POST /v2/promoters/iframe_login`. |
 
 ### Webhooks
 

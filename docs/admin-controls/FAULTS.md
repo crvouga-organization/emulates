@@ -112,7 +112,7 @@ curl -X POST localhost:8787/__admin/faults -d '{
 | Field | Type | Does |
 | --- | --- | --- |
 | `status` | integer `200`–`599` | Answer with this status instead of reaching the emulator |
-| `body` | any | The response body, as JSON. A string is sent as it is. Default `{"detail": "Injected by Emulates"}` |
+| `body` | any | The response body, as JSON. A string is sent as it is. Default `{"detail": "Injected by emulates"}` |
 | `headers` | object of strings | Response headers |
 | `delay` | duration | Hold the response back this long |
 | `jitter` | duration | Add a seeded `0`–`jitter` to the delay |

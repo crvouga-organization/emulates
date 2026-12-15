@@ -189,7 +189,7 @@ const orderBody = (
 ) => ({
   user_id: userId,
   patient_details: {
-    first_name: "Emulates",
+    first_name: "emulates",
     last_name: "Verify",
     dob: "1990-01-01",
     gender: "female",

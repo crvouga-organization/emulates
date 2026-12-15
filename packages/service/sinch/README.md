@@ -1,8 +1,8 @@
 # emulates/sinch
 
-> **Sinch emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/sinch).
+> **Sinch emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/sinch).
 
-Emulates the Sinch SMS Verification API, OAuth client credentials, and Number Lookup v2.
+emulates the Sinch SMS Verification API, OAuth client credentials, and Number Lookup v2.
 Each namespace keeps its own references, bearer tokens, lookup fixtures and SMS outbox.
 
 ## Install

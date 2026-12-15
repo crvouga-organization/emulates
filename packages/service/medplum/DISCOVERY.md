@@ -57,7 +57,7 @@ consumer-side workaround.
 - Evidence model: The harness boots its own oracle (or accepts --oracle-url), compares scenarios and random walks, and keeps an oracle recording.
 
 The npm package contains evidence summaries and the exact contract, not credentials or the
-repository-only parity harness. Self-parity/property and acceptance tests run in the Emulates
+repository-only parity harness. Self-parity/property and acceptance tests run in the emulates
 repository; live parity is an additional oracle check, not a substitute for the packaged matrix.
 
 ## Runtime introspection

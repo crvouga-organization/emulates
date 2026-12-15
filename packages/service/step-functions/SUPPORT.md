@@ -1,4 +1,4 @@
-# AWS Step Functions (Emulates subset) — operation support
+# AWS Step Functions (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

@@ -53,7 +53,7 @@ export const OnAPhone: StoryObj = {
 }
 
 /**
- * Dark, as a visitor who chose it with Emulates’ theme switch sees it: the page applies the
+ * Dark, as a visitor who chose it with emulates’ theme switch sees it: the page applies the
  * remembered choice (`mb:theme`) to its root before first paint.
  */
 export const DarkAppearance: StoryObj = {

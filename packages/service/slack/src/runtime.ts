@@ -410,7 +410,7 @@ const adminRoutes = (runtime: ServiceRuntime<SlackAPI>): AdminRoutes => ({
 })
 
 /**
- * The Slack mock with Emulates’ full service contract: `/__admin/health`, `/__admin/*`, the outbox
+ * The Slack mock with emulates’ full service contract: `/__admin/health`, `/__admin/*`, the outbox
  * (`GET /__admin/outbox?webhook=|channel=`), namespaces by header, by `/__admin/ns/<name>` path prefix,
  * or by credential (a bot token or a webhook's `T/B/X` path), clock control and fault presets.
  */

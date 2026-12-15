@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Shopify Admin GraphQL API (Emulates subset)
+  title: Shopify Admin GraphQL API (emulates subset)
   description: |
     Stateful emulator of the Shopify Admin GraphQL surface a fulfilment backend calls: orderCreate,
     draftOrderCreate + draftOrderComplete, order(id) and orderByIdentifier with requiresShipping,

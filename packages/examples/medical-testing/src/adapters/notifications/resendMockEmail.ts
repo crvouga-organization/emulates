@@ -8,7 +8,7 @@ const FROM = "Cove Lab testing <care@cove.example>"
 const BASE_URL = "https://api.resend.com"
 
 /**
- * Emails through Emulates’ in-process Resend emulator with the call the
+ * Emails through emulates’ in-process Resend emulator with the call the
  * Resend SDK makes: `POST /emails`, JSON, Bearer API key.
  */
 export const createResendMockEmail = (upstream?: UpstreamOptions) => {

@@ -34,7 +34,7 @@ export const createAttachHandshake = (
   const admission = new AsyncLocalStorage<Admission>()
   const prepare = (api: DockerAPI, request: Request): Response => {
     const context = admission.getStore()
-    if (!context) return jsonRes(501, { message: "Emulates: attach requires Node HTTP upgrade" })
+    if (!context) return jsonRes(501, { message: "emulates: attach requires Node HTTP upgrade" })
     const url = new URL(request.url)
     if (
       !booleanQuery(url, "stream") ||
@@ -44,7 +44,7 @@ export const createAttachHandshake = (
         (key) => !["stream", "logs", "stdin", "stdout", "stderr"].includes(key),
       )
     )
-      return jsonRes(501, { message: "Emulates: attach mode is not implemented" })
+      return jsonRes(501, { message: "emulates: attach mode is not implemented" })
     const match = /^\/containers\/([^/]+)\/attach$/.exec(url.pathname)
     if (!match?.[1]) return jsonRes(404, { message: "page not found" })
     let name: string
@@ -66,7 +66,7 @@ export const createAttachHandshake = (
           `container ${name} is restarting, wait until the container is running`,
         )
       if (c.config?.Tty === true)
-        return jsonRes(501, { message: "Emulates: TTY attach is not implemented" })
+        return jsonRes(501, { message: "emulates: TTY attach is not implemented" })
       context.selection = {
         api,
         generation: api.generation,

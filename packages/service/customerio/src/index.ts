@@ -685,7 +685,7 @@ export class CustomerIoAPI implements FetchAPI {
       return appError(400, "platform: values other than all require web push")
     }
     if (body.queue_draft === true) {
-      return appError(400, "queue_draft: drafts are not modelled by the Emulates emulator")
+      return appError(400, "queue_draft: drafts are not modelled by the emulates emulator")
     }
     const customData = isRecord(body.custom_data) ? body.custom_data : null
     for (const [key, value] of Object.entries(customData ?? {})) {

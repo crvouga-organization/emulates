@@ -14,7 +14,7 @@ export type AppShellProps = {
   children?: ReactNode
   /**
    * The surface's name, the only title in the bar ("Emulators", "Notifications", "Stripe"). Without
-   * it the bar shows the Emulates lockup, which only Emulates’ own site wants.
+   * it the bar shows the emulates lockup, which only emulates’ own site wants.
    */
   product?: ReactNode
   /** Where the wordmark links: the surface's home. */
@@ -38,7 +38,7 @@ export type AppShellProps = {
 }
 
 /**
- * The frame of every full-page Emulates surface: a sticky top bar (brand, product, nav,
+ * The frame of every full-page emulates surface: a sticky top bar (brand, product, nav,
  * actions) over the page content. One layout everywhere, so every surface reads as the same
  * product. Single-purpose pages (sign-in, consent, pairing) use `CenteredCard` instead.
  */

@@ -1,6 +1,6 @@
 # emulates/notion
 
-> **Notion emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/notion).
+> **Notion emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/notion).
 
 WIP Notion **2022-06-28** database search, OAuth token exchange, database-parent page creation and
 block-children reads.

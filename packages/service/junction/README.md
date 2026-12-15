@@ -1,6 +1,6 @@
 # emulates/junction
 
-> **Junction emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/junction).
+> **Junction emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/junction).
 
 Stateful emulator of the [Junction (formerly Vital) API](https://docs.junction.com/): users
 (`/v2/user`), the lab-testing catalog, lab orders (create, cancel, simulate, results,
@@ -90,7 +90,7 @@ webhook delivery is on.
 
 ### Many services from one config
 
-Any Emulates service's CLI can boot every service in a config file, so a stack adds a config
+Any emulates service's CLI can boot every service in a config file, so a stack adds a config
 entry per vendor instead of a wrapper process per vendor. Each service named must be installed
 (`junction` loads `emulates/junction`).
 
@@ -225,7 +225,7 @@ while keeping the production and sandbox guards intact.
 
 ## The service contract
 
-Every Emulates service answers the same control surface, outside the vendor's auth gate:
+Every emulates service answers the same control surface, outside the vendor's auth gate:
 
 - `GET /__admin/health` — unauthenticated readiness probe:
   `{ "status": "ok", "service": "junction", "corpus": "<label>", "geo": "corpus", … }`.
@@ -1020,7 +1020,7 @@ Main entry (`emulates/junction`, runtime-neutral):
 | `createRuntime` | `(options?: JunctionRuntimeOptions) => JunctionRuntime` — the served emulator (health, admin, namespaces, clock, faults, metrics, journal, webhooks) as one `fetch`. Options: `corpus`, `geo`, `zipOverlays`, `catalogOverlays`, `markerCatalog`, `addOnSourceMarkers`, `labAccounts`, `teamId`, `limits`, `availabilityWindowDays`, `identity`, `defaultBillingTypes`, `labAccountBehavior`, `quirks`, `fixtures`, `journalSize`, `webhooks`, `onWebhook`, `sqlite`, `clock`, `seed`, `adminKey`, `onLog`. |
 | `JunctionAPI` | Class. `new JunctionAPI(options?)`: one namespace's emulator, implementing `fetch(request: Request): Promise<Response>`. |
 | `JUNCTION_NAMESPACE` | `"junction"` — the default namespace's storage key when sharing a `sqlite` client. |
-| `document` | The vendored Junction OpenAPI document (Emulates subset) that drives routing. |
+| `document` | The vendored Junction OpenAPI document (emulates subset) that drives routing. |
 | `operationIds` | Every `operationId` in `document`. |
 | `supportedOperationIds` | The `operationId`s the emulator implements (all of them). |
 | `pullCorpus` | `(options: PullCorpusOptions) => Promise<SealedCorpus>` — record a corpus from a real team (GETs only). |

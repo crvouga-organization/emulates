@@ -1,12 +1,12 @@
 # emulates/sqlite
 
-> **SQLite emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/sqlite).
+> **SQLite emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/sqlite).
 
 Pure TypeScript, completely in-memory SQLite engine aiming for **full SQLite3 SQL dialect parity**
 (same statements, same results). Use it in tests (or the browser) wherever you want real SQLite SQL
 semantics without native bindings: schema + migrations, constraints, transactions, JSON functions,
 FTS, and copy-on-write snapshots for per-test isolation. It is also the default storage engine
-behind every Emulates HTTP emulator (Stripe, Junction, GeneByGene, ...).
+behind every emulates HTTP emulator (Stripe, Junction, GeneByGene, ...).
 
 > Formerly [`@crvouga/sqlite-mem`](https://www.npmjs.com/package/@crvouga/sqlite-mem)
 > ([archived repo](https://github.com/crvouga/sqlite-mem)). Migrate by replacing the package name;
@@ -44,9 +44,9 @@ npm install -D emulates
 # or: bun add -d emulates
 ```
 
-Requires Node.js >= 20 or Bun >= 1.1 (`engines`); the rest of Emulates targets Node >= 22 /
+Requires Node.js >= 20 or Bun >= 1.1 (`engines`); the rest of emulates targets Node >= 22 /
 Bun >= 1.2. The package is **ESM only** and has no runtime dependencies. Install it as a regular
-dependency instead of `-D` if you ship it to the browser. The Emulates HTTP emulators already depend
+dependency instead of `-D` if you ship it to the browser. The emulates HTTP emulators already depend
 on it; install it directly only to use the engine yourself or to pass a shared `Database` to them.
 
 ## Usage
@@ -118,9 +118,9 @@ test("each test starts from the seed", () => {
 })
 ```
 
-### As Emulates’ storage
+### As emulates’ storage
 
-Every Emulates HTTP emulator accepts a `sqlite` option typed as the `SqliteClient` port bundled
+Every emulates HTTP emulator accepts a `sqlite` option typed as the `SqliteClient` port bundled
 with each emulator package (`exec`, `prepare(sql).run/all/get`, `transaction`). This package's
 `Database` satisfies it and is what an emulator creates when you omit the option. Pass your own to share
 one database between several emulators (each keeps its records under its own namespace, e.g.
@@ -363,7 +363,7 @@ can be retried. Saved data remains subject to the browser's storage quota and ev
 `DurablePatch` against an expected revision. `DurableImage` carries the binary image, revision
 and page size. The port and adapters are shared with `@crvouga/emulates-core`.
 `withDurability(api, durable)` serializes Fetch requests and flushes before returning each
-response. For other Emulates services, inject `durable.value` through their existing
+response. For other emulates services, inject `durable.value` through their existing
 `sqlite` option, then send requests through this wrapper. Route all writes through the same
 handle/wrapper to preserve serialization; do not mutate the database during an outstanding save.
 
@@ -421,7 +421,7 @@ Stable runtime exports of the main entry include `openDurableDatabase`, `openDur
 
 | Export | Description |
 | --- | --- |
-| `Database` | Class. `new Database(options?: DatabaseOptions)` — one in-memory SQLite database. Satisfies Emulates’ `SqliteClient` port. |
+| `Database` | Class. `new Database(options?: DatabaseOptions)` — one in-memory SQLite database. Satisfies emulates’ `SqliteClient` port. |
 | `Snapshot` | Class. Frozen template from `db.snapshot()` or `Snapshot.decode(bytes)`; `open(options?)` forks a `Database`, `encode()` serializes. |
 | `Statement` | Class returned by `db.prepare(sql)` (not constructed directly): `run`, `all`, `get`, `result`. |
 | `SqliteError` | Error class thrown for SQL and API errors: `category` (`ErrorCategory`), `sqliteCode` / `code` (SQLite result-code name, e.g. `"SQLITE_CONSTRAINT_UNIQUE"`; default `"SQLITE_ERROR"`). |
@@ -561,7 +561,7 @@ A React + Vite SQL playground lives in
 [`tests/contract/api/`](https://github.com/crvouga-organization/emulates/tree/main/packages/service/sqlite/tests/contract/api)
 and [`tests/contract/parameters/`](https://github.com/crvouga-organization/emulates/tree/main/packages/service/sqlite/tests/contract/parameters).
 
-Released automatically from the [Emulates monorepo](https://github.com/crvouga-organization/emulates)
+Released automatically from the [emulates monorepo](https://github.com/crvouga-organization/emulates)
 (see [Releasing](https://github.com/crvouga-organization/emulates/blob/main/docs/RELEASING.md)). License: MIT ([LICENSE](./LICENSE)).
 
 Part of [emulates](https://github.com/crvouga-organization/emulates) — agent integration guide: [README](https://github.com/crvouga-organization/emulates#readme) · [llms.txt](https://github.com/crvouga-organization/emulates/blob/main/llms.txt) · [report an issue or request a feature](https://github.com/crvouga-organization/emulates/blob/main/docs/REPORTING_ISSUES.md).

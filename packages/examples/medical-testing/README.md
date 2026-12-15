@@ -72,7 +72,7 @@ and `src/worker.ts` (proxy).
 ## Ports and adapters
 
 The application's domain and HTTP code under `src/app/` use plain application contracts and
-never import Emulates. The client uses those HTTP routes; its administration page renders
+never import emulates. The client uses those HTTP routes; its administration page renders
 the shared React and HeroUI admin UI through the same scoped fetch in both run modes. The
 synthetic report generator is explicit demonstration
 data; it must be replaced with a provider report ingestion path for a real deployment:
@@ -95,7 +95,7 @@ src/app/
   http/         the Hono app + routes, constructed from nothing but the ports above
 
 src/adapters/   the ONLY place that imports @crvouga/emulates-*, oauth4webapi, etc. —
-                one file per port, each implementing it against an in-process Emulates emulator
+                one file per port, each implementing it against an in-process emulates emulator
 
 src/composition/  wires a real adapter into every port and boots the app — the ONLY place
                   that imports from both app/ and adapters/

@@ -607,7 +607,7 @@ const cents = (value: number) => Math.round(value * 100) / 100
 /** An `AddressDto` as our consumer sends it for a member (synthetic streets only). */
 const addr = (over: Record<string, unknown>): Record<string, unknown> => ({
   isCommercial: false,
-  recipientName: "Emulates Test",
+  recipientName: "emulates Test",
   addressLine1: "1600 Amphitheatre Pkwy",
   addressLine2: null,
   addressLine3: null,

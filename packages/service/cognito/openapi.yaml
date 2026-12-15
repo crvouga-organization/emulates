@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Amazon Cognito Identity Provider (Emulates subset)
+  title: Amazon Cognito Identity Provider (emulates subset)
   version: "2016-04-18"
   description: Hand-trimmed AWS JSON 1.1 user-pools contract used by the AWS SDK clients.
 servers:
@@ -304,7 +304,7 @@ components:
       description: AWS SigV4; fixture signatures are accepted and access-key ids select namespaces.
   pathItems:
     TriggerRules:
-      description: Emulates admin control at /__admin/triggers.
+      description: emulates admin control at /__admin/triggers.
       get:
         operationId: ListTriggerRules
         summary: Read the namespace's trigger rules in evaluation order.
@@ -349,7 +349,7 @@ components:
           '204':
             description: Rules cleared.
     TriggerJournal:
-      description: Emulates admin control at /__admin/trigger-journal.
+      description: emulates admin control at /__admin/trigger-journal.
       get:
         operationId: ListTriggerInvocations
         summary: Read trigger sources and rule decisions in invocation order.

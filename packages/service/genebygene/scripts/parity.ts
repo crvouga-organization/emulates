@@ -213,7 +213,7 @@ const productId =
 if (!productId) throw new Error("The shipping parity walk requires a shippable bundle")
 const address = (over: Json): Json => ({
   isCommercial: false,
-  recipientName: "Emulates Test",
+  recipientName: "emulates Test",
   addressLine1: "",
   addressLine2: null,
   addressLine3: null,

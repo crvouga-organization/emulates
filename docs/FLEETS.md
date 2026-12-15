@@ -1,7 +1,7 @@
 # Fleets: run every emulator from one emulates.json
 
 A fleet is a set of emulators started together from one `emulates.json`, and it is the
-recommended way to run Emulates. One process runs every emulator your application calls on its
+recommended way to run emulates. One process runs every emulator your application calls on its
 own port, one controller resets and snapshots them together, and one dashboard shows their admin
 UIs and the notifications your app sent.
 

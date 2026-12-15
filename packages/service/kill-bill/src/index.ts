@@ -1721,7 +1721,7 @@ export class KillBillAPI {
       amount: money(amount),
       currency: payment.currency,
       ...(status === "PAYMENT_FAILURE"
-        ? { gatewayErrorCode: "DECLINED", gatewayErrorMsg: "Emulates declined payment" }
+        ? { gatewayErrorCode: "DECLINED", gatewayErrorMsg: "emulates declined payment" }
         : {}),
     }
     return transaction

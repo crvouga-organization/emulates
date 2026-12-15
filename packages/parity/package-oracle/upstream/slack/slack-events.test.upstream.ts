@@ -1,4 +1,4 @@
-/*! Adapted from vercel-labs/emulate (Apache-2.0), modified to exercise Emulates native services. See LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
+/*! Adapted from vercel-labs/emulate (Apache-2.0), modified to exercise emulates native services. See LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
 import { createHmac } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getSlackStore, seedFromConfig } from "../../../../http/provider/src/vendor/slack/index.js";

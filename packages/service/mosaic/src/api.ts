@@ -191,7 +191,7 @@ export class MosaicAPI implements FetchAPI {
         serverError(request) ??
         (apiKey(request)
           ? jsonRes(501, {
-              message: `Emulates: ${operation.operationId} is not implemented`,
+              message: `emulates: ${operation.operationId} is not implemented`,
               code: "emulates_unsupported",
             })
           : unauthenticated()),

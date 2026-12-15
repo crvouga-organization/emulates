@@ -1,4 +1,4 @@
-# Grafana Tempo (Emulates subset) — operation support
+# Grafana Tempo (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

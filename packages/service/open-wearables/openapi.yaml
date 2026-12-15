@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Open Wearables (Emulates WIP subset)",
+    "title": "Open Wearables (emulates WIP subset)",
     "version": "1",
     "description": "Public upstream routes with deterministic emulator-only unsupported errors for deployment extensions."
   },

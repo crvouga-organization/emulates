@@ -111,7 +111,7 @@ export type Settings = {
 
 export const DEFAULT_SETTINGS: Settings = {
   teamId: "T0MOCKBIRD",
-  teamName: "Emulates",
+  teamName: "emulates",
   teamDomain: "emulates",
   botUserId: "U0MOCKBOT",
   botId: "B0MOCKBOT",
@@ -147,7 +147,7 @@ export const DEFAULT_USERS: readonly SlackUser[] = [
   {
     id: "U0MOCKBOT",
     name: "emulates",
-    real_name: "Emulates Bot",
+    real_name: "emulates Bot",
     email: null,
     is_bot: true,
     deleted: false,

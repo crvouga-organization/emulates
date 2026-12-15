@@ -290,7 +290,7 @@ const adminRoutes = (
 }
 
 /**
- * The PostHog mock with Emulates’ full service contract: `/__admin/health`, `/__admin/*`, clock,
+ * The PostHog mock with emulates’ full service contract: `/__admin/health`, `/__admin/*`, clock,
  * fault presets and a request journal. PostHog SDKs cannot add headers, so a namespace is
  * chosen by the `/__admin/ns/<name>` host prefix (`POSTHOG_HOST=http://127.0.0.1:8795/__admin/ns/w1`), or by
  * project token: `PUT /__admin/credentials {"credentials": {"<phc_token>": "<namespace>"}}`.

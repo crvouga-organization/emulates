@@ -121,7 +121,7 @@ const adminRoutes = (runtime: ServiceRuntime<KlaviyoAPI>): AdminRoutes => ({
 })
 
 /**
- * The Klaviyo mock with Emulates’ full service contract: `/__admin/health`, `/__admin/*`,
+ * The Klaviyo mock with emulates’ full service contract: `/__admin/health`, `/__admin/*`,
  * namespaces by header, by `/__admin/ns/<name>` path prefix (in `KLAVIYO_URL`), or by private key
  * (`PUT /__admin/credentials {"credentials": {"<KLAVIYO_API_KEY>": "<namespace>"}}`), clock
  * control, fault presets, the event outbox and a request journal.

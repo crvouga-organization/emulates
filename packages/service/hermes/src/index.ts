@@ -188,7 +188,7 @@ export class HermesAPI implements FetchAPI {
       unsupported: (_request, operation) =>
         jsonRes(501, {
           error: {
-            message: `Emulates: ${operation.operationId} is not implemented`,
+            message: `emulates: ${operation.operationId} is not implemented`,
             type: "emulates_unsupported",
             param: null,
             code: "operation_not_implemented",

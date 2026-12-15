@@ -2,7 +2,7 @@
   "name": "@crvouga/emulates-mqtt-broker",
   "version": "0.0.0-development",
   "private": true,
-  "description": "MQTT 5 broker core shared by Emulates's MQTT emulators: packet codec, sessions, subscriptions, QoS 1 flows, offline queues, and TCP/WebSocket transports.",
+  "description": "MQTT 5 broker core shared by emulates's MQTT emulators: packet codec, sessions, subscriptions, QoS 1 flows, offline queues, and TCP/WebSocket transports.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,

@@ -97,7 +97,7 @@ export type JunctionRuntime = ServiceRuntime<JunctionAPI> & {
 }
 
 /**
- * The Junction mock with Emulates’ full service contract: unauthenticated
+ * The Junction mock with emulates’ full service contract: unauthenticated
  * `/__admin/health`, the `/__admin/*` control plane, per-request namespaces
  * (`x-emulates-namespace`), clock control, fault injection and request metrics.
  * Runtime-neutral: serve it with any Fetch-native server, or use `./server` for Node.

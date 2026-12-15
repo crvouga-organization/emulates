@@ -328,7 +328,7 @@ export class EmqxAPI implements FetchAPI {
       return publishError(400, ReasonCode.PacketTooLarge, "packet_too_large")
     }
     if (body.retain === true) {
-      return apiError(400, "BAD_REQUEST", "retain: retained messages are not modelled by Emulates")
+      return apiError(400, "BAD_REQUEST", "retain: retained messages are not modelled by emulates")
     }
     const given = body.properties ?? {}
     const properties: Properties = {

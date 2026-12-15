@@ -277,7 +277,7 @@ export const buildRecipe = (seed: RecipeSeed, foods: readonly Food[]) => {
     uri: `${RECIPE_URI}${seed.id}`,
     label: seed.label,
     image: `https://edamam-product-images.s3.amazonaws.com/web-img/${seed.id}.jpg`,
-    source: "Emulates Kitchen",
+    source: "emulates Kitchen",
     url: `https://kitchen.emulates.dev/recipes/${slug}`,
     shareAs: `http://www.edamam.com/recipe/${slug}/${seed.id}`,
     yield: seed.yield,

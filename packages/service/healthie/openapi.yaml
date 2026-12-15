@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Healthie GraphQL API (Emulates subset)
+  title: Healthie GraphQL API (emulates subset)
   description: |
     Stateful emulator of the legacy Healthie GraphQL surface our backend still calls: signIn, users,
     user, currentUser, updateUser (profile, password, multipart avatar, avatar removal),

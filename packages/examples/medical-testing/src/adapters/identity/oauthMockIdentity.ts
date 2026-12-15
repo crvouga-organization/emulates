@@ -134,7 +134,7 @@ const decodeHtmlEntities = (value: string): string =>
     .replace(/&gt;/g, ">")
     .replace(/&amp;/g, "&")
 
-/** Implements `IdentityProvider` against Emulates’ in-process OAuth mock. */
+/** Implements `IdentityProvider` against emulates’ in-process OAuth mock. */
 export const createOAuthMockIdentity = (): { client: IdentityProvider; admins: MockAdmin[] } => {
   const apis = createProviderRuntimes()
   const flows = new Map<string, PendingFlow>()

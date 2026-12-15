@@ -1,8 +1,8 @@
 # emulates/apple
 
-> **Apple emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/apple).
+> **Apple emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/apple).
 
-OAuth authorize, token exchange, JWKS. Runs through Emulates’ portable Fetch runtime with SQLite persistence, namespaces, checkpoints, faults and admin controls.
+OAuth authorize, token exchange, JWKS. Runs through emulates’ portable Fetch runtime with SQLite persistence, namespaces, checkpoints, faults and admin controls.
 
 ## Install
 

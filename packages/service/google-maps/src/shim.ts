@@ -18,7 +18,7 @@ const embed = (value: unknown) => JSON.stringify(value).replace(/</g, "\\u003c")
 
 export const mapsJavaScript = (
   options: ShimOptions,
-): string => `/* Emulates Google Maps JavaScript API shim (places, geocoder) */
+): string => `/* emulates Google Maps JavaScript API shim (places, geocoder) */
 (function () {
   var BASE = ${embed(options.base)};
   var KEY = ${embed(options.key)};

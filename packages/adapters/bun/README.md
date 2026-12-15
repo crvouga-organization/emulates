@@ -2,7 +2,7 @@
 
 > **Internal package — not published to npm.** The emulates distribution bundles the helpers it needs. It is documented here for contributors to this repo.
 
-Serve any Emulates `FetchAPI` (a provider emulator such as `StripeAPI`, or your own) as a real HTTP
+Serve any emulates `FetchAPI` (a provider emulator such as `StripeAPI`, or your own) as a real HTTP
 server with `Bun.serve`. Use it on Bun when the code under test needs a URL rather than an injected
 `fetch`. On Node, use `@crvouga/emulates-adapter-node` instead.
 

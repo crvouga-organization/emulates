@@ -1,4 +1,4 @@
-# Stripe API (Emulates subset) — operation support
+# Stripe API (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: RxVortex (Strive) pharmacy API (Emulates subset)
+  title: RxVortex (Strive) pharmacy API (emulates subset)
   description: |
     Stateful emulator subset of the RxVortex / Strive compounding-pharmacy API: client-credentials
     token, order submit, status, cancel, lookup by sender order id (recovery), and the preset

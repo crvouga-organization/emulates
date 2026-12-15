@@ -6,7 +6,7 @@ From a checkout with dependencies installed (`bun run setup`), run
 bun scripts/awareness/benchmark.ts > benchmark.json
 ```
 
-The command compares Emulates’s PostgreSQL emulator with PGlite, a WebAssembly build of
+The command compares emulates’s PostgreSQL emulator with PGlite, a WebAssembly build of
 PostgreSQL. Both run in the same Bun process. Neither requires a server or credentials.
 
 Each trial opens a new database and creates one table. It then inserts 50 distinct rows,

@@ -1,6 +1,6 @@
 # emulates/genebygene
 
-> **Gene by Gene emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/genebygene).
+> **Gene by Gene emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/genebygene).
 
 Stateful emulator of **Gene by Gene's Nucleus API v2** (and its OAuth auth host) for test suites:
 client-credentials tokens with the credential-blocking failures, synthetic production and staging catalogs,
@@ -18,7 +18,7 @@ slot with 15 s sleeps and 300 s waits resolve in milliseconds.
 - Operation coverage: [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/genebygene/SUPPORT.md)
   (30 of the 51 operations; every one our consumer calls).
 - Contract: `openapi.yaml` is the public Nucleus v2 Swagger document from `demo-api.genebygene.com/swagger/v2/swagger.json`, vendored by
-  `scripts/vendor-openapi.ts`. The script adds operationIds and Emulates annotations, the fields
+  `scripts/vendor-openapi.ts`. The script adds operationIds and emulates annotations, the fields
   the live API returns but Swagger omits (`ProductDto.preassembly`,
   `OrderLineDto.placerOrderNumber`/`kitNumbers`, `CreateOrder_Item.placerOrderNumber`, `null`
   courier objects), schemas for the bodies Swagger leaves out (`eventTypes`,

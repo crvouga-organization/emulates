@@ -2,7 +2,7 @@
 
 > **Internal package — not published to npm.** The emulates distribution bundles the helpers it needs. It is documented here for contributors to this repo.
 
-Dependency-free OpenAPI 3.0/3.1 toolkit used across Emulates: structural document validation, local `$ref` resolution, operation discovery, path templating, schema traversal, and JSON Schema instance validation. Use it directly when you need to inspect or validate an OpenAPI document or check a value against one of its schemas; if you only want parity testing, [`@crvouga/emulates-parity`](https://github.com/crvouga-organization/emulates/tree/main/packages/parity/runner) uses it for you.
+Dependency-free OpenAPI 3.0/3.1 toolkit used across emulates: structural document validation, local `$ref` resolution, operation discovery, path templating, schema traversal, and JSON Schema instance validation. Use it directly when you need to inspect or validate an OpenAPI document or check a value against one of its schemas; if you only want parity testing, [`@crvouga/emulates-parity`](https://github.com/crvouga-organization/emulates/tree/main/packages/parity/runner) uses it for you.
 
 ## Install
 
@@ -72,7 +72,7 @@ Documents and operations:
 | Export | Signature | Description |
 | --- | --- | --- |
 | `parseOpenAPIDocument` | `(value: unknown) => OpenAPIDocument` | Checks `openapi` is 3.0.x/3.1.x, `info.title`/`info.version`, `paths`, then runs `validateOpenAPIDocument`. Throws `OpenAPIDocumentError`. |
-| `validateOpenAPIDocument` | `(document) => string[]` | Emulates’ rules: every `$ref` resolves, every operation has a unique `operationId` and at least one response, path template params and declared path params match and are `required`. Empty array when valid. |
+| `validateOpenAPIDocument` | `(document) => string[]` | emulates’ rules: every `$ref` resolves, every operation has a unique `operationId` and at least one response, path template params and declared path params match and are `required`. Empty array when valid. |
 | `OpenAPIDocumentError` | `class extends Error { issues: string[] }` | Thrown by `parseOpenAPIDocument`. |
 | `listOperations` | `(document) => Operation[]` | Every operation in path, then method order. Parameters are merged (operation wins over path item) and `$ref`s in parameters, request body and responses are resolved. Operations without `operationId` are skipped. |
 | `findOperation` | `(document, operationId) => Operation \| undefined` | Look up one operation. |
@@ -108,7 +108,7 @@ Exported types: `OpenAPIDocument`, `Operation` (`{ operationId, method, path, op
 
 ## Related
 
-- [`@crvouga/emulates-openapi-metadata`](https://github.com/crvouga-organization/emulates/tree/main/packages/openapi/metadata) — reads Emulates’ `x-emulates-*` extensions.
+- [`@crvouga/emulates-openapi-metadata`](https://github.com/crvouga-organization/emulates/tree/main/packages/openapi/metadata) — reads emulates’ `x-emulates-*` extensions.
 - [`@crvouga/emulates-openapi-arbitrary`](https://github.com/crvouga-organization/emulates/tree/main/packages/openapi/arbitrary) — fast-check arbitraries from schemas.
 - [`@crvouga/emulates-parity`](https://github.com/crvouga-organization/emulates/tree/main/packages/parity/runner) — differential parity runner.
 

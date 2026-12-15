@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Twilio Verify, Lookup, Messaging and Recordings (Emulates subset)",
+    "title": "Twilio Verify, Lookup, Messaging and Recordings (emulates subset)",
     "description": "Stateful emulator subset of Twilio, served on one port. Each product keeps its own host upstream\n(api.twilio.com, verify.twilio.com, lookups.twilio.com); the emulator routes by that host carried\nas a path prefix (`/api/\u2026`, `/verify/\u2026`, `/lookups/\u2026`), which is what a custom twilio-node\n`httpClient` produces when it rewrites `https://<product>.twilio.com/<path>` to\n`{emulator}/<product>/<path>`. Hand-authored from Twilio's published API reference, trimmed to\nwhat our consumer calls, and checked against live Lookup v2 responses.\n",
     "version": "2010-04-01",
     "x-emulates-upstream": {
@@ -2490,7 +2490,7 @@
           "parity": {
             "enabled": false,
             "safe": false,
-            "reason": "Emulates admin control."
+            "reason": "emulates admin control."
           }
         },
         "responses": {
@@ -2539,7 +2539,7 @@
           "parity": {
             "enabled": false,
             "safe": false,
-            "reason": "Emulates admin control."
+            "reason": "emulates admin control."
           }
         },
         "responses": {
@@ -2567,7 +2567,7 @@
           "parity": {
             "enabled": false,
             "safe": false,
-            "reason": "Emulates control for scripted refusals and delivery. Best guess from Twilio documentation, not oracle-verified (#949, #950)."
+            "reason": "emulates control for scripted refusals and delivery. Best guess from Twilio documentation, not oracle-verified (#949, #950)."
           }
         },
         "requestBody": {
@@ -2605,7 +2605,7 @@
           "parity": {
             "enabled": false,
             "safe": false,
-            "reason": "Emulates admin control."
+            "reason": "emulates admin control."
           }
         },
         "responses": {
@@ -2653,7 +2653,7 @@
           "parity": {
             "enabled": false,
             "safe": false,
-            "reason": "Emulates control for scripted transitions and callbacks. Best guess from Twilio documentation, not oracle-verified (#950)."
+            "reason": "emulates control for scripted transitions and callbacks. Best guess from Twilio documentation, not oracle-verified (#950)."
           }
         },
         "requestBody": {

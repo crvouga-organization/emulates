@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: PostHog feature flags, capture and management API (Emulates subset)
+  title: PostHog feature flags, capture and management API (emulates subset)
   description: |
     Stateful emulator subset of PostHog: remote flag evaluation (`/flags` v2 and the legacy
     `/decide` shape), remote config, event capture (`/batch/`, `/e/`, `/i/v0/e/`), session

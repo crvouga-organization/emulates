@@ -128,7 +128,7 @@ const adminRoutes = (runtime: ServiceRuntime<EasyPostAPI>): AdminRoutes => ({
 })
 
 /**
- * The EasyPost mock with Emulates’ full service contract: `/__admin/health`, `/__admin/*`,
+ * The EasyPost mock with emulates’ full service contract: `/__admin/health`, `/__admin/*`,
  * namespaces by header, by `/__admin/ns/<name>` path prefix, or by API key
  * (`PUT /__admin/credentials {"credentials": {"<EASYPOST_API_KEY>": "<namespace>"}}`),
  * clock control, fault presets and a request journal.

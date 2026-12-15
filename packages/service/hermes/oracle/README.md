@@ -1,6 +1,6 @@
 # Pinned Hermes runtime oracle
 
-This opt-in harness compares Emulates with Hermes `v2026.8.31`, commit
+This opt-in harness compares emulates with Hermes `v2026.8.31`, commit
 `29112bef099274229cadff79cdff7bf7b99c4b77`. It is not part of default tests or
 setup. The authorized run passed 33 comparisons;
 [the recorded report](../evidence/pinned-oracle.json) contains the observations
@@ -51,7 +51,7 @@ is opened. The comparison deliberately exits the owned Python process without
 executor/connection cleanup, then starts a new process against that same disposable
 file. This proves the measured restart behavior, not power-loss durability.
 
-The harness also starts its own loopback Emulates HTTP server and closes it in
+The harness also starts its own loopback emulates HTTP server and closes it in
 cleanup. Python startup failures may terminate only that fixture child. Source,
 virtualenv, caches and database/report artifacts remain inside the project; no
 cleanup deletes them automatically.

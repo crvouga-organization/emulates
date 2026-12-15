@@ -73,7 +73,7 @@ const FOOTER_COLUMNS = (repo: string) => [
       { href: "/examples", label: "Examples" },
       { href: "/coverage", label: "Coverage" },
       { href: "/docs", label: "Guides" },
-      { href: "/why", label: "Why Emulates" },
+      { href: "/why", label: "Why emulates" },
       { href: "/identity", label: "Design system" },
     ],
   },
@@ -148,7 +148,7 @@ export function GithubAction({ repo }: { repo: string }) {
       href={repo}
       target="_blank"
       rel="noopener"
-      aria-label="Emulates on GitHub"
+      aria-label="emulates on GitHub"
       className={`${buttonVariants({ variant: "ghost", size: "sm", isIconOnly: true })} hidden sm:inline-flex`}
     >
       <Icon name="github" />

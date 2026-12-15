@@ -203,7 +203,7 @@ const adminRoutes = (runtime: ServiceRuntime<PersonaAPI>): AdminRoutes => {
 }
 
 /**
- * The Persona mock with Emulates’ full service contract: `/__admin/health`, `/__admin/*`,
+ * The Persona mock with emulates’ full service contract: `/__admin/health`, `/__admin/*`,
  * namespaces by header, by `/__admin/ns/<name>` path prefix, or by API key
  * (`PUT /__admin/credentials {"credentials": {"<PERSONA_API_KEY>": "<namespace>"}}`), clock
  * control, fault presets, `Persona-Signature` webhooks and a request journal.

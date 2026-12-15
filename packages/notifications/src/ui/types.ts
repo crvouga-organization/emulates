@@ -136,7 +136,7 @@ export type MountOptions = Omit<AppOptions, "fetch"> & {
   /** Any Fetch-compatible transport to the harness API. Ignored when `harness` is given. */
   fetch?: NonNullable<AppOptions["fetch"]>
   /**
-   * Add the stylesheets (Emulates’, and the device skins) to the host's document or shadow
+   * Add the stylesheets (emulates’, and the device skins) to the host's document or shadow
    * root. Default true. Pass false when the page already has them.
    */
   injectStyles?: boolean

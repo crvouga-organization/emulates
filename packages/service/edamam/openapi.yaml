@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Edamam APIs (Emulates subset)
+  title: Edamam APIs (emulates subset)
   description: 'Stateful emulator subset of Edamam''s Food Database v2 (parser, nutrients, image), Nutrition
     Analysis (nutrition-data, nutrition-details), Recipe Search v2 (search, by-uri, by id), Meal Planner
     v1 (select) and Shopping List v2, over a built-in corpus. Based on Edamam''s public API documentation.

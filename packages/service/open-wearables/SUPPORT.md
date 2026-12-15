@@ -1,4 +1,4 @@
-# Open Wearables (Emulates WIP subset) — operation support
+# Open Wearables (emulates WIP subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

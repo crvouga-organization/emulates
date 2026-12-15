@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Suunto Cloud API (Emulates subset)
+  title: Suunto Cloud API (emulates subset)
   description: 'Stateful emulator subset of the Suunto Cloud API: the OAuth 2.0 authorization-code flow
     (authorize, token with authorization_code and refresh_token grants), workouts, and the 24/7 sleep,
     activity, recovery and daily-statistics samples, behind the API management gateway''s subscription key.

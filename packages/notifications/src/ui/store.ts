@@ -349,7 +349,7 @@ export function createStore(options: AppOptions = {}) {
   const updateTitle = () => {
     if (!syncUrl || !live || typeof document === "undefined") return
     const total = CHANNELS.reduce((sum, c) => sum + unreadIn(c), 0)
-    document.title = `${total ? `(${total}) ` : ""}${title()} · Emulates`
+    document.title = `${total ? `(${total}) ` : ""}${title()} · emulates`
   }
 
   /** Drop selections whose message is gone, and mark what the devices show as read. */

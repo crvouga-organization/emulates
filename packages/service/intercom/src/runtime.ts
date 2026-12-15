@@ -364,7 +364,7 @@ const adminRoutes = (runtime: ServiceRuntime<IntercomAPI>): AdminRoutes => {
 }
 
 /**
- * The Intercom mock with Emulates’ full service contract: `/__admin/health`, `/__admin/*`,
+ * The Intercom mock with emulates’ full service contract: `/__admin/health`, `/__admin/*`,
  * namespaces by header, by `/__admin/ns/<name>` path prefix, or by access token
  * (`PUT /__admin/credentials {"credentials": {"<INTERCOM_ACCESS_TOKEN>": "<namespace>"}}`),
  * clock control, fault presets, `X-Hub-Signature`-signed webhooks and a request journal

@@ -169,7 +169,7 @@ export async function executeOracle(
               path: plan.file,
               mode: "100644",
               type: "blob",
-              content: `Synthetic Emulates oracle ${plan.runId} revision${i}\n`,
+              content: `Synthetic emulates oracle ${plan.runId} revision${i}\n`,
             },
           ],
         }),
@@ -178,7 +178,7 @@ export async function executeOracle(
       )
       if (!sha(createdTree.sha)) throw new Error("Invalid created tree identity")
       tree = createdTree.sha
-      const author = { name: "Emulates Oracle", email: "emulates-oracle@example.invalid" }
+      const author = { name: "emulates Oracle", email: "emulates-oracle@example.invalid" }
       const created = requireStatus(
         await request(`fixture-commit-${i}`, "POST", `${root}/git/commits`, {
           message: `Synthetic oracle ${plan.runId} revision${i}`,

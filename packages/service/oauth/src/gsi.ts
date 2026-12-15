@@ -13,7 +13,7 @@ export const GSI_MESSAGE_TYPE = "emulates:gsi"
 
 export function gsiClientScript(authorizeUrl: string): string {
   const origin = new URL(authorizeUrl).origin
-  return `/* Emulates: Google Identity Services (oauth2) emulation. Not Google's script. */
+  return `/* emulates: Google Identity Services (oauth2) emulation. Not Google's script. */
 (function (window) {
   "use strict";
   var AUTHORIZE = ${JSON.stringify(authorizeUrl)};

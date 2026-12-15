@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: OTLP/HTTP collector and OpenObserve search (Emulates subset)
+  title: OTLP/HTTP collector and OpenObserve search (emulates subset)
   description: |
     An OTLP/HTTP receiver (traces, logs, metrics; JSON and protobuf) in front of the
     OpenObserve (O2) search API, over one store: a test emits a span or a structured `event`

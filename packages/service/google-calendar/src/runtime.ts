@@ -265,7 +265,7 @@ const adminRoutes = (runtime: ServiceRuntime<GoogleCalendarAPI>): AdminRoutes =>
 }
 
 /**
- * The Google Calendar + OAuth mock with Emulates’ full service contract: `/__admin/health`,
+ * The Google Calendar + OAuth mock with emulates’ full service contract: `/__admin/health`,
  * `/__admin/*`, namespaces by header, by `/__admin/ns/<name>` path prefix, or by account (access
  * tokens carry their email: `PUT /__admin/credentials {"credentials": {"<email>": "<ns>"}}`),
  * clock control, fault presets, push notifications to each channel's address, and a journal.

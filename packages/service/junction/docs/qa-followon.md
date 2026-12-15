@@ -1,4 +1,4 @@
-# QA follow-on: point a QA suite at Emulates Junction
+# QA follow-on: point a QA suite at emulates Junction
 
 **Blocked until** [`drop-in.md`](./drop-in.md) is fully green.
 

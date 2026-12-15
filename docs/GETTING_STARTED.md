@@ -1,6 +1,6 @@
 # Getting started: your first test against an emulator
 
-Install Emulates, point the vendor's own SDK at it, and run a passing test, with no Docker, no network and no vendor account.
+Install emulates, point the vendor's own SDK at it, and run a passing test, with no Docker, no network and no vendor account.
 
 <!-- search: quick start first test install vitest stripe sdk in-process createRuntime fetch serve one emulator fleet emulates.json -->
 
@@ -306,7 +306,7 @@ In Nuxt/Nitro with [h3 v1](https://v1.h3.dev/utils/request), use
 `defineEventHandler(event => handler.fetch(toWebRequest(event)))` with
 `handler = google.mount("/api/mock/google")`; import `toWebRequest` from `h3`. With
 [h3 v2](https://h3.dev/guide/api/h3event), pass `event.req` directly. Only the selected provider
-package is required by Emulates. Keep the runtime outside the per-request function.
+package is required by emulates. Keep the runtime outside the per-request function.
 
 OIDC discovery advertises the incoming origin and mount path; namespace carrier paths remain
 usable underneath the mount. Local OAuth forms, redirects, cookies, pagination links and the
@@ -480,7 +480,7 @@ Pick one slow or flaky test. Record the existing time, change only its dependenc
 same assertions locally and in CI. Check [parallel PostgreSQL workers](PARALLEL_POSTGRES.md),
 [Playwright email verification](PLAYWRIGHT_WITHOUT_DOCKER.md) or [S3 uploads](S3_WITHOUT_AWS.md)
 for examples. Coding agents can follow the
-[Emulates integration skill](https://github.com/crvouga-organization/emulates/blob/main/.agents/commands/emulates.md).
+[emulates integration skill](https://github.com/crvouga-organization/emulates/blob/main/.agents/commands/emulates.md).
 
 [Share a working setup or ask for migration help](https://github.com/crvouga-organization/emulates/issues/new?template=adoption.md).
 Include only public or synthetic examples.

@@ -1,5 +1,5 @@
 /**
- * The harness UI: the shared Emulates chrome (a page header with the view switch and status,
+ * The harness UI: the shared emulates chrome (a page header with the view switch and status,
  * a filter row, the channel tabs, the timeline table and the inspector, all HeroUI) around the
  * four device skins, which imitate what the recipient sees and so keep their platforms' looks.
  *

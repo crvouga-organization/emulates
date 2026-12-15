@@ -1,6 +1,6 @@
 # Build a custom emulator or add one to the catalog
 
-Build a custom HTTP emulator in your own project with the public runtime, or contribute a vendor emulator to the Emulates catalog.
+Build a custom HTTP emulator in your own project with the public runtime, or contribute a vendor emulator to the emulates catalog.
 
 ## Custom HTTP services in your own project
 
@@ -88,7 +88,7 @@ packages/service/<name>/
 
 `createRuntime({ name, document, create, … })` wraps your API class in the standard contract:
 
-Every Emulates HTTP extension lives under one reserved prefix, default `/__admin`.
+Every emulates HTTP extension lives under one reserved prefix, default `/__admin`.
 Set `adminPrefix` on any emulator's `createRuntime` / `createServer`, or use
 `serve --admin-prefix /_control/emulator` (`EMULATES_ADMIN_PREFIX`). It moves health,
 admin APIs, UI, signed emulator downloads, and namespace base URLs together. Prefixes
@@ -103,7 +103,7 @@ Service admin routes are relative (`GET /settings`), never mounted separately.
 Signed transport stand-ins may declare `x-emulates-internal: true` on an OpenAPI
 path under `/__admin/blobs/`; the runtime relocates it with the prefix while retaining
 its signature authentication, faults, logging and vendor response shape. Never put
-Emulates-specific paths into the vendor contract without that annotation.
+emulates-specific paths into the vendor contract without that annotation.
 
 | Contract item | How |
 | --- | --- |
@@ -211,7 +211,7 @@ it (env vars), routes, webhooks, admin routes, presets, namespace carriers, and 
 not modelled** section.
 
 Examples show the application's code, not the emulator's. Call the vendor through its official
-SDK, the way the application already does, and keep Emulates to the setup lines that point
+SDK, the way the application already does, and keep emulates to the setup lines that point
 that SDK at the emulator: inject `(url, init) => emulator.fetch(new Request(url, init))` where the
 SDK accepts a fetch implementation or HTTP client, otherwise pass `createServer().url` as its base
 URL or endpoint. Where the vendor publishes no JS SDK, use plain `fetch` against `server.url`.

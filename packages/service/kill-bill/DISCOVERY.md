@@ -57,7 +57,7 @@ consumer-side workaround.
 - Evidence model: Replays fixed scenarios against a Kill Bill you run (KILL_BILL_URL, loopback unless --allow-remote) and a fresh emulator, each in a new tenant. Without KILL_BILL_URL it exits 2.
 
 The npm package contains evidence summaries and the exact contract, not credentials or the
-repository-only parity harness. Self-parity/property and acceptance tests run in the Emulates
+repository-only parity harness. Self-parity/property and acceptance tests run in the emulates
 repository; live parity is an additional oracle check, not a substitute for the packaged matrix.
 
 ## Runtime introspection

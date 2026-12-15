@@ -5,7 +5,7 @@ systemctl disable --now ssh.socket ssh.service || true
 install -d -m 0755 /opt/emulates
 cat >/etc/systemd/system/emulates.service <<'UNIT'
 [Unit]
-Description=Emulates TCP gateway
+Description=emulates TCP gateway
 After=network-online.target
 Wants=network-online.target
 StartLimitIntervalSec=0

@@ -12,7 +12,7 @@ const files = new Map([
 ]);
 
 const html = String.raw`<!doctype html><meta charset="utf-8">
-<title>Emulates browser durability benchmark</title>
+<title>emulates browser durability benchmark</title>
 <style>body{font:16px system-ui;margin:2rem}pre{white-space:pre-wrap}</style>
 <h1>Browser durability and runtime</h1><pre id="result">Running…</pre>
 <script src="/sql-wasm.js"></script><script type="module">

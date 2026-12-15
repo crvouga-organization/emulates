@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Intercom REST API 2.11 (Emulates subset)
+  title: Intercom REST API 2.11 (emulates subset)
   description: |
     Stateful emulator subset of the Intercom REST API (version 2.11): contacts (search, create,
     update, get), conversations (create, update, reply as user or admin with attachments,

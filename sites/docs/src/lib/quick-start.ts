@@ -2,7 +2,7 @@
 export const CHECKOUT = {
   packages: ["emulates", "stripe"],
   modules: ["emulates/postgres", "emulates/stripe"],
-  /** The vendor SDK the API calls, exactly as the application would. Not an Emulates package. */
+  /** The vendor SDK the API calls, exactly as the application would. Not an emulates package. */
   sdk: "stripe",
   steps: [
     {

@@ -211,7 +211,7 @@ const adminRoutes = (runtime: ServiceRuntime<AhaAPI>): AdminRoutes => ({
 })
 
 /**
- * The AHA mock with Emulates’ full service contract: `/__admin/health`, `/__admin/*`, namespaces
+ * The AHA mock with emulates’ full service contract: `/__admin/health`, `/__admin/*`, namespaces
  * by header, by `/__admin/ns/<name>` prefix on `AHA_API_URL`, or by API key
  * (`PUT /__admin/credentials {"credentials": {"<AHA_API_KEY>": "<namespace>"}}`), clock
  * control, fault presets, webhooks and a request journal.

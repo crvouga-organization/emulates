@@ -1,9 +1,9 @@
 ---
 name: emulates
-description: Integrate Emulates into a TypeScript application for local development, isolated CI workers, end-to-end tests or ephemeral demos. Use when adopting its service emulators or replacing existing test doubles with Emulates.
+description: Integrate emulates into a TypeScript application for local development, isolated CI workers, end-to-end tests or ephemeral demos. Use when adopting its service emulators or replacing existing test doubles with emulates.
 ---
 
-# Integrate Emulates
+# Integrate emulates
 
 Identify the SDKs and actual operations exercised by one application flow. Look up each
 [service](https://emulates.dev/services) and check supported operations, gaps and

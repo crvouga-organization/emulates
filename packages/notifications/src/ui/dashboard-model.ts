@@ -1,7 +1,7 @@
 /**
  * The dashboard's tabs, framework-free: which tab is open, which have been drawn, what arrived on
  * the Notifications tab while another was open, and the `?tab=` link. `dashboard.tsx` draws it
- * with the shared Emulates shell and HeroUI tabs.
+ * with the shared emulates shell and HeroUI tabs.
  *
  * A tab is drawn the first time it is shown (its `mount` gets an element to draw into) and stays
  * drawn, so switching away keeps its state; `destroy` disposes every one.

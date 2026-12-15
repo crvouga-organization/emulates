@@ -1,4 +1,4 @@
-# Twilio Verify, Lookup, Messaging and Recordings (Emulates subset) — operation support
+# Twilio Verify, Lookup, Messaging and Recordings (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 
@@ -71,11 +71,11 @@ Generated from `openapi.yaml`; do not edit by hand.
 | `POST /_twilio/simulate/call-status` | `POST /_twilio/simulate/call-status` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
 | `POST /_twilio/simulate/inbound-call` | `POST /_twilio/simulate/inbound-call` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
 | `POST /_twilio/simulate/inbound-message` | `POST /_twilio/simulate/inbound-message` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
-| `ListRecipientRules` | `GET /__admin/recipients` | ✅ supported | ❌ disabled | Emulates admin control. |
-| `GetRecipientRule` | `GET /__admin/recipients/{e164}` | ✅ supported | ❌ disabled | Emulates admin control. |
-| `PutRecipientRule` | `PUT /__admin/recipients/{e164}` | ✅ supported | ❌ disabled | Emulates control for scripted refusals and delivery. Best guess from Twilio documentation, not oracle-verified (#949, #950). |
-| `DeleteRecipientRule` | `DELETE /__admin/recipients/{e164}` | ✅ supported | ❌ disabled | Emulates admin control. |
-| `SetMessageStatus` | `POST /__admin/messages/{sid}/status` | ✅ supported | ❌ disabled | Emulates control for scripted transitions and callbacks. Best guess from Twilio documentation, not oracle-verified (#950). |
+| `ListRecipientRules` | `GET /__admin/recipients` | ✅ supported | ❌ disabled | emulates admin control. |
+| `GetRecipientRule` | `GET /__admin/recipients/{e164}` | ✅ supported | ❌ disabled | emulates admin control. |
+| `PutRecipientRule` | `PUT /__admin/recipients/{e164}` | ✅ supported | ❌ disabled | emulates control for scripted refusals and delivery. Best guess from Twilio documentation, not oracle-verified (#949, #950). |
+| `DeleteRecipientRule` | `DELETE /__admin/recipients/{e164}` | ✅ supported | ❌ disabled | emulates admin control. |
+| `SetMessageStatus` | `POST /__admin/messages/{sid}/status` | ✅ supported | ❌ disabled | emulates control for scripted transitions and callbacks. Best guess from Twilio documentation, not oracle-verified (#950). |
 | `POST /_twilio/simulate/message-status` | `POST /_twilio/simulate/message-status` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
 | `POST /_twilio/simulate/verification-status` | `POST /_twilio/simulate/verification-status` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
 | `GET /api/2010-04-01/Accounts/{accountSid}/Calls/{callSid}.json` | `GET /api/2010-04-01/Accounts/{accountSid}/Calls/{callSid}.json` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |

@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Amazon S3 (Emulates subset)
+  title: Amazon S3 (emulates subset)
   version: "2006-03-01"
   description: Path-style S3 REST contract used by AWS SDK v3.
 servers:

@@ -1,6 +1,6 @@
 # emulates/stripe
 
-> **Stripe emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/stripe).
+> **Stripe emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/stripe).
 
 Stateful, in-process emulator of the [Stripe API](https://docs.stripe.com/api) for test suites: accounts
 chosen by API key, customers and balances, payment methods, payment and setup intents, charges,
@@ -740,7 +740,7 @@ and the dev proxy attaches the real test-mode credentials server side, refusing 
 | `TEST_PAYMENT_METHOD_IDS` | Every modelled magic `pm_card_…`. |
 | `TEST_CARD_NUMBERS` | Every modelled test card number. |
 | `STRIPE_NAMESPACE` | `"stripe"` — SQLite namespace of every record. |
-| `document` | The vendored OpenAPI document (Emulates subset). |
+| `document` | The vendored OpenAPI document (emulates subset). |
 | `operationIds` | Every `operationId` in `document`. |
 | `supportedOperationIds` | The ones the emulator implements. |
 | `QA_SURFACE_OPS` | Operations the parity walks cover (supported, minus the browser pages). |

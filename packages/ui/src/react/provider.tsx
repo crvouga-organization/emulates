@@ -23,7 +23,7 @@ export type EmulatesProviderProps = {
 }
 
 /**
- * The root of every Emulates React surface. HeroUI v3 needs no provider of its own (its theme is
+ * The root of every emulates React surface. HeroUI v3 needs no provider of its own (its theme is
  * CSS), so this only scopes the theme, the base text styles, and React Aria's locale and router.
  * Wrap each React root in exactly one.
  */

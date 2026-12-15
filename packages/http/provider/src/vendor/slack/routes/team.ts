@@ -1,4 +1,4 @@
-/*! Adapted from vercel-labs/emulate (Apache-2.0), modified for Emulates. See port.json, LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
+/*! Adapted from vercel-labs/emulate (Apache-2.0), modified for emulates. See port.json, LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
 import type { RouteContext } from "../../core/index.js";
 import { getSlackStore } from "../store.js";
 import { slackOk, slackError, parseSlackBody, requireSlackScopes } from "../helpers.js";

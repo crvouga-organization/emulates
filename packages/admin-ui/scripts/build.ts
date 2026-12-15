@@ -77,5 +77,5 @@ const module = (
 if (!module) throw new Error("Admin UI build produced no module")
 await writeFile("dist/browser.bundle.js", `${notice}${module.text}`)
 console.log(
-  `admin-ui: bundled React + HeroUI + the Emulates stylesheet (${Math.round(source.length / 1024)} KiB)`,
+  `admin-ui: bundled React + HeroUI + the emulates stylesheet (${Math.round(source.length / 1024)} KiB)`,
 )

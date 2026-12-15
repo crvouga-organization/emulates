@@ -194,7 +194,7 @@ const productSort = (sortKey: unknown): SortBy<ProductRecord> | undefined => {
       return (row) => row.vendor.toLowerCase()
     default:
       throw new GraphQLError(
-        `The Emulates emulator does not support products(sortKey: ${String(sortKey)})`,
+        `The emulates emulator does not support products(sortKey: ${String(sortKey)})`,
         { extensions: { code: "EMULATES_UNSUPPORTED" } },
       )
   }
@@ -506,7 +506,7 @@ export class ShopifyGraph {
       userErrors: [{ field: ["definition", ...field], message, code }],
     })
     if (input.ownerType !== "ORDER" || input.type !== "id") {
-      throw new GraphQLError("Emulates supports creating only ORDER definitions of type id", {
+      throw new GraphQLError("emulates supports creating only ORDER definitions of type id", {
         extensions: { code: "EMULATES_UNSUPPORTED" },
       })
     }
@@ -771,7 +771,7 @@ export class ShopifyGraph {
     for (const { field } of filters) {
       if (field !== null && !["sku", "product_id", "title", "barcode", "id"].includes(field)) {
         throw new GraphQLError(
-          `The Emulates emulator does not support the productVariants search field '${field}'`,
+          `The emulates emulator does not support the productVariants search field '${field}'`,
           { extensions: { code: "EMULATES_UNSUPPORTED" } },
         )
       }
@@ -810,7 +810,7 @@ export class ShopifyGraph {
     const rows = this.state.products.list().map((row) => row.value)
     if (!query?.trim()) return rows
     const unsupported = (what: string) =>
-      new GraphQLError(`The Emulates emulator does not support ${what} in a products search`, {
+      new GraphQLError(`The emulates emulator does not support ${what} in a products search`, {
         extensions: { code: "EMULATES_UNSUPPORTED" },
       })
     const terms = query.match(/(?:[^\s"':]+:)?(?:"[^"]*"|'[^']*'|\S+)/g) ?? []
@@ -1217,7 +1217,7 @@ export class ShopifyGraph {
     const topic = String(args.topic)
     const input = isRecord(args.webhookSubscription) ? args.webhookSubscription : {}
     if (input.format === "XML") {
-      throw new GraphQLError("The Emulates emulator delivers only JSON webhooks", {
+      throw new GraphQLError("The emulates emulator delivers only JSON webhooks", {
         extensions: { code: "EMULATES_UNSUPPORTED" },
       })
     }

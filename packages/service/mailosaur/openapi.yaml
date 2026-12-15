@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Mailosaur API (Emulates subset)
+  title: Mailosaur API (emulates subset)
   description: |
     Stateful emulator subset of the Mailosaur email/SMS testing API: message search (the SDK's
     client-side long-poll behind `messages.get`), list, get by id, delete, delete-all, create,

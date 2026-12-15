@@ -601,7 +601,7 @@ const probeLabAccounts = async () => {
     const reply = await call("POST", "/v3/order", {
       user_id: userId,
       patient_details: {
-        first_name: "Emulates",
+        first_name: "emulates",
         last_name: "Probe",
         dob: "1990-01-01",
         gender: "female",

@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Amazon Polly + Amazon Transcribe (Emulates subset)
+  title: Amazon Polly + Amazon Transcribe (emulates subset)
   description: |
     The speech surface our consumer calls: Polly `SynthesizeSpeech` and
     `StartSpeechSynthesisStream` (HTTP/2 duplex event stream), Transcribe Streaming

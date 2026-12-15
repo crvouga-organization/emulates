@@ -382,7 +382,7 @@ export class SpeechAPI implements FetchAPI {
       return speechError(
         400,
         "ValidationException",
-        `OutputFormat ${String(outputFormat)} is not modelled by the Emulates mock (pcm and mp3 are).`,
+        `OutputFormat ${String(outputFormat)} is not modelled by the emulates mock (pcm and mp3 are).`,
       )
     }
     const fallbackRate = outputFormat === "pcm" ? 16_000 : engine === "standard" ? 22_050 : 24_000
@@ -955,7 +955,7 @@ export class SpeechAPI implements FetchAPI {
           jsonRpcError(
             400,
             "UnknownOperationException",
-            `The operation ${target || "(none)"} is not modelled by the Emulates mock.`,
+            `The operation ${target || "(none)"} is not modelled by the emulates mock.`,
           ),
         )
     }

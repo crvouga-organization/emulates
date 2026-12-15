@@ -736,7 +736,7 @@ describe("Shopify order identifiers (issue #933)", () => {
     expect(
       (
         await admin(`/orders/${encodeURIComponent(order.id)}/fulfill`, {
-          trackingCompany: "Emulates",
+          trackingCompany: "emulates",
           trackingNumber: "TEST-1",
         })
       ).status,
@@ -769,7 +769,7 @@ describe("Shopify order identifiers (issue #933)", () => {
             displayStatus: "DELIVERED",
             createdAt: "2026-01-04T12:00:00Z",
             deliveredAt: "2026-01-04T12:00:00Z",
-            trackingInfo: [{ company: "Emulates", number: "TEST-1", url: null }],
+            trackingInfo: [{ company: "emulates", number: "TEST-1", url: null }],
           },
         ],
       },
@@ -1011,7 +1011,7 @@ describe("Shopify products connection (issue #974)", () => {
     expect(page.data?.products.nodes).toEqual([
       {
         id: "gid://shopify/Product/7000000001",
-        title: "Emulates Tee",
+        title: "emulates Tee",
         status: "ACTIVE",
         handle: "emulates-tee",
         variants: {
@@ -1051,7 +1051,7 @@ describe("Shopify products connection (issue #974)", () => {
       if (!connection?.pageInfo.hasNextPage) break
       after = connection.pageInfo.endCursor
     }
-    expect(seen).toEqual(["Emulates Tee", "Emulates Mug", "Seeded Hoodie"])
+    expect(seen).toEqual(["emulates Tee", "emulates Mug", "Seeded Hoodie"])
     const seeded = await products(runtime, { first: 5, query: "title:hoodie" })
     expect(seeded.data?.products.nodes[0]?.variants.nodes).toMatchObject([
       { title: "Large", sku: "SEED-HOOD-L", price: "55.00", inventoryQuantity: 3 },
@@ -1076,13 +1076,13 @@ describe("Shopify products connection (issue #974)", () => {
     const runtime = createRuntime({ clock: createClock(() => NOW), products: SEEDED })
     const titles = async (query: string) =>
       (await products(runtime, { first: 10, query })).data?.products.nodes.map((n) => n.title)
-    expect(await titles("status:active")).toEqual(["Emulates Tee", "Emulates Mug"])
+    expect(await titles("status:active")).toEqual(["emulates Tee", "emulates Mug"])
     expect(await titles("status:draft")).toEqual(["Seeded Hoodie"])
     expect(await titles("status:active,draft")).toHaveLength(3)
-    expect(await titles("mug")).toEqual(["Emulates Mug"])
-    expect(await titles('title:"Emulates Tee"')).toEqual(["Emulates Tee"])
+    expect(await titles("mug")).toEqual(["emulates Mug"])
+    expect(await titles('title:"emulates Tee"')).toEqual(["emulates Tee"])
     expect(await titles("sku:SEED-HOOD-XL")).toEqual(["Seeded Hoodie"])
-    expect(await titles("emulates AND status:active")).toEqual(["Emulates Tee", "Emulates Mug"])
+    expect(await titles("emulates AND status:active")).toEqual(["emulates Tee", "emulates Mug"])
     for (const query of ["tee OR mug", "-status:draft", "tag:sale", "updated_at:>2020"]) {
       const page = await products(runtime, { first: 10, query })
       expect(page.data).toBeNull()
@@ -1095,7 +1095,7 @@ describe("Shopify products connection (issue #974)", () => {
     const first = await products(runtime, { first: 2, sortKey: "TITLE", reverse: true })
     expect(first.data?.products.nodes.map((n) => n.title)).toEqual([
       "Seeded Hoodie",
-      "Emulates Tee",
+      "emulates Tee",
     ])
     const rest = await products(runtime, {
       first: 2,
@@ -1103,7 +1103,7 @@ describe("Shopify products connection (issue #974)", () => {
       reverse: true,
       after: first.data?.products.pageInfo.endCursor,
     })
-    expect(rest.data?.products.nodes.map((n) => n.title)).toEqual(["Emulates Mug"])
+    expect(rest.data?.products.nodes.map((n) => n.title)).toEqual(["emulates Mug"])
     expect(rest.data?.products.pageInfo.hasNextPage).toBe(false)
     const created = await products(runtime, { first: 1, sortKey: "CREATED_AT" })
     expect(created.errors?.[0]?.extensions?.code).toBe("EMULATES_UNSUPPORTED")

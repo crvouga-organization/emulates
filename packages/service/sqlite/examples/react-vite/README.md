@@ -16,14 +16,14 @@ From the repo root (after the install above):
 bun run example
 ```
 
-Vite aliases `emulates/sqlite` to the library source, and `emulates/ui` (Emulates’
+Vite aliases `emulates/sqlite` to the library source, and `emulates/ui` (emulates’
 design system) to [`packages/ui/src`](../../../../ui), so neither needs a `bun run build` first. React, HeroUI and
 Tailwind CSS come from this example's own `node_modules` (`resolve.dedupe`), so there is one copy of each.
 
 ## UI
 
-React and [HeroUI v3](https://heroui.com/docs/react/getting-started) with the Emulates theme, like every other
-Emulates UI ([`packages/ui`](../../../../ui/README.md)): the shared `AppShell`, `PageHeader`, `ThemeSwitch`,
+React and [HeroUI v3](https://heroui.com/docs/react/getting-started) with the emulates theme, like every other
+emulates UI ([`packages/ui`](../../../../ui/README.md)): the shared `AppShell`, `PageHeader`, `ThemeSwitch`,
 `KeyValueList`, `EmptyState`, `ErrorState` and `StatusChip`, and HeroUI's `TagGroup` (samples), `TextArea`, `Button`,
 `Alert` and `Table`. `src/app.css` compiles Tailwind CSS v4 with `emulates/ui/theme.css` through
 `@tailwindcss/vite`; there is no hand-written CSS. Light, dark and system follow the visitor's choice (`mb:theme` in

@@ -285,7 +285,7 @@ const adminRoutes = (runtime: ServiceRuntime<GarminHealthAPI>, hub: WebhookHub):
 })
 
 /**
- * The Garmin Health mock with Emulates’ full service contract. Namespaces select by header,
+ * The Garmin Health mock with emulates’ full service contract. Namespaces select by header,
  * by `/__admin/ns/<name>` path prefix (which ping `callbackURL`s carry) or by access token.
  */
 export const createRuntime = (options: GarminHealthRuntimeOptions = {}): GarminHealthRuntime => {

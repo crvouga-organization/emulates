@@ -3,7 +3,7 @@
  * switcher bar into the strip across the top of the shell, its tooltip, update toast and notice
  * into the harness's chrome layer below it, and portals each panel's loading or error state and the System screen into their own hosts.
  *
- * Emulates’ stylesheet goes into the document once, scoped (`scope-css.ts`) to the `.msh-ui`
+ * emulates’ stylesheet goes into the document once, scoped (`scope-css.ts`) to the `.msh-ui`
  * containers this view draws in, so Preflight and HeroUI's classes restyle nothing of the host
  * page or of the surfaces' own content. (Shadow roots would isolate further, but React Aria's
  * press handling, behind every HeroUI button and switch, does not work across a shadow boundary.)
@@ -49,7 +49,7 @@ import {
 import type { HarnessController, HarnessSnapshot, SystemApp } from "./system-types.js"
 import { applyStoredTheme, THEME_STORAGE_KEY } from "./theme-preference.js"
 
-// ---- Styles: Emulates’ stylesheet, scoped to `.msh-ui`, added to the document once.
+// ---- Styles: emulates’ stylesheet, scoped to `.msh-ui`, added to the document once.
 
 /** The class every container of this view carries; the stylesheet applies only inside it. */
 const SCOPE = "msh-ui"
@@ -125,7 +125,7 @@ export type HostTheme = {
 }
 
 /**
- * The theme for a harness in `shell`. A pin on <html> wins (Emulates’ own switch sets one).
+ * The theme for a harness in `shell`. A pin on <html> wins (emulates’ own switch sets one).
  * Otherwise the nearest ancestor that paints a background decides, so a dark app on a machine set
  * to light gets dark chrome, with no option to pass. A page that paints none gets the system's.
  */
@@ -173,7 +173,7 @@ function useHostTheme(shell: HTMLElement): HostTheme {
 /** Mounts the view into the harness's chrome layer; the harness disposes it on destroy. */
 export function renderHarness(chrome: HTMLElement, controller: HarnessController) {
   const doc = chrome.ownerDocument
-  // A theme a person chose on any Emulates page of this origin (ThemeSwitch's `mb:theme`).
+  // A theme a person chose on any emulates page of this origin (ThemeSwitch's `mb:theme`).
   if (pinned(doc) === "system")
     try {
       const stored = doc.defaultView?.localStorage.getItem(THEME_STORAGE_KEY)
@@ -380,7 +380,7 @@ function Chrome({
   controller: HarnessController
   snapshot: HarnessSnapshot
   theme: EmulatesTheme
-  /** The bar sits on the host page's own background instead of painting Emulates’. */
+  /** The bar sits on the host page's own background instead of painting emulates’. */
   blend: boolean
   store: ServicesStore | undefined
   openSystem(section?: string): void

@@ -2,7 +2,7 @@
 # edit the overlay in that script, not this file, then `bun run generate`.
 openapi: 3.1.0
 info:
-  title: "LifeFile API v2, vendored for Emulates"
+  title: "LifeFile API v2, vendored for emulates"
   version: 2.20261116.2
   x-emulates-upstream:
     sandbox: https://apitest.lifefile.net:10165/api/v2

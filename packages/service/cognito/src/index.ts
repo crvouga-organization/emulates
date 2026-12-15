@@ -872,7 +872,7 @@ export class CognitoAPI {
     if (UNSUPPORTED_FLOWS.includes(flow as string))
       return this.error(
         "InvalidParameterException",
-        `AuthFlow ${flow} is not supported by the Emulates Cognito emulator.`,
+        `AuthFlow ${flow} is not supported by the emulates Cognito emulator.`,
       )
     return this.error(
       "InvalidParameterException",
@@ -1235,7 +1235,7 @@ export class CognitoAPI {
       })
       if (created instanceof Response) return created
       const temporary =
-        typeof body.TemporaryPassword === "string" ? body.TemporaryPassword : "Emulates1"
+        typeof body.TemporaryPassword === "string" ? body.TemporaryPassword : "emulates1"
       const user = this.state.put({
         ...created,
         password: temporary,
@@ -1577,7 +1577,7 @@ export class CognitoAPI {
         // The emulator serves every domain at one origin, so one domain per pool is modelled.
         if (this.poolDomain())
           return invalid(
-            "The Emulates Cognito emulator models one domain per user pool; delete the existing domain first.",
+            "The emulates Cognito emulator models one domain per user pool; delete the existing domain first.",
           )
         const domain = {
           domain: name,

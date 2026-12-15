@@ -1,5 +1,5 @@
 /**
- * The example app's one page, signed out or signed in, server-rendered with the Emulates
+ * The example app's one page, signed out or signed in, server-rendered with the emulates
  * design system. Plain HTML: the Sign in link and the Sign out form work without JavaScript.
  */
 import { CenteredCard, KeyValueList } from "@crvouga/emulates-ui/react"

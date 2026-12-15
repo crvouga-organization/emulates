@@ -15,7 +15,7 @@ import { CARD_CSS, ICONS, PAYMENT_CSS, THEMES } from "./stripe-js-ui.js"
  * Element follows the Appearance API (`theme`, `variables`, `rules`, `labels`, `inputs`) and
  * `fonts`, shows field errors after blur, and `elements.submit()` / `confirmPayment` reveal them.
  */
-export const stripeJs = (base: string): string => `/* Emulates Stripe.js stand-in */
+export const stripeJs = (base: string): string => `/* emulates Stripe.js stand-in */
 (function () {
   "use strict";
   var BASE = ${JSON.stringify(base)};
@@ -238,7 +238,7 @@ export const stripeJs = (base: string): string => `/* Emulates Stripe.js stand-i
   }
   Element.prototype.mount = function (target) {
     var host = typeof target === "string" ? document.querySelector(target) : target;
-    if (!host) throw new Error("Emulates Stripe.js: mount target not found");
+    if (!host) throw new Error("emulates Stripe.js: mount target not found");
     if (this.node) this.unmount();
     var self = this;
     uid += 1;

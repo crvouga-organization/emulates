@@ -378,7 +378,7 @@ async function main() {
 
 async function writeSecrets(values: Values, initial: Stamps) {
   const dir = await run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"])
-  if (!dir.ok) throw new SetupError("Run inside the Emulates checkout.")
+  if (!dir.ok) throw new SetupError("Run inside the emulates checkout.")
   const file = Bun.file(join(dir.stdout, "emulates-cloudflare-receipt.json"))
   const previous = (await file.exists()) ? await file.json() : {}
   const result = await upsert(

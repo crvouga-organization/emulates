@@ -1,8 +1,8 @@
 # emulates/runtime
 
-> Local emulators. Real API contracts. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on, written in isomorphic TypeScript.
+> Local emulators. Real API contracts. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on, written in isomorphic TypeScript.
 
-The runtime every Emulates emulator service is built on: the router, the `/__admin` API and
+The runtime every emulates emulator service is built on: the router, the `/__admin` API and
 page, snapshots, faults, the clock, and the HTTP and OpenAPI helpers. Each
 `emulates/*` package depends on it at the same version, so an application
 that installs or bundles several emulators carries one copy of it, not one per service. The
@@ -63,7 +63,7 @@ and the [authoring and fleet guide](https://github.com/crvouga-organization/emul
 
 - The supported `/authoring` entry exports `defineHttpService`, `Collection`, `IdSequence`, `bodyIssues`, `defineOperations`, and `jsonResponse`. Its factory and target types can also be used in package declarations.
 - `RUNTIME_SUBPATHS`: the subpaths this package exports (`core`, `service`, `sqlite`, …), each
-  re-exporting the Emulates helper of that name.
+  re-exporting the emulates helper of that name.
 
 The `ui` entry is a supported public preview API: `mountSystemHarness`, `SystemHarness`,
 `SystemSurface`, `CSS_RESET` and `scopeReset`. The `preview/*` entries below are also supported. Other helper subpaths are internal to emulator

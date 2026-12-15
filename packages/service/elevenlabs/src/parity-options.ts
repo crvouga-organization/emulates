@@ -16,7 +16,7 @@ export async function elevenLabsParityOptions(
   const baseUrl = (env.ELEVENLABS_API_URL || "https://api.elevenlabs.io").replace(/\/$/, "")
   const voice = env.ELEVENLABS_VOICE_ID || (DEFAULT_VOICES[0]?.voice_id as string)
   const MISSING_VOICE = "emulates-parity-missing-voice"
-  const LINE = "Emulates parity."
+  const LINE = "emulates parity."
 
   // Requests no characters are billed for: the body fails validation, or the voice is unknown.
   const unbilled: JsonValue[] = [{}, { text: 5 }, { text: LINE, model_id: 7 }, { text: LINE }]

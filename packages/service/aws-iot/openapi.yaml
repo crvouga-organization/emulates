@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: AWS IoT Core data plane (Emulates subset)
+  title: AWS IoT Core data plane (emulates subset)
   description: |
     The HTTP side of the AWS IoT Core data plane the consumer calls: IoTDataPlane `Publish`,
     signed with Signature Version 4 (signing name `iotdata`). Hand-authored from the service

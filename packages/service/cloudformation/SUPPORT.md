@@ -1,4 +1,4 @@
-# Amazon CloudFormation (Emulates subset) — operation support
+# Amazon CloudFormation (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

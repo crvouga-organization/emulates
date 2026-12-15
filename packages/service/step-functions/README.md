@@ -1,6 +1,6 @@
 # emulates/step-functions
 
-> **AWS Step Functions emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/step-functions).
+> **AWS Step Functions emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/step-functions).
 
 Stateful AWS Step Functions emulator for the official SFN SDK v3 client. It models Standard execution identity, input/output strings, deterministic terminal transitions, callback tokens, stop requests, ordered history, pagination, and shared-clock scripts without contacting AWS.
 
@@ -73,7 +73,7 @@ The full Amazon States Language interpreter, real service integrations, Express 
 
 - `StepFunctionsAPI`, `StepFunctionsAPIOptions`, `StateMachineSeed`: handler and fixtures.
 - `Execution`, `ExecutionStatus`, `HistoryEvent`, `StateMachine`: durable workflow state.
-- `createRuntime`, `StepFunctionsRuntime`, `StepFunctionsRuntimeOptions`: full Emulates runtime.
+- `createRuntime`, `StepFunctionsRuntime`, `StepFunctionsRuntimeOptions`: full emulates runtime.
 - `STEP_FUNCTIONS_NAMESPACE`, `STEP_FUNCTIONS_PRESETS`, `accessKeyCredential`: constants and controls.
 - `document`, `operationIds`, `supportedOperationIds`: generated OpenAPI metadata.
 - `createServer`, `StepFunctionsServerOptions`, `DEFAULT_PORT`, `serveTarget` from `./server`: Node HTTP adapter and CLI integration.

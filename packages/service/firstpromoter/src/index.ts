@@ -269,7 +269,7 @@ export class FirstPromoterAPI implements FetchAPI {
       // Declared but unmodelled operations (v1 iframe_login): an explicit emulator limitation.
       unsupported: (_request, operation) =>
         jsonRes(501, {
-          message: `Emulates: ${operation.operationId} is not implemented`,
+          message: `emulates: ${operation.operationId} is not implemented`,
           code: "emulates_unsupported",
         }),
       onError: (thrown) => {

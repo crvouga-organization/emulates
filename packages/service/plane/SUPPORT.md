@@ -1,4 +1,4 @@
-# Plane REST API (Emulates subset) — operation support
+# Plane REST API (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

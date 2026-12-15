@@ -27,7 +27,7 @@ import type { ReactNode } from "react"
 import type { Account } from "../types.js"
 
 const PRODUCT = "OAuth"
-const NOTICE = "A Emulates emulator: no real account is used."
+const NOTICE = "A emulates emulator: no real account is used."
 
 const document = (title: string, nonce: string, element: ReactNode): string =>
   renderPage(element, {

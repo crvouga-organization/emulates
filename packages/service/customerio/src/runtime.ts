@@ -477,7 +477,7 @@ const adminRoutes = (runtime: ServiceRuntime<CustomerIoAPI>): AdminRoutes => ({
 })
 
 /**
- * The Customer.io mock with Emulates’ full service contract: `/__admin/health`, `/__admin/*`,
+ * The Customer.io mock with emulates’ full service contract: `/__admin/health`, `/__admin/*`,
  * namespaces by header, by `/__admin/ns/<name>` path prefix, or by key (the CDP write key or the App API
  * key: `PUT /__admin/credentials {"credentials": {"<key>": "<namespace>"}}`), clock control,
  * fault presets, the transactional outbox, and signed reporting webhooks.

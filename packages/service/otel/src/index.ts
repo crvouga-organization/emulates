@@ -293,7 +293,7 @@ export class OtelAPI implements FetchAPI {
       const key = kind === "traces" ? "rejectedSpans" : "rejectedLogRecords"
       return ok({
         [key]: String(rows.length),
-        errorMessage: String(rejected.message ?? "rejected by Emulates partial_success"),
+        errorMessage: String(rejected.message ?? "rejected by emulates partial_success"),
       })
     }
     const stream = context.request.headers.get("stream-name")?.trim() || "default"

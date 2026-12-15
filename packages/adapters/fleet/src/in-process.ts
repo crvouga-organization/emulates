@@ -1373,7 +1373,7 @@ export function createFleet<S extends Record<string, InProcessService>>(
           import("@crvouga/emulates-notifications"),
         ])
         dashboard = createNotificationHarness({
-          title: options.title ?? "Emulates",
+          title: options.title ?? "emulates",
           admin: adminGateway(),
           defaultTab: "emulators",
           pollIntervalMs: 0,

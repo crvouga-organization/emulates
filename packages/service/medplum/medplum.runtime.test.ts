@@ -1,5 +1,5 @@
 /**
- * The Emulates service contract around the Medplum mock: `/__admin/health`, the `x-emulates`
+ * The emulates service contract around the Medplum mock: `/__admin/health`, the `x-emulates`
  * stamp, namespaces (header, `/__admin/ns/<name>/` prefix, client credentials), per-namespace reset,
  * snapshot/restore, the controllable clock, fault presets, the request journal and metrics,
  * and the `/__admin/medplum/*` backdoors.

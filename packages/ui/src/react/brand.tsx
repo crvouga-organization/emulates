@@ -7,7 +7,7 @@ export type LogoProps = {
   className?: string
 }
 
-/** The Emulates mark: the puzzle piece emoji, decorative (pair it with the wordmark or a label). */
+/** The emulates mark: the puzzle piece emoji, decorative (pair it with the wordmark or a label). */
 export function Logo({ size = 24, className }: LogoProps) {
   return (
     <span
@@ -22,7 +22,7 @@ export function Logo({ size = 24, className }: LogoProps) {
 
 export type BrandProps = {
   /**
-   * The surface's name, shown instead of the Emulates lockup: "Emulators",
+   * The surface's name, shown instead of the emulates lockup: "Emulators",
    * "Notifications", or the emulated product on an emulator's page ("Google sign-in").
    */
   product?: ReactNode
@@ -34,9 +34,9 @@ export type BrandProps = {
 }
 
 /**
- * The name at the top of a surface. With a `product` it is that name alone, with no Emulates
+ * The name at the top of a surface. With a `product` it is that name alone, with no emulates
  * mark: an admin, a harness or an example app should read like any other app, not like an ad.
- * Without one it is the Emulates lockup (mark and wordmark), which only Emulates’ own site
+ * Without one it is the emulates lockup (mark and wordmark), which only emulates’ own site
  * shows.
  */
 export function Brand({ product, href, size = 24, className }: BrandProps) {

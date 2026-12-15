@@ -1,4 +1,4 @@
-# Amazon CloudWatch Metrics (Emulates subset) — operation support
+# Amazon CloudWatch Metrics (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

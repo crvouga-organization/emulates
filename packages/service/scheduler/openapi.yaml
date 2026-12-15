@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Amazon EventBridge Scheduler (Emulates subset)
+  title: Amazon EventBridge Scheduler (emulates subset)
   version: "1.0.0"
   description: AWS protocol transport; README lists the implemented AWS operations.
 servers:

@@ -331,7 +331,7 @@ const questionsToBlocks = (questions: Record<string, unknown>[], nextId: () => s
     }
   })
 
-const WIDGET_SCRIPT = `/* Emulates Formbricks widget stub: a no-op window.formbricks. */
+const WIDGET_SCRIPT = `/* emulates Formbricks widget stub: a no-op window.formbricks. */
 (function () {
   var noop = function () { return Promise.resolve(); };
   var api = {

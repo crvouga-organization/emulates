@@ -11,7 +11,7 @@ import type { PromoterRecord } from "./state.js"
 
 const error = (status: number, message: string) => jsonRes(status, { error: message })
 const unsupported = (message: string) =>
-  jsonRes(501, { message: `Emulates: ${message}`, code: "emulates_unsupported" })
+  jsonRes(501, { message: `emulates: ${message}`, code: "emulates_unsupported" })
 const invalid = (message: string) => jsonRes(422, { message, code: "invalid_params" })
 const NOT_FOUND = "Promoter not found."
 

@@ -150,7 +150,7 @@ describe("harness UI through its test ids", () => {
     expect(await message.getAttribute("data-service")).toBe("slack")
     expect(await message.getAttribute("data-method")).toBe("chat.postMessage")
     await expect(message.getByTestId(TEST_IDS.chatMessageAuthor).textContent()).resolves.toBe(
-      "Emulates Bot",
+      "emulates Bot",
     )
     await expect(message.getByTestId(TEST_IDS.chatMessageBlocks).innerHTML()).resolves.toContain(
       "<b>#1042</b>",

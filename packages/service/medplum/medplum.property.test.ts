@@ -311,7 +311,7 @@ describe("transactions", () => {
           await api.putResource({
             resourceType: "Project",
             id: DEFAULT_PROJECT_ID,
-            name: "Emulates",
+            name: "emulates",
             strictMode: true,
             features: ["transaction-bundles"],
           } as never)

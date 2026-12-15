@@ -148,7 +148,7 @@ const adminRoutes = (runtime: ServiceRuntime<PayloadCmsAPI>): AdminRoutes => ({
 })
 
 /**
- * The Payload CMS mock with Emulates’ full service contract: `/__admin/health`, `/__admin/*`,
+ * The Payload CMS mock with emulates’ full service contract: `/__admin/health`, `/__admin/*`,
  * namespaces by header, by `/__admin/ns/<name>` path prefix (on `PAYLOAD_CMS_API_URL`), or by API key
  * / bearer token, clock control, fault presets and a request journal.
  */

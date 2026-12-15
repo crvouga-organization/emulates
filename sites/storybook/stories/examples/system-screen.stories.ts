@@ -475,7 +475,7 @@ export const Reorder: StoryObj = {
     await expect(await page.findByRole("list", { name: "Switcher order" })).toBeVisible()
     await expect(rows(canvasElement)).toEqual(["system", "app", "emulators", "notifications"])
 
-    // Icons: Emulates’ own as SVG; the app's as an image.
+    // Icons: emulates’ own as SVG; the app's as an image.
     const mark = (id: string) =>
       canvasElement.querySelector<HTMLElement>(`li[data-app="${id}"] .msh-mark`)
     await expect(mark("emulators")?.dataset.icon).toBe("svg")

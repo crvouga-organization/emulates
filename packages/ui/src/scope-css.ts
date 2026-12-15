@@ -6,7 +6,7 @@
  * their selectors (`&…` already is relative); `@keyframes`, `@property`, `@font-face` and other
  * non-conditional at-rules pass through, as do comments.
  *
- * The System harness injects Emulates’ stylesheet this way, so mounting it in any page
+ * The System harness injects emulates’ stylesheet this way, so mounting it in any page
  * restyles nothing outside it: Tailwind's Preflight and HeroUI's component classes (`.button`,
  * `.card`, …) reach only the harness's own UI.
  */

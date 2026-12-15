@@ -2,9 +2,9 @@
  * Vendor the supported subset of Stripe's official OpenAPI spec into `openapi.yaml`.
  *
  * Source: https://github.com/stripe/openapi (spec3.json), pinned by commit below. Only the
- * operations Emulates implements are kept, together with the component schemas they
+ * operations emulates implements are kept, together with the component schemas they
  * transitively reference. Expandable fields are collapsed to their unexpanded (id-only) shape
- * because the mock never expands. Emulates metadata is layered on top so the differential
+ * because the mock never expands. emulates metadata is layered on top so the differential
  * runner knows identities, references, volatile fields and unsupported parameters.
  *
  * Run with `bun run vendor` inside packages/service/stripe (network access required).
@@ -2104,7 +2104,7 @@ const shapeExpand = (operation: Json, operationId: string) => {
   apply(expand)
 }
 
-/** Operation-level Emulates metadata driven by the allowlist entry. */
+/** Operation-level emulates metadata driven by the allowlist entry. */
 const stampOperation = (operation: Json, config: OperationConfig, label: string) => {
   const supported = config.supported ?? true
   const parity = config.parity ?? supported
@@ -2681,7 +2681,7 @@ const main = async () => {
   const document = {
     openapi: "3.1.0",
     info: {
-      title: "Stripe API (Emulates subset)",
+      title: "Stripe API (emulates subset)",
       version: String(info.version),
       "x-emulates-upstream": { ...UPSTREAM, url: `https://github.com/${UPSTREAM.repository}` },
     },

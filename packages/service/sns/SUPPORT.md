@@ -1,4 +1,4 @@
-# Amazon Simple Notification Service (Emulates subset) — operation support
+# Amazon Simple Notification Service (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

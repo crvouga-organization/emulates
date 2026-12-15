@@ -1,4 +1,4 @@
-/** Bind values accepted by Emulates’ SQLite port (matches sqlite-mem / better-sqlite3). */
+/** Bind values accepted by emulates’ SQLite port (matches sqlite-mem / better-sqlite3). */
 export type SqliteValue = null | number | bigint | string | Uint8Array | boolean
 
 /** Mutation counters returned by {@link SqliteStatement.run}. */
@@ -19,7 +19,7 @@ export interface SqliteStatement {
 }
 
 /**
- * Sync SQLite client port owned by Emulates.
+ * Sync SQLite client port owned by emulates.
  *
  * Duck-typed so `@crvouga/emulates-service-sqlite` `Database`, better-sqlite3, and wrapped
  * `bun:sqlite` instances all work when they expose this surface.

@@ -2,7 +2,7 @@
 export const BRAND = "Cove"
 
 /**
- * The Emulates theme's light tokens (`packages/ui/src/tokens.css`), as literal colors: email
+ * The emulates theme's light tokens (`packages/ui/src/tokens.css`), as literal colors: email
  * clients run no stylesheet and no `light-dark()`, so the layout is tables with inline styles,
  * in the same palette, radius and font stack as the app.
  */

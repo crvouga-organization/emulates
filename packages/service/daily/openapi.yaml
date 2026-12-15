@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Daily.co REST API (Emulates subset)
+  title: Daily.co REST API (emulates subset)
   description: |
     Stateful emulator subset of the Daily.co REST API: rooms (create, get, update, delete, presence,
     eject), meeting tokens (create, validate) and meetings (list, get).

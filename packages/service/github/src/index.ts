@@ -101,7 +101,7 @@ export class GitHubAPI implements FetchAPI {
       notFound: missing,
       unsupported: (_request, operation) =>
         jsonRes(501, {
-          message: `Emulates: ${operation.operationId} is not implemented`,
+          message: `emulates: ${operation.operationId} is not implemented`,
           code: "emulates_unsupported",
         }),
     })
@@ -155,7 +155,7 @@ export class GitHubAPI implements FetchAPI {
     const version = request.headers.get("X-GitHub-Api-Version")
     if (version && version !== GITHUB_API_VERSION)
       return jsonRes(501, {
-        message: "Emulates only models GitHub API 2026-03-10",
+        message: "emulates only models GitHub API 2026-03-10",
         code: "emulates_unsupported",
       })
     const expanded = this.expansion.handles(request)

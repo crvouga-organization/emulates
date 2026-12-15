@@ -1,6 +1,6 @@
 # emulates/s3
 
-> **Amazon S3 emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/s3).
+> **Amazon S3 emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/s3).
 
 Stateful S3 emulator that answers exactly as [MinIO](https://github.com/minio/minio) does, so it drops in for MinIO, Amazon S3 and other S3-compatible storage in tests. Every behavior is pinned by a differential oracle: 370 scripted scenarios (about 3,800 HTTP exchanges) were recorded against MinIO `RELEASE.2025-10-15T17-29-55Z`, and `bun test` replays each one against the emulator and requires the same status, headers and XML byte for byte.
 
@@ -90,7 +90,7 @@ SSE-C and SSE-KMS encryption (MinIO needs TLS and a KMS for them), IAM users and
 
 - `S3API`, `S3APIOptions`: Fetch handler and configuration.
 - `S3Notification`, `S3Object` (`ObjectVersion`), `S3SeedObject`, `BucketRecord`, `MultipartUpload`, `MultipartPart`: notification, state, and fixture types.
-- `createRuntime`, `S3Runtime`, `S3RuntimeOptions`: full Emulates runtime and webhook hub.
+- `createRuntime`, `S3Runtime`, `S3RuntimeOptions`: full emulates runtime and webhook hub.
 - `S3_NAMESPACE`, `S3_PRESETS`, `accessKeyCredential`: constants and fault controls.
 - `S3_MAX_UPLOAD_BYTES`: the default request body limit (5 GiB) for `createServer`.
 - `document`, `operationIds`, `supportedOperationIds`: generated OpenAPI metadata.

@@ -1,6 +1,6 @@
 # emulates/fal
 
-> **fal.ai emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/fal).
+> **fal.ai emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/fal).
 
 Queued image and video requests, status and synthetic assets. This WIP follows the [vendor documentation](https://docs.fal.ai/model-apis/model-endpoints/queue) and synthetic consumer examples.
 Script timing, faults and response details are a **best guess, not oracle-verified**.

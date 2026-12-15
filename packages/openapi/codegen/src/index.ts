@@ -20,7 +20,7 @@ export class SpecValidationError extends Error {
   }
 }
 
-/** Parse and fully validate a provider spec (structure + Emulates metadata). */
+/** Parse and fully validate a provider spec (structure + emulates metadata). */
 export const loadSpec = (yamlText: string): OpenAPIDocument => {
   const raw: unknown = parseYaml(yamlText)
   const document = parseOpenAPIDocument(raw)

@@ -14,7 +14,7 @@ const CHANNELS = [
 ]
 
 /**
- * Posts staff alerts through Emulates’ in-process Slack emulator with the
+ * Posts staff alerts through emulates’ in-process Slack emulator with the
  * Web API call a bot makes: `POST /api/chat.postMessage`, JSON, Bearer bot
  * token. Slack answers 200 even when it refuses a message, so `ok` in the
  * body is what counts.

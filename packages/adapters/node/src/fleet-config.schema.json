@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://emulates.dev/schemas/fleet-v1.json",
-  "title": "Emulates fleet configuration v1",
+  "title": "emulates fleet configuration v1",
   "type": "object",
   "required": ["services"],
   "additionalProperties": false,

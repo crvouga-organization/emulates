@@ -33,7 +33,7 @@ const said = async (response: Response) =>
   ((await response.json()) as { output: { message: { content: { text: string }[] } } }).output
     .message.content[0]?.text
 
-describe("the Emulates contract", () => {
+describe("the emulates contract", () => {
   test("/__admin/health is open and every response carries x-emulates", async () => {
     const runtime = createRuntime()
     const health = await runtime.fetch(new Request(`${API}/__admin/health`))

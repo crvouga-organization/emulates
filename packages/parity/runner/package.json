@@ -2,7 +2,7 @@
   "name": "@crvouga/emulates-parity",
   "version": "0.0.0-development",
   "private": true,
-  "description": "Differential property-based test runner: executes generated API walks against a real sandbox API and a Emulates emulator, comparing every canonicalised response.",
+  "description": "Differential property-based test runner: executes generated API walks against a real sandbox API and a emulates emulator, comparing every canonicalised response.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,

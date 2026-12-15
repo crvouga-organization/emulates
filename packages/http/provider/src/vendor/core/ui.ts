@@ -1,7 +1,7 @@
-/*! Adapted from vercel-labs/emulate (Apache-2.0), modified for Emulates. See port.json, LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
+/*! Adapted from vercel-labs/emulate (Apache-2.0), modified for emulates. See port.json, LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
 /**
  * The pages the provider emulators serve. A route describes its page as data (`ProviderPage`,
- * src/ui/model.ts) and these helpers render it with the Emulates design system (React and
+ * src/ui/model.ts) and these helpers render it with the emulates design system (React and
  * HeroUI, src/ui/page.tsx). The renderer is imported lazily, so React loads only when a page is
  * served, never on an API request.
  */
@@ -29,7 +29,7 @@ export function escapeAttr(s: string): string {
 
 /**
  * `page` as a complete HTML document: static, server-rendered HTML whose forms post natively.
- * The visitor's light or dark choice from other Emulates pages still applies.
+ * The visitor's light or dark choice from other emulates pages still applies.
  */
 export async function renderProviderPage(page: ProviderPage): Promise<string> {
   const { renderProviderPage: render } = await import("#ui/server");

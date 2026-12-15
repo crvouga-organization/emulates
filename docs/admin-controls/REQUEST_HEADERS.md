@@ -71,7 +71,7 @@ Every header on a request is checked before any is applied. One that cannot be h
 | `404` | `x-emulates-restore` names a snapshot that is not there |
 | `409` | `x-emulates-at` names a checkpoint that is not there |
 
-The error is Emulates’, never the vendor's: `{"error": {"type": "emulates_admin", "message": "…"}}`.
+The error is emulates’, never the vendor's: `{"error": {"type": "emulates_admin", "message": "…"}}`.
 
 ## Example
 

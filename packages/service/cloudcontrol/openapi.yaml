@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Amazon Cloud Control API (Emulates subset)
+  title: Amazon Cloud Control API (emulates subset)
   version: "1.0.0"
   description: AWS protocol transport; README lists the implemented AWS operations.
 servers:

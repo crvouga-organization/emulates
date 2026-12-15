@@ -278,7 +278,7 @@ const adminRoutes = (runtime: ServiceRuntime<PharmetikaAPI>): AdminRoutes => ({
 })
 
 /**
- * The Pharmetika mock with Emulates’ full service contract: `/__admin/health`, `/__admin/*`,
+ * The Pharmetika mock with emulates’ full service contract: `/__admin/health`, `/__admin/*`,
  * namespaces by header, by `/__admin/ns/<name>` path prefix, or by credential
  * (`PUT /__admin/credentials {"credentials": {"<PHARMETIKA_API_TOKEN>": "<namespace>"}}`),
  * clock control, fault presets, status webhooks and a request journal.

@@ -41,7 +41,7 @@ export async function probeSimulationLifecycle(call: SimulationProbeCall, runId:
         const created = await call("POST", "/v3/order", {
           user_id: userId,
           patient_details: {
-            first_name: "Emulates",
+            first_name: "emulates",
             last_name: "Probe",
             dob: "1990-01-01",
             gender: "female",

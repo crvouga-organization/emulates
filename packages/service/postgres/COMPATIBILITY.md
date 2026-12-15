@@ -64,7 +64,7 @@ The wire server also runs without a TCP listener (`createWireServer` from `/tran
 import), accepting each connection as injected web streams or a Node `Duplex`. Connections share
 one cluster exactly as TCP connections to `serve()` do; `serve()` is that server behind
 `net.createServer`. Over `/transport`, durable mode takes an injected `DurableStorage` only. This is
-an Emulates transport, not a PostgreSQL behaviour, so it has no oracle comparison; real `pg`
+an emulates transport, not a PostgreSQL behaviour, so it has no oracle comparison; real `pg`
 drives it over in-memory streams in `tests/wire/transport.test.ts`.
 
 ## Status vocabulary

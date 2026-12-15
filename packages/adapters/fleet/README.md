@@ -1,8 +1,8 @@
 # emulates/fleet
 
-> Local emulators. Real API contracts. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on, written in isomorphic TypeScript.
+> Local emulators. Real API contracts. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on, written in isomorphic TypeScript.
 
-The recommended way to run Emulates: one `emulates.json`, one process, every emulator your
+The recommended way to run emulates: one `emulates.json`, one process, every emulator your
 application calls on its own port, one controller to reset and snapshot them together, and one
 dashboard for their admin UIs and the notifications your app sent. Requires Node.js 22 or newer.
 

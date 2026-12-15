@@ -4,7 +4,7 @@ import type { Db } from "../../app/ports/db.js"
 import type { MockAdmin } from "../admin.js"
 
 /**
- * The `Db` port, backed by Emulates’ in-process, in-memory
+ * The `Db` port, backed by emulates’ in-process, in-memory
  * Postgres-dialect engine. `Database.query` is synchronous — this wraps it
  * so the port's contract (real promises, like any Node pg client) holds
  * regardless of what's actually running underneath.

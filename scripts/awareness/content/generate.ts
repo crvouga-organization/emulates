@@ -31,7 +31,7 @@ export async function generate(directory: string, outreach: Draft[] = []) {
   await writeFile(
     join(directory, "README.md"),
     [
-      "# Emulates draft library",
+      "# emulates draft library",
       "",
       "These are drafts. Generating them never contacts anyone. The first heading is the title or subject. For social posts with no title field, use only the body.",
       "",

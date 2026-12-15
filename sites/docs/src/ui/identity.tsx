@@ -16,7 +16,7 @@ const SWATCHES = [
 
 /**
  * The design system page: the mark, the theme's tokens (live, so they follow the theme switch),
- * type, and the components every Emulates surface shares.
+ * type, and the components every emulates surface shares.
  */
 export function Identity() {
   return (
@@ -24,7 +24,7 @@ export function Identity() {
       <PageHeader
         eyebrow="Developer documentation / Design system"
         title="Technical by design."
-        description="Clear interfaces for exploring APIs, inspecting state, and understanding emulator coverage. Every Emulates surface (this site, the admin, the example apps and the pages emulators serve) is React and HeroUI on one theme."
+        description="Clear interfaces for exploring APIs, inspecting state, and understanding emulator coverage. Every emulates surface (this site, the admin, the example apps and the pages emulators serve) is React and HeroUI on one theme."
       />
       <Card>
         <Card.Content className="flex flex-row items-center gap-5 p-2 sm:p-4">

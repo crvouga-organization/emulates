@@ -142,7 +142,7 @@ const body = [
   FLEET.control,
   "```",
   "",
-  `- [Emulates integration skill](${RAW}/.agents/commands/emulates.md): configure SDKs, parallel workers and ephemeral demos.`,
+  `- [emulates integration skill](${RAW}/.agents/commands/emulates.md): configure SDKs, parallel workers and ephemeral demos.`,
   `- [Getting started](${RAW}/docs/GETTING_STARTED.md): the same steps, then the other ways to run an emulator.`,
   `- [Fleets](${RAW}/${FLEET.guide}): configuration, discovery, the controller's routes, archives and the dashboard.`,
   `- [Notifications](${RAW}/docs/NOTIFICATIONS.md): the devices, the JSON API and the test client.`,

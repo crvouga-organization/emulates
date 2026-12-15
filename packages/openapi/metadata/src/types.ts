@@ -1,5 +1,5 @@
 /**
- * Emulates’ OpenAPI extensions. They are deliberately generic: nothing here knows about any
+ * emulates’ OpenAPI extensions. They are deliberately generic: nothing here knows about any
  * particular provider. Provider specifics live in each provider's `openapi.yaml`.
  */
 

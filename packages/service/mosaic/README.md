@@ -1,6 +1,6 @@
 # emulates/mosaic
 
-> **Mosaic Diagnostics emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/mosaic).
+> **Mosaic Diagnostics emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/mosaic).
 
 Emulate the Mosaic Diagnostics practitioner ordering API for patient records, sales orders,
 and lab results. The [OpenAPI contract](./openapi.yaml) uses the published v1 routes with corrections
@@ -185,7 +185,7 @@ emits no webhooks.
 
 Practitioner, user, group, or role management, payments and cards, kits and kit orders,
 correspondence and notifications, LabVantage, dashboards, bulk order creation, order editing,
-and review. Declared operations outside the supported surface return Emulates’ 501 response.
+and review. Declared operations outside the supported surface return emulates’ 501 response.
 The package starts in the cold parity tier. With a vendor-issued sandbox `MOSAIC_API_KEY` in
 the checkout's gitignored `.env.local`, run `bun run parity:service -- mosaic` from the checkout
 root. The live smoke compares the patient, order, and report missing-record responses against the

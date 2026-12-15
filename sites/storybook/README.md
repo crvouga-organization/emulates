@@ -1,4 +1,4 @@
-# Emulates UI catalog (Storybook)
+# emulates UI catalog (Storybook)
 
 Every piece of UI in this repo — each emulator's hosted pages (Checkout, sign-in, consent,
 inboxes, inspectors), the Stripe.js stand-in's Elements, the admin UIs, the example apps, the

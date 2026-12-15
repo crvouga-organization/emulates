@@ -2,7 +2,7 @@
  * The pages the provider emulators serve (sign-in, account pickers, errors, form posts,
  * inspectors, the Resend inbox, GitHub's authorized apps), described as plain data. Routes build
  * a `ProviderPage` with no React in sight; `src/ui/server.tsx` (loaded lazily, see
- * `vendor/core/ui.ts`) draws it with the Emulates design system as static HTML whose forms
+ * `vendor/core/ui.ts`) draws it with the emulates design system as static HTML whose forms
  * post natively.
  */
 

@@ -163,7 +163,7 @@ export function SignIn() {
       product="Google"
       title="Sign in"
       description="to continue to Acme Notes"
-      notice="A Emulates emulator: no real account is used."
+      notice="A emulates emulator: no real account is used."
     >
       <form method="post" action="/o/oauth2/v2/auth" className="flex flex-col gap-4">
         <TextField name="email" type="email" isRequired>

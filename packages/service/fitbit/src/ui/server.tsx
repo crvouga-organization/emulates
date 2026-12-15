@@ -11,7 +11,7 @@ import { EMULATES_CSS } from "@crvouga/emulates-ui/styles"
 import { Alert } from "@heroui/react"
 
 const PRODUCT = "Fitbit"
-const NOTICE = "A Emulates emulator: no real account is used."
+const NOTICE = "A emulates emulator: no real account is used."
 
 /** An authorize request that cannot continue, and why. */
 export function authorizeErrorPage(message: string): string {

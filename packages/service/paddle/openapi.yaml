@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Paddle Billing API (Emulates subset)
+  title: Paddle Billing API (emulates subset)
   description: |
     Stateful emulator subset of the Paddle Billing API: customers with their addresses and
     businesses, the catalog (products and prices), transactions with computed totals,

@@ -391,7 +391,7 @@ const adminRoutes = (runtime: ServiceRuntime<GeneByGeneAPI>): AdminRoutes => ({
 const SUBSCRIPTION_PREFIX = "gxg_sub_"
 
 /**
- * The Gene by Gene mock with Emulates’ full service contract: `/__admin/health`, `/__admin/*`,
+ * The Gene by Gene mock with emulates’ full service contract: `/__admin/health`, `/__admin/*`,
  * namespaces by header, by `/__admin/ns/<name>` path prefix (use it on both the API and the token URL),
  * or by client id (`PUT /__admin/credentials {"credentials": {"<client_id>": "<namespace>"}}`),
  * clock control, fault presets, GxG-signed notifications and a request journal.

@@ -262,7 +262,7 @@ const clientIdentity = (seed: string) => {
 }
 
 /**
- * The Twilio mock with Emulates’ full service contract: `/__admin/health`, `/__admin/*`,
+ * The Twilio mock with emulates’ full service contract: `/__admin/health`, `/__admin/*`,
  * namespaces by header, by `/__admin/ns/<name>` prefix, or by AccountSid
  * (`PUT /__admin/credentials {"credentials": {"<AccountSid>": "<namespace>"}}`), clock
  * control, fault presets, an outbox, and signed inbound SMS and voice webhooks.

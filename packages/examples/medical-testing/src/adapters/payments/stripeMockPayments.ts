@@ -49,7 +49,7 @@ const verifyWebhookSignature = async (
 }
 
 /**
- * Implements `PaymentsClient` against Emulates’ in-process Stripe mock.
+ * Implements `PaymentsClient` against emulates’ in-process Stripe mock.
  * The mock already ships a real, functional hosted checkout page at
  * `GET/POST /c/pay/:sessionId` (card entry, decline handling, and a real
  * redirect to `success_url`/`cancel_url` on completion) — no extension of

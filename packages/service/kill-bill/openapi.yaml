@@ -1,5 +1,5 @@
 openapi: 3.1.0
-info: { title: Kill Bill Billing API (Emulates subset), version: "1.0", description: Stateful REST billing contract. }
+info: { title: Kill Bill Billing API (emulates subset), version: "1.0", description: Stateful REST billing contract. }
 servers: [{ url: http://127.0.0.1:8080 }]
 paths:
   /1.0/kb/accounts/pagination:

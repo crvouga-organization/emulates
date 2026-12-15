@@ -125,7 +125,7 @@ export class DockerAPI implements FetchAPI {
       unsupported: (request, operation) =>
         operation.operationId === "ContainerAttach" && options.onAttach
           ? options.onAttach(this, request)
-          : jsonRes(501, { message: `Emulates: ${operation.operationId} is not implemented` }),
+          : jsonRes(501, { message: `emulates: ${operation.operationId} is not implemented` }),
       onError: (error) => {
         if (error instanceof DockerInputError)
           return jsonRes(error.status, { message: error.message })
@@ -160,7 +160,7 @@ export class DockerAPI implements FetchAPI {
       }
       if (v !== "1.52")
         return Promise.resolve(
-          jsonRes(501, { message: `Emulates: API ${v} is not implemented; use 1.52` }),
+          jsonRes(501, { message: `emulates: API ${v} is not implemented; use 1.52` }),
         )
       url.pathname = match[3] ?? "/"
       request = forwardRequestContext(request, new Request(url, request))

@@ -9,7 +9,7 @@ export type BunServeOptions = {
 export type BunAdapterServer = ReturnType<typeof Bun.serve>
 
 /**
- * Serve any Emulates {@link FetchAPI} over `Bun.serve`.
+ * Serve any emulates {@link FetchAPI} over `Bun.serve`.
  * Port defaults to `0`, so the OS assigns an ephemeral port (read from `server.port`).
  */
 export const serve = (api: FetchAPI, options: BunServeOptions = {}): BunAdapterServer => {

@@ -153,7 +153,7 @@ const adminRoutes = (runtime: ServiceRuntime<OdxAPI>): AdminRoutes => ({
 })
 
 /**
- * The ODX mock with Emulates’ full service contract: `/__admin/health`, `/__admin/*`, namespaces
+ * The ODX mock with emulates’ full service contract: `/__admin/health`, `/__admin/*`, namespaces
  * by header, by `/__admin/ns/<name>` path prefix, or by `ApiKey`
  * (`PUT /__admin/credentials {"credentials": {"<OPTIMAL_API_KEY>": "<namespace>"}}`), clock
  * control, fault presets, signed PatientTest webhooks and a request journal.

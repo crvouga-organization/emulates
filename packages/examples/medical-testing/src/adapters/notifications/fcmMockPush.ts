@@ -9,7 +9,7 @@ const ACCESS_TOKEN = "cove-demo-access-token"
 const BASE_URL = "https://fcm.googleapis.com"
 
 /**
- * Pushes through Emulates’ in-process FCM emulator with the HTTP v1 call
+ * Pushes through emulates’ in-process FCM emulator with the HTTP v1 call
  * `firebase-admin` makes: `POST /v1/projects/{project}/messages:send`.
  *
  * FCM only delivers to registration tokens a device obtained. Here the

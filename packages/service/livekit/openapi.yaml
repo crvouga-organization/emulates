@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: LiveKit Server API (Emulates subset)
+  title: LiveKit Server API (emulates subset)
   version: "2.19.1"
   description: |
     Twirp JSON room, participant, agent dispatch, egress, and SIP contract.
@@ -173,7 +173,7 @@ components:
         source:
           type: string
           enum: [token]
-          description: Emulates provenance for a dispatch created by a join token.
+          description: emulates provenance for a dispatch created by a join token.
         room: { type: string }
         metadata: { type: string }
         state:

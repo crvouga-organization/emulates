@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Amazon Bedrock Runtime + AgentCore harness (Emulates subset)
+  title: Amazon Bedrock Runtime + AgentCore harness (emulates subset)
   description: |
     The Bedrock Runtime data plane our consumer calls: Converse, ConverseStream (event
     stream), InvokeModel (Anthropic Messages bodies and Titan text embeddings), and

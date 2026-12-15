@@ -1,4 +1,4 @@
-# ElevenLabs Text to Speech API (Emulates subset) — operation support
+# ElevenLabs Text to Speech API (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

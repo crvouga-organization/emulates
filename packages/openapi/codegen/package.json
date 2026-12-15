@@ -1,7 +1,7 @@
 {
   "name": "@crvouga/emulates-openapi-codegen",
   "version": "0.1.0",
-  "description": "Turns a provider's openapi.yaml into a portable generated TypeScript module plus a SUPPORT.md coverage matrix; validates Emulates metadata.",
+  "description": "Turns a provider's openapi.yaml into a portable generated TypeScript module plus a SUPPORT.md coverage matrix; validates emulates metadata.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,

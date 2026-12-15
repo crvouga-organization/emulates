@@ -46,7 +46,7 @@ The handle has `ready`, `show`, `setNamespace`, `setSound`, `setScale`, `render`
 
 ## The dashboard
 
-`mountDashboard` puts the Emulates shell (the top bar with the puzzle piece, your title and the light/dark switch) and a set of tabs over the notifications UI and an emulators panel you draw, so a development shell gets both in one element. Tabs are your own `tabs`, then **Emulators**, then **Notifications**; a tab is drawn the first time it is shown and stays mounted, and the Notifications tab counts what arrives while another tab is open.
+`mountDashboard` puts the emulates shell (the top bar with the puzzle piece, your title and the light/dark switch) and a set of tabs over the notifications UI and an emulators panel you draw, so a development shell gets both in one element. Tabs are your own `tabs`, then **Emulators**, then **Notifications**; a tab is drawn the first time it is shown and stays mounted, and the Notifications tab counts what arrives while another tab is open.
 
 ```ts
 import { mountDashboard } from "emulates/notifications/ui"
@@ -77,7 +77,7 @@ The handle has `show(id)`, `active()`, `tabs()`, `aside` (an empty element in th
 
 ## Styles
 
-The UI is built with React and [HeroUI](https://heroui.com), Emulates’ design system, and ships prebuilt inside the package, so your app needs neither. It adds two stylesheets once to the document, or to the shadow root that holds the element: Emulates’ (`EMULATES_CSS` from `emulates/ui/styles`, the theme every Emulates UI shares) and the device skins (`STYLES`, every rule scoped to the UI's root, `.mb-notifications`). To ship them yourself, for example under a Content-Security-Policy that blocks `<style>` elements added at runtime, pass `injectStyles: false` and serve `emulates/ui/styles.css` and `STYLES` as files.
+The UI is built with React and [HeroUI](https://heroui.com), emulates’ design system, and ships prebuilt inside the package, so your app needs neither. It adds two stylesheets once to the document, or to the shadow root that holds the element: emulates’ (`EMULATES_CSS` from `emulates/ui/styles`, the theme every emulates UI shares) and the device skins (`STYLES`, every rule scoped to the UI's root, `.mb-notifications`). To ship them yourself, for example under a Content-Security-Policy that blocks `<style>` elements added at runtime, pass `injectStyles: false` and serve `emulates/ui/styles.css` and `STYLES` as files.
 
 ## A working example
 

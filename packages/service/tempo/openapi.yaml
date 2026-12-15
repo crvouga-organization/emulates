@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Grafana Tempo (Emulates subset)
+  title: Grafana Tempo (emulates subset)
   description: |
     The OTLP/HTTP trace receiver of Tempo's distributor and the query-frontend routes a trace
     reader calls (TraceQL search, trace by id, tag names), over one tenant-scoped store: a test

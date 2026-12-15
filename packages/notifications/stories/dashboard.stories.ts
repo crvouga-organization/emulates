@@ -5,7 +5,7 @@ import type { DashboardOptions } from "../src/ui/types.js"
 import { base, everything } from "./fixtures.js"
 
 /**
- * The dashboard `mountDashboard` draws: the Emulates shell with tabs over the emulators' admin
+ * The dashboard `mountDashboard` draws: the emulates shell with tabs over the emulators' admin
  * UI and the notifications UI, as the harness page and the fleet console embed it. The Emulators
  * tab here holds a stand-in panel; the admin UI itself is catalogued in the main catalog under
  * Admin.
@@ -35,20 +35,20 @@ const standIn = (text: string) => (panel: HTMLElement) => {
 const emulators = { mount: standIn("The emulators' admin UI mounts here.") }
 
 export const NotificationsTab: Story = {
-  args: { title: "Emulates", emulators, notifications: base(all), initialTab: "notifications" },
+  args: { title: "emulates", emulators, notifications: base(all), initialTab: "notifications" },
 }
 
 export const EmulatorsTab: Story = {
-  args: { title: "Emulates", emulators, notifications: base(all), initialTab: "emulators" },
+  args: { title: "emulates", emulators, notifications: base(all), initialTab: "emulators" },
 }
 
 /** `theme: "light"` pins light for an embedder's light page; `dark` pins dark. */
 export const LightTheme: Story = {
-  args: { title: "Emulates", emulators, notifications: base(all), theme: "light" },
+  args: { title: "emulates", emulators, notifications: base(all), theme: "light" },
 }
 
 export const DarkTheme: Story = {
-  args: { title: "Emulates", emulators, notifications: base(all), theme: "dark" },
+  args: { title: "emulates", emulators, notifications: base(all), theme: "dark" },
 }
 
 /** An embedder's own tabs come first, before Emulators and Notifications. */
@@ -65,7 +65,7 @@ export const WithEmbedderTabs: Story = {
 /** An async `mount` that has not settled: the panel says it is loading. */
 export const TabLoading: Story = {
   args: {
-    title: "Emulates",
+    title: "emulates",
     emulators: { mount: () => new Promise<never>(() => {}) },
     notifications: base(all),
     initialTab: "emulators",
@@ -75,7 +75,7 @@ export const TabLoading: Story = {
 /** A `mount` that failed: the panel says why. */
 export const TabFailed: Story = {
   args: {
-    title: "Emulates",
+    title: "emulates",
     emulators: { mount: () => Promise.reject(new Error("The admin UI could not be loaded.")) },
     notifications: base(all),
     initialTab: "emulators",

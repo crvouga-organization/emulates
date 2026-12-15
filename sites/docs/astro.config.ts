@@ -60,13 +60,13 @@ export default defineConfig({
     catalog({ repoRoot, docsRoot }),
     storybook(repoRoot),
     staticHeaders(),
-    // React islands render the shared Emulates components (@crvouga/emulates-ui/react).
+    // React islands render the shared emulates components (@crvouga/emulates-ui/react).
     react(),
   ],
   ...(pinDocsPort ? { server: { port: reservedDocsPort, host: "127.0.0.1" } } : {}),
   vite: {
     // Compiles stylesheets that `@import "@crvouga/emulates-ui/theme.css"` (Tailwind CSS v4,
-    // HeroUI and the Emulates theme); stylesheets that do not import Tailwind pass through.
+    // HeroUI and the emulates theme); stylesheets that do not import Tailwind pass through.
     plugins: [tailwindcss()],
     optimizeDeps: {
       // The app is lazy-loaded; discover its nested dependencies before the first launch. Vite

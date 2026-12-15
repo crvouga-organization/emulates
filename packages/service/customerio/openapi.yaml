@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Customer.io CDP + App API (Emulates subset)
+  title: Customer.io CDP + App API (emulates subset)
   description: |
     Stateful emulator subset of Customer.io: the Segment-compatible CDP ingestion endpoints
     (`identify`, `track`, `batch`, as `@customerio/cdp-analytics-node` posts them), the App API

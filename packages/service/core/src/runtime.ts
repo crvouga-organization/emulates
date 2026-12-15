@@ -446,10 +446,10 @@ export class DroppedConnectionError extends TypeError {
   constructor(reason: "drop" | "timeout" | "truncate" = "drop") {
     super(
       reason === "timeout"
-        ? "fetch failed: request timed out by Emulates fault"
+        ? "fetch failed: request timed out by emulates fault"
         : reason === "truncate"
-          ? "fetch failed: response truncated by Emulates fault"
-          : "fetch failed: connection dropped by Emulates fault",
+          ? "fetch failed: response truncated by emulates fault"
+          : "fetch failed: connection dropped by emulates fault",
     )
     this.name = "TypeError"
     this.reason = reason
@@ -539,7 +539,7 @@ const operationMatcher = (document: OpenAPIDocument) => {
 }
 
 /**
- * Wrap a service in the shared Emulates contract: an unauthenticated `/__admin/health`,
+ * Wrap a service in the shared emulates contract: an unauthenticated `/__admin/health`,
  * the `/__admin/*` control plane, per-request namespaces, a controllable clock,
  * fault injection, and request metrics.
  *

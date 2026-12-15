@@ -238,7 +238,7 @@ const adminRoutes = (runtime: ElevenLabsRuntime): AdminRoutes => ({
 })
 
 /**
- * The ElevenLabs mock with Emulates’ full service contract: `/__admin/health`,
+ * The ElevenLabs mock with emulates’ full service contract: `/__admin/health`,
  * `/__admin/*`, namespaces by header, by `/__admin/ns/<name>` path prefix, or by API key
  * (`PUT /__admin/credentials {"credentials": {"<ELEVENLABS_API_KEY>": "<namespace>"}}`), clock
  * control, fault presets and a request journal.

@@ -1,6 +1,6 @@
 # emulates/aws-secrets
 
-> **AWS Secrets Manager & SSM emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/aws-secrets).
+> **AWS Secrets Manager & SSM emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/aws-secrets).
 
 Stateful emulator of AWS Secrets Manager and SSM Parameter Store for the official AWS SDK v3 clients. It models secret versions and stages, binary values, deterministic rotation, SecureString metadata, parameter versions, denials, decryption failures, and redacted controls without contacting AWS.
 
@@ -63,7 +63,7 @@ KMS cryptography, automatic rotation Lambdas, resource policies, replication, SS
 
 - `AwsSecretsAPI`, `AwsSecretsAPIOptions`, `SecretSeed`, `ParameterSeed`: handler and fixtures.
 - `Secret`, `SecretVersion`, `SecretControl`, `Parameter`: durable state types.
-- `createRuntime`, `AwsSecretsRuntime`, `AwsSecretsRuntimeOptions`: full Emulates runtime.
+- `createRuntime`, `AwsSecretsRuntime`, `AwsSecretsRuntimeOptions`: full emulates runtime.
 - `AWS_SECRETS_NAMESPACE`, `AWS_SECRETS_PRESETS`, `accessKeyCredential`: constants and controls.
 - `document`, `operationIds`, `supportedOperationIds`: generated OpenAPI metadata.
 - `createServer`, `AwsSecretsServerOptions`, `DEFAULT_PORT`, `serveTarget` from `./server`: Node HTTP adapter and CLI integration.

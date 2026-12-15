@@ -276,7 +276,7 @@ export class StripeAPI implements FetchAPI {
           status: 400,
           code: "emulates_unsupported",
           noDocUrl: true,
-          message: `${route} (${operation.operationId}) is not supported by the Emulates Stripe emulator: ${meta?.reason ?? "not modelled"}. This is an emulator limitation, not a Stripe error.`,
+          message: `${route} (${operation.operationId}) is not supported by the emulates Stripe emulator: ${meta?.reason ?? "not modelled"}. This is an emulator limitation, not a Stripe error.`,
         })
       },
       onError: (error) => {

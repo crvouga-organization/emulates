@@ -77,7 +77,7 @@ export class MetaState {
       {
         id: "cmp_emulates",
         kind: "campaign",
-        name: "Emulates launch",
+        name: "emulates launch",
         status: "ACTIVE",
         objective: "OUTCOME_SALES",
       },
@@ -96,7 +96,7 @@ export class MetaState {
           date_start: date,
           date_stop: date,
           campaign_id: "cmp_emulates",
-          campaign_name: "Emulates launch",
+          campaign_name: "emulates launch",
           adset_id: "set_emulates",
           adset_name: "Synthetic audience",
           ad_id: "ad_emulates",

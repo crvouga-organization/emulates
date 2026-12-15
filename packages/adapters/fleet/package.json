@@ -1,7 +1,7 @@
 {
   "name": "@crvouga/emulates-fleet",
   "version": "0.0.0-development",
-  "description": "Vendor-neutral fleet lifecycle, discovery, archives and control client for Emulates emulators.",
+  "description": "Vendor-neutral fleet lifecycle, discovery, archives and control client for emulates emulators.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,

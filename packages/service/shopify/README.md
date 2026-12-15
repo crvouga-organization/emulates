@@ -1,6 +1,6 @@
 # emulates/shopify
 
-> **Shopify emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/shopify).
+> **Shopify emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/shopify).
 
 Stateful emulator of the Shopify Admin GraphQL API for a backend that fulfils orders through
 Shopify: it creates orders (directly or through draft orders), reads their fulfilment status and
@@ -139,9 +139,9 @@ seeds every namespace and seeds it again on reset, or through `POST /__admin/pro
 Ids are allocated after the fixtures (`7000000003…`, `41000000004…`). A product without variants
 gets one `Default Title` variant.
 
-Seed fixtures: products `gid://shopify/Product/7000000001` (Emulates Tee; variants
+Seed fixtures: products `gid://shopify/Product/7000000001` (emulates Tee; variants
 `…/ProductVariant/41000000001` `MB-TEE-S` and `…/41000000002` `MB-TEE-M`, 25.00) and
-`…/Product/7000000002` (Emulates Mug; variant `…/41000000003` `MB-MUG`, 12.50).
+`…/Product/7000000002` (emulates Mug; variant `…/41000000003` `MB-MUG`, 12.50).
 
 ### Client credentials grant
 

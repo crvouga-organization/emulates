@@ -1,8 +1,8 @@
 # @crvouga/emulates-adapter-node
 
-> **Internal package — not published to npm.** Emulates publishes emulator services and the neutral fleet tool, which bundle this code. It is documented here for contributors to this repo.
+> **Internal package — not published to npm.** emulates publishes emulator services and the neutral fleet tool, which bundle this code. It is documented here for contributors to this repo.
 
-Serve any Emulates `FetchAPI` (a provider emulator such as `StripeAPI`, or your own) as a real HTTP
+Serve any emulates `FetchAPI` (a provider emulator such as `StripeAPI`, or your own) as a real HTTP
 server over `node:http`. Use it when the code under test needs a URL (a subprocess, a browser, an
 SDK you cannot hand a `fetch`). If you can inject `fetch`, call the emulator's `fetch` directly instead;
 on Bun, `@crvouga/emulates-adapter-bun` is lighter.

@@ -1,4 +1,4 @@
-# Amazon Config (Emulates subset) — operation support
+# Amazon Config (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

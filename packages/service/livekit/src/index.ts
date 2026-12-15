@@ -903,7 +903,7 @@ export class LiveKitAPI {
     if (path === "/rtc" || path === "/rtc/validate") {
       return this.error(
         "unimplemented",
-        "Emulates emulator limitation: LiveKit signaling and WebRTC transport are unsupported; use the Twirp APIs and synthetic participant controls",
+        "emulates emulator limitation: LiveKit signaling and WebRTC transport are unsupported; use the Twirp APIs and synthetic participant controls",
         501,
       )
     }

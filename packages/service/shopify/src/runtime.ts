@@ -372,7 +372,7 @@ const adminRoutes = (runtime: ServiceRuntime<ShopifyAPI>): AdminRoutes => {
 }
 
 /**
- * The Shopify Admin GraphQL emulator with Emulates’ full service contract: namespaces by
+ * The Shopify Admin GraphQL emulator with emulates’ full service contract: namespaces by
  * header, by `/__admin/ns/<name>` path prefix or by access token (`PUT /__admin/credentials`),
  * clock control, fault presets, a request journal, and webhooks delivered to the store's own
  * GraphQL webhook subscriptions, signed with `X-Shopify-Hmac-Sha256`.

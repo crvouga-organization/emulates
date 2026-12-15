@@ -290,7 +290,7 @@ const adminRoutes = (runtime: ServiceRuntime<OtelAPI>): AdminRoutes => {
 }
 
 /**
- * The OTLP collector + OpenObserve search mock with Emulates’ full service contract:
+ * The OTLP collector + OpenObserve search mock with emulates’ full service contract:
  * `/__admin/health`, `/__admin/*` (logs, spans, wait), namespaces by header, by `/__admin/ns/<name>` path
  * prefix, or by credential (the OTLP bearer token, or the Basic username of a Basic collector
  * or of O2), clock control and fault presets.

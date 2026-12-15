@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: ElevenLabs Text to Speech API (Emulates subset)
+  title: ElevenLabs Text to Speech API (emulates subset)
   description: |
     Emulator subset of the ElevenLabs text-to-speech convert and stream endpoints. The answer is local synthetic audio (a tone), encoded exactly as
     the requested `output_format` says; nothing is synthesized by a model and nothing is billed.
@@ -151,7 +151,7 @@ paths:
                 $ref: "#/components/schemas/HTTPValidationError"
         "501":
           description: >-
-            Emulates only: the format is one the vendor accepts but the emulator cannot
+            emulates only: the format is one the vendor accepts but the emulator cannot
             encode, and no queued script supplies its bytes.
           content:
             application/json:

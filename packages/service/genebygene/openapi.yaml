@@ -2,9 +2,9 @@
 # edit the overlay in that script, not this file, then `bun run generate`.
 openapi: 3.0.1
 info:
-  title: "Nucleus API v2.0 (Gene by Gene), vendored for Emulates"
+  title: "Nucleus API v2.0 (Gene by Gene), vendored for emulates"
   version: "2.0"
-  description: "Gene by Gene's Nucleus API v2, vendored from https://demo-api.genebygene.com/swagger/v2/swagger.json\nby `scripts/vendor-openapi.ts`, with operationIds, Emulates annotations, the fields the live\nAPI returns but Swagger omits, the auth host's `/connect/token`, and the mock's `/__admin/blobs/{key}`."
+  description: "Gene by Gene's Nucleus API v2, vendored from https://demo-api.genebygene.com/swagger/v2/swagger.json\nby `scripts/vendor-openapi.ts`, with operationIds, emulates annotations, the fields the live\nAPI returns but Swagger omits, the auth host's `/connect/token`, and the mock's `/__admin/blobs/{key}`."
   x-emulates-upstream:
     swagger: https://demo-api.genebygene.com/swagger/v2/swagger.json
     docs: https://api.genebygene.com/assets/GxG%20API%20Services%20Developer%20Guide%202022.pdf
@@ -2411,7 +2411,7 @@ paths:
   "/__admin/blobs/{key}":
     get:
       tags:
-        - Emulates
+        - emulates
       summary: "Result bytes behind a presignedUrl (the mock's stand-in for the S3 presigned GET; not a GxG endpoint)"
       operationId: GetResultBlob
       security: []
@@ -3036,7 +3036,7 @@ components:
             - type: object
               enum:
                 - isCommercial: false
-                  recipientName: Emulates Test
+                  recipientName: emulates Test
                   addressLine1: 1600 Amphitheatre Pkwy
                   addressLine2: null
                   city: Mountain View
@@ -3046,7 +3046,7 @@ components:
                   email: test@example.com
                   phone: "+15555550100"
                 - isCommercial: true
-                  recipientName: Emulates Test
+                  recipientName: emulates Test
                   addressLine1: 1 Unlisted County Road 9
                   addressLine2: null
                   city: Nowhere
@@ -3056,7 +3056,7 @@ components:
                   email: test@example.com
                   phone: "+15555550100"
                 - isCommercial: true
-                  recipientName: Emulates Test
+                  recipientName: emulates Test
                   addressLine1: 1445 N Loop W
                   addressLine2: null
                   city: Houston
@@ -3066,7 +3066,7 @@ components:
                   email: test@example.com
                   phone: "+15555550100"
                 - isCommercial: false
-                  recipientName: Emulates Test
+                  recipientName: emulates Test
                   addressLine1: 501 Example Lane
                   addressLine2: null
                   city: Phoenix
@@ -3076,7 +3076,7 @@ components:
                   email: test@example.com
                   phone: "+15555550100"
                 - isCommercial: false
-                  recipientName: Emulates Test
+                  recipientName: emulates Test
                   addressLine1: 350 Fifth Avenue
                   addressLine2: null
                   city: New York
@@ -3086,7 +3086,7 @@ components:
                   email: test@example.com
                   phone: "+15555550100"
                 - isCommercial: true
-                  recipientName: Emulates Test
+                  recipientName: emulates Test
                   addressLine1: 444 Example Rural Road
                   addressLine2: null
                   city: Valles Mines
@@ -3096,7 +3096,7 @@ components:
                   email: test@example.com
                   phone: "+15555550100"
                 - isCommercial: true
-                  recipientName: Emulates Test
+                  recipientName: emulates Test
                   addressLine1: 1 Infinite Loop
                   addressLine2: null
                   city: Cupertino
@@ -3106,7 +3106,7 @@ components:
                   email: test@example.com
                   phone: "+15555550100"
                 - isCommercial: false
-                  recipientName: Emulates Test
+                  recipientName: emulates Test
                   addressLine1: 1 Unlisted County Road 9
                   addressLine2: null
                   city: Nowhere
@@ -3116,7 +3116,7 @@ components:
                   email: test@example.com
                   phone: "+15555550100"
                 - isCommercial: false
-                  recipientName: Emulates Test
+                  recipientName: emulates Test
                   addressLine1: 825 Fort Street
                   addressLine2: null
                   city: Honolulu
@@ -3126,7 +3126,7 @@ components:
                   email: test@example.com
                   phone: "+15555550100"
                 - isCommercial: false
-                  recipientName: Emulates Test
+                  recipientName: emulates Test
                   addressLine1: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
                   addressLine2: null
                   city: Nowhere
@@ -3136,7 +3136,7 @@ components:
                   email: test@example.com
                   phone: "+15555550100"
                 - isCommercial: false
-                  recipientName: Emulates Test
+                  recipientName: emulates Test
                   addressLine1: PO Box 100
                   addressLine2: null
                   city: Nowhere

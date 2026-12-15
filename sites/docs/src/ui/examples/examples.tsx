@@ -46,7 +46,7 @@ export function ExamplesIndex({
     <>
       <PageHeader
         title="Examples"
-        description="Small, real full-stack apps that compose Emulates’ emulators the way you would in production — client, server, database, and every “vendor” call in one process, with no real network. Each one is a working app you can run locally, not a snippet."
+        description="Small, real full-stack apps that compose emulates’ emulators the way you would in production — client, server, database, and every “vendor” call in one process, with no real network. Each one is a working app you can run locally, not a snippet."
       />
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,21rem),1fr))] gap-4">
         {examples.map((example) => (

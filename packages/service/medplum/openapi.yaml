@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Medplum API (Emulates contract)
+  title: Medplum API (emulates contract)
   description: |
     The surface of a self-hosted Medplum server (v5.1.37) that the emulator implements: FHIR R4 REST
     (every resource type, through Medplum's own FHIR router), OAuth2 and the auth API, the project
@@ -532,7 +532,7 @@ paths:
       operationId: FhirCreate
       x-emulates:
         supported: true
-        parity: { enabled: false, safe: false, reason: "Every resource type, including rest-hook Subscriptions. Rest-hook retries retain the original version and are exposed through Emulates webhook admin controls. Retry extension range validation is a best guess, not oracle-verified." }
+        parity: { enabled: false, safe: false, reason: "Every resource type, including rest-hook Subscriptions. Rest-hook retries retain the original version and are exposed through emulates webhook admin controls. Retry extension range validation is a best guess, not oracle-verified." }
       parameters: [{ $ref: "#/components/parameters/resourceType" }]
       requestBody:
         required: true

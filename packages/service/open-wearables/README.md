@@ -1,6 +1,6 @@
 # emulates/open-wearables
 
-> **Open Wearables emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/open-wearables).
+> **Open Wearables emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/open-wearables).
 
 Work-in-progress emulator of the public Open Wearables API. Users, provider settings,
 connections and asynchronous sync tasks run locally, including inside a browser worker.

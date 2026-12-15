@@ -140,7 +140,7 @@ const adminRoutes = (runtime: ServiceRuntime<AwsIotAPI>): AdminRoutes => ({
 })
 
 /**
- * The AWS IoT Core emulator with Emulates’ full service contract: `/__admin/health`,
+ * The AWS IoT Core emulator with emulates’ full service contract: `/__admin/health`,
  * `/__admin/*`, namespaces by header, by `/__admin/ns/<name>` path prefix, or by access key
  * (`PUT /__admin/credentials {"credentials": {"<AWS_ACCESS_KEY_ID>": "<namespace>"}}`), clock
  * control, fault presets and a request journal. MQTT clients reach it through `attach`.

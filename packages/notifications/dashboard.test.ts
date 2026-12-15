@@ -44,7 +44,7 @@ const setup = (options: Partial<DashboardOptions> = {}) => {
   for (const id of model.tabs()) model.attach(id, panel())
   const arrive = (count: number) =>
     model.arrive(Array.from({ length: count }, (_, i) => ({ id: `n${i}` }) as Notification))
-  const html = (title = "Emulates") =>
+  const html = (title = "emulates") =>
     renderToString(
       createElement(EmulatesProvider, null, createElement(Dashboard, { model, title })),
     )

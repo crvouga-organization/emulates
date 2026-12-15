@@ -1,7 +1,7 @@
 {
   "name": "@crvouga/emulates-notifications",
   "version": "0.0.0-development",
-  "description": "Notification test harness for Emulates fleets: every SMS, WhatsApp message, email, push and chat message your app sends through the Twilio, Resend, FCM, SES, SNS, Customer.io, Mailosaur, Slack and Cognito emulators, on lifelike phone, mail and chat screens and a JSON API for tests.",
+  "description": "Notification test harness for emulates fleets: every SMS, WhatsApp message, email, push and chat message your app sends through the Twilio, Resend, FCM, SES, SNS, Customer.io, Mailosaur, Slack and Cognito emulators, on lifelike phone, mail and chat screens and a JSON API for tests.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,

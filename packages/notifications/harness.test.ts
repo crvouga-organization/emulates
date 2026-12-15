@@ -102,14 +102,14 @@ describe("each emulator shows up as the recipient would see it", () => {
     expect(posted).toMatchObject({
       service: "slack",
       source: "slack",
-      from: { name: "Emulates Bot", address: "U0MOCKBOT" },
+      from: { name: "emulates Bot", address: "U0MOCKBOT" },
       status: null,
       sms: null,
       email: null,
       push: null,
       chat: {
         text: "Deploy *finished* for <@U0MOCKBOT> in <#C0GENERAL>",
-        workspace: "Emulates",
+        workspace: "emulates",
         method: "chat.postMessage",
         blocks: [{ type: "section" }],
         threadTs: null,

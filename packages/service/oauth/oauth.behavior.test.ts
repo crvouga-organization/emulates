@@ -673,11 +673,11 @@ test("only Google skips consent after choosing an account; other providers keep 
   }
 })
 
-test("Emulates UI remembers the appearance and Apple form-post scripts share one CSP nonce", async () => {
+test("emulates UI remembers the appearance and Apple form-post scripts share one CSP nonce", async () => {
   const api = make("apple")
   const { result, html, consent } = await login(api)
-  // Emulates’ own chrome, not an imitation of the provider's sign-in page.
-  expect(consent).toContain("<title>Review access · OAuth · Emulates</title>")
+  // emulates’ own chrome, not an imitation of the provider's sign-in page.
+  expect(consent).toContain("<title>Review access · OAuth · emulates</title>")
   expect(consent).toContain("data-emulates-brand")
   // The visitor's light or dark choice (`mb:theme`) applies before first paint.
   expect(consent).toContain('localStorage.getItem("mb:theme")')

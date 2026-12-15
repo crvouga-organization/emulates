@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Wholescripts supplement fulfilment API (Emulates subset)
+  title: Wholescripts supplement fulfilment API (emulates subset)
   description: |
     Stateful emulator subset of the Wholescripts ordering API: the product and private-label
     (MedPax) catalogs, order submit, status polling and cancel. Hand-authored from the

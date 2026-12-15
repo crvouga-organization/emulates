@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Junction API (Emulates subset)
+  title: Junction API (emulates subset)
   description: |
     Stateful emulator subset of the Junction (Vital) API.
     Docs: https://docs.junction.com/

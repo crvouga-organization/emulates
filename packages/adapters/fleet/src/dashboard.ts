@@ -8,7 +8,7 @@ export type FleetDashboardOptions = {
   port?: number
   /** Default `127.0.0.1`. */
   host?: string
-  /** Shown in the tab bar and the page title. Default `Emulates`. */
+  /** Shown in the tab bar and the page title. Default `emulates`. */
   title?: string
   /** The tab the page opens on. Default `emulators`. */
   defaultTab?: "emulators" | "notifications"
@@ -44,7 +44,7 @@ export const fleetDashboard =
       const server = await createServer({
         fleet: manifest.adminBase,
         port,
-        title: options.title ?? "Emulates",
+        title: options.title ?? "emulates",
         defaultTab: options.defaultTab ?? "emulators",
         ...(options.host !== undefined ? { host: options.host } : {}),
         ...(options.pollIntervalMs !== undefined ? { pollIntervalMs: options.pollIntervalMs } : {}),

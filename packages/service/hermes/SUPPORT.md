@@ -1,4 +1,4 @@
-# Hermes Agent peer runs (Emulates) — operation support
+# Hermes Agent peer runs (emulates) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

@@ -7,7 +7,7 @@ export const ROOT_CLASS = "mb-notifications"
  * The device skins: a phone's Messages app and lock screen, an Android notification shade, a
  * webmail client and a team chat window, each in its own platform's type and color, because they
  * imitate what the recipient sees. Everything around them (toolbar, tabs, device headers,
- * timeline, inspector) is the shared Emulates UI (HeroUI and the theme in
+ * timeline, inspector) is the shared emulates UI (HeroUI and the theme in
  * `@crvouga/emulates-ui`) and has no rules here. Also the layout of the device frames, which
  * scales with `--mbn-scale` and `--mbn-fit`.
  *
@@ -15,7 +15,7 @@ export const ROOT_CLASS = "mb-notifications"
  * `light-dark(light, dark)` with the values each platform uses in its own dark mode. The
  * properties are unregistered, so `light-dark()` resolves where a color is used, against the
  * `color-scheme` that cascades there: the system's by default (`:root { color-scheme: light dark }`
- * in Emulates’ tokens), or the one the theme switch pins with `.light` / `.dark`. Nothing here
+ * in emulates’ tokens), or the one the theme switch pins with `.light` / `.dark`. Nothing here
  * sets `color-scheme`, so a pin anywhere above the harness reaches the skins. The phone and laptop
  * hardware (bezels, island, punch hole, traffic lights) is the same in both.
  */

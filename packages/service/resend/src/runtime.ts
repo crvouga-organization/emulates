@@ -292,7 +292,7 @@ const adminRoutes =
   })
 
 /**
- * The Resend mock with Emulates’ full service contract: `/__admin/health`, `/__admin/*`,
+ * The Resend mock with emulates’ full service contract: `/__admin/health`, `/__admin/*`,
  * namespaces by header, by `/__admin/ns/<name>` path prefix, or by API key
  * (`PUT /__admin/credentials {"credentials": {"<RESEND_API_KEY>": "<namespace>"}}`),
  * clock control, fault presets, an outbox, Svix-signed inbound webhooks and a request journal.

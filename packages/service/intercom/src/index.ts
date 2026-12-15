@@ -340,7 +340,7 @@ export class IntercomAPI implements FetchAPI {
         jsonRes(200, {
           type: "admin",
           id: "1000000",
-          name: "Emulates API",
+          name: "emulates API",
           email: "api@mock.intercom.local",
           email_verified: true,
           has_inbox_seat: false,
@@ -348,7 +348,7 @@ export class IntercomAPI implements FetchAPI {
           app: {
             type: "app",
             id_code: this.state.workspaceId,
-            name: "Emulates",
+            name: "emulates",
             created_at: 1_600_000_000,
             secure: false,
             identity_verification: false,

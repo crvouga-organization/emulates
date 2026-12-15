@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Plane REST API (Emulates subset)
+  title: Plane REST API (emulates subset)
   description: 'Stateful emulator subset of Plane''s public REST API v1 for one project: work items (cursor-paginated
     list, get, create, patch), comments, links, states, labels, cycles, work-item types, wiki pages, assets and installation tokens. Hand-authored from Plane''s API reference.
 

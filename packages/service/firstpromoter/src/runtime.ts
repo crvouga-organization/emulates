@@ -301,7 +301,7 @@ const adminRoutes = (runtime: ServiceRuntime<FirstPromoterAPI>): AdminRoutes => 
 })
 
 /**
- * The FirstPromoter mock with Emulates’ full service contract: `/__admin/health`, `/__admin/*`,
+ * The FirstPromoter mock with emulates’ full service contract: `/__admin/health`, `/__admin/*`,
  * namespaces by header, by `/__admin/ns/<name>` path prefix (in `FIRST_PROMOTER_API_URL`), or by API
  * key (`PUT /__admin/credentials {"credentials": {"<FIRST_PROMOTER_API_KEY>": "<namespace>"}}`),
  * clock control, fault presets, Basic-auth webhooks and a request journal.

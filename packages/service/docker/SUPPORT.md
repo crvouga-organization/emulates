@@ -1,4 +1,4 @@
-# Docker Engine (Emulates) — operation support
+# Docker Engine (emulates) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

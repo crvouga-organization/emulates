@@ -1,4 +1,4 @@
-# GitHub REST subset (Emulates) — operation support
+# GitHub REST subset (emulates) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "GitHub REST subset (Emulates)",
+    "title": "GitHub REST subset (emulates)",
     "version": "2026-03-10",
     "description": "Synthetic GitHub REST subset with fixture-scoped credential policy, conditional reads and deterministic quota observations; no Git transport or real account authorization.",
     "x-emulates-upstream": {

@@ -69,7 +69,7 @@ const readUnsupported = (raw: unknown): SchemaMetadata["unsupported"] => {
 }
 
 /**
- * Read Emulates’ schema-level extensions from a (resolved) schema or parameter.
+ * Read emulates’ schema-level extensions from a (resolved) schema or parameter.
  * Extensions on a `$ref` wrapper win over the target's, matching {@link resolveSchema}.
  */
 export const schemaMetadata = (holder: SchemaObject | ParameterObject): SchemaMetadata => ({

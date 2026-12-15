@@ -8,7 +8,7 @@ The [notifications harness](../NOTIFICATIONS.md) page shows each message on one 
 
 `/` shows the four devices. Each has a recipient picker (phone number, push token, mailbox, chat channel) that follows the newest arrival unless **Follow new** is off. The **Timeline** tab lists everything in one table; double-click any message, or click a timeline row, to inspect the normalized record and the emulator's raw one. Read state is kept per browser.
 
-Everything around the devices (the header, filters, tabs, timeline and inspector) is the same Emulates UI as the admin, in light or dark. The header holds the **Live** status and the **Devices** and **Timeline** switch. Under it are a search box that filters by recipient, sender or text, the **Namespace** select (see [Namespaces](../admin-controls/NAMESPACES.md)), **Follow new**, **Sound**, and one status chip per emulator the harness reads, with its count. On a phone the select, switches and chips fold behind a **More options** button.
+Everything around the devices (the header, filters, tabs, timeline and inspector) is the same emulates UI as the admin, in light or dark. The header holds the **Live** status and the **Devices** and **Timeline** switch. Under it are a search box that filters by recipient, sender or text, the **Namespace** select (see [Namespaces](../admin-controls/NAMESPACES.md)), **Follow new**, **Sound**, and one status chip per emulator the harness reads, with its count. On a phone the select, switches and chips fold behind a **More options** button.
 
 ## Channel tabs
 

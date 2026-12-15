@@ -1,6 +1,6 @@
 /**
- * Compile src/stylesheet.css (Tailwind CSS v4 + HeroUI v3 + the Emulates theme, scanning
- * every Emulates surface for the utilities it uses) into:
+ * Compile src/stylesheet.css (Tailwind CSS v4 + HeroUI v3 + the emulates theme, scanning
+ * every emulates surface for the utilities it uses) into:
  *
  *   dist/styles.css   `@crvouga/emulates-ui/styles.css`, for bundlers and <link>
  *   dist/styles.js    `EMULATES_CSS` from `@crvouga/emulates-ui/styles`, for inlining

@@ -65,7 +65,7 @@ const adminDocument = (client: AdminClient, service: string, adminPrefix: string
     brandsUrl: `${adminPrefix}${ADMIN_BRANDS_PATH}`,
     service,
   })
-  // The same document head as every Emulates page (title suffix, favicon, color scheme). The
+  // The same document head as every emulates page (title suffix, favicon, color scheme). The
   // client bundle brings the design system's stylesheet itself, so only the root's height is here.
   return renderDocument({
     title: `${service} admin`,
