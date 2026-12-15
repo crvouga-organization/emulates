@@ -8,6 +8,10 @@ const baseline: Schema = { current: 1, steps: [] }
 const serviceSchemas: Readonly<Record<string, Schema>> = {
   airtable: baseline,
   "expo-push": baseline,
+  github: baseline,
+  oauth: baseline,
+  "oauth-google": baseline,
+  "oauth-oidc": baseline,
   resend: baseline,
   s3: baseline,
   slack: baseline,

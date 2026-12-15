@@ -8,6 +8,7 @@ import {
   type DeepArchive,
 } from "./archive.js"
 import { readBounded } from "./body.js"
+import { isAdminCall } from "./browser.js"
 import {
   ALLOCATION_ROWS,
   chargeShard,
@@ -570,27 +571,27 @@ export class Fleet {
     // Only a permanent, non-empty fleet ever deep-sleeps. Keep that promise across later
     // retention mode changes: a deep archive is never expired on read.
     if (deep && deep.usage.retentionDays !== 0) deep.usage.retentionDays = 0
-    // The captured inbox is the one emulator admin read the public host serves, and only to
-    // the holder of the fleet's admin token. The gateway sets the flag after stripping every
-    // client x-emulates-* header.
-    const outbox =
+    // The public host serves a short list of emulator admin calls (the captured inbox, sign-in
+    // clients and accounts, GitHub seeding), and only to the holder of the fleet's admin token.
+    // The gateway sets the flag after stripping every client x-emulates-* header.
+    const adminCall =
       name !== null &&
-      request.headers.get("x-emulates-outbox") === "1" &&
-      pathname === "/__admin/outbox" &&
-      request.method === "GET" &&
-      (name === "resend" || name === "twilio")
-    if (outbox) {
+      request.headers.get("x-emulates-admin") === "1" &&
+      isAdminCall(name, request.method, pathname)
+    const outbox = adminCall && pathname === "/__admin/outbox"
+    if (adminCall) {
       const token = request.headers.get("authorization")?.match(/^Bearer (\S+)$/i)?.[1]
       if (!token) return problem(401, "Admin token required")
       if (!row && !deep) {
-        // A grant nobody has used yet has sent nothing. Reading it must not create it.
         if (!owner || until <= now || isRetired) return missing()
         if (!equalText(token, owner)) return problem(401, "Invalid admin token")
-        return Response.json({ messages: [] })
+        // A grant nobody has used yet has sent nothing. Reading it must not create it.
+        if (outbox) return Response.json({ messages: [] })
+      } else {
+        const expected = row ? new Uint8Array(row.admin) : deep?.admin
+        if (!expected?.length || !equalBytes(await digest(token), expected))
+          return problem(401, "Invalid admin token")
       }
-      const expected = row ? new Uint8Array(row.admin) : deep?.admin
-      if (!expected?.length || !equalBytes(await digest(token), expected))
-        return problem(401, "Invalid admin token")
     }
     if (!row && !deep && owner && until > now && !isRetired) {
       if (name === null) {
@@ -824,7 +825,7 @@ export class Fleet {
     if (
       !tcp &&
       (!Object.hasOwn(services, name) ||
-        (pathname.startsWith("/_") && !outbox) ||
+        (pathname.startsWith("/_") && !adminCall) ||
         request.headers.has("upgrade"))
     )
       return problem(404, "Unknown service path")
@@ -902,7 +903,7 @@ export class Fleet {
     const headers = new Headers(request.headers)
     for (const header of [...headers.keys()])
       if (header.startsWith("x-emulates-")) headers.delete(header)
-    if (outbox) headers.delete("authorization")
+    if (adminCall) headers.delete("authorization")
     headers.set("x-emulates-service", name)
     const key = `${namespace}/${name}`
     let entry = this.warm.get(key)

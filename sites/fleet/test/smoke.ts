@@ -14,6 +14,8 @@ export type Fleet = {
     "stripe" | "resend" | "slack" | "airtable" | "turnstile" | "expo-push" | "twilio" | "s3",
     string
   >
+  /** Per-fleet browser origins: sign-in providers and GitHub. */
+  origins: Record<"google" | "oidc" | "github", string>
 }
 type Status = { loaded: string[]; writes: number; bytes: number }
 

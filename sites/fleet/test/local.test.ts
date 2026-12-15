@@ -53,9 +53,11 @@ export class Budget extends DurableObject {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url)
-    const incoming = new Request("${api}" + url.pathname + url.search, request)
+    const host = request.headers.get("x-test-host")
+    const incoming = new Request((host ? "https://" + host : "${api}") + url.pathname + url.search, request)
     incoming.headers.set("cf-connecting-ip", request.headers.get("x-test-source"))
     incoming.headers.delete("x-test-source")
+    incoming.headers.delete("x-test-host")
     if(request.headers.has("x-test-alarm"))return env.FLEETS.getByName(request.headers.get("x-test-alarm")).fetch(incoming)
     if(request.headers.has("x-test-signed")) {
       env.FLEET_SIGNING_KEY="${signingKey}"
@@ -309,6 +311,163 @@ test("Twilio and Resend land in an inbox only the fleet's admin token can read",
   }
   expect((await admin(send, fleet, "delete")).ok).toBe(true)
 })
+
+test("sign-in and GitHub answer on the fleet's own origins, with pages, redirects and cookies", async () => {
+  const fleet = await create(send)
+  const { origins } = fleet
+  expect(Object.keys(origins).sort()).toEqual(["github", "google", "oidc"])
+  for (const url of Object.values(origins))
+    expect(url).toMatch(/^https:\/\/(?:google|oidc|github)-u[a-z2-7]{52}\.emulates\.dev$/)
+  // The origin names the fleet without being its key.
+  expect(Object.values(origins).join()).not.toContain(fleet.id)
+  // Browser emulators never answer on the API host.
+  expect(Object.keys(fleet.urls)).not.toContain("github")
+  expect((await send(`${api}/f/${fleet.id}/github/user`)).status).toBe(404)
+  const visit = (base: string, path: string, init: RequestInit = {}) => {
+    const headers = new Headers(init.headers)
+    headers.set("x-test-host", new URL(base).host)
+    headers.set("x-test-source", "192.0.2.1")
+    return fetch(origin + path, { ...init, headers, redirect: "manual" })
+  }
+  const form = (body: Record<string, string>): RequestInit => ({
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(body).toString(),
+  })
+  const owner = (name: string, operation: string, init: RequestInit = {}) =>
+    send(`${endpoint}/${fleet.id}/admin/${name}/${operation}`, {
+      ...init,
+      headers: {
+        authorization: `Bearer ${fleet.adminToken}`,
+        "content-type": "application/json",
+        ...init.headers,
+      },
+    })
+  const callback = "https://app.example.test/callback"
+  const client = { id: "app", name: "App", secret: "fixture-secret", redirectUris: [callback] }
+  const register = (init: RequestInit = {}) =>
+    owner("google", "clients", { method: "POST", body: JSON.stringify(client), ...init })
+  expect((await register({ headers: { authorization: "Bearer nope" } })).status).toBe(401)
+  expect((await register()).status).toBe(201)
+  expect((await owner("google", "sessions")).status).toBe(404)
+  expect((await owner("google", "clients", { method: "DELETE" })).status).toBe(405)
+  expect((await owner("stripe", "clients")).status).toBe(404)
+
+  const discovery = (await (
+    await visit(origins.google, "/.well-known/openid-configuration")
+  ).json()) as { issuer: string; authorization_endpoint: string }
+  expect(discovery.issuer).toBe(origins.google)
+  expect(discovery.authorization_endpoint.startsWith(`${origins.google}/`)).toBe(true)
+  const query = new URLSearchParams({
+    client_id: "app",
+    redirect_uri: callback,
+    response_type: "code",
+    scope: "openid email",
+    state: "s1",
+    nonce: "n1",
+  })
+  // An unregistered callback is refused on the page, never redirected to.
+  const stray = await visit(
+    origins.google,
+    `/o/oauth2/v2/auth?${query.toString().replace(encodeURIComponent(callback), encodeURIComponent("https://elsewhere.example.test/"))}`,
+  )
+  expect(stray.headers.get("location")).toBeNull()
+  const authorize = await visit(origins.google, `/o/oauth2/v2/auth?${query}`)
+  expect(authorize.status).toBe(200)
+  expect(authorize.headers.get("content-type")).toContain("text/html")
+  const policy = authorize.headers.get("content-security-policy") ?? ""
+  expect(policy).not.toContain("sandbox")
+  expect(policy).toContain("frame-ancestors 'none'")
+  expect(authorize.headers.get("x-robots-tag")).toContain("noindex")
+  expect(authorize.headers.get("x-frame-options")).toBe("DENY")
+  const page = await authorize.text()
+  expect(page).toContain('data-testid="emulates-hosted-note"')
+  expect(page).toContain('data-testid="oauth-mock-account-test-user"')
+  const transaction = /name="transaction" value="([^"]+)"/.exec(page)?.[1] ?? ""
+  expect(transaction).not.toBe("")
+  const consent = await visit(
+    origins.google,
+    "/interaction",
+    form({ transaction, action: "select", account: "test-user" }),
+  )
+  expect(consent.status).toBe(200)
+  const allowed = await visit(origins.google, "/interaction", form({ transaction, action: "allow" }))
+  expect(allowed.status).toBe(302)
+  const location = new URL(allowed.headers.get("location") ?? "")
+  expect(location.origin + location.pathname).toBe(callback)
+  expect(location.searchParams.get("state")).toBe("s1")
+  const cookie = allowed.headers.get("set-cookie") ?? ""
+  expect(cookie).toMatch(/^mb_session=/)
+  expect(cookie).toContain("Secure")
+  expect(cookie).not.toMatch(/domain=/i)
+  const tokens = (await (
+    await visit(
+      origins.google,
+      "/token",
+      form({
+        grant_type: "authorization_code",
+        code: location.searchParams.get("code") ?? "",
+        redirect_uri: callback,
+        client_id: "app",
+        client_secret: "fixture-secret",
+      }),
+    )
+  ).json()) as { access_token: string; id_token: string }
+  const claims = JSON.parse(
+    Buffer.from(tokens.id_token.split(".")[1] ?? "", "base64url").toString(),
+  ) as Record<string, unknown>
+  expect(claims).toMatchObject({
+    iss: origins.google,
+    aud: "app",
+    email: "test.user@example.test",
+    nonce: "n1",
+  })
+  const userinfo = await visit(origins.google, "/oauth2/v3/userinfo", {
+    headers: { authorization: `Bearer ${tokens.access_token}` },
+  })
+  expect(((await userinfo.json()) as { email: string }).email).toBe("test.user@example.test")
+  // The emulator's own controls stay private on its origin.
+  expect((await visit(origins.google, "/__admin/clients")).status).toBe(404)
+  // Each provider is its own issuer.
+  const oidc = (await (
+    await visit(origins.oidc, "/.well-known/openid-configuration")
+  ).json()) as { issuer: string }
+  expect(oidc.issuer).toBe(origins.oidc)
+
+  // GitHub: the OAuth app sign-in page, its redirect, and the REST API with the token.
+  const github = await visit(
+    origins.github,
+    `/login/oauth/authorize?${new URLSearchParams({ client_id: "Iv1.fixture", redirect_uri: callback, scope: "repo", state: "g1" })}`,
+  )
+  expect(github.status).toBe(200)
+  expect(await github.text()).toContain('name="login" value="admin"')
+  const back = await visit(
+    origins.github,
+    "/login/oauth/callback",
+    form({ login: "admin", redirect_uri: callback, scope: "repo", state: "g1", client_id: "Iv1.fixture" }),
+  )
+  expect(back.status).toBe(302)
+  const code = new URL(back.headers.get("location") ?? "").searchParams.get("code") ?? ""
+  const exchanged = (await (
+    await visit(origins.github, "/login/oauth/access_token", {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify({ client_id: "Iv1.fixture", client_secret: "fixture", code }),
+    })
+  ).json()) as { access_token: string }
+  const me = await visit(origins.github, "/user", {
+    headers: { authorization: `Bearer ${exchanged.access_token}` },
+  })
+  expect(((await me.json()) as { login: string }).login).toBe("admin")
+
+  // A label nobody holds is a cheap 404; a non-canonical spelling is not an origin at all.
+  const nobody = origins.google.replace(/-u[a-z2-7]{52}/, `-u${"a".repeat(52)}`)
+  expect((await visit(nobody, "/.well-known/openid-configuration")).status).toBe(404)
+  const misspelt = origins.google.replace(/[a-z2-7](?=\.emulates\.dev$)/, "b")
+  expect((await visit(misspelt, "/.well-known/openid-configuration")).status).toBe(404)
+  expect((await admin(send, fleet, "delete")).ok).toBe(true)
+  expect((await visit(origins.google, "/.well-known/openid-configuration")).status).toBe(404)
+}, 30_000)
 
 test("S3 keeps object headers, refuses active content types and streaming listeners", async () => {
   const fleet = await create(send)

@@ -4585,6 +4585,8 @@
         "@crvouga/emulates-service": "workspace:*",
         "@crvouga/emulates-service-airtable": "workspace:*",
         "@crvouga/emulates-service-expo-push": "workspace:*",
+        "@crvouga/emulates-service-github": "workspace:*",
+        "@crvouga/emulates-service-oauth": "workspace:*",
         "@crvouga/emulates-service-postgres": "workspace:*",
         "@crvouga/emulates-service-resend": "workspace:*",
         "@crvouga/emulates-service-s3": "workspace:*",

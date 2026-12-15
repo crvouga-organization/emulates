@@ -2,6 +2,12 @@
 // bounded resource use before enabling it on the anonymous host.
 import { httpEmulator } from "@crvouga/emulates-fleet/in-process"
 
+/** Who the sign-in chooser offers before the owner adds anyone. Synthetic, never real people. */
+const testAccounts = [
+  { id: "test-user", email: "test.user@example.test", name: "Test User" },
+  { id: "second-user", email: "second.user@example.test", name: "Second User" },
+]
+
 /** Every emulator, its code loaded on first use. */
 export const services = {
   airtable: httpEmulator({
@@ -11,6 +17,25 @@ export const services = {
   "expo-push": httpEmulator({
     version: "0.0.0-development",
     load: () => import("@crvouga/emulates-service-expo-push"),
+  }),
+  // GitHub's REST API and its OAuth app sign-in, served on the fleet's GitHub origin so the
+  // authorize page, its cookie and the redirect back work. Webhook deliveries are recorded and
+  // readable through the API, never sent: the public host has no egress.
+  github: httpEmulator({
+    version: "0.0.0-development",
+    load: () => import("@crvouga/emulates-service-github"),
+  }),
+  // Sign in with Google and generic OpenID Connect, each on its own origin per fleet. The
+  // signing key lives in memory: it rotates when the fleet sleeps, and JWKS follows.
+  "oauth-google": httpEmulator({
+    options: { provider: "google", accounts: testAccounts },
+    version: "0.0.0-development",
+    load: () => import("@crvouga/emulates-service-oauth"),
+  }),
+  "oauth-oidc": httpEmulator({
+    options: { provider: "oidc", accounts: testAccounts },
+    version: "0.0.0-development",
+    load: () => import("@crvouga/emulates-service-oauth"),
   }),
   resend: httpEmulator({
     version: "0.0.0-development",
@@ -45,6 +70,9 @@ export const services = {
 export const catalog = [
   { name: "airtable", title: "Airtable", category: "productivity" },
   { name: "expo-push", title: "Expo Push", category: "communication" },
+  { name: "github", title: "GitHub", category: "developer" },
+  { name: "oauth-google", title: "Sign in with Google", category: "identity" },
+  { name: "oauth-oidc", title: "OpenID Connect sign-in", category: "identity" },
   { name: "resend", title: "Resend", category: "communication" },
   { name: "s3", title: "Amazon S3", category: "storage" },
   { name: "slack", title: "Slack", category: "communication" },

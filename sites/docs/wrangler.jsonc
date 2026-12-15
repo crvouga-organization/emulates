@@ -39,6 +39,10 @@
     {
       "pattern": "fleet.emulates.dev",
       "custom_domain": true
+    },
+    {
+      "pattern": "*.emulates.dev/*",
+      "zone_name": "emulates.dev"
     }
   ],
   "no_bundle": true,

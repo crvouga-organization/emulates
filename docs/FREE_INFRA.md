@@ -18,6 +18,9 @@ returns a fleet: one private URL per service, a PostgreSQL connection string and
 | Resend | Resend email | `RESEND_BASE_URL` = `urls.resend` |
 | Twilio | Twilio SMS, Verify and Lookup | an `httpClient` that sends `https://<product>.twilio.com/…` to `urls.twilio/<product>/…` |
 | Stripe | Stripe test mode | an `httpClient` that sends to `urls.stripe` |
+| Sign in with Google | Google OAuth / OpenID Connect | issuer = `origins.google` |
+| OpenID Connect | Auth0, Keycloak, any OIDC provider | issuer = `origins.oidc` |
+| GitHub | GitHub OAuth apps and the REST API | OAuth and API base URL = `origins.github` |
 | Slack, Airtable, Expo Push, Turnstile | Their public APIs | the SDK's base URL = `urls.<service>` |
 
 Each emulator answers the vendor's own API, with the same paths, IDs, errors and status codes,
@@ -146,6 +149,57 @@ await client.verify.v2.services(service.sid).verifications.create({ to: "+150055
 Texts and Verify codes land in the captured inbox, and `verificationChecks.create` approves the
 captured code. Status callbacks and inbound webhooks are not sent.
 
+## Sign in with Google, OpenID Connect and GitHub
+
+Sign-in needs pages, redirects and cookies, which the API host never serves. Each fleet therefore
+gets an origin of its own per provider, listed in `origins`:
+
+```json
+{
+  "google": "https://google-u….emulates.dev",
+  "oidc": "https://oidc-u….emulates.dev",
+  "github": "https://github-u….emulates.dev"
+}
+```
+
+An origin names the fleet without being its key: it reaches that one emulator, never the fleet's
+other services, its controls or its database. Anyone who sees a sign-in page can use that
+provider, so treat it like the rest of the fleet: synthetic accounts only. Every page says it is a
+test sign-in, and none asks for a password.
+
+Register the app's callback once with the admin token. The match is exact, scheme, port and path
+included:
+
+```http
+POST https://fleet.emulates.dev/v1/fleets/<id>/admin/google/clients
+Authorization: Bearer <adminToken>
+Content-Type: application/json
+
+{ "id": "my-app", "name": "My app", "secret": "fixture-secret",
+  "redirectUris": ["http://localhost:3000/auth/callback"] }
+```
+
+Then point the OIDC client at the issuer. Discovery, the chooser, consent, the code exchange,
+`id_token` verification against JWKS and userinfo work as they do against Google:
+
+```js
+import * as client from "openid-client"
+
+const config = await client.discovery(new URL(origins.google), "my-app", "fixture-secret")
+```
+
+The chooser offers `test.user@example.test` and `second.user@example.test`. Add others with
+`POST …/admin/google/accounts` and `{ "id", "name", "email" }`; `GET` on either path lists them.
+`oidc` takes the same calls. Signing keys live in memory: when an idle fleet sleeps, its key
+rotates and JWKS follows, so verify each `id_token` against a fresh JWKS rather than a pinned key.
+
+GitHub's origin serves both the OAuth app flow and the REST API, so a token from sign-in works
+on `/user`, `/repos/…` and the rest. Point the OAuth endpoints (`/login/oauth/authorize`,
+`/login/oauth/access_token`) and the API base URL (Octokit's `baseUrl`) at `origins.github`. Any
+client id and secret work until you seed OAuth apps. Seed repositories with
+`POST …/admin/github/repositories`. Webhook deliveries are recorded and readable through the API's
+`/hooks/<id>/deliveries`, never sent.
+
 ## The captured inbox
 
 Email sent through Resend and texts sent through Twilio are kept per namespace. Only the fleet's
@@ -231,8 +285,10 @@ lists every limit.
   Use synthetic data and fake credentials only.
 - **Not the vendor.** Nothing is delivered, charged or posted. Behavior follows each emulator's
   [coverage](https://emulates.dev/services); report gaps as [issues](REPORTING_ISSUES.md).
-- **No outbound calls.** Webhooks, status callbacks, OAuth sign-in pages and upstream proxying
-  are off on the hosted copy. Redis and the rest of the catalog are not hosted.
+- **No outbound calls.** Webhooks, status callbacks and upstream proxying are off on the hosted
+  copy. Redis and the rest of the catalog are not hosted.
+- **Toy-sized storage.** S3 holds small objects only (see the limits): database backups,
+  Litestream replicas and large media need real storage.
 - **No SLA.** It is built so that acknowledged writes are never lost, but it is a free service.
 
 Everything above, without limits and with webhooks, runs on your own machine with
