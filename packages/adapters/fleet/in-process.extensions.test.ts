@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import { createHash } from "node:crypto"
 import { sealArchive, validateArchive } from "@crvouga/emulates-core"
+import { createClock } from "@crvouga/emulates-service"
 import { Database, Snapshot } from "@crvouga/emulates-service-postgres"
 import { createRedis } from "@crvouga/emulates-service-redis"
 import { createRuntime } from "@crvouga/emulates-service-twilio"
@@ -12,6 +13,7 @@ import {
   postgresParticipant,
   redisParticipant,
 } from "./src/in-process.js"
+import { snapshotParticipant } from "./src/participants.js"
 
 const config = () => ({
   services: {
@@ -179,4 +181,24 @@ test("fleet clock controls move native database time and Redis TTL time together
   expect(await restored.run("redis", (runtime) => runtime.value().clock.now())).toBe(2000000000000)
   await fleet.dispose()
   await restored.dispose()
+})
+
+test("setting and freezing a participant clock pins the exact requested instant", async () => {
+  let tick = 0
+  const clock = createClock(() => ++tick)
+  const participant = snapshotParticipant({
+    create: () => clock,
+    clock: (value) => value,
+    snapshot: (value) => value.state(),
+    restore: (value) => value,
+    encode: (_, point) => point,
+    decode: (value) => value.state(),
+  })
+  const response = await participant.fetch(
+    new Request("http://fleet/__admin/clock", {
+      method: "POST",
+      body: JSON.stringify({ set: 1000, advance: 50, freeze: true }),
+    }),
+  )
+  expect(await response.json()).toMatchObject({ now: 1050, frozen: true })
 })
