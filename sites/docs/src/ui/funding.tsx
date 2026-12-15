@@ -118,8 +118,10 @@ export function Funding() {
           <>
             <p className="my-4">
               <strong>{modes[data.percent][0]}</strong> · {modes[data.percent][1]}
-              {data.percent >= 50 && data.retentionDays
-                ? ` New fleets get ${data.retentionDays} days of idle retention.`
+              {data.percent >= 50 && data.retentionDays !== undefined
+                ? data.retentionDays === 0
+                  ? " Saved fleets persist in cold storage with no idle expiry; empty fleets expire after 7 days."
+                  : ` New fleets get ${data.retentionDays} days of idle retention.`
                 : null}
             </p>
             <p>

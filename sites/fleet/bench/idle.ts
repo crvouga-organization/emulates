@@ -69,5 +69,13 @@ if (import.meta.main)
     { compressed: 397019 },
     { seconds: 4 },
     { days: 31, metadata: 32000, seconds: 3 },
+    {
+      population: 1e6,
+      lifetimeDays: 36500,
+      revisits: 150000,
+      compressed: 10000,
+      metadata: 0,
+      seconds: 0.5,
+    },
   ])
     console.log(JSON.stringify({ options, ...idleModel(options) }))

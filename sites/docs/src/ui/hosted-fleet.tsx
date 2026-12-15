@@ -44,9 +44,11 @@ export function FleetLauncher() {
         setService("stripe")
         setFleet(created)
         setMessage(
-          created.retentionDays
-            ? `Fleet ready. Expires after ${created.retentionDays} idle days.`
-            : "Fleet ready.",
+          created.retentionDays === 0
+            ? "Fleet ready. Saved data persists in cold storage; unused empty fleets expire after 7 days."
+            : created.retentionDays
+              ? `Fleet ready. Expires after ${created.retentionDays} idle days.`
+              : "Fleet ready.",
         )
       }
     } catch {

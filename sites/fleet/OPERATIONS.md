@@ -34,14 +34,19 @@ failed tests. Local work incurs no hosted calls or quotas.
    per-source isolate counter. This burst filter is best effort across isolates.
    Keep the key stable. Rotation requires a versioned dual-reader transition first.
    There is no user recovery service for lost credentials.
-3. The signed prefix binds issuance time, a random nonce, retention and template.
+3. The signed prefix binds issuance time, a random nonce, retention and template
+   (`a3` = 3d limited, `a7` = 7d, `ad` = 45d, `af` = permanent saved state with a 7-day
+   activation window; `?ephemeral=1` forces `a7` even in `forever` mode).
    Independent portions of an HMAC-SHA-512 authenticate HTTP, database and owner
    capabilities. Hash-derived object names have a separate signed namespace. The first
-   service call materializes state. Unused grants expire after retentionDays. Owner
-   status and reset can operate on an empty fleet. Explicit deletion before initial
-   expiry leaves a minimal revocation record until that deadline to prevent replay.
-   Existing fleets renew on activity. TCP admission conservatively covers the maximum
-   session lifetime. Status does not extend retention. Reset has no distinct count cap.
+   service call materializes state. Unused grants expire after their activation window.
+   Owner status and reset can operate on an empty or deep-sleeping fleet. Explicit
+   deletion before initial expiry leaves a minimal revocation record until that deadline
+   to prevent replay. Existing fleets renew on activity, and saved `forever` fleets
+   deep-sleep in R2 with zero DO SQLite rows or alarms until woken again. TCP admission
+   piggybacks the initial 1-second credit on `/tcp` and conservatively covers the
+   maximum session lifetime. Status does not extend retention. Reset has no distinct
+   count cap.
 4. The optional query parameter template accepts empty, extensions, notes and demo.
    Reviewed [public SQL](templates.ts) includes pgcrypto, uuid-ossp, a schema and a fixture.
    Generate with `bun sites/fleet/templates.ts`. Keep released IDs and bytes immutable.
@@ -53,18 +58,22 @@ failed tests. Local work incurs no hosted calls or quotas.
 5. Publish keeps the existing private R2 Standard archive bucket across Worker transfers.
    The release workflow reads the source Worker name from the pinned pre-cutover configuration. It uses that name for the first Durable Object transfer and for the existing archive and TCP resource identifiers. The active Cloudflare zone and spending limits must pass preflight first.
    FLEET_ARCHIVE_BUCKET overrides the name. Keep the bucket stable once in use.
-   Set ARCHIVE_MIN_BYTES to a positive
-   byte threshold (default 524288, or 16384 for the extended profile). Do not configure automatic bucket expiration.
-   After one idle hour the lifecycle alarm can gzip the private documents. A durable
-   pending marker precedes upload. Read-back, size and SHA-256 verification precede
-   atomic eviction. Cold reads use the verified bytes in memory without rebuilding
-   SQLite documents. A mutation restores unchanged siblings and the changed document in
-   one transaction. The object input gate serializes restores. SQLite must sync before
-   deleting a remote copy during reset. Failures preserve the authoritative data
-   and fail closed. Expiry and owner deletion retry remote cleanup. No bucket scans
-   or periodic task per URL. Keep the binding until all archived fleets and pending
-   deletes have drained. To stop new freezes first raise the threshold above 5 MB.
-   Point-in-time recovery or provider retention may outlive logical deletion.
+   Set ARCHIVE_MIN_BYTES to a positive byte threshold (default 524288 for `7`,
+   16384 for `45`, and 1 for `forever`). Do not configure automatic bucket expiration.
+   After one idle hour, non-empty fleets gzip-compress their self-contained v2
+   envelope (`fleet/v2/<id>`, including admin digest, metadata, SHA-256 and optional
+   HMAC tag, remaining 100% backwards-compatible with `fleet/v1/<id>`). Read-back and
+   digest verification precede eviction; in `forever` mode, the fleet releases its
+   SQLite lease and deletes all DO SQLite tables and alarms (`0` DO footprint while
+   asleep). Cold reads verify R2 bytes in memory without rebuilding SQLite documents.
+   A mutation restores unchanged siblings and the changed document in one transaction.
+   The object input gate serializes restores. SQLite must sync before deleting a
+   remote copy during reset. Failures preserve the authoritative data and fail
+   closed. Expiry and owner deletion retry remote cleanup and release per-shard
+   R2 byte tracking (capped at 9.0 GB across 16 shards). No bucket scans or periodic
+   task per URL. Keep the binding until all archived fleets and pending deletes have
+   drained. To stop new freezes first raise the threshold above 5 MB. Point-in-time
+   recovery or provider retention may outlive logical deletion.
 6. Verify the live mode and two test fleets before enabling traffic. The twice-daily
    smoke uses the same two fleets for HTTP and PostgreSQL. Intentional creation pauses
    can prevent this smoke. Health checks and public reporting stay independent of
@@ -238,9 +247,9 @@ At 10,000 the model uses 20,000 of 30,000 HTTP calls/day, 20,000 TCP admissions,
 100,000 active seconds before overhead and reservation losses, and 293 GiB/month.
 The duration allocation is nearly gone. Even 31 days at the same rate can cross
 400,000 GB-s and add $12.50. These are unconstrained scenarios. Budget reductions
-can cut actual traffic sooner. The 15.6-hour extended pool (20 hours on the seven-day
-profile) counts active work, so ten seconds each could fit at most 5,600 runs/day
-(7,200) before overhead and shard skew.
+can cut actual traffic sooner. The 10.7-hour forever/extended pool (13.3 hours on the seven-day
+profile) counts active work, so ten seconds each could fit at most 3,840 runs/day
+(4,800) before overhead and shard skew.
 At two HTTP calls per run, HTTP allows only 15,000. A 60-call hosted CI suite fits
 at most 500 times daily. Prefer local CI and use public URLs for integration smoke.
 
@@ -271,22 +280,26 @@ month to maintain one million cold objects with five cold days, two hot days and
 1 MiB transfer each. It is a different workload. The model includes no cross-tenant
 deduplication. Avoid interpreting 1 million saved environments as daily active users.
 
-Publish defaults to 45 days and requires FLEET_SIGNING_KEY. Verify `retentionDays: 45`
-and `tcpSeconds: 56000` at full allowance on `/v1/transparency`. Monitor compressed
-sizes, paid storage and duration. Set FLEET_RETENTION_DAYS to 7 to roll back new
-grants. The signed duration survives config changes. Limited-mode grants use three days. Keep the signing key and
+Publish defaults to `forever` (deep-cold archival for saved fleets, `retentionDays: 0`)
+and requires FLEET_SIGNING_KEY. Verify `retentionDays: 0` (or `45`/`7`)
+and `tcpSeconds: 38400` at full allowance on `/v1/transparency`. Monitor compressed
+sizes, paid storage and duration. Set FLEET_RETENTION_DAYS to 7 or 45 to roll back new
+grants. The signed duration survives config changes. Limited-mode grants use three days,
+and `?ephemeral=1` forces 7-day disposable grants. Keep the signing key and
 bucket available to existing grants during rollback. This is a developer service.
 
-- Only first activation spends extended creation credits, up to 780 per shard
-  per UTC day, 12,480 overall. At least 81 days of steady activation are needed
-  to reach a million. No startup import of a million databases is assumed.
-- The 16 shards each reserve up to 900 PUTs daily in 15-operation blocks.
-  A 31-day month allows at most 446,400 permits before other applications and
+- Only first activation spends extended creation credits, up to 600 per shard
+  per UTC day, 9,600 overall. Once a shard reaches 85% R2 occupancy (`478.125 MB`),
+  new `forever` activations return `507` advising `?ephemeral=1`, reserving the top 15%
+  for existing permanently-saved fleets. Net R2 growth is also capped at `8 MB` per
+  shard per UTC day, and failed R2 freeze attempts back off `1d → 3d → 7d`.
+- The 16 shards each reserve up to 700 PUTs daily in 15-operation blocks.
+  A 31-day month allows at most 347,200 permits before other applications and
   retries. Expired unused credits are lost. Admission failures keep the hot copy
-  and spread retries across the next day. The 30-day turnover scenario in the
-  model exceeds those caps. It illustrates demand before admission.
-- With extended retention, each shard admits 3,500 active TCP seconds per day.
-  That leaves room for uploads, restores and hourly cooling alarms inside the
+  and spread retries across the next days. Monthly spending pauses with a positive
+  funded budget automatically recover at UTC month rollover without waiting for CI.
+- With extended retention, each shard admits 2,400 active TCP seconds per day.
+  That leaves wide headroom for uploads, restores and cooling alarms well inside the
   400,000 GB-s allowance (bench/ceiling.ts). Watch the real account bill.
 - The lifecycle alarm skips imminent expiry and waits a day between changed
   uploads. One private archive per fleet batches its namespaces and services.

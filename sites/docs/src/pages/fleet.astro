@@ -30,7 +30,7 @@ const ci = await highlightSource(CI_EXAMPLE, "js")
     </ul>
     <p class="mt-3 text-sm leading-relaxed text-muted">
       Each fleet shares a quota of 2,000 calls per day, 120 per minute, 20 namespaces and 5 MB of state.
-      Your URL shows its idle retention period when issued. Activity renews it. Check the hosting budget below for current limits.
+      Your URL shows its retention policy when issued. Saved fleets persist in cold storage; empty or limited-mode fleets expire when idle. Check the hosting budget below for current limits.
     </p>
     <FleetLauncher client:load />
     <noscript>Enable JavaScript to create a fleet here, or use the CI example below.</noscript>

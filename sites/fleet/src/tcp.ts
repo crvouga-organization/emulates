@@ -14,11 +14,18 @@ export type Peer = {
 }
 type Server = {
   close(): void
+  flush?(): void
   connect(peer: Peer): { input(data: Uint8Array): void; close(): void }
 }
 
 type TcpService = {
-  open(ctx: DurableObjectState, archive?: Archive, charge?: Charge): Promise<Server>
+  open(
+    ctx: DurableObjectState,
+    archive?: Archive,
+    charge?: Charge,
+    onWrite?: () => void,
+    onFatal?: () => void,
+  ): Promise<Server>
   url(id: string, authority: string): string
 }
 
@@ -72,6 +79,8 @@ type Startup = {
   created: number
   active: boolean
   source?: string
+  credit?: number
+  creditDay?: number
   saved?: Saved
 }
 
@@ -118,7 +127,7 @@ export class TcpSessions {
     }
     this.credit = 0
     this.creditDay = day
-    this.renewal ??= reserve(this.budget, shard, this.active() ? 15 : 1, this.source)
+    this.renewal ??= reserve(this.budget, shard, this.active() ? 15 : 5, this.source)
     const request = this.renewal
     const until = await request
     if (this.renewal === request) {
@@ -132,21 +141,41 @@ export class TcpSessions {
     private budget: Objects,
     private archive?: Archive,
     private charge?: Charge,
+    private onWrite?: () => void,
   ) {}
+
+  flush() {
+    for (const server of this.servers.values()) {
+      try {
+        server.flush?.()
+      } catch {
+        this.close()
+        return
+      }
+    }
+  }
 
   close() {
     this.generation++
     this.renewal = undefined
     clearTimeout(this.timer)
     this.timer = undefined
+    const servers = [...this.servers.values()]
+    this.servers.clear()
+    for (const server of servers) {
+      try {
+        server.flush?.()
+      } catch {
+        /* server closes below */
+      }
+    }
     for (const session of this.sessions.values()) session.end()
     for (const socket of this.ctx.getWebSockets())
       if (socket.readyState === 1) socket.close(1001, "reset")
-    for (const server of this.servers.values()) server.close()
-    this.servers.clear()
+    for (const server of servers) server.close()
   }
 
-  connect(name: string, shard: string, tier = 100, source?: string) {
+  connect(name: string, shard: string, tier = 100, source?: string, initialCredit = 0) {
     const now = Date.now()
     let count = 0
     for (const socket of this.ctx.getWebSockets()) {
@@ -162,11 +191,21 @@ export class TcpSessions {
     if (count >= (tier <= 10 ? 1 : tier <= 25 ? 2 : 3)) return new Response(null, { status: 429 })
     const { 0: client, 1: socket } = new WebSocketPair()
     this.ctx.acceptWebSocket(socket)
-    socket.serializeAttachment({ name, shard, created: now, active: false, source })
+    socket.serializeAttachment({
+      name,
+      shard,
+      created: now,
+      active: false,
+      source,
+      ...(initialCredit > 0
+        ? { credit: initialCredit, creditDay: Math.floor(now / 86400000) }
+        : {}),
+    })
     return new Response(null, { status: 101, webSocket: client } as ResponseInit)
   }
 
   disconnect(socket: Socket) {
+    this.flush()
     this.sessions.get(socket)?.end()
     if (socket.readyState === 1 || socket.readyState === 2) socket.close(1000)
   }
@@ -210,19 +249,19 @@ export class TcpSessions {
       return this.disconnect(socket)
     // Invalidate even a partial input before reusing its credit. The current
     // peer is restored from the local copy after the other peers.
-    if (saved || !active) socket.serializeAttachment({ name, shard, created, active: true, source })
+    if (saved || !active || metadata.credit)
+      socket.serializeAttachment({ name, shard, created, active: true, source })
     this.source = source
     this.shard = shard
-    // A single socket can carry the unused slice across hibernation. Consume
-    // once, before any await. Never keep a second spendable copy in memory.
-    if (
-      saved?.credit &&
-      saved.day === Math.floor(now / 86400000) &&
-      this.paidUntil <= now &&
-      !this.renewal
-    ) {
-      this.creditDay = saved.day
-      this.credit = saved.credit
+    // A single socket can carry the unused slice across hibernation (or initial admission).
+    // Consume once, before any await. Never keep a second spendable copy in memory.
+    const today = Math.floor(now / 86400000)
+    const carryCredit = saved?.credit && saved.day === today ? saved.credit : 0
+    const initCredit = metadata.credit && metadata.creditDay === today ? metadata.credit : 0
+    const usableCredit = carryCredit || initCredit
+    if (usableCredit && this.paidUntil <= now && !this.renewal) {
+      this.creditDay = today
+      this.credit = usableCredit
     }
     // The clock stands still while code runs, so pay up front for the most CPU one
     // message may use. Unused time stays on the clock for the next message.
@@ -232,7 +271,9 @@ export class TcpSessions {
       // Restore peers before allocating a new backend ID or inspecting live sessions.
       let server = this.servers.get(name)
       if (!server) {
-        server = await service.open(this.ctx, this.archive, this.charge)
+        server = await service.open(this.ctx, this.archive, this.charge, this.onWrite, () =>
+          this.close(),
+        )
         this.servers.set(name, server)
         for (const other of this.ctx.getWebSockets()) {
           if (other === socket || other.readyState !== 1) continue

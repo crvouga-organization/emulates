@@ -76,7 +76,7 @@ test("idle PostgreSQL wakes with its backend identity, settings and limits, with
     await send("set application_name = 'hibernation_test'")
     expect(attachment.saved?.frames).toBe(598)
     await Bun.sleep(1100)
-    expect(requests).toEqual(["/seconds/1"])
+    expect(requests).toEqual(["/seconds/5"])
     await send("show application_name")
     expect(output).toContain("hibernation_test")
     expect(requests).toHaveLength(1)

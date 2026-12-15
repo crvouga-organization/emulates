@@ -8,7 +8,24 @@
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page",
     "binding": "ASSETS",
-    "run_worker_first": true
+    "run_worker_first": [
+      "/*",
+      "!/_astro/*",
+      "!/tcp/*",
+      "!/schemas/*",
+      "!/storybook/assets/*",
+      "!/storybook/sb-manager/*",
+      "!/storybook/sb-addons/*",
+      "!/storybook/sb-common-assets/*",
+      "!/llms.txt",
+      "!/llms-full.txt",
+      "!/catalog.json",
+      "!/brands.json",
+      "!/search.json",
+      "!/health.json",
+      "!/robots.txt",
+      "!/sitemap.xml"
+    ]
   },
   "routes": [
     {

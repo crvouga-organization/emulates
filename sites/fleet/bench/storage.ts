@@ -47,19 +47,42 @@ function packet(sql?: string) {
 }
 async function connect(archive?: Archive) {
   const server = await openPostgres(ctx, archive)
-  let done: (b: Buffer) => void
-  let pieces: Buffer[] = []
+  let done: ((b: Buffer) => void) | undefined
+  let buf = Buffer.alloc(0)
+  let pos = 0
+  const finish = () => {
+    if (!done || !buf.length) return
+    const out = buf
+    buf = Buffer.alloc(0)
+    pos = 0
+    const cb = done
+    done = undefined
+    cb(out)
+  }
   const peer = server.connect({
     write(b) {
-      pieces.push(Buffer.from(b))
+      buf = Buffer.concat([buf, Buffer.from(b)])
+      while (pos + 5 <= buf.length) {
+        const type = buf[pos]
+        const len = buf.readInt32BE(pos + 1)
+        if (pos + 1 + len > buf.length) break
+        pos += 1 + len
+        if (type === 90) {
+          finish()
+          break
+        }
+      }
     },
     idle() {
-      done(Buffer.concat(pieces))
+      finish()
     },
-    end() {},
+    end() {
+      finish()
+    },
   })
   async function query(sql?: string) {
-    pieces = []
+    buf = Buffer.alloc(0)
+    pos = 0
     const data = await new Promise<Buffer>((resolve) => {
       done = resolve
       peer.input(packet(sql))
@@ -71,6 +94,9 @@ async function connect(archive?: Archive) {
   await query()
   return {
     query,
+    flush() {
+      server.flush?.()
+    },
     close() {
       peer.close()
       server.close()
@@ -200,7 +226,7 @@ if (regression) {
   // Leave headroom for schema changes, but catch a full image per mutation,
   // unbounded journals and local data accidentally retained after archival.
   assert(bound <= 4_000_000)
-  assert(writes <= 2300)
+  assert(writes <= 500)
   assert(compressed <= 25000)
   assert(afterBytes <= 16384)
 }
@@ -241,10 +267,12 @@ assert(!index().cold)
 if (rows >= 1000) {
   const run = await connect()
   await run.query("update t set value='committed' where id=1")
+  run.flush()
   db.run(
     "CREATE TRIGGER reject BEFORE UPDATE ON fleet BEGIN SELECT RAISE(ABORT,'disk failure'); END",
   )
-  await assert.rejects(run.query("update t set value='uncommitted' where id=1"))
+  await run.query("update t set value='uncommitted' where id=1")
+  assert.throws(() => run.flush())
   run.close()
   db.run("DROP TRIGGER reject")
   const restored = await connect()

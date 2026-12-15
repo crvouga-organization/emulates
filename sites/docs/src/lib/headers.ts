@@ -110,6 +110,8 @@ export function renderHeadersFile(): string {
     `${pattern}\n  ! Content-Security-Policy\n  Content-Security-Policy: ${STORYBOOK_CSP}`
   return [
     `/*\n${globalHeaders}`,
+    "/_astro/*\n  Cache-Control: public, max-age=31536000, immutable",
+    "/tcp/*\n  Cache-Control: public, max-age=31536000, immutable",
     storybookRule(STORYBOOK_PATH),
     storybookRule(`${STORYBOOK_PATH}/*`),
     "/health.json\n  Cache-Control: no-store",

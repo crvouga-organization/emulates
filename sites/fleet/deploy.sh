@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Run from sites/docs. Wrangler provisions the dedicated R2 bucket on first publish.
 set -euo pipefail
-if [[ ${FLEET_RETENTION_DAYS:-7} == 45 ]]; then
-  : "${FLEET_ARCHIVE_BUCKET:?45-day retention requires an archive bucket}"
+if [[ ${FLEET_RETENTION_DAYS:-7} == 45 || ${FLEET_RETENTION_DAYS:-7} == forever ]]; then
+  : "${FLEET_ARCHIVE_BUCKET:?${FLEET_RETENTION_DAYS} retention requires an archive bucket}"
   if [[ ${1:-} != --dry-run ]]; then
-    : "${FLEET_SIGNING_KEY:?45-day retention requires a stable signing key}"
+    : "${FLEET_SIGNING_KEY:?${FLEET_RETENTION_DAYS} retention requires a stable signing key}"
   fi
 elif [[ ${FLEET_RETENTION_DAYS:-7} != 7 ]]; then
-  echo "FLEET_RETENTION_DAYS must be 7 or 45" >&2
+  echo "FLEET_RETENTION_DAYS must be 7, 45, or forever" >&2
   exit 1
 fi
 umask 077
@@ -26,9 +26,9 @@ jq 'if (env.FLEET_TRANSFER_FROM // "") != "" then
   .migrations[0] |= (.transferred_classes = [.new_sqlite_classes[] | {from:., to:., from_script:env.FLEET_TRANSFER_FROM}] | del(.new_sqlite_classes))
   else . end |
   .vars.SPONSORS_LOGIN=(env.SPONSORS_LOGIN // "") | if (env.FLEET_ARCHIVE_BUCKET // "") != "" then
-  .vars.FLEET_RETENTION_DAYS=(if env.FLEET_RETENTION_DAYS=="45" then "45" else "7" end) |
+  .vars.FLEET_RETENTION_DAYS=(if env.FLEET_RETENTION_DAYS=="forever" then "forever" elif env.FLEET_RETENTION_DAYS=="45" then "45" else "7" end) |
   .r2_buckets=[{binding:"FLEET_ARCHIVE",bucket_name:env.FLEET_ARCHIVE_BUCKET}] |
-  .vars.ARCHIVE_MIN_BYTES=(if (env.ARCHIVE_MIN_BYTES // "")=="" then (if .vars.FLEET_RETENTION_DAYS=="45" then "16384" else "524288" end) else env.ARCHIVE_MIN_BYTES end)
+  .vars.ARCHIVE_MIN_BYTES=(if (env.ARCHIVE_MIN_BYTES // "")=="" then (if .vars.FLEET_RETENTION_DAYS=="forever" then "1" elif .vars.FLEET_RETENTION_DAYS=="45" then "16384" else "524288" end) else env.ARCHIVE_MIN_BYTES end)
   else . end' wrangler.jsonc > "$config"
 if [[ ${1:-} == --dry-run ]]; then
   node node_modules/.bin/wrangler deploy "${args[@]}" --dry-run
