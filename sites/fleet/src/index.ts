@@ -7,7 +7,7 @@ import { billingStatus, report } from "./report.js"
 import { relayAddresses, sourceKey, sourceOf } from "./source.js"
 import { namespacePattern } from "./state.js"
 import { tcpServices } from "./tcp.js"
-import { admitTcp, type Objects, shardFor } from "./tcp-budget.js"
+import { admitTcp, forgetTcpDenials, type Objects, shardFor } from "./tcp-budget.js"
 import { authentic } from "./webhook.js"
 
 export { Budget } from "./budget.js"
@@ -41,6 +41,7 @@ let pendingTier: Promise<number> | undefined
 let tierUntil = 0,
   tier = 100
 let healthyUntil = 0
+let unhealthyUntil = 0
 let pendingHealth: Promise<boolean> | undefined
 
 type WindowCount = { until: number; count: number }
@@ -168,9 +169,16 @@ async function publicReport(env: Env) {
   })
 }
 
+// Never let a refusal without a global deadline reopen a known closure early.
+function close(decision: Response) {
+  const until = Number(decision.headers.get("closed-until"))
+  if (until > closedUntil) closedUntil = until
+}
+
 async function admit(env: Env, share: string, source?: string, control = false) {
   const now = Date.now()
-  if (now < closedUntil) {
+  // Owner controls keep headroom past a closed vendor pool; their share cache bounds them.
+  if (!control && now < closedUntil) {
     const response = fail(429)
     response.headers.set("retry-after", String(Math.ceil((closedUntil - now) / 1000)))
     return response
@@ -205,7 +213,7 @@ async function admit(env: Env, share: string, source?: string, control = false) 
       return decision
     }
     httpCredits.delete(slotKey)
-    closedUntil = Number(decision.headers.get("closed-until"))
+    close(decision)
     remember(shareDenied, cacheKey, Number(decision.headers.get("share-until")))
     return decision
   }
@@ -222,7 +230,7 @@ async function admit(env: Env, share: string, source?: string, control = false) 
     new Request(origin + (control ? "/control" : "/"), { headers }),
   )
   if (decision.ok) return decision
-  closedUntil = Number(decision.headers.get("closed-until"))
+  if (!control) close(decision)
   remember(shareDenied, cacheKey, Number(decision.headers.get("share-until")))
   return decision
 }
@@ -258,13 +266,16 @@ async function gateway(request: Request, env: Env): Promise<Response> {
     return result
   }
   if (url.pathname === "/v1/transparency" && method === "GET" && url.protocol === "https:") {
+    if (await limited(env.SOURCE_LIMIT, sourceOf(input.get("cf-connecting-ip")))) return slow()
     if (!cachedReport || Date.now() >= cachedReport.until)
       cachedReport = { until: Date.now() + 60000, body: publicReport(env) }
     const current = cachedReport
     try {
       return new Response(await current.body, { headers: { "content-type": "application/json" } })
     } catch {
-      if (cachedReport === current) cachedReport = undefined
+      // Remember a failure briefly too, so an outage never sends every request to the object.
+      if (cachedReport === current && current.until > Date.now() + 10_000)
+        current.until = Date.now() + 10_000
       return fail(503)
     }
   }
@@ -315,6 +326,11 @@ async function gateway(request: Request, env: Env): Promise<Response> {
     cachedReport = undefined
     tierUntil = 0
     httpCredits.clear()
+    // A new allowance reopens what the old one closed. Other isolates hold a closure for at
+    // most the minute it promised.
+    closedUntil = 0
+    shareDenied.clear()
+    forgetTcpDenials()
     return new Response(null, { status: 204 })
   }
   if (url.pathname.startsWith("/v1/tcp/") && input.get("upgrade")?.toLowerCase() === "websocket") {
@@ -360,6 +376,10 @@ async function gateway(request: Request, env: Env): Promise<Response> {
       : undefined
     const grant = await verify(env.FLEET_SIGNING_KEY, key, true)
     if (!grant) {
+      // An unsigned key cannot be checked at the edge. Accept it only through the relay,
+      // whose per-address connection rate bounds the objects a guesser can wake. Direct
+      // clients from rotating addresses would otherwise be bounded per isolate only.
+      if (!relayed) return fail(404)
       if (hasActive(tcpMisses, key)) return fail(404)
       const now = Date.now()
       if (
@@ -414,6 +434,7 @@ async function gateway(request: Request, env: Env): Promise<Response> {
   if (method === "GET" && url.pathname === "/healthz") {
     if (!env.BUDGET || !env.FLEETS) return fail(503)
     if (Date.now() < healthyUntil) return Response.json({ ok: true })
+    if (Date.now() < unhealthyUntil) return fail(503)
     pendingHealth ??= Promise.all([
       env.BUDGET.getByName("global").fetch(new Request(`${origin}/healthz`)),
       env.FLEETS.getByName("health").fetch(new Request(`${origin}/healthz`)),
@@ -421,9 +442,14 @@ async function gateway(request: Request, env: Env): Promise<Response> {
       .then((probes) => {
         const ok = probes.every((r) => r.status === 204)
         if (ok) healthyUntil = Date.now() + 10_000
+        // A short negative cache keeps a flood of probes off both objects during an outage.
+        else unhealthyUntil = Date.now() + 2_000
         return ok
       })
-      .catch(() => false)
+      .catch(() => {
+        unhealthyUntil = Date.now() + 2_000
+        return false
+      })
       .finally(() => {
         pendingHealth = undefined
       })
@@ -434,6 +460,13 @@ async function gateway(request: Request, env: Env): Promise<Response> {
     url.pathname,
   )
   const path = /^\/f\/([0-9a-f]{32}(?:[0-9a-f]{32})?)\/([a-z0-9-]+)(\/.*)?$/.exec(url.pathname)
+  // The captured inbox: what an app "sent" through Resend or Twilio, readable only with the
+  // fleet's admin token. Nothing is ever delivered.
+  const outbox =
+    /^\/v1\/fleets\/([0-9a-f]{32}(?:[0-9a-f]{32})?)\/admin\/(resend|twilio)\/outbox$/.exec(
+      url.pathname,
+    )
+  if (outbox && method !== "GET") return fail(405)
   const ephemeral = url.searchParams.get("ephemeral") === "1"
   if (create && env.FLEET_SIGNING_KEY) {
     if (request.body && Number(input.get("content-length") ?? 1) > 0) return fail(400)
@@ -466,7 +499,9 @@ async function gateway(request: Request, env: Env): Promise<Response> {
       headers.delete(name)
   }
   headers.set(namespace, ns)
-  const id = create ? token() : (control?.[1] ?? path?.[1] ?? input.get("x-emulates-fleet"))
+  const id = create
+    ? token()
+    : (control?.[1] ?? outbox?.[1] ?? path?.[1] ?? input.get("x-emulates-fleet"))
   if (!id || !idPattern.test(id)) return fail(404)
   const grant = id.length === 64 ? await verify(env.FLEET_SIGNING_KEY, id) : undefined
   if (id.length === 64 && !grant) return fail(404)
@@ -491,6 +526,12 @@ async function gateway(request: Request, env: Env): Promise<Response> {
       body = JSON.stringify({ adminToken })
       headers.set("content-type", "application/json")
     }
+  } else if (outbox) {
+    if (request.body && Number(input.get("content-length") ?? 1) > 0) return fail(400)
+    headers.set("x-emulates-service", outbox[2] as string)
+    // Set only here, after every client x-emulates-* header was stripped above.
+    headers.set("x-emulates-outbox", "1")
+    vendorPath = "/__admin/outbox"
   } else {
     const service = path?.[2] ?? input.get("x-emulates-service")
     if (!service || !names.includes(service)) return fail(404)
@@ -617,6 +658,28 @@ export default {
     for (const key of ["retry-after", "request-id", "stripe-version", "x-request-id"]) {
       const value = response.headers.get(key)
       if (value) headers.set(key, value)
+    }
+    // Object storage answers in headers: ETags for multipart uploads, ranges, metadata and the
+    // stored content type. Anything a browser could run stays text/plain under the sandbox.
+    if (
+      response.status !== 101 &&
+      (/^\/f\/[0-9a-f]{32}(?:[0-9a-f]{32})?\/s3(?:\/|$)/.test(url.pathname) ||
+        (!url.pathname.startsWith("/v1/") &&
+          !url.pathname.startsWith("/f/") &&
+          request.headers.get("x-emulates-service") === "s3"))
+    ) {
+      for (const [key, value] of response.headers) {
+        if (
+          /^(?:etag|last-modified|content-range|accept-ranges|content-disposition|content-language|expires)$/.test(
+            key,
+          ) ||
+          (key.startsWith("x-amz-") && key !== "x-amz-website-redirect-location")
+        )
+          headers.set(key, value)
+      }
+      const type = response.headers.get("content-type")?.toLowerCase() ?? ""
+      if (type && !/html|xml|svg|javascript|ecmascript|wasm|multipart|pdf|xsl/.test(type))
+        headers.set("content-type", type)
     }
     return new Response(response.body, { status: response.status, headers })
   },

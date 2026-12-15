@@ -46,7 +46,18 @@ test("public dashboard shares aggregate reads and recovers after a failed refres
   } as unknown as Parameters<typeof worker.fetch>[1]
   const read = () => worker.fetch(new Request("https://fleet.emulates.dev/v1/transparency"), env)
   expect((await read()).status).toBe(503)
-  const responses = await Promise.all(Array.from({ length: 1000 }, read))
+  // A failure is remembered briefly, so an outage never sends every request to the object.
+  const during = await Promise.all(Array.from({ length: 1000 }, read))
+  expect(calls).toBe(1)
+  expect(during.every((r) => r.status === 503)).toBe(true)
+  const now = Date.now
+  Date.now = () => now() + 11_000
+  let responses: Response[]
+  try {
+    responses = await Promise.all(Array.from({ length: 1000 }, read))
+  } finally {
+    Date.now = now
+  }
   expect(calls).toBe(2)
   for (const r of responses) {
     if (r.status !== 200 || ((await r.json()) as { percent: number }).percent !== 50)

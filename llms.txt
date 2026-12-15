@@ -86,6 +86,12 @@ curl -X POST http://127.0.0.1:9000/__admin/fleet/namespaces/default/reset
 - [emulates/runtime](https://raw.githubusercontent.com/crvouga-organization/emulates/main/packages/runtime/README.md): The runtime every emulator service depends on (router, admin API and page, snapshots, faults, clock), installed once however many emulators an application uses.
 - [emulates/ui](https://raw.githubusercontent.com/crvouga-organization/emulates/main/packages/ui/README.md): Shared UI for emulator inspectors, dashboards and examples.
 
+## Free infra for side projects
+
+Need URLs instead of an in-process emulator? [emulates.dev/fleet](https://emulates.dev/fleet) hosts PostgreSQL, S3, Resend, Twilio, Stripe, Slack, Airtable, Expo Push and Turnstile for toy projects and CI. It takes one click, with no signup, card or vendor keys. Point the SDKs your app already uses at the URLs. Email and texts land in a captured inbox and are never delivered.
+
+- [Free infra](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/FREE_INFRA.md): create a fleet, the setting each SDK needs (`DATABASE_URL`, S3 endpoint, `RESEND_BASE_URL`, Twilio `httpClient`), reading the captured inbox, and the limits.
+
 ## Other ways to run an emulator
 
 For a local port, run `npx emulates-<service> serve` or import `createServer` from the service’s `./server` entry. For in-process tests, pass the emulator’s Fetch handler to your SDK.

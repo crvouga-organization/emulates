@@ -94,9 +94,6 @@ async function connect(archive?: Archive) {
   await query()
   return {
     query,
-    flush() {
-      server.flush?.()
-    },
     close() {
       peer.close()
       server.close()
@@ -226,7 +223,9 @@ if (regression) {
   // Leave headroom for schema changes, but catch a full image per mutation,
   // unbounded journals and local data accidentally retained after archival.
   assert(bound <= 4_000_000)
-  assert(writes <= 500)
+  // Every acknowledged commit is durable: one tail chunk row and the fleet row each,
+  // plus periodic checkpoints. Never buffered, never a row per chunk of the image.
+  assert(writes <= 2.5 * count)
   assert(compressed <= 25000)
   assert(afterBytes <= 16384)
 }
@@ -263,16 +262,15 @@ durable.close()
 assert(!index().cold)
 
 // Crash boundary checks are outside the timed workload. Abort the index
-// update after writing a delta, then reopen with no warm engine state.
+// update after writing a delta: the commit must be refused, never acknowledged,
+// and a reopen with no warm engine state must hold only acknowledged commits.
 if (rows >= 1000) {
   const run = await connect()
   await run.query("update t set value='committed' where id=1")
-  run.flush()
   db.run(
     "CREATE TRIGGER reject BEFORE UPDATE ON fleet BEGIN SELECT RAISE(ABORT,'disk failure'); END",
   )
-  await run.query("update t set value='uncommitted' where id=1")
-  assert.throws(() => run.flush())
+  await assert.rejects(run.query("update t set value='uncommitted' where id=1"))
   run.close()
   db.run("DROP TRIGGER reject")
   const restored = await connect()

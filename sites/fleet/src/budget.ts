@@ -597,8 +597,10 @@ export class Budget {
       })
     }
     if (path.startsWith("/lease/")) return this.lease(day, path, share) ?? deny(now + 60000)
+    // A paused service is closed for everyone: say so, so gateways stop asking for a minute
+    // instead of sending every denied request to this singleton.
     if ((this.percent === 0 && path !== "/control") || (source && this.percent <= 10))
-      return deny(now + 60000)
+      return deny(now + 60000, this.percent === 0)
     const rows = /^\/rows\/([1-9]\d{0,3})$/.exec(path)
     if (rows) {
       const count = Number(rows[1])
@@ -742,7 +744,9 @@ export class Budget {
     const ceiling = control ? HTTP_CALLS : cap
     const used = row?.calls ?? 0
     const globalAvail = this.httpCredits + Math.max(0, ceiling - used)
-    if (globalAvail < 1) return deny(Math.min((day + 1) * DAY, now + 60000))
+    // A reduced funding tier's cap is spent for every source. Close it globally for a
+    // minute so gateways cache the refusal; the tier may change sooner than the day.
+    if (globalAvail < 1) return deny(Math.min((day + 1) * DAY, now + 60000), true)
     if (source) {
       if (row && row.creates >= 5 * this.percent) return deny((day + 1) * DAY)
       if (

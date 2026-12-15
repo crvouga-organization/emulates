@@ -14,9 +14,21 @@ export type AppExample = {
   /** Repo-relative path to the app's package, for the "source" link. */
   packagePath: string
   runCommand: string
+  /** The card's main button. Default "Live demo", for apps that run in the page. */
+  action?: string
 }
 
 export const APP_EXAMPLES: readonly AppExample[] = [
+  {
+    slug: "free-infra",
+    title: "Toy app on free infra",
+    description:
+      "A sign-up flow on one free hosted fleet: the user row goes to PostgreSQL, the avatar to S3, a welcome email through Resend and a verification code by SMS through Twilio Verify. It uses only the vendors' own SDKs, and the test reads the code from the fleet's captured inbox.",
+    servicesUsed: ["postgres", "s3", "resend", "twilio"],
+    packagePath: "packages/examples/free-infra",
+    runCommand: "cd packages/examples/free-infra\nbun run setup\nbun run start",
+    action: "Walkthrough",
+  },
   {
     slug: "medical-testing",
     title: "Lab ordering workspace",

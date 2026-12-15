@@ -15,9 +15,9 @@ function fields(value: unknown, names: string[]) {
   )
 }
 const key = "default/postgres"
-const COALESCE_MAX_FRAMES = 16
-const COALESCE_MAX_BYTES = 16_384
-const COALESCE_DELAY_MS = 50
+// Frames extend the tail chunk while it stays this small, so one commit rewrites
+// one bounded chunk row plus the fleet row instead of inserting a row per frame.
+const TAIL_MAX_BYTES = 16_384
 const DAY = 86_400_000
 
 const digest = async (data: Uint8Array<ArrayBuffer>) =>
@@ -84,11 +84,6 @@ export async function openPostgres(
   let part = 0,
     tail = 0,
     previous = ""
-  let pending: Uint8Array[] = []
-  let pendingBytes = 0
-  let pendingHash = ""
-  let flushTimer: ReturnType<typeof setTimeout> | undefined
-  const pendingIdle = new Map<object, () => void>()
 
   const hasFleet = () => {
     if (!archive?.enabled) return true
@@ -98,55 +93,19 @@ export async function openPostgres(
   }
   const index = () =>
     readState(storage.sql.exec<{ usage: string }>("SELECT usage FROM fleet").one().usage)
-  const dropPending = () => {
-    clearTimeout(flushTimer)
-    flushTimer = undefined
-    pending = []
-    pendingBytes = 0
-    pendingHash = ""
-    pendingIdle.clear()
-  }
-  const flushPending = () => {
-    clearTimeout(flushTimer)
-    flushTimer = undefined
-    if (!pending.length) {
-      const idleCallbacks = [...pendingIdle.values()]
-      pendingIdle.clear()
-      for (const idleCb of idleCallbacks) idleCb()
-      return
-    }
-    if (closed) {
-      dropPending()
-      return
-    }
-    const frames = pending
-    const totalPending = pendingBytes
-    const nextHash = pendingHash
-    const idleCallbacks = [...pendingIdle.values()]
-    pending = []
-    pendingBytes = 0
-    pendingHash = ""
-    pendingIdle.clear()
-    let combined: Uint8Array
-    const [firstFrame] = frames
-    if (frames.length === 1 && firstFrame) {
-      combined = firstFrame
-    } else {
-      combined = new Uint8Array(totalPending)
-      let offset = 0
-      for (const frame of frames) {
-        combined.set(frame, offset)
-        offset += frame.length
-      }
-    }
-    const combine = tail > 0 && tail + combined.length <= COALESCE_MAX_BYTES
+  // A commit is acknowledged only after append resolves, so the frame must already be in
+  // SQLite by then. The Durable Object output gate then holds the acknowledgement until
+  // the write is confirmed durable. Never buffer an acknowledged frame in memory: an
+  // eviction, deploy or crash would silently drop a commit the client saw succeed.
+  const appendFrame = (frame: Uint8Array, nextHash: string) => {
+    const combine = tail > 0 && tail + frame.length <= TAIL_MAX_BYTES
     try {
       storage.transactionSync(() => {
         const state = index()
         if (state.hashes[key] !== previous) throw Error("Stale checkpoint")
-        if (bytes(state) + combined.length > MAX_STATE)
+        if (bytes(state) + frame.length > MAX_STATE)
           throw Object.assign(Error("Fleet storage full"), { code: "ENOSPC" })
-        const data = exactBuffer(combined)
+        const data = exactBuffer(frame)
         if (combine) {
           const result = storage.sql.exec(
             "UPDATE emulates_fleet SET bytes=CAST(bytes||? AS BLOB) WHERE name=? AND part=? AND length(bytes)=? RETURNING part",
@@ -159,7 +118,7 @@ export async function openPostgres(
         } else {
           storage.sql.exec("INSERT INTO emulates_fleet VALUES(?,?,?)", key, part, data)
         }
-        state.sizes[key] = (state.sizes[key] ?? 0) + combined.length
+        state.sizes[key] = (state.sizes[key] ?? 0) + frame.length
         state.hashes[key] = nextHash
         state.writes++
         storage.sql.exec(
@@ -168,27 +127,22 @@ export async function openPostgres(
           JSON.stringify(state),
         )
       })
-      previous = nextHash
-      tail = combine ? tail + combined.length : combined.length
-      if (!combine) part++
-      onWrite?.()
     } catch (error) {
-      closed = true
-      onFatal?.()
-      ctx.waitUntil(server.close().catch(() => {}))
+      // A refused write rolls back in SQLite, and the engine undoes the commit in memory
+      // and reports it as not persisted. Only a broken journal chain needs every session
+      // to reopen from the last durable image.
+      const message = error instanceof Error ? error.message : ""
+      if (message === "Stale checkpoint" || message === "Missing journal tail") {
+        closed = true
+        onFatal?.()
+        ctx.waitUntil(server.close().catch(() => {}))
+      }
       throw error
     }
-    for (const idleCb of idleCallbacks) idleCb()
-  }
-  const armFlush = () => {
-    if (!pending.length || flushTimer || closed) return
-    flushTimer = setTimeout(() => {
-      try {
-        flushPending()
-      } catch {
-        /* connection closed inside flushPending */
-      }
-    }, COALESCE_DELAY_MS)
+    previous = nextHash
+    tail = combine ? tail + frame.length : frame.length
+    if (!combine) part++
+    onWrite?.()
   }
 
   const server = await createWireServer({
@@ -215,7 +169,8 @@ export async function openPostgres(
         const state = index()
         const archived = state.cold ? await archive?.thaw(state) : undefined
         archivedAtOpen = !!archived
-        if (state.cold && !archived) throw Error("Archive unavailable")
+        // A pending marker keeps every partition local; only a real cold copy needs R2.
+        if (state.cold && state.cold !== "pending" && !archived) throw Error("Archive unavailable")
         const raw = archived ? archived.get(key) : blobs.read(key)
         if (!raw && state.sizes[key] === undefined) {
           const { template } = await import("./template.js")
@@ -226,7 +181,6 @@ export async function openPostgres(
         return decodeImage(raw)
       },
       async write(image: ReadonlyMap<string, Uint8Array>) {
-        dropPending()
         const single = image.size === 1 ? image.get("postgres") : undefined
         const data =
           single ??
@@ -261,7 +215,12 @@ export async function openPostgres(
         if (closed) throw Error("Fleet reset")
         const nextTotal = bytes(before) - (before.sizes[key] ?? 0) + data.length
         const minArchive = archive?.min ?? Infinity
-        if (!fleetExists || archivedAtOpen || bytes(before) < minArchive) {
+        // The alarm re-arms itself from usedAt; each setAlarm is a billed write.
+        if (
+          !fleetExists ||
+          archivedAtOpen ||
+          (bytes(before) < minArchive && nextTotal >= minArchive)
+        ) {
           const now = Date.now()
           const nextAlarm = archive
             ? archive.nextAlarm(now, before, nextTotal)
@@ -270,7 +229,9 @@ export async function openPostgres(
         }
         if (closed) throw Error("Fleet reset")
         storage.transactionSync(() => {
-          if (!fleetExists && deep && archive) {
+          // An HTTP write may have restored the fleet row from the archive while this
+          // commit awaited its charge. Then write on top of that row instead.
+          if (!fleetExists && deep && archive && !hasFleet()) {
             const state = structuredClone(deep.usage)
             if (bytes(state) - (state.sizes[key] ?? 0) + data.length > MAX_STATE)
               throw Object.assign(Error("Fleet storage full"), { code: "ENOSPC" })
@@ -319,34 +280,18 @@ export async function openPostgres(
         if (closed) throw Error("Fleet reset")
         if (name !== "postgres" || !part) return false
         if (!previous) throw Error("Missing checkpoint")
-        clearTimeout(flushTimer)
-        flushTimer = undefined
-        try {
-          const baseState = index()
-          if (bytes(baseState) + pendingBytes + frame.length > MAX_STATE) return false
-          const baseHash = pendingHash || previous
-          const hash = await extend(baseHash, frame)
-          if (closed) throw Error("Fleet reset")
-          const firstInBatch = pending.length === 0
-          await charge?.(
-            bytes(index()) + pendingBytes + frame.length,
-            firstInBatch ? JOURNAL_ROWS : 0,
-          )
-          if (closed) throw Error("Fleet reset")
-          const liveState = index()
-          if (liveState.hashes[key] !== previous) throw Error("Stale checkpoint")
-          if (bytes(liveState) + pendingBytes + frame.length > MAX_STATE) return false
-          const copy = new Uint8Array(frame)
-          pending.push(copy)
-          pendingBytes += copy.length
-          pendingHash = hash
-          if (pending.length >= COALESCE_MAX_FRAMES || pendingBytes >= COALESCE_MAX_BYTES) {
-            flushPending()
-          }
-          return true
-        } finally {
-          armFlush()
-        }
+        // Too large to append: the engine falls back to a full checkpoint write,
+        // which reports disk_full when the fleet really is out of space.
+        if (bytes(index()) + frame.length > MAX_STATE) return false
+        const hash = await extend(previous, frame)
+        if (closed) throw Error("Fleet reset")
+        await charge?.(bytes(index()) + frame.length, JOURNAL_ROWS)
+        if (closed) throw Error("Fleet reset")
+        const liveState = index()
+        if (liveState.hashes[key] !== previous) throw Error("Stale checkpoint")
+        if (bytes(liveState) + frame.length > MAX_STATE) return false
+        appendFrame(frame, hash)
+        return true
       },
     },
   })
@@ -364,15 +309,8 @@ export async function openPostgres(
         used = 0
         peer.write(bytes)
       }
-      const token = {}
       const end = () => {
-        pendingIdle.delete(token)
         flush()
-        try {
-          flushPending()
-        } catch {
-          /* server closed */
-        }
         peer.end()
       }
       let input: (data: Uint8Array) => void
@@ -407,7 +345,6 @@ export async function openPostgres(
         },
         end,
         destroy() {
-          pendingIdle.delete(token)
           peer.end()
         },
       }
@@ -416,34 +353,21 @@ export async function openPostgres(
           ...peer,
           idle(checkpoint) {
             flush()
-            if (pending.length === 0) peer.idle(checkpoint)
-            else pendingIdle.set(token, () => peer.idle(checkpoint))
+            peer.idle(checkpoint)
           },
         })
-        .then(end, () => {
-          pendingIdle.delete(token)
-          peer.end()
-        })
+        .then(end, () => peer.end())
       return {
         input(data: Uint8Array) {
-          pendingIdle.delete(token)
           input(data)
         },
         close() {
-          pendingIdle.delete(token)
           for (const fn of close) fn()
         },
       }
     },
-    flush: flushPending,
     close() {
-      try {
-        flushPending()
-      } catch {
-        /* ignore on close */
-      }
       closed = true
-      dropPending()
       ctx.waitUntil(server.close().catch(() => {}))
     },
   }

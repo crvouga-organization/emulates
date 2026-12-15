@@ -43,6 +43,7 @@ The device art is generic: no vendor logos. On a narrow screen the devices becom
 | Look at what was sent, on each device | [Devices](notifications/DEVICES.md) |
 | Assert on a message in Playwright or Cypress | [End-to-end tests](notifications/END_TO_END_TESTS.md) |
 | Read messages from a test without a browser | [Client and in-process harness](notifications/CLIENT.md) |
+| Read what an app sent through a free hosted fleet | [The captured inbox](FREE_INFRA.md#the-captured-inbox) |
 | Show the devices inside my own app | [Embed the UI](notifications/EMBED.md) |
 | Call the harness over HTTP | [HTTP API](notifications/HTTP_API.md) |
 | Look up an export, or what is not covered | [Reference](notifications/REFERENCE.md) |

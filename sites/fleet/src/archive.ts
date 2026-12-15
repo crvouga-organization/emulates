@@ -344,6 +344,9 @@ export class Archive {
       ...state,
       archivedAt,
       archiveVersion: 2,
+      // Only permanent fleets deep-sleep. Record it in the archive itself so a later
+      // retention mode change can never expire data that was promised to persist.
+      ...(deepSleep ? { retentionDays: 0 } : {}),
     }
     delete cleanUsage.cold
     delete cleanUsage.backing
@@ -421,7 +424,13 @@ export class Archive {
   async thaw(state: FleetState) {
     if (!state.cold) return
     if (state.cold === "pending") {
-      await this.remove(state)
+      // An interrupted freeze never removed the local copy, so serve it even while
+      // R2 is down. The marker stays until the alarm or a later access cleans up.
+      try {
+        await this.remove(state)
+      } catch {
+        /* the local copy is authoritative */
+      }
       return
     }
     if (state.archiveVersion === 2) {
@@ -439,7 +448,8 @@ export class Archive {
   // Caller owns the transaction publishing both changed data and metadata.
   // Do not rewrite the old version of the partition about to be replaced.
   promote(state: FleetState, replacing?: string, deep?: DeepArchive) {
-    if (!state.cold && !deep) return
+    // A pending marker means every partition is still local: nothing to restore.
+    if ((!state.cold || state.cold === "pending") && !deep) return
     const parts = deep
       ? deep.parts
       : state.cold && this.deepCache && this.deepCache.digest === state.cold

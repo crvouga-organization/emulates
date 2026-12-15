@@ -3,7 +3,16 @@ import { createHash, createHmac } from "node:crypto"
 import { readdir, readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { gunzipSync } from "node:zlib"
+import {
+  CreateBucketCommand,
+  GetObjectCommand,
+  ListObjectsV2Command,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3"
+import { createNotificationHarness } from "@crvouga/emulates-notifications"
 import { Miniflare } from "miniflare"
+import twilio from "twilio"
 import { verifyLimits } from "../limits.js"
 import { calculate } from "../pressure.js"
 import { EXTENDED, ROWS, TCP_CALLS, TCP_SECONDS } from "../src/tcp-budget.js"
@@ -209,6 +218,242 @@ test("browser access is restricted to the docs origin and vendor responses canno
   expect((await admin(send, fleet, "delete")).ok).toBe(true)
 })
 
+test("Twilio and Resend land in an inbox only the fleet's admin token can read", async () => {
+  const fleet = await create(send)
+  const account = `AC${"0".repeat(32)}`
+  const twilio = (path: string, form: Record<string, string>) =>
+    send(`${fleet.urls.twilio}${path}`, {
+      method: "POST",
+      headers: {
+        authorization: `Basic ${btoa(`${account}:fixture-token`)}`,
+        "content-type": "application/x-www-form-urlencoded",
+        [namespace]: "inbox",
+      },
+      body: new URLSearchParams(form).toString(),
+    })
+  const sms = await twilio(`/api/2010-04-01/Accounts/${account}/Messages.json`, {
+    To: "+15005550006",
+    From: "+15005550001",
+    Body: "Your table is ready",
+  })
+  expect(sms.status).toBe(201)
+  const service = await twilio("/verify/v2/Services", { FriendlyName: "Fixture" })
+  expect(service.status).toBe(201)
+  const { sid } = (await service.json()) as { sid: string }
+  const verification = await twilio(`/verify/v2/Services/${sid}/Verifications`, {
+    To: "+15005550006",
+    Channel: "sms",
+  })
+  expect(verification.status).toBe(201)
+  const email = await send(`${fleet.urls.resend}/emails`, {
+    method: "POST",
+    headers: {
+      authorization: "Bearer re_test",
+      "content-type": "application/json",
+      [namespace]: "inbox",
+    },
+    body: JSON.stringify({
+      from: "app@example.com",
+      to: "user@example.com",
+      subject: "Welcome",
+      text: "Hello",
+    }),
+  })
+  expect(email.ok).toBe(true)
+  const inbox = (service: string, init: RequestInit = {}, ns = "inbox") =>
+    send(`${endpoint}/${fleet.id}/admin/${service}/outbox`, {
+      ...init,
+      headers: { authorization: `Bearer ${fleet.adminToken}`, [namespace]: ns, ...init.headers },
+    })
+  const texts = (await (await inbox("twilio")).json()) as {
+    messages: { body: string; kind: string; code?: string }[]
+  }
+  expect(texts.messages.map((m) => m.kind).sort()).toEqual(["sms", "verify"])
+  expect(texts.messages.find((m) => m.kind === "sms")?.body).toBe("Your table is ready")
+  expect(texts.messages.find((m) => m.kind === "verify")?.code).toMatch(/^\d{4,10}$/)
+  const mail = (await (await inbox("resend")).json()) as { messages: { subject: string }[] }
+  expect(mail.messages.map((m) => m.subject)).toEqual(["Welcome"])
+  // The notification harness reads the same inbox with the admin token as its transport.
+  const harness = createNotificationHarness({
+    services: {
+      resend: { url: fleet.urls.resend, adminUrl: `${endpoint}/${fleet.id}/admin/resend` },
+      twilio: { url: fleet.urls.twilio, adminUrl: `${endpoint}/${fleet.id}/admin/twilio` },
+    },
+    fetch: (request) => {
+      const headers = new Headers(request.headers)
+      headers.set("authorization", `Bearer ${fleet.adminToken}`)
+      return send(request.url, { headers })
+    },
+    pollIntervalMs: 0,
+  })
+  try {
+    const seen = await harness.list({ namespace: "inbox" })
+    expect(seen.map((n) => n.channel).sort()).toEqual(["email", "sms", "sms"])
+    expect(seen.find((n) => n.channel === "email")?.email?.subject).toBe("Welcome")
+    expect(seen.find((n) => n.sms?.code)?.to).toBe("+15005550006")
+  } finally {
+    harness.close()
+  }
+  // Another namespace has sent nothing, and reading it never opens an emulator.
+  expect(await (await inbox("resend", {}, "other")).json()).toEqual({ messages: [] })
+  // Only the owner reads it, only with GET, and only these two emulators expose it.
+  expect((await inbox("twilio", { headers: { authorization: "Bearer nope" } })).status).toBe(401)
+  expect((await inbox("twilio", { headers: { authorization: "" } })).status).toBe(401)
+  expect((await inbox("twilio", { method: "DELETE" })).status).toBe(405)
+  expect((await inbox("stripe")).status).toBe(404)
+  for (const path of ["/__admin/outbox", "/__admin/ns/inbox/__admin/outbox"]) {
+    const response = await send(fleet.urls.twilio + path, {
+      headers: { "x-emulates-outbox": "1", authorization: `Bearer ${fleet.adminToken}` },
+    })
+    expect(response.status).toBe(403)
+  }
+  expect((await admin(send, fleet, "delete")).ok).toBe(true)
+})
+
+test("S3 keeps object headers, refuses active content types and streaming listeners", async () => {
+  const fleet = await create(send)
+  const s3 = (path: string, init: RequestInit = {}) =>
+    send(`${fleet.urls.s3}${path}`, {
+      ...init,
+      headers: { authorization: "AWS4-HMAC-SHA256 Credential=fixture", ...init.headers },
+    })
+  expect((await s3("/assets", { method: "PUT" })).status).toBe(200)
+  const put = await s3("/assets/logo.png", {
+    method: "PUT",
+    headers: { "content-type": "image/png", "x-amz-meta-owner": "fixture" },
+    body: new Uint8Array([137, 80, 78, 71]),
+  })
+  expect(put.status).toBe(200)
+  const etag = put.headers.get("etag")
+  expect(etag).toMatch(/^"[0-9a-f]+"$/)
+  const get = await s3("/assets/logo.png")
+  expect(get.headers.get("content-type")).toBe("image/png")
+  expect(get.headers.get("etag")).toBe(etag)
+  expect(get.headers.get("x-amz-meta-owner")).toBe("fixture")
+  expect(get.headers.get("last-modified")).toBeTruthy()
+  expect([...new Uint8Array(await get.arrayBuffer())]).toEqual([137, 80, 78, 71])
+  const range = await s3("/assets/logo.png", { headers: { range: "bytes=1-2" } })
+  expect(range.status).toBe(206)
+  expect(range.headers.get("content-range")).toBe("bytes 1-2/4")
+  await s3("/assets/page.html", {
+    method: "PUT",
+    headers: { "content-type": "text/html" },
+    body: "<script>alert(1)</script>",
+  })
+  const page = await s3("/assets/page.html")
+  expect(page.headers.get("content-type")).toBe("text/plain")
+  expect(page.headers.get("content-security-policy")).toContain("sandbox")
+  expect((await s3("/assets?events=s3:ObjectCreated:*")).status).toBe(501)
+  expect((await admin(send, fleet, "delete")).ok).toBe(true)
+})
+
+test("the real S3, Twilio and Resend SDKs work against a hosted fleet with only a base URL", async () => {
+  const fleet = await create(send)
+  const local = (url: string) => origin + url.slice(api.length)
+  const source = "192.0.2.1"
+
+  const s3 = new S3Client({
+    endpoint: local(fleet.urls.s3),
+    region: "us-east-1",
+    forcePathStyle: true,
+    credentials: { accessKeyId: "fixture", secretAccessKey: "fixture" },
+  })
+  s3.middlewareStack.add(
+    (next) => (args) => {
+      ;(args.request as { headers: Record<string, string> }).headers["x-test-source"] = source
+      return next(args)
+    },
+    { step: "build" },
+  )
+  await s3.send(new CreateBucketCommand({ Bucket: "uploads" }))
+  const put = await s3.send(
+    new PutObjectCommand({
+      Bucket: "uploads",
+      Key: "avatars/1.png",
+      Body: new Uint8Array([1, 2, 3]),
+      ContentType: "image/png",
+      Metadata: { owner: "fixture" },
+    }),
+  )
+  expect(put.ETag).toMatch(/^"[0-9a-f]+"$/)
+  const object = await s3.send(new GetObjectCommand({ Bucket: "uploads", Key: "avatars/1.png" }))
+  expect(object.ContentType).toBe("image/png")
+  expect(object.ETag).toBe(put.ETag)
+  expect(object.Metadata).toEqual({ owner: "fixture" })
+  expect([...((await object.Body?.transformToByteArray()) ?? [])]).toEqual([1, 2, 3])
+  const listed = await s3.send(new ListObjectsV2Command({ Bucket: "uploads", Prefix: "avatars/" }))
+  expect(listed.Contents?.map((item) => item.Key)).toEqual(["avatars/1.png"])
+
+  type Options = Parameters<twilio.RequestClient["request"]>[0]
+  const base = local(fleet.urls.twilio)
+  class FleetClient extends twilio.RequestClient {
+    override request(opts: Options): Promise<never> {
+      // https://verify.twilio.com/v2/… → <fleet twilio URL>/verify/v2/…
+      const uri = opts.uri.replace(/^https:\/\/(\w+)\.twilio\.com/, `${base}/$1`)
+      return super.request({
+        ...opts,
+        uri,
+        headers: { ...opts.headers, "x-test-source": source },
+      }) as Promise<never>
+    }
+  }
+  const client = twilio(`AC${"0".repeat(32)}`, "fixture-token", { httpClient: new FleetClient() })
+  const sms = await client.messages.create({
+    to: "+15005550006",
+    from: "+15005550001",
+    body: "Your order shipped",
+  })
+  expect(sms.sid).toMatch(/^SM/)
+  const verify = await client.verify.v2.services.create({ friendlyName: "Fixture" })
+  await client.verify.v2.services(verify.sid).verifications.create({
+    to: "+15005550006",
+    channel: "sms",
+  })
+
+  const original = globalThis.fetch
+  process.env.RESEND_BASE_URL = local(fleet.urls.resend)
+  globalThis.fetch = Object.assign(
+    (input: RequestInfo | URL, init?: RequestInit) => {
+      const headers = new Headers(init?.headers)
+      headers.set("x-test-source", source)
+      return original(input, { ...init, headers })
+    },
+    { preconnect: original.preconnect },
+  )
+  try {
+    const { Resend } = await import("resend")
+    const sent = await new Resend("re_test").emails.send({
+      from: "App <app@example.com>",
+      to: "user@example.com",
+      subject: "Sign in",
+      html: "<p>Your link</p>",
+    })
+    expect(sent.error).toBeNull()
+    expect(sent.data?.id).toBeString()
+  } finally {
+    globalThis.fetch = original
+    delete process.env.RESEND_BASE_URL
+  }
+
+  const inbox = async (service: string) =>
+    (
+      (await (
+        await send(`${endpoint}/${fleet.id}/admin/${service}/outbox`, {
+          headers: { authorization: `Bearer ${fleet.adminToken}` },
+        })
+      ).json()) as { messages: { kind?: string; to: string | string[]; code?: string }[] }
+    ).messages
+  const texts = await inbox("twilio")
+  const code = texts.find((m) => m.kind === "verify")?.code
+  expect(code).toBeString()
+  const check = await client.verify.v2
+    .services(verify.sid)
+    .verificationChecks.create({ to: "+15005550006", code: String(code) })
+  expect(check.status).toBe("approved")
+  expect((await inbox("resend")).map((m) => m.to)).toEqual([["user@example.com"]])
+  expect((await admin(send, fleet, "delete")).ok).toBe(true)
+}, 30_000)
+
 test("inactivity expires a fleet after eviction", async () => {
   const fleet = await create(send)
   const storage = await mf.unsafeGetDurableObjectStorage("fleet", "Fleet", object(fleet))
@@ -353,11 +598,11 @@ test("all public runtimes reopen the original production format and migrate inde
     },
   })
   turnstile.sequences.push({ name: "tokens", kind: "collection", value: 1 })
-  expect(Object.keys(fixtures).sort()).toEqual(
-    Object.keys(fleet.urls)
-      .map((s) => `default/${s}`)
-      .sort(),
-  )
+  // Every service the original format shipped with. Services added later have no
+  // production documents older than their current schema.
+  const addedLater = new Set(["s3", "twilio"])
+  const original = Object.keys(fleet.urls).filter((s) => !addedLater.has(s))
+  expect(Object.keys(fixtures).sort()).toEqual(original.map((s) => `default/${s}`).sort())
   await sql.exec(
     "CREATE TABLE emulates_fleet (name TEXT, part INTEGER, bytes BLOB, PRIMARY KEY (name, part))",
   )
@@ -459,7 +704,7 @@ test("all public runtimes reopen the original production format and migrate inde
   const rows = await saved.exec(
     "SELECT name,CAST(bytes AS TEXT) AS doc FROM emulates_fleet ORDER BY name,part",
   )
-  expect(rows).toHaveLength(Object.keys(fleet.urls).length)
+  expect(rows).toHaveLength(original.length)
   for (const row of rows) {
     const key = String(row.name)
     const document = JSON.parse(String(row.doc))
@@ -525,7 +770,7 @@ test("all public runtimes reopen the original production format and migrate inde
       timestamp: "1797225766.000001",
     }),
   ).toMatchObject({ ok: true, message: { ts: "1797225766.000001", text: "updated" } })
-  expect([...reopened].sort()).toEqual(Object.keys(fleet.urls).sort())
+  expect([...reopened].sort()).toEqual(original.sort())
 }, 30000)
 
 test("missing and altered snapshots cannot be silently overwritten or poison other namespaces", async () => {
@@ -894,8 +1139,9 @@ test("public budget matches enforcement through pressure, pause and recovery", a
   const signed: Send = (url, init) =>
     send(url, { ...init, headers: { "x-test-signed": "1", ...init?.headers } })
   const first = await create(signed)
-  const use = () =>
-    signed(`${first.urls.resend}/emails`, { headers: { authorization: "Bearer re_test" } })
+  const later = await create(signed)
+  const use = (fleet = first) =>
+    signed(`${fleet.urls.resend}/emails`, { headers: { authorization: "Bearer re_test" } })
   expect((await use()).status).toBe(200)
   const now = frozen - 2000
   const push = (percent: number, spent: number, offset: number, gbSeconds?: number) =>
@@ -960,6 +1206,8 @@ test("public budget matches enforcement through pressure, pause and recovery", a
   expect((await admin(signed, first, "delete")).status).toBe(200)
   expect((await push(100, 1000, 5)).status).toBe(204)
   expect((await view()).percent).toBe(100)
+  // The pause closed this gateway for a minute. The new allowance reopens it at once.
+  expect((await use(later)).status).toBe(200)
   expect((await push(0, 1000, 6, 360000)).status).toBe(204)
   const reports = await Promise.all(Array.from({ length: 16 }, view))
   for (const snapshot of reports) expect(snapshot).toMatchObject({ percent: 0, durationPerDay: 0 })
@@ -1159,9 +1407,12 @@ test("guessed TCP keys never spend shared admission, real unsigned fleets still 
   for (let i = 0; i < 4; i++) {
     const guess = createHash("sha256").update(`guess-${i}`).digest("hex")
     expect((await tcp(guess, "192.0.2.1")).status).toBe(404)
+    expect((await tcp(guess, relay, "192.0.2.1")).status).toBe(404)
   }
   expect(await shards()).toEqual([])
-  expect((await tcp(password, "192.0.2.1")).status).toBe(101)
+  // Unsigned keys only travel through the relay, whose connection rate bounds guessing.
+  expect((await tcp(password, "192.0.2.1")).status).toBe(404)
+  expect((await tcp(password, relay, "192.0.2.1")).status).toBe(101)
   expect(await shards()).toEqual([{ calls: 16 }])
   expect((await admin(send, legacy, "delete")).ok).toBe(true)
 })
