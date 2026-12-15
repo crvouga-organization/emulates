@@ -22,6 +22,13 @@ const decode = (s: string) =>
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
 
+// Check page copy and attributes without counting code or stylesheet contents.
+const brandMarkup = new HTMLRewriter().on("script, style", {
+  element(element) {
+    element.remove()
+  },
+})
+
 const pages = [...new Glob("**/*.html").scanSync(client)]
   .filter((file) => !file.startsWith(`storybook${sep}`) && !file.startsWith("storybook/"))
   .map((file) => {
@@ -35,8 +42,7 @@ const pages = [...new Glob("**/*.html").scanSync(client)]
     ].map((m) => m[1] as string)
     return {
       path,
-      brandNames:
-        html.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, "").match(/\bemulates\b/gi) ?? [],
+      brandNames: brandMarkup.transform(html).match(/\bemulates\b/gi) ?? [],
       title: decode(/<title>([^<]*)<\/title>/.exec(html)?.[1] ?? ""),
       description: decode(/<meta name="description" content="([^"]*)"/.exec(html)?.[1] ?? ""),
       canonical: /<link rel="canonical" href="([^"]+)"/.exec(html)?.[1],
