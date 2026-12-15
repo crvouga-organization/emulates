@@ -11,7 +11,9 @@ test("a stale workflow skips the npm publish", () => {
   expect(workflow).toContain(
     "needs: checks\n    if: github.ref == 'refs/heads/main' && needs.checks.outputs.current == 'true'",
   )
-  expect(workflow).toContain("npm publish")
+  expect(workflow).toContain('tarball="./dist/emulates-$version.tgz"')
+  expect(workflow).toContain('test -s "$tarball"')
+  expect(workflow).toContain('npm publish "$tarball"')
 })
 
 test("defer the whole release only when main supersedes its workflows", async () => {
