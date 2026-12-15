@@ -37,6 +37,27 @@ describe("renderDocument", () => {
     expect(html).not.toContain("data-theme")
   })
 
+  test("escapes text and attributes once while preserving trusted page fragments", () => {
+    const text = 'a&"<b>'
+    const escaped = "a&amp;&quot;&lt;b&gt;"
+    const html = renderDocument({
+      title: text,
+      lang: text,
+      rootId: text,
+      nonce: text,
+      css: { href: text },
+      rememberTheme: true,
+      head: '<meta name="example">',
+      body: "<main>content</main>",
+    })
+    for (const attribute of ["lang", "id", "nonce", "href"])
+      expect(html).toContain(`${attribute}="${escaped}"`)
+    expect(html).toContain(`<title>${escaped} · emulates</title>`)
+    expect(html).toContain('<meta name="example"></head>')
+    expect(html).toContain("<main>content</main>")
+    expect(html).not.toContain(text)
+  })
+
   test("rejects invalid themes from JavaScript callers", () => {
     expect(() => renderDocument({ title: "x", css: "", theme: 'dark" extra="' as "dark" })).toThrow(
       "invalid theme",

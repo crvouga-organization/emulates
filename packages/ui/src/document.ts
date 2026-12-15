@@ -87,6 +87,21 @@ export const MARK_FAVICON = `data:image/svg+xml,${encodeURIComponent(
 
 const CALL = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/
 
+// Only use for pre-rendered fragments, never for text or attribute values.
+class TrustedMarkup {
+  constructor(readonly html: string) {}
+}
+
+/** Escape every substitution by default, including newly added attributes. */
+function html(parts: TemplateStringsArray, ...values: (string | TrustedMarkup)[]): string {
+  let output = parts[0] ?? ""
+  for (const [index, value] of values.entries()) {
+    output += value instanceof TrustedMarkup ? value.html : escapeHtml(value)
+    output += parts[index + 1]
+  }
+  return output
+}
+
 /** A complete `<!doctype html>` document for an emulates page. */
 export function renderDocument(options: DocumentOptions): string {
   const rootId = options.rootId ?? "root"
@@ -116,5 +131,9 @@ export function renderDocument(options: DocumentOptions): string {
       throw new Error(`renderDocument: script.call must be a global name, got ${call}`)
     script = `<script${nonce}>${scriptSource(source)}\n;${call}(document.getElementById(${scriptJson(rootId)}), ${scriptJson(props)});</script>`
   }
-  return `<!doctype html><html lang="${escapeHtml(options.lang ?? "en")}"${themeAttr}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="${colorScheme}"><title>${escapeHtml(options.title)} · ${EMULATES.name}</title><link rel="icon" href="${MARK_FAVICON}">${remember}${css}${options.head ?? ""}</head><body><div id="${escapeHtml(rootId)}" data-emulates-root>${options.body ?? ""}</div>${script}</body></html>`
+  const styles = new TrustedMarkup(css)
+  const head = new TrustedMarkup(options.head ?? "")
+  const body = new TrustedMarkup(options.body ?? "")
+  const scripts = new TrustedMarkup(script)
+  return html`<!doctype html><html lang="${options.lang ?? "en"}"${new TrustedMarkup(themeAttr)}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="${colorScheme}"><title>${options.title} · ${EMULATES.name}</title><link rel="icon" href="${MARK_FAVICON}">${new TrustedMarkup(remember)}${styles}${head}</head><body><div id="${rootId}" data-emulates-root>${body}</div>${scripts}</body></html>`
 }

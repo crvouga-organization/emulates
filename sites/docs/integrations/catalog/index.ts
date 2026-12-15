@@ -39,8 +39,8 @@ export function catalog(paths: CatalogPaths): AstroIntegration {
           .map(({ name }) => {
             if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name))
               throw new Error("Invalid service name in runtime catalog")
-            const workspace = `@crvouga/emulates-service-${name}`
-            return `  ${JSON.stringify(name)}: () => import(${JSON.stringify(workspace)}),`
+            // Only the validated slug varies. Keep the scope and quote delimiters in the template.
+            return `  "${name}": () => import("@crvouga/emulates-service-${name}"),`
           })
         return `export const loaders = {\n${entries.join("\n")}\n}\n`
       }
