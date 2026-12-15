@@ -10,7 +10,10 @@ export type Fleet = {
   databaseUrl?: string
   tcpUrls?: Record<string, string>
   adminToken: string
-  urls: Record<"stripe" | "resend" | "slack" | "airtable" | "turnstile" | "expo-push", string>
+  urls: Record<
+    "stripe" | "resend" | "slack" | "airtable" | "turnstile" | "expo-push" | "twilio" | "s3",
+    string
+  >
 }
 type Status = { loaded: string[]; writes: number; bytes: number }
 

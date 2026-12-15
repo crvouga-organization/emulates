@@ -31,6 +31,7 @@ export default {
       "sites/docs/src/pages/categories/[slug].astro",
       "sites/docs/src/pages/examples/index.astro",
       "sites/docs/src/pages/examples/medical-testing.astro",
+      "sites/docs/src/pages/examples/free-infra.astro",
       "sites/docs/src/layouts/Base.astro",
       "sites/docs/src/ui/site-shell.tsx",
       "sites/docs/src/ui/search.tsx",
@@ -105,7 +106,10 @@ function fleetState(
     | "expired"
     | "delete-error"
     | "deleting"
-    | "admin",
+    | "admin"
+    | "inbox"
+    | "inbox-empty"
+    | "inbox-error",
 ): StoryObj {
   return {
     ...at("/fleet"),
@@ -124,7 +128,37 @@ function fleetState(
       )
       const target = frame.contentWindow
       if (!target) throw new Error("Missing docs frame")
-      target.fetch = async (_, init) => {
+      target.fetch = async (input, init) => {
+        const url = String(input instanceof Request ? input.url : input)
+        if (url.endsWith("/outbox")) {
+          if (state === "inbox-error") return new Response(null, { status: 503 })
+          if (state === "inbox-empty") return Response.json({ messages: [] })
+          return Response.json({
+            messages: url.includes("/resend/")
+              ? [
+                  {
+                    id: "email-1",
+                    from: "App <app@example.com>",
+                    to: ["you@example.com"],
+                    subject: "Welcome to the free fleet",
+                    text: "This email was captured. It was never delivered.",
+                    createdAt: "2026-01-01T00:00:02.000Z",
+                  },
+                ]
+              : [
+                  {
+                    id: "SM1",
+                    kind: "verify",
+                    to: "+15005550006",
+                    body: "Your verification code is: 482913",
+                    code: "482913",
+                    createdAt: "2026-01-01T00:00:01.000Z",
+                  },
+                ],
+          })
+        }
+        if (url.endsWith("/emails") || url.endsWith("/Messages.json"))
+          return Response.json({ id: "sent" }, { status: 201 })
         if (init?.method === "DELETE") {
           if (state === "deleting") return new Promise<Response>(() => {})
           return new Response(null, {
@@ -140,6 +174,7 @@ function fleetState(
           urls: {
             stripe: "https://example.invalid/f/example/stripe",
             resend: "https://example.invalid/f/example/resend",
+            twilio: "https://example.invalid/f/example/twilio",
           },
         })
       }
@@ -157,6 +192,23 @@ function fleetState(
         frame.contentDocument
           ?.querySelector<HTMLElement>("[aria-label='Hosted fleet'] summary")
           ?.click()
+      if (state === "inbox" || state === "inbox-empty" || state === "inbox-error") {
+        const button = (label: string) =>
+          Array.from(frame.contentDocument?.querySelectorAll("button") ?? []).find(
+            (item) => item.textContent === label,
+          )
+        button(state === "inbox" ? "Send test email" : "Refresh")?.click()
+        await waitText(
+          {
+            inbox: "482913",
+            "inbox-empty": "Nothing sent yet.",
+            "inbox-error": "Could not reach the inbox",
+          }[state],
+        )
+        frame.contentDocument
+          ?.querySelector("[aria-label='Captured inbox']")
+          ?.scrollIntoView({ block: "center" })
+      }
       if (
         state === "deleted" ||
         state === "expired" ||
@@ -189,6 +241,9 @@ export const FleetExpired = fleetState("expired")
 export const FleetDeleting = fleetState("deleting")
 export const FleetDeleteFailed = fleetState("delete-error")
 export const FleetAdmin = fleetState("admin")
+export const FleetInbox = fleetState("inbox")
+export const FleetInboxEmpty = fleetState("inbox-empty")
+export const FleetInboxUnavailable = fleetState("inbox-error")
 export const FleetOnAPhone: StoryObj = {
   ...fleetState("ready"),
   globals: { viewport: { value: "phone", isRotated: false } },
@@ -246,6 +301,7 @@ export const SqlService: StoryObj = at("/services/postgres")
 
 export const Examples: StoryObj = at("/examples")
 export const MedicalTestingExample: StoryObj = at("/examples/medical-testing")
+export const FreeInfraExample: StoryObj = at("/examples/free-infra")
 
 export const HomeOnAPhone: StoryObj = {
   ...at("/"),

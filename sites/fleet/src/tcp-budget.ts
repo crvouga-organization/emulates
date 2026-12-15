@@ -30,6 +30,11 @@ const origin = "https://fleet.emulates.dev"
 const denied = new Map<string, number>()
 const sourceDenied = new Map<string, number>()
 const sourced = (share?: string): Record<string, string> => (share ? { share } : {})
+/** Drop cached refusals after the allowance changes, so a recovery takes effect at once. */
+export function forgetTcpDenials() {
+  denied.clear()
+  sourceDenied.clear()
+}
 export async function admitTcp(objects: Objects, shard: string, share?: string) {
   const now = Date.now()
   const until = Math.max(

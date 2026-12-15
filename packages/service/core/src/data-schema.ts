@@ -9,9 +9,11 @@ const serviceSchemas: Readonly<Record<string, Schema>> = {
   airtable: baseline,
   "expo-push": baseline,
   resend: baseline,
+  s3: baseline,
   slack: baseline,
   stripe: baseline,
   turnstile: baseline,
+  twilio: baseline,
 }
 const registered = (name: string) =>
   Object.hasOwn(serviceSchemas, name) ? serviceSchemas[name] : undefined

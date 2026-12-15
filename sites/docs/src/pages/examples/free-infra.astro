@@ -1,0 +1,59 @@
+---
+import catalog from "virtual:emulates/catalog"
+import { highlightSource } from "../../../integrations/catalog/markdown.ts"
+import appSource from "../../../../../packages/examples/free-infra/app.ts?raw"
+import inboxSource from "../../../../../packages/examples/free-infra/inbox.ts?raw"
+import mainSource from "../../../../../packages/examples/free-infra/main.ts?raw"
+import Base from "../../layouts/Base.astro"
+import { APP_EXAMPLES } from "../../lib/appExamples.ts"
+import { breadcrumbNode } from "../../lib/structured-data.ts"
+import { CodeFrame } from "../../ui/code.tsx"
+import { ExampleHeader, RunLocally, type ServiceRef } from "../../ui/examples/examples.tsx"
+import { Section, TextLink } from "../../ui/primitives.tsx"
+
+const example = APP_EXAMPLES.find((e) => e.slug === "free-infra")
+if (!example) throw new Error("free-infra is missing from APP_EXAMPLES")
+
+const services: Record<string, ServiceRef> = Object.fromEntries(
+  catalog.services.map((s) => [s.name, { name: s.name, displayName: s.displayName }]),
+)
+const runHtml = await highlightSource(example.runCommand, "bash")
+const files = await Promise.all(
+  [
+    { name: "app.ts", source: appSource, about: "The app: four SDKs, four URLs." },
+    {
+      name: "main.ts",
+      source: mainSource,
+      about: "Sign up one user and confirm the phone with the captured code.",
+    },
+    {
+      name: "inbox.ts",
+      source: inboxSource,
+      about: "Read the fleet's captured inbox with its admin token.",
+    },
+  ].map(async (file) => ({ ...file, html: await highlightSource(file.source, "ts") })),
+)
+---
+
+<Base
+  title={example.title}
+  description={example.description}
+  jsonLd={[breadcrumbNode([{ name: "Examples", path: "/examples" }, { name: example.title }])]}
+>
+  <ExampleHeader example={example} services={services} />
+  <div class="max-w-3xl">
+    <p class="mt-4 text-sm leading-relaxed text-muted">
+      <code>bun run setup</code> creates a fleet on <TextLink href="/fleet">free infra</TextLink> and writes
+      its URLs to <code>.env.local</code>. Nothing in the app knows it is talking to emulators: swap the four
+      URLs for real ones and it talks to the vendors. The test runs the same code against local emulators.
+    </p>
+  </div>
+  <div class="max-w-3xl">
+    {files.map((file) => (
+      <Section title={file.name} description={file.about}>
+        <CodeFrame label={file.name} html={file.html} icon="file" ariaLabel={file.name} />
+      </Section>
+    ))}
+  </div>
+  <RunLocally runHtml={runHtml} source={`${catalog.repo}/tree/main/${example.packagePath}`} />
+</Base>

@@ -53,6 +53,14 @@ export const DEFINITION =
 /** The services the homepage headline and title name, by package suffix, in that order. */
 export const HEADLINE_SERVICES = ["stripe", "postgres", "s3", "twilio"] as const
 
+/** The free hosted fleet: one line for the README and the homepage. */
+export const FREE_INFRA = {
+  title: "Free infra for side projects",
+  page: "https://emulates.dev/fleet",
+  guide: "docs/FREE_INFRA.md",
+  body: "Need URLs instead of an in-process emulator? [emulates.dev/fleet](https://emulates.dev/fleet) hosts PostgreSQL, S3, Resend, Twilio, Stripe, Slack, Airtable, Expo Push and Turnstile for toy projects and CI. It takes one click, with no signup, card or vendor keys. Point the SDKs your app already uses at the URLs. Email and texts land in a captured inbox and are never delivered.",
+}
+
 /** What "isomorphic" means, for the line that follows the word. */
 export const RUNTIMES = "Node, Bun, browsers, and Workers"
 
@@ -561,6 +569,7 @@ export const CONTROL_GROUPS = [
 export const GUIDE_GROUPS = {
   "Run emulators": [
     "GETTING_STARTED",
+    "FREE_INFRA",
     "FLEETS",
     "ADMIN_CONTROLS",
     "NOTIFICATIONS",

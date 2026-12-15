@@ -570,6 +570,28 @@ export class Fleet {
     // Only a permanent, non-empty fleet ever deep-sleeps. Keep that promise across later
     // retention mode changes: a deep archive is never expired on read.
     if (deep && deep.usage.retentionDays !== 0) deep.usage.retentionDays = 0
+    // The captured inbox is the one emulator admin read the public host serves, and only to
+    // the holder of the fleet's admin token. The gateway sets the flag after stripping every
+    // client x-emulates-* header.
+    const outbox =
+      name !== null &&
+      request.headers.get("x-emulates-outbox") === "1" &&
+      pathname === "/__admin/outbox" &&
+      request.method === "GET" &&
+      (name === "resend" || name === "twilio")
+    if (outbox) {
+      const token = request.headers.get("authorization")?.match(/^Bearer (\S+)$/i)?.[1]
+      if (!token) return problem(401, "Admin token required")
+      if (!row && !deep) {
+        // A grant nobody has used yet has sent nothing. Reading it must not create it.
+        if (!owner || until <= now || isRetired) return missing()
+        if (!equalText(token, owner)) return problem(401, "Invalid admin token")
+        return Response.json({ messages: [] })
+      }
+      const expected = row ? new Uint8Array(row.admin) : deep?.admin
+      if (!expected?.length || !equalBytes(await digest(token), expected))
+        return problem(401, "Invalid admin token")
+    }
     if (!row && !deep && owner && until > now && !isRetired) {
       if (name === null) {
         const bearer = request.headers.get("authorization")?.match(/^Bearer (\S+)$/i)?.[1]
@@ -802,10 +824,17 @@ export class Fleet {
     if (
       !tcp &&
       (!Object.hasOwn(services, name) ||
-        pathname.startsWith("/_") ||
+        (pathname.startsWith("/_") && !outbox) ||
         request.headers.has("upgrade"))
     )
       return problem(404, "Unknown service path")
+    // A namespace that never used the service has sent nothing: answer without loading it.
+    if (outbox && !usage.sizes[`${namespace}/${name}`] && !this.warm.has(`${namespace}/${name}`))
+      return Response.json({ messages: [] })
+    // MinIO's bucket notification listener streams until the client leaves: never on a
+    // host that answers within 3 seconds.
+    if (name === "s3" && new URL(request.url).searchParams.has("events"))
+      return problem(501, "S3 bucket notification listeners are not supported on hosted fleets")
     if (
       name === "stripe" &&
       (!/^\/v1\/[a-z0-9_]+(?:\/|$)/.test(pathname) || pathname.startsWith("/v1/webhook_endpoints"))
@@ -873,6 +902,7 @@ export class Fleet {
     const headers = new Headers(request.headers)
     for (const header of [...headers.keys()])
       if (header.startsWith("x-emulates-")) headers.delete(header)
+    if (outbox) headers.delete("authorization")
     headers.set("x-emulates-service", name)
     const key = `${namespace}/${name}`
     let entry = this.warm.get(key)
