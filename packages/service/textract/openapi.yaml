@@ -2,16 +2,37 @@ openapi: 3.1.0
 info:
   title: Amazon Textract (emulates subset)
   version: "2018-06-27"
-  description: AWS JSON contract used by the pinned Textract client.
+  description: |
+    AWS JSON 1.1 contract used by the pinned `@aws-sdk/client-textract` 3.1132.0 client, on
+    `POST /` selected by `X-Amz-Target`: AnalyzeDocument, DetectDocumentText,
+    StartDocumentAnalysis, GetDocumentAnalysis, StartDocumentTextDetection and
+    GetDocumentTextDetection. Blocks come from a seeded corpus (the scripted override) or are
+    derived from the document's PDF text layer; images and text-less PDFs yield PAGE blocks only.
 servers:
   - url: https://textract.us-east-1.amazonaws.com
 paths:
   /:
     post:
       operationId: TextractRpc
+      description: >-
+        `X-Amz-Target: Textract.<Operation>` for AnalyzeDocument, DetectDocumentText,
+        StartDocumentAnalysis, GetDocumentAnalysis, StartDocumentTextDetection or
+        GetDocumentTextDetection. Other targets answer InvalidParameterException. Unsafe for live
+        runs: the Start operations begin billed jobs on private S3 documents.
       x-emulates: { supported: true, parity: { enabled: true, safe: false } }
       parameters:
-        - { name: X-Amz-Target, in: header, required: true, schema: { type: string, pattern: '^Textract\.[A-Za-z]+$' } }
+        - name: X-Amz-Target
+          in: header
+          required: true
+          schema:
+            type: string
+            enum:
+              - Textract.AnalyzeDocument
+              - Textract.DetectDocumentText
+              - Textract.StartDocumentAnalysis
+              - Textract.GetDocumentAnalysis
+              - Textract.StartDocumentTextDetection
+              - Textract.GetDocumentTextDetection
       requestBody:
         required: true
         content:
@@ -19,4 +40,9 @@ paths:
           application/json: { schema: { type: object, additionalProperties: true } }
       responses:
         "200": { description: Operation response, content: { application/x-amz-json-1.1: { schema: { type: object, additionalProperties: true } } } }
-        "400": { description: Textract exception, content: { application/x-amz-json-1.1: { schema: { type: object, additionalProperties: true } } } }
+        "400":
+          description: >-
+            Textract exception (`__type`): InvalidParameterException, InvalidS3ObjectException,
+            InvalidJobIdException, IdempotentParameterMismatchException,
+            UnsupportedDocumentException, BadDocumentException, or a fault preset.
+          content: { application/x-amz-json-1.1: { schema: { type: object, additionalProperties: true } } }

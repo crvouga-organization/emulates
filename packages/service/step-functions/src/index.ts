@@ -1,6 +1,8 @@
 import { type APIOptions, bootSqlite, sigV4AccessKeyId } from "@crvouga/emulates-service"
 import { clearNamespace } from "@crvouga/emulates-sqlite"
+import { DefinitionError, parseDefinition } from "./asl.js"
 import { document, operationIds, supportedOperationIds } from "./generated/openapi.js"
+import { Interpreter, type TaskDispatchers } from "./interpreter.js"
 import {
   type Execution,
   type ExecutionStatus,
@@ -8,18 +10,41 @@ import {
   StepFunctionsState,
 } from "./state.js"
 
+export {
+  type Definition,
+  DefinitionError,
+  parseDefinition,
+  StatesError,
+  SUPPORTED_INTRINSICS,
+  TaskFailure,
+} from "./asl.js"
+export type {
+  InvokeLambda,
+  SendSqsMessage,
+  TaskDispatchers,
+  TaskHandler,
+  TaskHandlerInput,
+} from "./interpreter.js"
 export type { StepFunctionsRuntime, StepFunctionsRuntimeOptions } from "./runtime.js"
 export { createRuntime, STEP_FUNCTIONS_PRESETS } from "./runtime.js"
-export type { Execution, ExecutionStatus, HistoryEvent, StateMachine } from "./state.js"
+export type {
+  Execution,
+  ExecutionCursor,
+  ExecutionStatus,
+  HistoryEvent,
+  StateMachine,
+} from "./state.js"
 export { document, operationIds, supportedOperationIds }
 export const STEP_FUNCTIONS_NAMESPACE = "step-functions"
 export const accessKeyCredential = sigV4AccessKeyId
 export type StateMachineSeed = Omit<StateMachine, "arn"> & { arn?: string }
-export type StepFunctionsAPIOptions = APIOptions & {
-  region?: string
-  accountId?: string
-  stateMachines?: readonly StateMachineSeed[]
-}
+export type StepFunctionsAPIOptions = APIOptions &
+  TaskDispatchers & {
+    region?: string
+    accountId?: string
+    stateMachines?: readonly StateMachineSeed[]
+  }
+const NAME = /^[A-Za-z0-9_-]{1,80}$/
 type Input = Record<string, unknown>
 
 export class StepFunctionsAPI {
@@ -29,6 +54,7 @@ export class StepFunctionsAPI {
   private readonly now: () => number
   private readonly region: string
   private readonly accountId: string
+  private readonly interpreter: Interpreter
   constructor(private readonly options: StepFunctionsAPIOptions = {}) {
     this.sqlite = bootSqlite(options.sqlite)
     this.namespace = options.namespace ?? STEP_FUNCTIONS_NAMESPACE
@@ -36,6 +62,25 @@ export class StepFunctionsAPI {
     this.region = options.region ?? "us-east-1"
     this.accountId = options.accountId ?? "000000000000"
     this.state = new StepFunctionsState(this.sqlite, this.namespace)
+    this.interpreter = new Interpreter({
+      now: () => this.now(),
+      region: this.region,
+      dispatchers: {
+        ...(options.invokeLambda ? { invokeLambda: options.invokeLambda } : {}),
+        ...(options.sendSqsMessage ? { sendSqsMessage: options.sendSqsMessage } : {}),
+        ...(options.taskHandlers ? { taskHandlers: options.taskHandlers } : {}),
+      },
+      machine: (arn) => this.state.machines.get(arn),
+      execution: (arn) => this.state.executions.get(arn),
+      save: (execution) => {
+        this.state.executions.insert(execution.arn, execution)
+      },
+      event: (execution, type, details) => this.event(execution, type, details),
+      finish: (arn, status, values) => {
+        this.transition(arn, status, values)
+      },
+      id: (prefix, length) => this.state.ids.next(prefix, length),
+    })
     this.seed()
   }
   private seed() {
@@ -45,8 +90,14 @@ export class StepFunctionsAPI {
     clearNamespace(this.sqlite, this.namespace)
     this.seed()
   }
+  /**
+   * Register (or replace) a state machine. A `definition` is validated like CreateStateMachine
+   * and throws {@link DefinitionError} when it is not valid ASL.
+   */
   register(input: StateMachineSeed) {
+    if (input.definition !== undefined) parseDefinition(input.definition)
     const machine: StateMachine = {
+      creationDate: this.now(),
       ...input,
       arn:
         input.arn ?? `arn:aws:states:${this.region}:${this.accountId}:stateMachine:${input.name}`,
@@ -94,6 +145,17 @@ export class StepFunctionsAPI {
     }
     return value
   }
+  private interpreted(machine: StateMachine) {
+    return machine.definition !== undefined && !machine.scripted && !machine.taskToken
+  }
+  /** Bring an execution up to the clock: scripted completion, or resume a parked ASL run. */
+  private async advance(execution: Execution) {
+    const current = this.refresh(execution)
+    if (current.status !== "RUNNING" || !current.cursor || this.interpreter.isActive(current.arn))
+      return current
+    await this.interpreter.drive(current.arn)
+    return this.state.executions.get(current.arn) ?? current
+  }
   private refresh(execution: Execution) {
     if (
       execution.status === "RUNNING" &&
@@ -138,15 +200,23 @@ export class StepFunctionsAPI {
           : status === "TIMED_OUT"
             ? "TimedOut"
             : "Aborted"
-    this.event(next, `Execution${suffix}`, {
-      ...(next.output !== undefined ? { output: next.output } : {}),
-      ...(next.error !== undefined ? { error: next.error } : {}),
-      ...(next.cause !== undefined ? { cause: next.cause } : {}),
-    })
+    this.event(
+      next,
+      `Execution${suffix}`,
+      status === "SUCCEEDED"
+        ? {
+            ...(next.output !== undefined
+              ? { output: next.output, outputDetails: { truncated: false } }
+              : {}),
+          }
+        : {
+            ...(next.error !== undefined ? { error: next.error } : {}),
+            ...(next.cause !== undefined ? { cause: next.cause } : {}),
+          },
+    )
     return next
   }
-  private publicExecution(execution: Execution) {
-    const current = this.refresh(execution)
+  private publicExecution(current: Execution) {
     return {
       executionArn: current.arn,
       stateMachineArn: current.stateMachineArn,
@@ -170,6 +240,89 @@ export class StepFunctionsAPI {
           .map(({ value }) => value)[0]
       : undefined
   }
+  private describeMachine(machine: StateMachine) {
+    return {
+      stateMachineArn: machine.arn,
+      name: machine.name,
+      status: "ACTIVE",
+      definition: machine.definition ?? "",
+      roleArn: machine.roleArn ?? "",
+      type: machine.type ?? "STANDARD",
+      creationDate: (machine.creationDate ?? 0) / 1000,
+    }
+  }
+  /** CreateStateMachine, DescribeStateMachine, ListStateMachines, DeleteStateMachine. */
+  private machineOperation(operation: string, input: Input): Response | undefined {
+    if (operation === "CreateStateMachine") {
+      const name = input.name
+      if (typeof name !== "string" || !NAME.test(name))
+        return this.error("InvalidName", `Invalid Name: '${String(name)}'`)
+      if (typeof input.definition !== "string")
+        return this.error(
+          "ValidationException",
+          "1 validation error detected: Value null at 'definition' failed to satisfy constraint: Member must not be null",
+        )
+      if (typeof input.roleArn !== "string")
+        return this.error(
+          "ValidationException",
+          "1 validation error detected: Value null at 'roleArn' failed to satisfy constraint: Member must not be null",
+        )
+      if (!input.roleArn.startsWith("arn:"))
+        return this.error(
+          "InvalidArn",
+          `Invalid Arn: 'Resource type not valid in this context: ${input.roleArn}'`,
+        )
+      const type = input.type === "EXPRESS" ? "EXPRESS" : "STANDARD"
+      parseDefinition(input.definition)
+      const arn = `arn:aws:states:${this.region}:${this.accountId}:stateMachine:${name}`
+      const existing = this.state.machines.get(arn)
+      if (existing) {
+        if (
+          existing.definition === input.definition &&
+          existing.roleArn === input.roleArn &&
+          (existing.type ?? "STANDARD") === type
+        )
+          return this.response({
+            stateMachineArn: arn,
+            creationDate: (existing.creationDate ?? 0) / 1000,
+          })
+        return this.error("StateMachineAlreadyExists", `State Machine Already Exists: '${arn}'`)
+      }
+      const machine = this.register({
+        name,
+        arn,
+        definition: input.definition,
+        roleArn: input.roleArn,
+        type,
+      })
+      return this.response({
+        stateMachineArn: machine.arn,
+        creationDate: (machine.creationDate ?? 0) / 1000,
+      })
+    }
+    if (operation === "DescribeStateMachine" || operation === "DeleteStateMachine") {
+      const arn = typeof input.stateMachineArn === "string" ? input.stateMachineArn : ""
+      if (!arn.startsWith("arn:")) return this.error("InvalidArn", `Invalid Arn: '${arn}'`)
+      const machine = this.state.machines.get(arn)
+      if (operation === "DeleteStateMachine") {
+        if (machine) this.state.machines.delete(arn)
+        return this.response({})
+      }
+      return machine
+        ? this.response(this.describeMachine(machine))
+        : this.error("StateMachineDoesNotExist", `State Machine Does Not Exist: '${arn}'`)
+    }
+    if (operation === "ListStateMachines")
+      return this.response({
+        stateMachines: this.state.machines.list({ order: "oldest" }).map(({ value }) => ({
+          stateMachineArn: value.arn,
+          name: value.name,
+          type: value.type ?? "STANDARD",
+          creationDate: (value.creationDate ?? 0) / 1000,
+        })),
+      })
+    return undefined
+  }
   async fetch(request: Request): Promise<Response> {
     if (request.method !== "POST")
       return this.error("InvalidExecutionInput", "Only POST is supported")
@@ -190,11 +343,14 @@ export class StepFunctionsAPI {
           })
           .map(({ value }) => value)[0]
         if (prior) {
-          const current = this.refresh(prior)
+          const current = await this.advance(prior)
           if (current.status === "RUNNING" && current.input === executionInput)
             return this.response({ executionArn: current.arn, startDate: current.startDate / 1000 })
           return this.error("ExecutionAlreadyExists", `Execution Already Exists: '${current.arn}'`)
         }
+        const definition = this.interpreted(machine)
+          ? parseDefinition(machine.definition)
+          : undefined
         const executionArn = `${arn.replace(":stateMachine:", ":execution:")}:${name}`
         const execution: Execution = {
           arn: executionArn,
@@ -208,22 +364,25 @@ export class StepFunctionsAPI {
           ...(machine.scripted?.afterMs !== undefined
             ? { dueAt: this.now() + machine.scripted.afterMs }
             : {}),
+          ...(definition ? { cursor: this.interpreter.start(definition, executionInput) } : {}),
         }
         this.state.executions.insert(executionArn, execution)
         this.event(execution, "ExecutionStarted", {
           input: executionInput,
-          ...(execution.traceHeader ? { traceHeader: execution.traceHeader } : {}),
+          inputDetails: { truncated: false },
+          ...(machine.roleArn ? { roleArn: machine.roleArn } : {}),
         })
         if (execution.taskToken) {
           this.event(execution, "TaskScheduled", { resource: "emulates:callback" })
           this.event(execution, "TaskStarted", { taskToken: execution.taskToken })
         }
+        if (definition) await this.interpreter.drive(executionArn)
         return this.response({ executionArn, startDate: execution.startDate / 1000 })
       }
       if (operation === "DescribeExecution") {
         const execution = this.execution(input.executionArn)
         return execution
-          ? this.response(this.publicExecution(execution))
+          ? this.response(this.publicExecution(await this.advance(execution)))
           : this.error(
               "ExecutionDoesNotExist",
               `Execution Does Not Exist: '${String(input.executionArn)}'`,
@@ -232,6 +391,7 @@ export class StepFunctionsAPI {
       if (operation === "StopExecution") {
         const execution = this.execution(input.executionArn)
         if (!execution) return this.error("ExecutionDoesNotExist", "Execution does not exist")
+        await this.advance(execution)
         const moved = this.transition(execution.arn, "ABORTED", {
           ...(typeof input.error === "string" ? { error: input.error } : {}),
           ...(typeof input.cause === "string" ? { cause: input.cause } : {}),
@@ -243,7 +403,7 @@ export class StepFunctionsAPI {
       if (operation === "GetExecutionHistory") {
         const execution = this.execution(input.executionArn)
         if (!execution) return this.error("ExecutionDoesNotExist", "Execution does not exist")
-        this.refresh(execution)
+        await this.advance(execution)
         const all = this.events(execution.arn)
         const offset = typeof input.nextToken === "string" ? Number(atob(input.nextToken)) : 0
         const max = Math.max(1, Math.min(1000, Number(input.maxResults ?? 100)))
@@ -254,18 +414,15 @@ export class StepFunctionsAPI {
           type: event.type,
           id: event.id,
           previousEventId: event.previousEventId,
-          ...(event.details
-            ? {
-                [`${event.type[0]?.toLowerCase()}${event.type.slice(1)}EventDetails`]:
-                  event.details,
-              }
-            : {}),
+          ...(event.details ? { [detailsKey(event.type)]: event.details } : {}),
         }))
         return this.response({
           events,
           ...(offset + max < all.length ? { nextToken: btoa(String(offset + max)) } : {}),
         })
       }
+      const machineResult = this.machineOperation(operation, input)
+      if (machineResult) return machineResult
       if (["SendTaskSuccess", "SendTaskFailure", "SendTaskHeartbeat"].includes(operation)) {
         const execution = this.callback(input.taskToken)
         if (!execution) return this.error("TaskDoesNotExist", "Task Token does not exist")
@@ -285,6 +442,7 @@ export class StepFunctionsAPI {
       }
       return this.error("InvalidExecutionInput", `Unknown operation ${operation}`)
     } catch (error) {
+      if (error instanceof DefinitionError) return this.error("InvalidDefinition", error.message)
       const message = error instanceof Error ? error.message : "Invalid input"
       return this.error(
         message.startsWith("InvalidExecution") ? message : "InvalidExecutionInput",
@@ -293,3 +451,11 @@ export class StepFunctionsAPI {
     }
   }
 }
+
+/** `PassStateEntered` → `stateEnteredEventDetails`, `TaskScheduled` → `taskScheduledEventDetails`. */
+const detailsKey = (type: string) =>
+  type.endsWith("StateEntered")
+    ? "stateEnteredEventDetails"
+    : type.endsWith("StateExited")
+      ? "stateExitedEventDetails"
+      : `${type[0]?.toLowerCase()}${type.slice(1)}EventDetails`

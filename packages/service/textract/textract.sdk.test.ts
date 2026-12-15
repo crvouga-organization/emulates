@@ -1,12 +1,16 @@
 import { describe, expect, test } from "bun:test"
 import {
   AnalyzeDocumentCommand,
+  DetectDocumentTextCommand,
   GetDocumentAnalysisCommand,
+  GetDocumentTextDetectionCommand,
   StartDocumentAnalysisCommand,
+  StartDocumentTextDetectionCommand,
   TextractClient,
 } from "@aws-sdk/client-textract"
 import { createServer } from "./src/server.js"
 import type { TextractCorpus } from "./src/state.js"
+import { buildPdf, textAt } from "./test/pdf.js"
 
 const corpus: TextractCorpus = {
   bucket: "fixtures",
@@ -211,6 +215,59 @@ describe("AWS TextractClient against Textract mock", () => {
           new GetDocumentAnalysisCommand({ JobId: two.JobId, NextToken: first.NextToken }),
         ),
       ).rejects.toMatchObject({ name: "InvalidParameterException" })
+    } finally {
+      client.destroy()
+      await server.close()
+    }
+  })
+
+  test("detects text from PDF bytes and S3 objects through the SDK", async () => {
+    const pdf = buildPdf([
+      { content: textAt([{ x: 72, y: 720, text: "Hemoglobin 13.5 g/dL" }]) },
+      { compress: true, content: textAt([{ x: 72, y: 720, text: "Page two" }]) },
+    ])
+    const single = buildPdf([{ content: textAt([{ x: 72, y: 720, text: "Single page" }]) }])
+    const server = await createServer({
+      jobDurationMs: 0,
+      readS3Object: async ({ bucket, key }) =>
+        bucket === "labs" && key === "cbc.pdf" ? pdf : undefined,
+    })
+    const client = clientFor(server.url)
+    try {
+      const sync = await client.send(new DetectDocumentTextCommand({ Document: { Bytes: single } }))
+      expect(sync.Blocks?.filter((b) => b.BlockType === "LINE").map((b) => b.Text)).toEqual([
+        "Single page",
+      ])
+      const { JobId } = await client.send(
+        new StartDocumentTextDetectionCommand({
+          DocumentLocation: { S3Object: { Bucket: "labs", Name: "cbc.pdf" } },
+        }),
+      )
+      const text: string[] = []
+      let token: string | undefined
+      do {
+        const page = await client.send(
+          new GetDocumentTextDetectionCommand({
+            JobId,
+            MaxResults: 2,
+            ...(token ? { NextToken: token } : {}),
+          }),
+        )
+        expect(page.JobStatus).toBe("SUCCEEDED")
+        expect(page.DocumentMetadata?.Pages).toBe(2)
+        text.push(
+          ...(page.Blocks ?? []).filter((b) => b.BlockType === "LINE").map((b) => b.Text ?? ""),
+        )
+        token = page.NextToken
+      } while (token)
+      expect(text).toEqual(["Hemoglobin 13.5 g/dL", "Page two"])
+      await expect(
+        client.send(
+          new StartDocumentTextDetectionCommand({
+            DocumentLocation: { S3Object: { Bucket: "labs", Name: "absent.pdf" } },
+          }),
+        ),
+      ).rejects.toMatchObject({ name: "InvalidS3ObjectException" })
     } finally {
       client.destroy()
       await server.close()

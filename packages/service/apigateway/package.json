@@ -1,7 +1,7 @@
 {
   "name": "@crvouga/emulates-service-apigateway",
   "version": "0.0.0-development",
-  "description": "Work-in-progress Amazon API Gateway REST API transport scaffold; vendor operations are not implemented.",
+  "description": "Stateful Amazon API Gateway REST API (v1) emulator: management plane plus Lambda proxy (AWS_PROXY) invocation of deployed stages, with API keys and usage plans.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -62,40 +62,43 @@
       "description": "API Gateway REST API public AWS API.",
       "color": "#FF9900"
     },
-    "parity": "Scaffold only; no vendor operations implemented or verified",
+    "parity": "Documented REST API operations and Lambda proxy data plane; no oracle run",
     "parityTier": "cold",
     "aws": {
       "localstackService": "apigateway",
       "plannedOperations": [
-        "CreateRestApi",
-        "GetRestApi",
-        "GetRestApis",
         "UpdateRestApi",
         "DeleteRestApi",
-        "GetResources",
-        "CreateResource",
-        "GetResource",
         "DeleteResource",
-        "PutMethod",
-        "GetMethod",
         "DeleteMethod",
-        "PutIntegration",
-        "GetIntegration",
         "DeleteIntegration",
-        "CreateDeployment",
         "GetDeployments",
-        "CreateStage",
-        "GetStage",
         "GetStages",
         "DeleteStage",
-        "CreateApiKey",
-        "GetApiKeys",
         "DeleteApiKey",
-        "CreateUsagePlan",
         "GetUsagePlans",
         "DeleteUsagePlan"
       ],
-      "operations": []
+      "operations": [
+        "CreateRestApi",
+        "GetRestApi",
+        "GetRestApis",
+        "GetResources",
+        "GetResource",
+        "CreateResource",
+        "PutMethod",
+        "GetMethod",
+        "PutIntegration",
+        "GetIntegration",
+        "CreateDeployment",
+        "CreateStage",
+        "GetStage",
+        "CreateApiKey",
+        "GetApiKey",
+        "GetApiKeys",
+        "CreateUsagePlan",
+        "CreateUsagePlanKey"
+      ]
     },
     "discovery": {
       "guide": "DISCOVERY.md",
@@ -138,6 +141,7 @@
     "@crvouga/emulates-service-sqlite": "workspace:*"
   },
   "devDependencies": {
+    "@aws-sdk/client-api-gateway": "3.1132.0",
     "@crvouga/emulates-adapter-node": "workspace:*",
     "@crvouga/emulates-core": "workspace:*",
     "@crvouga/emulates-openapi": "workspace:*",
