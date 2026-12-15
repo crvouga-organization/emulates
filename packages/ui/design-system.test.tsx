@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test"
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { IDENTITY } from "../../sites/docs/src/lib/content.ts"
-import { EMULATES } from "./src/brand.ts"
-import { renderDocument, scriptJson } from "./src/document.ts"
+import { EMULATES, MARK_SVG } from "./src/brand.ts"
+import { MARK_FAVICON, renderDocument, scriptJson } from "./src/document.ts"
 import {
   AppShell,
   CenteredCard,
@@ -12,12 +12,22 @@ import {
   ErrorState,
   KeyValueList,
   LoadingState,
+  Logo,
   PageHeader,
   StatusChip,
 } from "./src/react/index.ts"
 import { renderPage, renderToHtml } from "./src/react/server.tsx"
 
 describe("brand", () => {
+  test("the shared mark and offline favicon use the same SVG at any size", () => {
+    const logo = renderToHtml(<Logo size={32} />)
+    expect(logo).toContain(`src="${MARK_FAVICON}"`)
+    expect(logo).toContain('alt=""')
+    expect(logo).toContain('width="32"')
+    expect(logo).toContain('height="32"')
+    expect(decodeURIComponent(MARK_FAVICON.split(",")[1] ?? "")).toBe(MARK_SVG)
+  })
+
   test("matches the docs site's identity", () => {
     expect<string>(EMULATES.name).toBe(IDENTITY.name)
     expect<string>(EMULATES.icon).toBe(IDENTITY.icon)

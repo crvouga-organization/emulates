@@ -35,13 +35,12 @@ remain compatible with consumers.
 
 ## Mark
 
-The project icon is the puzzle piece emoji **🧩**, defined as `IDENTITY.icon` in
-`sites/docs/src/lib/content.ts`. The shared `Logo` and `Brand` components render the native emoji in every top
-bar, footer and single-purpose page; the generated README uses the same emoji in its title.
+The emulates mark is a blue monitor with a terminal prompt and a green cursor.
+The shared `Logo` component and the favicon for embedded pages use the same self-contained
+SVG, so they work offline. The docs site and README use the hosted copy.
 
-`sites/docs/public/identity/emulates.svg` contains the emoji for the favicon.
-`MARK_REPO_PATH` and `MARK_HREF` identify that asset, and `check:readme` requires it to exist.
-Keep the interface focused on developer documentation: code, API routes, diagrams, and runtime state.
+Edit `MARK_SVG` in `packages/ui/src/brand.ts`, then run `bun run readme:sync` to refresh
+`sites/docs/public/identity/emulates.svg`. The README check verifies that the files match.
 
 Link previews (X, Slack, iMessage, LinkedIn) show `sites/docs/public/identity/social-card.png`,
 described by `SOCIAL_CARD`. X does not render SVG, so the card is a 1200×630 PNG: a screenshot of

@@ -9,6 +9,7 @@
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { MARK_SVG } from "../packages/ui/src/brand.ts"
 import {
   ADMIN_CONTROLS,
   AGENTS,
@@ -31,11 +32,14 @@ import { discoverPackages, REPO, root } from "./release/lib.ts"
 
 const OUT = join(root, "README.md")
 
-for (const rel of [MARK_REPO_PATH]) {
-  if (!existsSync(join(root, rel))) {
-    console.error(`::error::missing identity file: ${rel}`)
+const mark = join(root, MARK_REPO_PATH)
+if (process.argv.includes("--check")) {
+  if (!existsSync(mark) || readFileSync(mark, "utf8") !== `${MARK_SVG}\n`) {
+    console.error("::error::Run bun run readme:sync to update the emulator icon")
     process.exit(1)
   }
+} else {
+  writeFileSync(mark, `${MARK_SVG}\n`)
 }
 
 interface Manifest {
@@ -95,7 +99,7 @@ const body = [
   "",
   '<div align="center">',
   "",
-  `<h1>${IDENTITY.icon} ${IDENTITY.name}</h1>`,
+  `<h1><img src="${IDENTITY.icon}" alt="" width="36" height="36" align="center"> ${IDENTITY.name}</h1>`,
   "",
   `**${HEADLINE.lead} ${HEADLINE.accent}**`,
   "",

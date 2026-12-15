@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { EMULATES, MARK_FONT_FAMILY } from "../brand.js"
+import { EMULATES, MARK_DATA_URL } from "../brand.js"
 
 export type LogoProps = {
   /** Pixel size of the mark. Default 24. */
@@ -7,16 +7,16 @@ export type LogoProps = {
   className?: string
 }
 
-/** The emulates mark: the puzzle piece emoji, decorative (pair it with the wordmark or a label). */
+/** Decorative when paired with the wordmark or a label. */
 export function Logo({ size = 24, className }: LogoProps) {
   return (
-    <span
-      aria-hidden="true"
-      className={`inline-grid shrink-0 place-items-center leading-none ${className ?? ""}`.trim()}
-      style={{ width: size, height: size, fontSize: size, fontFamily: MARK_FONT_FAMILY }}
-    >
-      {EMULATES.icon}
-    </span>
+    <img
+      src={MARK_DATA_URL}
+      alt=""
+      width={size}
+      height={size}
+      className={`inline-block shrink-0 ${className ?? ""}`.trim()}
+    />
   )
 }
 
