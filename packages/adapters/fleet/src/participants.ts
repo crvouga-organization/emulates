@@ -121,9 +121,10 @@ export function snapshotParticipant<T, Point>(codec: Codec<T, Point>) {
               (body.freeze !== undefined && typeof body.freeze !== "boolean")
             )
               throw new Error("invalid clock control")
+            // Freeze first so a wall-clock tick cannot shift a requested instant.
+            if (body.freeze === true) clock.freeze()
             if (set !== undefined) clock.set(set)
             if (advance !== undefined) clock.advance(advance)
-            if (body.freeze === true) clock.freeze()
             if (body.freeze === false) clock.unfreeze()
           } catch (error) {
             return Response.json(

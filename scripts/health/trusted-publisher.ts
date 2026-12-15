@@ -2,7 +2,7 @@
  * Trusted Publisher health for every npm package associated with this repo.
  *
  * Association is the logged-in account's packages whose registry repository is
- * crvouga/emulates, plus every public workspace package (including one that
+ * crvouga-organization/emulates, plus every public workspace package (including one that
  * is not on npm yet). npm can only record a publisher on a package that already
  * exists, and direct `npm publish` from this repo's Release workflow needs a
  * GitHub Actions publisher for crvouga-organization/emulates, workflow ci.yml, with no
@@ -67,7 +67,7 @@ export function registryPackagePath(name: string): string {
 }
 
 /**
- * `github.com/crvouga/emulates` or `github:crvouga/emulates`, including
+ * `github.com/crvouga-organization/emulates` or `github:crvouga-organization/emulates`, including
  * `.git` and a trailing path. A longer repo name such as `emulates-extra`
  * does not match. The repo also lived under `crvouga-organization`, and versions
  * published from there keep that URL, so both owners match.

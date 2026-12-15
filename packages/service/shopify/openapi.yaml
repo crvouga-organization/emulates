@@ -16,7 +16,7 @@ info:
   x-emulates-upstream:
     note: >-
       Hand-authored from Shopify's Admin GraphQL reference (https://shopify.dev/docs/api/admin-graphql)
-      and the surfaces named in crvouga/emulates#763 and crvouga/emulates#933.
+      and the surfaces named in crvouga-organization/emulates#763 and crvouga-organization/emulates#933.
 servers:
   - url: https://emulates-test.myshopify.com
 paths:

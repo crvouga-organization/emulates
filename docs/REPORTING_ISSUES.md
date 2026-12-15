@@ -29,7 +29,7 @@ catalog is listed in [`llms.txt`](../llms.txt).
 4. File it:
 
    ```bash
-   gh issue create --repo crvouga/emulates \
+   gh issue create --repo crvouga-organization/emulates \
      --title "[stripe] parity: POST /v1/customers accepts an invalid email" \
      --label agent-reported,parity \
      --body-file issue.md
@@ -83,7 +83,7 @@ When you cannot show the problem without sensitive data, stop and ask your human
 ## 1. Search first
 
 ```bash
-gh issue list --repo crvouga/emulates --state all --search "<service or vendor> <operation or field> in:title,body"
+gh issue list --repo crvouga-organization/emulates --state all --search "<service or vendor> <operation or field> in:title,body"
 ```
 
 If an open issue covers the same thing, add a comment with your evidence (package version,
@@ -179,7 +179,7 @@ Copy the template for the kind (links below), fill in every section, delete the 
 and save it to a file. Then run:
 
 ```bash
-gh issue create --repo crvouga/emulates \
+gh issue create --repo crvouga-organization/emulates \
   --title "<title in the format from the quick reference>" \
   --label agent-reported,<kind> \
   --body-file issue.md
