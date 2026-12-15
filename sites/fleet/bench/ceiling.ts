@@ -50,7 +50,7 @@ export function ceiling(mode: "standard" | "extended") {
   const meter = (SHARDS * ROWS) / METER_BLOCK // every grant spends at least a block
   const newFleets = Math.min(admitted, meter)
   const liveFleets = (SHARDS * STORAGE) / LEASE_STEP // every fleet leases at least a step
-  const renewals = Math.min(admitted, liveFleets / LEASE_SLACK_DAYS) // a lease outlives expiry by 7 days
+  const renewals = Math.min(admitted, liveFleets / LEASE_SLACK_DAYS) // a lease outlives expiry by 14 days
   const archive = extended ? SHARDS * (EXTENDED.uploads + EXTENDED.activations) : 0
   // Empty fleets schedule expiry only; non-empty extended fleets cool once per 24h cooldown.
   const alarms =
