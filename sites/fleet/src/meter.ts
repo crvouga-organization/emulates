@@ -27,7 +27,7 @@ export const JOURNAL_ROWS = 4
 export const ALLOCATION_ROWS = 6
 // The smallest block a Fleet asks for. It bounds meter calls to the shard at
 // ROWS / METER_BLOCK a day, whatever the size of each write.
-export const METER_BLOCK = 256
+export const METER_BLOCK = 128
 // A refused lease is not asked again for this long by the same Fleet.
 export const LEASE_RETRY = 60_000
 

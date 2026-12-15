@@ -230,7 +230,7 @@ the shared pools. Each layer rejects before the next, more expensive, one.
    Guessed keys never spend a shared pool.
 4. The Budget objects keep a keyed, daily-rotating 64-bit digest per source and
    reserve its share in blocks (adaptive `1 → 2 → 4 → 8 → 16` for HTTP calls, 16 for
-   TCP calls, 60 for TCP seconds, and 256+ for metered rows), auto-recovering monthly
+   TCP calls, 60 for TCP seconds, and 128+ for metered rows), auto-recovering monthly
    spending pauses at UTC month rollover whenever the funded budget is positive. Eviction can
    only waste unused credits. Owner status and deletion get 100 calls of headroom.
 5. Global HTTP and per-shard TCP, row, hot SQLite lease, and R2 archive byte pools

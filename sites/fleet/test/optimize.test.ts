@@ -1253,17 +1253,18 @@ test("daily R2 growth cap bounds net growth without blocking shrinks, and archiv
   const s = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name: shard })
   await s.exec("INSERT INTO r2_usage VALUES(1, 0) ON CONFLICT(id) DO UPDATE SET bytes=0")
 
+  expect(4_500_000 + 4_000_000).toBeGreaterThan(ARCHIVE_DAILY_GROWTH)
   const first = await send(`${api}/r2-archive`, {
     method: "POST",
     headers: { "x-test-budget": shard, "content-type": "application/json" },
-    body: JSON.stringify({ bytes: ARCHIVE_DAILY_GROWTH - 100, prev: 0, permit: true }),
+    body: JSON.stringify({ bytes: 4_500_000, prev: 0, permit: true }),
   })
   expect(first.status).toBe(204)
 
   const capped = await send(`${api}/r2-archive`, {
     method: "POST",
     headers: { "x-test-budget": shard, "content-type": "application/json" },
-    body: JSON.stringify({ bytes: 200, prev: 0, permit: true }),
+    body: JSON.stringify({ bytes: 4_000_000, prev: 0, permit: true }),
   })
   expect(capped.status).toBe(429)
   expect(capped.headers.get("x-charge-reason")).toBe("r2-growth")
@@ -1323,6 +1324,7 @@ test("cross-UTC-month Budget auto-recovery resets budget>0 pauses cleanly while 
     await s.exec("UPDATE public_report SET updated=? WHERE id=1", prevMonthTs)
     await mf.unsafeEvictDurableObject("fleet", "Budget", { name })
   }
+  currentNow += 61_000
   expect(
     (await (await send(`${api}/v1/transparency`)).json()) as { percent: number },
   ).toMatchObject({ percent: 100 })
@@ -1333,6 +1335,7 @@ test("cross-UTC-month Budget auto-recovery resets budget>0 pauses cleanly while 
   const g = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name: "global" })
   await g.exec("UPDATE public_report SET updated=? WHERE id=1", prevMonthTs)
   await mf.unsafeEvictDurableObject("fleet", "Budget", { name: "global" })
+  currentNow += 61_000
   expect(
     (await (await send(`${api}/v1/transparency`)).json()) as { percent: number },
   ).toMatchObject({ percent: 0 })
