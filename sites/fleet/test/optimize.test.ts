@@ -653,8 +653,10 @@ test("shard /charge, /r2-archive, and /tcp with x-include-second fail atomically
     body: JSON.stringify({ bytes: 1024, prev: 0, permit: true }),
   })
   expect(fullR2.status).toBe(507)
+}, 30_000)
 
-  // Also ensure full R2 cap preserves hot SQLite data during freeze (zero data loss!).
+// A random fleet can land on the same shard the quota test exhausted.
+test("a full R2 archive preserves hot SQLite data during freeze", async () => {
   const fleet = await create(send)
   const fScope = scopeFor(fleet)
   const fShard = shardForFleet(fleet)

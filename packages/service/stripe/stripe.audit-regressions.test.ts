@@ -138,7 +138,7 @@ describe("reported Stripe audit regressions", () => {
     expect(response.status).toBe(401)
     expect(await response.json()).toEqual({
       error: {
-        message: "Invalid API Key provided: mockingb*********************alid",
+        message: "Invalid API Key provided: emulates******************alid",
         type: "invalid_request_error",
       },
     })
