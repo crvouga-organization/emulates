@@ -350,9 +350,7 @@ export class Budget {
     if (request.method === "POST" && /^\/allowance\/(0|10|25|50|100)$/.test(path)) {
       const next = Number(path.slice(11))
       const body = await request.text()
-      const parsed = body
-        ? (JSON.parse(body) as { updated?: number; budget?: unknown })
-        : undefined
+      const parsed = body ? (JSON.parse(body) as { updated?: number; budget?: unknown }) : undefined
       const updated = parsed?.updated ?? Date.now()
       const saved = this.sql
         .exec(

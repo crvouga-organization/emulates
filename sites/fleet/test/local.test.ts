@@ -1179,7 +1179,11 @@ test("only the relay may name a TCP client, and one client cannot drain a shard"
   expect(await keys()).toEqual(expect.arrayContaining([of("203.0.113.9"), of("192.0.2.1")]))
   expect(await keys()).not.toContain(of("203.0.113.50"))
   expect(await keys()).not.toContain(of(relay))
-  await storage.exec("UPDATE shares SET n=? WHERE key=?", Math.floor(TCP_CALLS / 10), of("203.0.113.9"))
+  await storage.exec(
+    "UPDATE shares SET n=? WHERE key=?",
+    Math.floor(TCP_CALLS / 10),
+    of("203.0.113.9"),
+  )
   await mf.unsafeEvictDurableObject("fleet", "Budget", { name: shard })
   const spent = await tcp(password, relay, "203.0.113.9")
   expect(spent.status).toBe(429)

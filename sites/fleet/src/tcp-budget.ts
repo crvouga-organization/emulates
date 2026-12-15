@@ -60,12 +60,7 @@ export async function admitTcp(objects: Objects, shard: string, share?: string) 
 
 // One reservation covers all concurrent services/sockets on this Fleet DO.
 // Abandoned slices expire without refund. Fail closed on quota or RPC failure.
-export async function reserve(
-  objects: Objects,
-  shard: string,
-  seconds: 5 | 15,
-  share?: string,
-) {
+export async function reserve(objects: Objects, shard: string, seconds: 5 | 15, share?: string) {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     const response = await Promise.race([

@@ -814,7 +814,10 @@ test("deep-sleep partial and full reset, crash-safe DELETE, warm 32-read/120-min
   const crashShard = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", {
     name: shardForFleet(crashFleet),
   })
-  expect(((await crashShard.exec("SELECT bytes FROM r2_usage WHERE id=1"))[0] as { bytes: number }).bytes).toBe(0)
+  expect(
+    ((await crashShard.exec("SELECT bytes FROM r2_usage WHERE id=1"))[0] as { bytes: number })
+      .bytes,
+  ).toBe(0)
   currentNow += 8 * DAY
   expect((await triggerAlarm(crashScope.name)).ok).toBe(true)
   expect(await userTables(crashStorage)).toEqual([])
@@ -1139,7 +1142,8 @@ test("legacy 2-column retired table cleans up cleanly without leaking", async ()
   const scope = scopeFor(fleet)
   const storage = await mf.unsafeGetDurableObjectStorage("fleet", "Fleet", scope)
   expect(
-    (await send(`${fleet.urls.resend}/emails`, { headers: { authorization: "Bearer re_test" } })).status,
+    (await send(`${fleet.urls.resend}/emails`, { headers: { authorization: "Bearer re_test" } }))
+      .status,
   ).toBe(200)
   await storage.exec("DROP TABLE fleet")
   await storage.exec("DROP TABLE IF EXISTS retired")
@@ -1305,7 +1309,9 @@ test("cross-UTC-month Budget auto-recovery resets budget>0 pauses cleanly while 
 
   // Same-month spending pause (percent = 0, budget = 2500) blocks new fleets.
   expect((await push(0, 2500, 2500, 0)).status).toBe(204)
-  expect((await (await send(`${api}/v1/transparency`)).json()) as { percent: number }).toMatchObject({
+  expect(
+    (await (await send(`${api}/v1/transparency`)).json()) as { percent: number },
+  ).toMatchObject({
     percent: 0,
   })
   expect((await send(`${api}/v1/fleets`, { method: "POST" })).status).toBe(429)
