@@ -159,7 +159,7 @@ jobs:
           curl -fsS --max-time 15 https://fleet.mockingbird.codes/v1/transparency |
             jq -e --arg mode "$FLEET_RETENTION_DAYS" '
               (($mode == "forever" and .retentionDays == 0) or (.retentionDays == ($mode | tonumber))) and
-              .tcpSeconds == (16 * (((if $mode == "45" or $mode == "forever" then 3500 else 4500 end) * .percent / 100) | floor))'
+              .tcpSeconds == (16 * (((if $mode == "45" or $mode == "forever" then 2400 else 3000 end) * .percent / 100) | floor))'
 
       - name: Verify fleet creation and deletion from the public site
         working-directory: sites/docs
