@@ -13,7 +13,12 @@ import {
 } from "@crvouga/emulates-service"
 import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { document } from "./generated/openapi.js"
-import { accessKeyCredential, TEXTRACT_NAMESPACE, TextractAPI } from "./index.js"
+import {
+  accessKeyCredential,
+  TEXTRACT_NAMESPACE,
+  TextractAPI,
+  type TextractS3Reader,
+} from "./index.js"
 import type { TextractCorpus, TextractJobStatus } from "./state.js"
 
 export const TEXTRACT_PRESETS: Record<string, FaultPreset> = {
@@ -52,6 +57,14 @@ export type TextractRuntimeOptions = {
   adminControls?: MockControls
   onLog?: (entry: RequestLog) => void
   corpora?: readonly TextractCorpus[]
+  /**
+   * Reads `DocumentLocation.S3Object` / `Document.S3Object` documents, e.g. from the emulates S3
+   * emulator. Resolve `undefined` for a missing object (InvalidS3ObjectException). Without a
+   * reader, an S3 document with no seeded corpus answers InvalidS3ObjectException.
+   */
+  readS3Object?: TextractS3Reader
+  /** Auto-complete jobs as SUCCEEDED this many mock-clock ms after they start (default: manual). */
+  jobDurationMs?: number
   webhooks?: {
     endpoints?: WebhookEndpoint[]
     retryDelaysMs?: readonly number[]
@@ -135,6 +148,8 @@ export const createRuntime = (options: TextractRuntimeOptions = {}): TextractRun
         namespace,
         now: clock.now,
         ...(options.corpora ? { corpora: options.corpora } : {}),
+        ...(options.readS3Object ? { readS3Object: options.readS3Object } : {}),
+        ...(options.jobDurationMs !== undefined ? { jobDurationMs: options.jobDurationMs } : {}),
         onNotification: (event) =>
           hub.publish({ namespace, type: `textract:${event.Status.toLowerCase()}`, body: event }),
       }),

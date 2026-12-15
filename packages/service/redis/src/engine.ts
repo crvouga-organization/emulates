@@ -207,7 +207,23 @@ interface Waiter {
   resolve: (reply: Reply) => void
   reject: (error: Error) => void
   unsub?: () => void
-  timer?: ReturnType<typeof setTimeout>
+  timer?: ReturnType<typeof setTimeout> | undefined
+}
+
+/**
+ * Arms a wall-clock timer for `deadline`, replacing `previous`. Timers take whole milliseconds and
+ * can fire a fraction early, so the delay rounds up (at least 1ms) and callers re-arm when they
+ * wake before the deadline (#1271). A manual clock gets no timer: its listeners drive the wake-up.
+ */
+function armTimer(
+  clock: RedisClock,
+  deadline: number,
+  fire: () => void,
+  previous?: ReturnType<typeof setTimeout>,
+): ReturnType<typeof setTimeout> | undefined {
+  if (previous !== undefined) clearTimeout(previous)
+  if (clock.manual) return undefined
+  return setTimeout(fire, Math.max(1, Math.ceil(deadline - clock.now())))
 }
 
 const PREAUTH = new Set(["auth", "hello", "quit", "reset"])
@@ -892,7 +908,10 @@ export class Redis {
     return new Promise((resolve) => {
       let timer: ReturnType<typeof setTimeout> | undefined
       const finish = () => {
-        if (this.clock.now() < target) return
+        if (this.clock.now() < target) {
+          timer = armTimer(this.clock, target, finish, timer)
+          return
+        }
         unsub()
         this.pendingLatency.delete(cancel)
         if (timer !== undefined) clearTimeout(timer)
@@ -906,7 +925,7 @@ export class Redis {
       }
       const unsub = this.clock.subscribe(finish)
       this.pendingLatency.add(cancel)
-      if (!this.clock.manual) timer = setTimeout(finish, fault.latencyMs)
+      timer = armTimer(this.clock, target, finish)
       finish()
     })
   }
@@ -4113,15 +4132,18 @@ export class Redis {
       if (spec.deadline !== undefined) {
         const deadline = spec.deadline
         const fire = () => {
-          if (this.clock.now() < deadline) return
+          if (waiter.settled) return
+          if (this.clock.now() < deadline) {
+            // A timer can fire just before a fractional-millisecond deadline (#1271); re-arm it.
+            waiter.timer = armTimer(this.clock, deadline, fire, waiter.timer)
+            return
+          }
           this.enqueue(() =>
             this.finishWaiter(waiter, waiter.destKey !== undefined ? nil() : nilArray()),
           )
         }
         waiter.unsub = this.clock.subscribe(fire)
-        if (!this.clock.manual) {
-          waiter.timer = setTimeout(fire, Math.max(0, deadline - this.clock.now()))
-        }
+        waiter.timer = armTimer(this.clock, deadline, fire)
       }
     })
   }

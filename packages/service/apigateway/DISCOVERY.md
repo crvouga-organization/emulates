@@ -50,7 +50,7 @@ consumer-side workaround.
 
 ## Parity and oracle
 
-- Declared parity surface: **Scaffold only; no vendor operations implemented or verified**.
+- Declared parity surface: **Documented REST API operations and Lambda proxy data plane; no oracle run**.
 - Parity tier: **cold** (the repository controls when live checks run).
 - Oracle: **Live vendor API or sandbox**.
 - Repository command: `bun run parity:service -- apigateway`.

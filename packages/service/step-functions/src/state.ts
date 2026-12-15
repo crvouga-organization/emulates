@@ -5,7 +5,11 @@ export type ExecutionStatus = "RUNNING" | "SUCCEEDED" | "FAILED" | "TIMED_OUT" |
 export type StateMachine = {
   arn: string
   name: string
+  /** Amazon States Language JSON. Interpreted unless `scripted` or `taskToken` is set. */
   definition?: string
+  roleArn?: string
+  type?: "STANDARD" | "EXPRESS"
+  creationDate?: number
   scripted?: {
     status: Exclude<ExecutionStatus, "RUNNING">
     output?: string
@@ -28,7 +32,21 @@ export type Execution = {
   error?: string
   cause?: string
   taskToken?: string
+  /** Wait/Retry/scripted completion instant on the shared clock. */
   dueAt?: number
+  /** Interpreter position for ASL-driven executions. */
+  cursor?: ExecutionCursor
+}
+export type ExecutionCursor = {
+  state: string
+  /** The current state's raw input, as JSON text. */
+  input: string
+  phase: "enter" | "wait" | "retry"
+  enteredAt: number
+  enteredEventId: number
+  /** Attempts used per retrier index. */
+  attempts: number[]
+  retryCount: number
 }
 export type HistoryEvent = {
   id: number

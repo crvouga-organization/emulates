@@ -2,7 +2,7 @@
 
 > **AWS Step Functions emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/step-functions).
 
-Stateful AWS Step Functions emulator for the official SFN SDK v3 client. It models Standard execution identity, input/output strings, deterministic terminal transitions, callback tokens, stop requests, ordered history, pagination, and shared-clock scripts without contacting AWS.
+Stateful AWS Step Functions emulator for the official SFN SDK v3 client. It interprets Amazon States Language (JSONPath) definitions — Task, Pass, Choice, Wait, Succeed and Fail, with Retry and Catch — and dispatches Lambda and SQS Task states to callbacks you inject. It also keeps scripted executions, callback tokens, stop requests, ordered history, pagination and shared-clock timing, all without contacting AWS.
 
 ## Install
 
@@ -52,27 +52,95 @@ console.log(execution.status, execution.output) // SUCCEEDED {"ok":true}
 await server.close()
 ```
 
-Supported operations are StartExecution, DescribeExecution, StopExecution, GetExecutionHistory, SendTaskSuccess, SendTaskFailure, and SendTaskHeartbeat. Running executions are idempotent by state-machine ARN, name, and exact input. Closed-name reuse and conflicting running input return ExecutionAlreadyExists. JSON input/output remain strings at the wire.
+Supported operations are CreateStateMachine, DescribeStateMachine, ListStateMachines, DeleteStateMachine, StartExecution, DescribeExecution, StopExecution, GetExecutionHistory, SendTaskSuccess, SendTaskFailure, and SendTaskHeartbeat. Running executions are idempotent by state-machine ARN, name, and exact input. Closed-name reuse and conflicting running input return ExecutionAlreadyExists. JSON input/output remain strings at the wire.
+
+### Interpreting ASL definitions
+
+A state machine with a `definition` and no `scripted` or `taskToken` is interpreted. Register it with `CreateStateMachine` (needs `name`, `roleArn` and `definition`), `POST /__admin/state-machines` (`definition` may be a JSON string or object), or the `stateMachines` option. Definitions are validated when registered: malformed JSON (`INVALID_JSON_DESCRIPTION`), a missing `StartAt` or `States` (`SCHEMA_VALIDATION_FAILED`), and a `StartAt`, `Next`, `Default` or `Catch[].Next` that names no state (`MISSING_TRANSITION_TARGET`) answer `InvalidDefinition` with an `Invalid State Machine Definition: '…'` message. The admin route answers `400 { error: { type: "InvalidDefinition", message } }`.
+
+Lambda and SQS Task states run through callbacks you inject. Step Functions does not import the other emulators.
+
+```ts
+import { createRuntime } from "emulates/step-functions"
+
+const sfn = createRuntime({
+  // `lambdaInvoker(lambdaRuntime)` from the Lambda emulator has this shape; so can a test double.
+  invokeLambda: async ({ functionName, payload, invocationType }) => ({
+    statusCode: 200,
+    payload: { ok: true, functionName, payload },
+    // functionError: "Unhandled" fails the Task (see below)
+  }),
+  sendSqsMessage: async ({ queueUrl, messageBody }) => ({
+    messageId: "msg-1",
+    md5OfMessageBody: "…",
+  }),
+  // Any other Resource, keyed by its exact ARN. Throw `new TaskFailure(error, cause)` to fail it.
+  taskHandlers: { "arn:aws:states:::dynamodb:putItem": async ({ parameters }) => ({}) },
+})
+```
+
+| Resource | Dispatched to | Task result | History events |
+| --- | --- | --- | --- |
+| `arn:aws:states:::lambda:invoke` | `invokeLambda({ functionName: FunctionName[:Qualifier], payload: Payload ?? {}, invocationType? })` | `{ ExecutedVersion, Payload, SdkHttpMetadata, SdkResponseMetadata, StatusCode }` | `TaskScheduled`/`TaskStarted`/`TaskSucceeded`/`TaskFailed`, resourceType `lambda`, resource `invoke` |
+| `arn:aws:lambda:<region>:<account>:function:<name>[:qualifier]` (what CDK emits for `LambdaInvoke` with `payloadResponseOnly: true`) | `invokeLambda({ functionName: <the ARN>, payload: <effective input> })` | the function's payload itself | `LambdaFunctionScheduled`/`Started`/`Succeeded`/`Failed` |
+| `arn:aws:states:::sqs:sendMessage` | `sendSqsMessage({ queueUrl, messageBody, messageAttributes?, messageGroupId?, messageDeduplicationId?, delaySeconds? })`. A non-string `MessageBody` is sent as JSON text. | `{ MD5OfMessageBody, MessageId, SequenceNumber?, SdkHttpMetadata, SdkResponseMetadata }` | `Task*`, resourceType `sqs`, resource `sendMessage` |
+| any key of `taskHandlers` (checked first) | `handler({ resource, parameters, stateName, executionArn })` | whatever the handler resolves | `Task*`, with resourceType/resource taken from `arn:aws:states:::<type>:<resource>` |
+
+- When a Lambda answers with `functionError`, the Task fails. `Error` is the payload's `errorType`, or `Lambda.Unknown` when it has none, and `Cause` is the payload as JSON text.
+- When `invokeLambda` throws, the Task fails with `Lambda.<error.name>`, or `Lambda.ServiceException` for a plain `Error`. When `sendSqsMessage` throws, it fails with `SQS.<error.name>`, or `SQS.AmazonSQSException`. When a task handler throws, it fails with `error.name`, or `States.TaskFailed` for a plain `Error`. `TaskFailure(error, cause)` sets the error and cause exactly, wherever it is thrown.
+- With no dispatcher for a resource, or with an unsupported resource such as `.sync` or `.waitForTaskToken`, the execution fails with `States.Runtime`. The cause names the missing option: `emulates has no invokeLambda dispatcher for Task resource '…'`. The emulator never makes up a successful result.
+
+Supported language features:
+
+- Input and output processing: `InputPath`, `Parameters` (`"key.$"` data paths, `$$` context-object paths for `Execution`, `State` and `StateMachine`, and intrinsic calls), `ResultSelector`, `ResultPath` (`$` replaces the input, `$.a.b` merges into a copy of it, `null` discards the result) and `OutputPath`. Pass also supports `Result`.
+- Paths: `$`, `.name`, `['name']` and `[index]`.
+- Intrinsic functions: `States.Format`, `StringToJson`, `JsonToString`, `Array`, `ArrayLength`, `ArrayGetItem`, `ArrayContains`, `ArrayRange`, `ArrayUnique`, `ArrayPartition`, `StringSplit`, `MathAdd`, `Base64Encode`, `Base64Decode` and `UUID`. The UUID is deterministic for a seed. Any other intrinsic, such as `States.Hash` or `States.MathRandom`, fails the execution with `States.Runtime` and the cause names it.
+- Choice rules: `String*`, `Numeric*` and `Timestamp*` with `Equals`, `LessThan`, `GreaterThan`, `LessThanEquals` and `GreaterThanEquals`, plus each `…Path` variant. Also `BooleanEquals[Path]`, `StringMatches`, `IsPresent`, `IsNull`, `IsString`, `IsNumeric`, `IsBoolean`, `IsTimestamp`, `And`, `Or`, `Not` and `Default`. When no rule matches and there is no `Default`, the execution fails with `States.NoChoiceMatched`.
+- Wait states: `Seconds`, `SecondsPath`, `Timestamp` and `TimestampPath`. The execution parks until the shared clock reaches the deadline, so `POST /__admin/clock` or `clock.advance()` moves it on with no sleeping.
+- Retry: the first retrier whose `ErrorEquals` matches decides the retry, with `IntervalSeconds` (default 1), `BackoffRate` (default 2), `MaxAttempts` (default 3; 0 means never retry) and `MaxDelaySeconds`. Retries wait on the shared clock. `States.ALL` matches any error, `States.TaskFailed` matches any error except `States.Timeout`, and neither matches `States.Runtime`.
+- Catch: the first matching catcher places `{ Error, Cause }` at its `ResultPath` (default `$`) on the state's raw input, then moves to its `Next`.
+- Fail states: `Error`, `Cause`, `ErrorPath` and `CausePath`.
+- History records the AWS event types: `ExecutionStarted`, `<Type>StateEntered`/`<Type>StateExited`, `Task*` or `LambdaFunction*`, and `ExecutionSucceeded`/`ExecutionFailed`. Each event has a sequential `id` and `previousEventId`, plus `executionStartedEventDetails`, `stateEnteredEventDetails`, `stateExitedEventDetails`, `taskScheduledEventDetails` and the other `*EventDetails` fields shaped like the SDK's `HistoryEvent`. A retried Task logs `TaskScheduled`/`TaskStarted`/`TaskFailed` for each attempt inside a single `TaskStateEntered`/`TaskStateExited`. A caught failure logs `TaskFailed` and then `TaskStateExited`. An uncaught failure goes straight to `ExecutionFailed`, and a Fail state logs `FailStateEntered` and then `ExecutionFailed`.
+- `DescribeExecution` reports `status`, `output`, `error`, `cause` and `stopDate` as the interpreter sets them.
+
+**Best guess, not oracle-verified.** These have not been checked with live parity and come from reading the AWS documentation:
+
+- Timing: `StartExecution` runs the interpreter until the execution finishes or parks on a Wait or Retry, then answers, so a run with no waits is already finished when it returns. AWS answers first and runs asynchronously.
+- Error text: the exact wording of `InvalidDefinition` and `States.Runtime` causes. The `States.Runtime` cause for path failures (`The JSONPath '…' specified for the field '….$' could not be found in the input '…'`). `States.IntrinsicFailure` for bad intrinsic arguments. `States.NoChoiceMatched` with the cause `No Matches! Input: …`.
+- Error names: the mapping of thrown dispatcher errors to `Lambda.*` and `SQS.*`.
+- Result metadata: the `SdkHttpMetadata` headers on `lambda:invoke` and `sqs:sendMessage` results.
+- Missing Lambda payload: `Payload` absent on `lambda:invoke` is sent as `{}`.
+- Lambda payloads are passed through as already-decoded JSON values, with no byte or base64 handling.
+- A caught Task error records `TaskStateExited` before the catcher's `Next`.
 
 ### Admin and deterministic controls
 
-- `GET/POST /__admin/state-machines` lists or registers compact local definitions.
+- `GET/POST /__admin/state-machines` lists or registers state machines (ASL `definition`, `scripted`, or `taskToken`).
 - `GET /__admin/executions` inspects executions with task tokens redacted.
 - `GET /__admin/executions/:arn/task-token` retrieves a local callback token.
 - `POST /__admin/executions/:arn/transition` deterministically moves a running execution to SUCCEEDED, FAILED, TIMED_OUT, or ABORTED.
-- Scripted machines transition when the shared clock reaches `afterMs`; no polling sleep is necessary.
+- Scripted machines transition when the shared clock reaches `afterMs`; no polling sleep is necessary. A machine with `scripted` or `taskToken` keeps that behaviour even if it also has a `definition`, which is then a fixture only.
+- Interpreted Wait states and Retry back-off resume when the shared clock reaches their deadline. The next DescribeExecution, GetExecutionHistory or StopExecution call moves the run forward.
 - Fault presets are `throttled` and `unavailable`.
 
 The shared runtime also supplies reset, timeline, journal, metrics, faults, and namespace isolation through `x-emulates-namespace`, `/__admin/ns/<name>`, or SigV4 access-key mappings.
 
 ### Deliberately not modelled
 
-The full Amazon States Language interpreter, real service integrations, Express Workflows, IAM evaluation, CloudWatch delivery, production retention limits, dashboards, and billing are not modelled. Definitions can be retained as fixtures, while deterministic scripts and callback tasks cover the current consumer contract.
+- `Parallel` and `Map` states, including Distributed Map. The definition is accepted, but reaching one fails the execution with `States.Runtime`: `emulates does not interpret Map states`.
+- The JSONata query language (`QueryLanguage: "JSONata"`) and variables (`Assign`, `Arguments`, `Output`). Executions fail with `States.Runtime`.
+- `.sync` and `.waitForTaskToken` integration patterns, Activities, and any AWS SDK integration not given through `taskHandlers`.
+- `TimeoutSeconds` and `HeartbeatSeconds`, on the state machine or a Task, so no `States.Timeout` and no `States.HeartbeatTimeout`. `JitterStrategy: FULL` is treated as `NONE` to stay deterministic.
+- JSONPath filters, wildcards and recursive descent.
+- Express Workflows. They are accepted and run with Standard semantics.
+- Versions, aliases, redrive, IAM evaluation, CloudWatch delivery, payload size limits (`States.DataLimitExceeded`), production retention limits, dashboards and billing.
 
 ## API
 
 - `StepFunctionsAPI`, `StepFunctionsAPIOptions`, `StateMachineSeed`: handler and fixtures.
-- `Execution`, `ExecutionStatus`, `HistoryEvent`, `StateMachine`: durable workflow state.
+- `InvokeLambda`, `SendSqsMessage`, `TaskHandler`, `TaskHandlerInput`, `TaskDispatchers`, `TaskFailure`: Task dispatch injection.
+- `parseDefinition`, `Definition`, `DefinitionError`, `StatesError`, `SUPPORTED_INTRINSICS`: ASL validation and errors.
+- `Execution`, `ExecutionCursor`, `ExecutionStatus`, `HistoryEvent`, `StateMachine`: durable workflow state.
 - `createRuntime`, `StepFunctionsRuntime`, `StepFunctionsRuntimeOptions`: full emulates runtime.
 - `STEP_FUNCTIONS_NAMESPACE`, `STEP_FUNCTIONS_PRESETS`, `accessKeyCredential`: constants and controls.
 - `document`, `operationIds`, `supportedOperationIds`: generated OpenAPI metadata.

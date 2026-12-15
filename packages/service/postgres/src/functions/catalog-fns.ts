@@ -11,6 +11,7 @@ import {
 import { CLASS_OIDS, constraintEntries, descriptions, triggerEntries } from "../schema/catalog-entries.ts";
 import { currentBackendPid } from "../schema/catalog-system.ts";
 import { requireHypopg } from "../schema/hypothetical.ts";
+import { indexMethod } from "../schema/index-catalog.ts";
 import { findFunctionByOid, formatType } from "../schema/reg-types.ts";
 import { indexBytes, tableBytes } from "../schema/statistics.ts";
 import { viewDefinition } from "../sql/viewdef.ts";
@@ -148,6 +149,29 @@ export function getCatalogFunctions(): Map<string, ScalarFn> {
       return tv("int8", null);
     });
   }
+
+  // gin_clean_pending_list(regclass) → bigint: the pages it frees from the index's pending list. The
+  // engine inserts into a GIN index at once and keeps no pending list, so there is nothing to move: 0,
+  // as PostgreSQL returns for an empty or `fastupdate = off` index. The checks are ginfast.c's (after
+  // index_open's in indexam.c), in its order.
+  m.set("gin_clean_pending_list", (ctx, args) => {
+    if (isNull(args[0])) return tv("int8", null);
+    const oid = castTo(ctx, args[0]!, "regclass", { explicit: true }).v as number;
+    for (const schema of ctx.state.schemas.values()) {
+      for (const index of schema.indexes.values()) {
+        if (index.oid !== oid) continue;
+        if (indexMethod(index) !== "gin")
+          throw pgError("wrong_object_type", `"${index.name}" is not a GIN index`, "42809");
+        return tv("int8", 0n);
+      }
+      const other =
+        [...schema.tables.values()].find((table) => table.oid === oid) ??
+        [...schema.views.values()].find((view) => view.oid === oid) ??
+        [...schema.sequences.values()].find((sequence) => sequence.oid === oid);
+      if (other) throw pgError("wrong_object_type", `"${other.name}" is not an index`, "42809");
+    }
+    throw pgError("internal", `could not open relation with OID ${oid}`, "XX000");
+  });
 
   // --- comments --------------------------------------------------------------------------
   m.set("obj_description", (ctx, args) => {

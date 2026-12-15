@@ -1,40 +1,293 @@
 openapi: 3.1.0
 info:
   title: Amazon API Gateway REST API (emulates subset)
-  version: "1.0.0"
-  description: AWS protocol transport; README lists the implemented AWS operations.
+  version: "2015-07-09"
+  description: >-
+    API Gateway v1 (REST API) management plane as REST JSON, plus a LocalStack-style data plane at
+    /restapis/{restapi_id}/{stage_name}/_user_request_/{proxy} that proxies to Lambda through an injected
+    invokeLambda. README documents the modelled behavior and best guesses.
 servers:
   - url: https://apigateway.us-east-1.amazonaws.com
+components:
+  responses:
+    Ok: { description: Resource, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+    Created: { description: Created resource, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+    Error: { description: 'AWS REST JSON error; x-amzn-errortype names BadRequestException, NotFoundException, ConflictException or UnknownOperationException', content: { application/json: { schema: { type: object, properties: { message: { type: string } }, additionalProperties: true } } } }
+    Gateway: { description: 'Gateway response {"message": …}: 403 Missing Authentication Token / Forbidden, 500/502 Internal server error, 504 Endpoint request timed out', content: { application/json: { schema: { type: object, properties: { message: { type: string } }, additionalProperties: true } } } }
+    Integration: { description: The Lambda proxy result statusCode, headers and body }
 paths:
-  /:
-    post:
-      operationId: AwsRpc
-      x-emulates: { supported: false, reason: Vendor operations are not implemented in this scaffold., parity: { enabled: false, reason: Use the stateful LocalStack scenario runner. } }
-      responses: { "200": { description: AWS protocol response }, "400": { description: AWS protocol error } }
+  /restapis:
     get:
-      operationId: AwsQuery
-      x-emulates: { supported: false, reason: Vendor operations are not implemented in this scaffold., parity: { enabled: false, reason: Use the stateful LocalStack scenario runner. } }
-      responses: { "200": { description: AWS query response } }
-  /{path}:
+      operationId: GetRestApis
+      x-emulates: { supported: true, parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+    post:
+      operationId: CreateRestApi
+      x-emulates: { supported: true, parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      requestBody: { required: false, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+      responses: { "201": { $ref: "#/components/responses/Created" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+  /restapis/{restapi_id}:
     parameters:
-      - { name: path, in: path, required: true, schema: { type: string } }
+      - { name: restapi_id, in: path, required: true, schema: { type: string } }
     get:
-      operationId: AwsRestGet
-      x-emulates: { supported: false, reason: Vendor operations are not implemented in this scaffold., parity: { enabled: false, reason: Use the stateful LocalStack scenario runner. } }
-      responses: { "200": { description: AWS REST response } }
-    put:
-      operationId: AwsRestPut
-      x-emulates: { supported: false, reason: Vendor operations are not implemented in this scaffold., parity: { enabled: false, reason: Use the stateful LocalStack scenario runner. } }
-      responses: { "200": { description: AWS REST response } }
-    post:
-      operationId: AwsRestPost
-      x-emulates: { supported: false, reason: Vendor operations are not implemented in this scaffold., parity: { enabled: false, reason: Use the stateful LocalStack scenario runner. } }
-      responses: { "200": { description: AWS REST response } }
+      operationId: GetRestApi
+      x-emulates: { supported: true, parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
     patch:
-      operationId: AwsRestPatch
-      x-emulates: { supported: false, reason: Vendor operations are not implemented in this scaffold., parity: { enabled: false, reason: Use the stateful LocalStack scenario runner. } }
-      responses: { "200": { description: AWS REST response } }
+      operationId: UpdateRestApi
+      x-emulates: { supported: false, reason: Not modelled by this emulator; the request fails with UnknownOperationException., parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      requestBody: { required: false, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
     delete:
-      operationId: AwsRestDelete
-      x-emulates: { supported: false, reason: Vendor operations are not implemented in this scaffold., parity: { enabled: false, reason: Use the stateful LocalStack scenario runner. } }
-      responses: { "200": { description: AWS REST response } }
+      operationId: DeleteRestApi
+      x-emulates: { supported: false, reason: Not modelled by this emulator; the request fails with UnknownOperationException., parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+  /restapis/{restapi_id}/resources:
+    parameters:
+      - { name: restapi_id, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: GetResources
+      x-emulates: { supported: true, parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+  /restapis/{restapi_id}/resources/{resource_id}:
+    parameters:
+      - { name: restapi_id, in: path, required: true, schema: { type: string } }
+      - { name: resource_id, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: GetResource
+      x-emulates: { supported: true, parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+    post:
+      operationId: CreateResource
+      x-emulates: { supported: true, parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      requestBody: { required: false, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+      responses: { "201": { $ref: "#/components/responses/Created" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+    patch:
+      operationId: UpdateResource
+      x-emulates: { supported: false, reason: Not modelled by this emulator; the request fails with UnknownOperationException., parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      requestBody: { required: false, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+    delete:
+      operationId: DeleteResource
+      x-emulates: { supported: false, reason: Not modelled by this emulator; the request fails with UnknownOperationException., parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+  /restapis/{restapi_id}/resources/{resource_id}/methods/{http_method}:
+    parameters:
+      - { name: restapi_id, in: path, required: true, schema: { type: string } }
+      - { name: resource_id, in: path, required: true, schema: { type: string } }
+      - { name: http_method, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: PutMethod
+      x-emulates: { supported: true, parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      requestBody: { required: false, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+      responses: { "201": { $ref: "#/components/responses/Created" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+    get:
+      operationId: GetMethod
+      x-emulates: { supported: true, parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+    patch:
+      operationId: UpdateMethod
+      x-emulates: { supported: false, reason: Not modelled by this emulator; the request fails with UnknownOperationException., parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      requestBody: { required: false, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+    delete:
+      operationId: DeleteMethod
+      x-emulates: { supported: false, reason: Not modelled by this emulator; the request fails with UnknownOperationException., parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+  /restapis/{restapi_id}/resources/{resource_id}/methods/{http_method}/integration:
+    parameters:
+      - { name: restapi_id, in: path, required: true, schema: { type: string } }
+      - { name: resource_id, in: path, required: true, schema: { type: string } }
+      - { name: http_method, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: PutIntegration
+      x-emulates: { supported: true, parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      requestBody: { required: false, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+      responses: { "201": { $ref: "#/components/responses/Created" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+    get:
+      operationId: GetIntegration
+      x-emulates: { supported: true, parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+    patch:
+      operationId: UpdateIntegration
+      x-emulates: { supported: false, reason: Not modelled by this emulator; the request fails with UnknownOperationException., parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      requestBody: { required: false, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+    delete:
+      operationId: DeleteIntegration
+      x-emulates: { supported: false, reason: Not modelled by this emulator; the request fails with UnknownOperationException., parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+  /restapis/{restapi_id}/deployments:
+    parameters:
+      - { name: restapi_id, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: CreateDeployment
+      x-emulates: { supported: true, parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      requestBody: { required: false, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+      responses: { "201": { $ref: "#/components/responses/Created" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+    get:
+      operationId: GetDeployments
+      x-emulates: { supported: false, reason: Not modelled by this emulator; the request fails with UnknownOperationException., parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+  /restapis/{restapi_id}/deployments/{deployment_id}:
+    parameters:
+      - { name: restapi_id, in: path, required: true, schema: { type: string } }
+      - { name: deployment_id, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: GetDeployment
+      x-emulates: { supported: false, reason: Not modelled by this emulator; the request fails with UnknownOperationException., parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+    patch:
+      operationId: UpdateDeployment
+      x-emulates: { supported: false, reason: Not modelled by this emulator; the request fails with UnknownOperationException., parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      requestBody: { required: false, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+    delete:
+      operationId: DeleteDeployment
+      x-emulates: { supported: false, reason: Not modelled by this emulator; the request fails with UnknownOperationException., parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+  /restapis/{restapi_id}/stages:
+    parameters:
+      - { name: restapi_id, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: CreateStage
+      x-emulates: { supported: true, parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      requestBody: { required: false, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+      responses: { "201": { $ref: "#/components/responses/Created" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+    get:
+      operationId: GetStages
+      x-emulates: { supported: false, reason: Not modelled by this emulator; the request fails with UnknownOperationException., parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+  /restapis/{restapi_id}/stages/{stage_name}:
+    parameters:
+      - { name: restapi_id, in: path, required: true, schema: { type: string } }
+      - { name: stage_name, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: GetStage
+      x-emulates: { supported: true, parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+    patch:
+      operationId: UpdateStage
+      x-emulates: { supported: false, reason: Not modelled by this emulator; the request fails with UnknownOperationException., parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      requestBody: { required: false, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+    delete:
+      operationId: DeleteStage
+      x-emulates: { supported: false, reason: Not modelled by this emulator; the request fails with UnknownOperationException., parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+  /apikeys:
+    post:
+      operationId: CreateApiKey
+      x-emulates: { supported: true, parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      requestBody: { required: false, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+      responses: { "201": { $ref: "#/components/responses/Created" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+    get:
+      operationId: GetApiKeys
+      x-emulates: { supported: true, parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+  /apikeys/{api_Key}:
+    parameters:
+      - { name: api_Key, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: GetApiKey
+      x-emulates: { supported: true, parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+    patch:
+      operationId: UpdateApiKey
+      x-emulates: { supported: false, reason: Not modelled by this emulator; the request fails with UnknownOperationException., parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      requestBody: { required: false, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+    delete:
+      operationId: DeleteApiKey
+      x-emulates: { supported: false, reason: Not modelled by this emulator; the request fails with UnknownOperationException., parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+  /usageplans:
+    post:
+      operationId: CreateUsagePlan
+      x-emulates: { supported: true, parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      requestBody: { required: false, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+      responses: { "201": { $ref: "#/components/responses/Created" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+    get:
+      operationId: GetUsagePlans
+      x-emulates: { supported: false, reason: Not modelled by this emulator; the request fails with UnknownOperationException., parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+  /usageplans/{usageplanId}:
+    parameters:
+      - { name: usageplanId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: GetUsagePlan
+      x-emulates: { supported: false, reason: Not modelled by this emulator; the request fails with UnknownOperationException., parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+    patch:
+      operationId: UpdateUsagePlan
+      x-emulates: { supported: false, reason: Not modelled by this emulator; the request fails with UnknownOperationException., parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      requestBody: { required: false, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+    delete:
+      operationId: DeleteUsagePlan
+      x-emulates: { supported: false, reason: Not modelled by this emulator; the request fails with UnknownOperationException., parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+  /usageplans/{usageplanId}/keys:
+    parameters:
+      - { name: usageplanId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: CreateUsagePlanKey
+      x-emulates: { supported: true, parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      requestBody: { required: false, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
+      responses: { "201": { $ref: "#/components/responses/Created" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+    get:
+      operationId: GetUsagePlanKeys
+      x-emulates: { supported: false, reason: Not modelled by this emulator; the request fails with UnknownOperationException., parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+  /usageplans/{usageplanId}/keys/{keyId}:
+    parameters:
+      - { name: usageplanId, in: path, required: true, schema: { type: string } }
+      - { name: keyId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: GetUsagePlanKey
+      x-emulates: { supported: false, reason: Not modelled by this emulator; the request fails with UnknownOperationException., parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+    delete:
+      operationId: DeleteUsagePlanKey
+      x-emulates: { supported: false, reason: Not modelled by this emulator; the request fails with UnknownOperationException., parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Error" }, "404": { $ref: "#/components/responses/Error" }, "409": { $ref: "#/components/responses/Error" } }
+  /restapis/{restapi_id}/{stage_name}/_user_request_/{proxy}:
+    parameters:
+      - { name: restapi_id, in: path, required: true, schema: { type: string } }
+      - { name: stage_name, in: path, required: true, schema: { type: string } }
+      - { name: proxy, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: InvokeGet
+      summary: Invoke a deployed stage (emulator data-plane URL form)
+      x-emulates: { supported: true, path: { parameter: proxy, allowEmpty: true }, parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      responses: { default: { $ref: "#/components/responses/Integration" }, "403": { $ref: "#/components/responses/Gateway" }, "500": { $ref: "#/components/responses/Gateway" }, "502": { $ref: "#/components/responses/Gateway" }, "504": { $ref: "#/components/responses/Gateway" } }
+    post:
+      operationId: InvokePost
+      summary: Invoke a deployed stage (emulator data-plane URL form)
+      x-emulates: { supported: true, path: { parameter: proxy, allowEmpty: true }, parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      responses: { default: { $ref: "#/components/responses/Integration" }, "403": { $ref: "#/components/responses/Gateway" }, "500": { $ref: "#/components/responses/Gateway" }, "502": { $ref: "#/components/responses/Gateway" }, "504": { $ref: "#/components/responses/Gateway" } }
+    put:
+      operationId: InvokePut
+      summary: Invoke a deployed stage (emulator data-plane URL form)
+      x-emulates: { supported: true, path: { parameter: proxy, allowEmpty: true }, parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      responses: { default: { $ref: "#/components/responses/Integration" }, "403": { $ref: "#/components/responses/Gateway" }, "500": { $ref: "#/components/responses/Gateway" }, "502": { $ref: "#/components/responses/Gateway" }, "504": { $ref: "#/components/responses/Gateway" } }
+    patch:
+      operationId: InvokePatch
+      summary: Invoke a deployed stage (emulator data-plane URL form)
+      x-emulates: { supported: true, path: { parameter: proxy, allowEmpty: true }, parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      responses: { default: { $ref: "#/components/responses/Integration" }, "403": { $ref: "#/components/responses/Gateway" }, "500": { $ref: "#/components/responses/Gateway" }, "502": { $ref: "#/components/responses/Gateway" }, "504": { $ref: "#/components/responses/Gateway" } }
+    delete:
+      operationId: InvokeDelete
+      summary: Invoke a deployed stage (emulator data-plane URL form)
+      x-emulates: { supported: true, path: { parameter: proxy, allowEmpty: true }, parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      responses: { default: { $ref: "#/components/responses/Integration" }, "403": { $ref: "#/components/responses/Gateway" }, "500": { $ref: "#/components/responses/Gateway" }, "502": { $ref: "#/components/responses/Gateway" }, "504": { $ref: "#/components/responses/Gateway" } }
+    head:
+      operationId: InvokeHead
+      summary: Invoke a deployed stage (emulator data-plane URL form)
+      x-emulates: { supported: true, path: { parameter: proxy, allowEmpty: true }, parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      responses: { default: { $ref: "#/components/responses/Integration" }, "403": { $ref: "#/components/responses/Gateway" }, "500": { $ref: "#/components/responses/Gateway" }, "502": { $ref: "#/components/responses/Gateway" }, "504": { $ref: "#/components/responses/Gateway" } }
+    options:
+      operationId: InvokeOptions
+      summary: Invoke a deployed stage (emulator data-plane URL form)
+      x-emulates: { supported: true, path: { parameter: proxy, allowEmpty: true }, parity: { enabled: false, reason: No live AWS or LocalStack API Gateway oracle run is recorded. } }
+      responses: { default: { $ref: "#/components/responses/Integration" }, "403": { $ref: "#/components/responses/Gateway" }, "500": { $ref: "#/components/responses/Gateway" }, "502": { $ref: "#/components/responses/Gateway" }, "504": { $ref: "#/components/responses/Gateway" } }
