@@ -22,5 +22,5 @@ export const renderPage = ({
     title,
     css: EMULATES_CSS + STYLES,
     head: '<script type="module" src="./ui.js"></script>',
-    body: `<div id="app" data-title="${escapeHtml(title)}" data-default-tab="${defaultTab}"><p role="status" style="padding:48px;opacity:.7">Loading notifications…</p></div>`,
+    body: `<div id="app" data-title="${escapeHtml(title)}" data-default-tab="${escapeHtml(defaultTab)}"><p role="status" style="padding:48px;opacity:.7">Loading notifications…</p></div>`,
   })

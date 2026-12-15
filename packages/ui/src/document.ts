@@ -16,7 +16,7 @@ export type DocumentTheme = "system" | "light" | "dark"
 
 /** A prebuilt browser bundle (see packages/ui/scripts/bundle.ts) and how to start it. */
 export type DocumentScript = {
-  /** The bundle's source: the string `scripts/bundle.ts` emits. */
+  /** The trusted bundle's source: the string `scripts/bundle.ts` emits. */
   source: string
   /**
    * The global function the bundle defines that starts the page, called as
@@ -32,11 +32,11 @@ export type DocumentOptions = {
   /** The page's own title; " · Emulates" is appended. */
   title: string
   /**
-   * Markup for the root element: server-rendered HTML, which works without JavaScript (forms
+   * Trusted HTML for the root element: server-rendered HTML, which works without JavaScript (forms
    * post natively). A `script` hydrates it, or renders into an empty root.
    */
   body?: string
-  /** The stylesheet: `EMULATES_CSS` inlined, or `{ href }` to link a served copy. */
+  /** The trusted stylesheet: `EMULATES_CSS` inlined, or `{ href }` to link a served copy. */
   css: string | { href: string }
   /** Extra trusted markup for `<head>` (meta tags, a page-specific `<style>`). */
   head?: string
@@ -87,14 +87,22 @@ export const MARK_FAVICON = `data:image/svg+xml,${encodeURIComponent(
 
 const CALL = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/
 
-/** A complete `<!doctype html>` document for a Emulates page. */
+/** A complete `<!doctype html>` document for an Emulates page. */
 export function renderDocument(options: DocumentOptions): string {
   const rootId = options.rootId ?? "root"
   const nonce = options.nonce ? ` nonce="${escapeHtml(options.nonce)}"` : ""
   const theme = options.theme ?? "system"
+  if (theme !== "system" && theme !== "light" && theme !== "dark")
+    throw new TypeError("renderDocument: invalid theme")
   // `data-theme` pins light or dark for the whole page, overlays included (they render into
   // <body>); without it the tokens follow the system preference.
-  const themeAttr = theme === "system" ? "" : ` data-theme="${theme}" class="${theme}"`
+  const themeAttr =
+    theme === "dark"
+      ? ' data-theme="dark" class="dark"'
+      : theme === "light"
+        ? ' data-theme="light" class="light"'
+        : ""
+  const colorScheme = theme === "dark" ? "dark" : theme === "light" ? "light" : "light dark"
   const css =
     typeof options.css === "string"
       ? `<style${nonce}>${options.css.replace(/<\/style/gi, "<\\/style")}</style>`
@@ -108,5 +116,5 @@ export function renderDocument(options: DocumentOptions): string {
       throw new Error(`renderDocument: script.call must be a global name, got ${call}`)
     script = `<script${nonce}>${scriptSource(source)}\n;${call}(document.getElementById(${scriptJson(rootId)}), ${scriptJson(props)});</script>`
   }
-  return `<!doctype html><html lang="${escapeHtml(options.lang ?? "en")}"${themeAttr}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="${theme === "system" ? "light dark" : theme}"><title>${escapeHtml(options.title)} · ${EMULATES.name}</title><link rel="icon" href="${MARK_FAVICON}">${remember}${css}${options.head ?? ""}</head><body><div id="${escapeHtml(rootId)}" data-emulates-root>${options.body ?? ""}</div>${script}</body></html>`
+  return `<!doctype html><html lang="${escapeHtml(options.lang ?? "en")}"${themeAttr}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="${colorScheme}"><title>${escapeHtml(options.title)} · ${EMULATES.name}</title><link rel="icon" href="${MARK_FAVICON}">${remember}${css}${options.head ?? ""}</head><body><div id="${escapeHtml(rootId)}" data-emulates-root>${options.body ?? ""}</div>${script}</body></html>`
 }

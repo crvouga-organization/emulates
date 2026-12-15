@@ -36,10 +36,12 @@ export function catalog(paths: CatalogPaths): AstroIntegration {
         const data = await get()
         const entries = data.services
           .filter((s) => s.kind === "http" || s.kind === "sql")
-          .map(
-            (s) =>
-              `  ${JSON.stringify(s.name)}: () => import(${JSON.stringify("@crvouga/emulates-service-" + s.name)}),`,
-          )
+          .map(({ name }) => {
+            if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name))
+              throw new Error("Invalid service name in runtime catalog")
+            const workspace = `@crvouga/emulates-service-${name}`
+            return `  ${JSON.stringify(name)}: () => import(${JSON.stringify(workspace)}),`
+          })
         return `export const loaders = {\n${entries.join("\n")}\n}\n`
       }
       if (id === `\0${EXAMPLES_ID}`) {

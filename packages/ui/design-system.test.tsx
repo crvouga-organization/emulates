@@ -37,6 +37,12 @@ describe("renderDocument", () => {
     expect(html).not.toContain("data-theme")
   })
 
+  test("rejects invalid themes from JavaScript callers", () => {
+    expect(() => renderDocument({ title: "x", css: "", theme: 'dark" extra="' as "dark" })).toThrow(
+      "invalid theme",
+    )
+  })
+
   test("pins a theme on <html>", () => {
     const html = renderDocument({ title: "x", css: { href: "/s.css" }, theme: "dark" })
     expect(html).toContain('<html lang="en" data-theme="dark" class="dark">')
