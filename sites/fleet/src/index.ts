@@ -652,6 +652,17 @@ async function created(
  * A fleet's browser origin: pages, redirects and cookies for one emulator, and nothing else.
  * No admin, no namespaces, no other emulators. The fleet must already exist.
  */
+// An origin holds the fleet's hash, not its signed URL, so it cannot start a fleet. A new signed
+// fleet starts on its first call on the API host, which also keeps creation free of writes.
+const inactive = () =>
+  Response.json(
+    {
+      error:
+        "Fleet not found: it expired, or nothing has used it yet. Make one call with its URLs or admin token on fleet.emulates.dev, then retry.",
+    },
+    { status: 404 },
+  )
+
 async function browser(
   request: Request,
   env: Env,
@@ -666,7 +677,7 @@ async function browser(
   if (/^\/[/%_]/.test(url.pathname) || /%(?:2f|5c|25)/i.test(url.pathname)) return fail(404)
   const source = sourceOf(input.get("cf-connecting-ip"))
   if (await limited(env.SOURCE_LIMIT, source)) return slow()
-  if (hasActive(httpMisses, target.object)) return fail(404)
+  if (hasActive(httpMisses, target.object)) return inactive()
   if (!underLimit(httpMissSources, source, 16)) return slow()
   const known = cachedDenial(fleetDenied, target.object)
   if (known) return known
@@ -704,8 +715,10 @@ async function browser(
       Date.now() + 1000 * Number(response.headers.get("retry-after") || Number.NaN),
     )
   if (response.status === 404 && response.headers.get("x-emulates-missing") === "1") {
-    remember(httpMisses, target.object, Date.now() + 60_000)
+    // Short, so an origin answers soon after its fleet's first call on the API host.
+    remember(httpMisses, target.object, Date.now() + 10_000)
     countWithin(httpMissSources, source, 16)
+    return inactive()
   }
   return response
 }

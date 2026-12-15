@@ -60,8 +60,10 @@ origin per provider, returned as `origins` at creation:
 `https://<google|oidc|github>-<s|u><base32 sha256(id)>.emulates.dev`. The label routes to the
 fleet's object, named by the same hash, without carrying the fleet key, so a visitor who sees it
 reaches that one emulator in the `default` namespace and nothing else: no controls, no admin
-tree, no other emulator, no database. The fleet must already exist; an unknown label is a cached
-404 like an unknown key, and only the one canonical spelling of a hash is accepted.
+tree, no other emulator, no database. The fleet must already exist. A signed fleet starts on its
+first call on the API host, and an origin cannot start it, because it lacks the signed key: until
+then it answers 404 with that hint. A miss is remembered for ten seconds, an unknown label
+included, and only the one canonical spelling of a hash is accepted.
 
 Pages keep the emulator's own nonce-based policy plus `frame-ancestors 'none'`, and a note on
 every page says it is a test sign-in. Cookies are host-only and `Secure`. `Location`,

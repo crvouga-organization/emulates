@@ -165,9 +165,9 @@ gets an origin of its own per provider, listed in `origins`:
 
 ```json
 {
-  "google": "https://google-u….emulates.dev",
-  "oidc": "https://oidc-u….emulates.dev",
-  "github": "https://github-u….emulates.dev"
+  "google": "https://google-s….emulates.dev",
+  "oidc": "https://oidc-s….emulates.dev",
+  "github": "https://github-s….emulates.dev"
 }
 ```
 
@@ -175,6 +175,10 @@ An origin names the fleet without being its key: it reaches that one emulator, n
 other services, its controls or its database. Anyone who sees a sign-in page can use that
 provider, so treat it like the rest of the fleet: synthetic accounts only. Every page says it is a
 test sign-in, and none asks for a password.
+
+A new fleet starts on its first call on `fleet.emulates.dev`: any request to one of its `urls`, or
+any call with its admin token, such as registering a client below. Until then its origins answer
+404 and say so. An app that only signs in with GitHub should make one such call at setup.
 
 Register the app's callback once with the admin token. The match is exact, scheme, port and path
 included:
