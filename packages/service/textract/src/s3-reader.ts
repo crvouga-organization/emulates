@@ -1,5 +1,12 @@
 import type { TextractS3Reader } from "./index.js"
 
+/** Drop trailing slashes without a regex, which would be quadratic on long runs of "/". */
+const trimTrailingSlashes = (value: string): string => {
+  let end = value.length
+  while (end > 0 && value.charCodeAt(end - 1) === 47) end--
+  return value.slice(0, end)
+}
+
 export type HttpS3ReaderOptions = {
   /** Sent as `x-emulates-namespace`, to read from one namespace of a shared S3 emulator. */
   namespace?: string
@@ -19,7 +26,7 @@ export const httpS3Reader = (
   endpoint: string,
   options: HttpS3ReaderOptions = {},
 ): TextractS3Reader => {
-  const base = endpoint.replace(/\/+$/, "")
+  const base = trimTrailingSlashes(endpoint)
   const fetcher = options.fetch ?? fetch
   return async ({ bucket, key, version }) => {
     const path = key.split("/").map(encodeURIComponent).join("/")

@@ -1,5 +1,12 @@
 import type { InvokeLambda, SendSqsMessage } from "./interpreter.js"
 
+/** Drop trailing slashes without a regex, which would be quadratic on long runs of "/". */
+const trimTrailingSlashes = (value: string): string => {
+  let end = value.length
+  while (end > 0 && value.charCodeAt(end - 1) === 47) end--
+  return value.slice(0, end)
+}
+
 /** Options for the HTTP dispatchers that reach a sibling emulator (or AWS-compatible endpoint). */
 export type HttpDispatchOptions = {
   /** Sent as `x-emulates-namespace`; omitted, the sibling answers from its default namespace. */
@@ -8,7 +15,7 @@ export type HttpDispatchOptions = {
   fetch?: typeof fetch
 }
 
-const base = (endpoint: string) => endpoint.replace(/\/+$/, "")
+const base = (endpoint: string) => trimTrailingSlashes(endpoint)
 
 const parse = (text: string): unknown => {
   if (!text.length) return undefined
