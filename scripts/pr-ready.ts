@@ -30,6 +30,8 @@ const TRUNK_BRANCH = "main"
 const RULESET_NAME = "Protect main"
 const LEGACY_RULESET_NAMES = ["Require CI on main"]
 const ACTIONS_INTEGRATION_ID = 15368
+/** The GitHub Advanced Security app, which posts the CodeQL code-scanning verdict. */
+const ADVANCED_SECURITY_INTEGRATION_ID = 57789
 /** Release is not here: it runs on main after merge, never as a PR check. */
 const REQUIRED_CHECKS: RequiredStatusCheck[] = [
   { context: "Commitlint", integration_id: ACTIONS_INTEGRATION_ID },
@@ -41,6 +43,8 @@ const REQUIRED_CHECKS: RequiredStatusCheck[] = [
   { context: "Analyze (javascript-typescript)", integration_id: ACTIONS_INTEGRATION_ID },
   { context: "Analyze (python)", integration_id: ACTIONS_INTEGRATION_ID },
   { context: "Analyze (rust)", integration_id: ACTIONS_INTEGRATION_ID },
+  // The code-scanning verdict on those analyses: fails when the PR adds an alert.
+  { context: "CodeQL", integration_id: ADVANCED_SECURITY_INTEGRATION_ID },
 ]
 const REQUIRED_CHECK_CONTEXTS = REQUIRED_CHECKS.map((check) => check.context)
 /** pr.yml's workflow name: its jobs gate through the required Check job, which needs them all. */

@@ -1,5 +1,12 @@
 import type { InvokeLambda } from "./model.js"
 
+/** Drop trailing slashes without a regex, which would be quadratic on long runs of "/". */
+const trimTrailingSlashes = (value: string): string => {
+  let end = value.length
+  while (end > 0 && value.charCodeAt(end - 1) === 47) end--
+  return value.slice(0, end)
+}
+
 export type HttpLambdaInvokerOptions = {
   /** Sent as `x-emulates-namespace`. Default: none, so the Lambda emulator's default namespace. */
   namespace?: string
@@ -25,7 +32,7 @@ export const httpLambdaInvoker = (
   endpoint: string,
   options: HttpLambdaInvokerOptions = {},
 ): InvokeLambda => {
-  const base = endpoint.replace(/\/+$/, "")
+  const base = trimTrailingSlashes(endpoint)
   const send = options.fetch ?? fetch
   return async ({ functionName, payload, invocationType }) => {
     const response = await send(

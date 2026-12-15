@@ -185,6 +185,7 @@ pull-request check has passed:
 | Check | Biome format and lint over the whole repository |
 | SQL verification | Transaction history consistency, affected PostgreSQL multi-session oracle tests, and affected SQLite typed-cell corpus comparisons |
 | Analyze (actions, javascript-typescript, python, rust) | CodeQL code scanning, one job per language, from CodeQL default setup in the repository settings |
+| CodeQL | The code-scanning verdict: fails when the pull request adds a CodeQL alert |
 
 There is no
 required review, no required approval, and an unresolved review thread does not block the merge.

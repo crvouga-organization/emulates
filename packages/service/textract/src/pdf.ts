@@ -30,6 +30,45 @@ export type PdfPage = {
 }
 export type PdfDocument = { pages: PdfPage[] }
 
+const isDigit = (code: number) => code >= 48 && code <= 57
+const isSpace = (code: number) =>
+  code === 32 || code === 9 || code === 10 || code === 12 || code === 13 || code === 11
+const isWordChar = (code: number) =>
+  isDigit(code) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code === 95
+
+/**
+ * Every `<number> <generation> obj` header, in order: what `/(\d+)\s+(\d+)\s+obj\b/g` finds,
+ * scanned from each `obj` backwards so it stays linear on long digit or whitespace runs. Setting
+ * `cursor.from` resumes the scan there, like moving a global regex's `lastIndex`.
+ */
+function* objectHeaders(
+  text: string,
+  cursor: { from: number },
+): Generator<{ number: number; end: number }> {
+  let consumed = 0
+  for (
+    let at = text.indexOf("obj");
+    at !== -1;
+    at = text.indexOf("obj", Math.max(at + 1, cursor.from + 3))
+  ) {
+    consumed = Math.max(consumed, cursor.from)
+    const end = at + 3
+    if (end < text.length && isWordChar(text.charCodeAt(end))) continue
+    let i = at
+    const skip = (test: (code: number) => boolean) => {
+      const from = i
+      while (i > consumed && test(text.charCodeAt(i - 1))) i--
+      return from - i
+    }
+    if (!skip(isSpace) || !skip(isDigit) || !skip(isSpace)) continue
+    const numberEnd = i
+    if (!skip(isDigit)) continue
+    consumed = end
+    cursor.from = end
+    yield { number: Number(text.slice(i, numberEnd)), end }
+  }
+}
+
 class Name {
   constructor(readonly name: string) {}
 }
@@ -116,7 +155,7 @@ class Lexer {
     }
     const word = latin1(b, this.pos, end)
     this.pos = end
-    if (/^[+-]?(\d+\.?\d*|\.\d+)$/.test(word)) return Number(word)
+    if (/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(word)) return Number(word)
     if (word === "true") return true
     if (word === "false") return false
     if (word === "null") return null
@@ -335,10 +374,10 @@ class PdfFile {
   }
   async load() {
     const text = latin1(this.bytes)
-    const pattern = /(\d+)\s+(\d+)\s+obj\b/g
     const objStreams: Stream[] = []
-    for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
-      const lexer = new Lexer(this.bytes, match.index + match[0].length)
+    const cursor = { from: 0 }
+    for (const match of objectHeaders(text, cursor)) {
+      const lexer = new Lexer(this.bytes, match.end)
       const value = lexer.value()
       if (
         value === undefined ||
@@ -367,11 +406,11 @@ class PdfFile {
           if (this.bytes[end - 1] === 13) end--
         }
         stored = new Stream(value, this.bytes.subarray(start, end))
-        pattern.lastIndex = end
+        cursor.from = end
         if (nameOf(value.Type) === "ObjStm") objStreams.push(stored)
         if (nameOf(value.Type) === "XRef" && value.Root) this.rootRef = value.Root
       } else lexer.pos = save
-      this.objects.set(Number(match[1]), stored)
+      this.objects.set(match.number, stored)
     }
     for (const stream of objStreams) await this.expand(stream)
     for (let at = text.indexOf("trailer"); at >= 0; at = text.indexOf("trailer", at + 7)) {
