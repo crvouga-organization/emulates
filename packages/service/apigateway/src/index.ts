@@ -26,6 +26,7 @@ import type {
 import { proxyEvent, proxyResponse } from "./proxy.js"
 import { GREEDY_PART, matchRoute, PATH_PART, VARIABLE_PART } from "./routing.js"
 
+export { type HttpLambdaInvokerOptions, httpLambdaInvoker } from "./lambda-http.js"
 export type {
   ApiKey,
   Deployment,

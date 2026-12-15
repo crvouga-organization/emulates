@@ -3,6 +3,7 @@ import { strict as assert } from "node:assert"
 
 const probes: Record<string, [string, string, string, Record<string, unknown>]> = {
   acm: ["acm", "ACMClient", "ListCertificatesCommand", {}],
+  apigateway: ["api-gateway", "APIGatewayClient", "GetRestApisCommand", {}],
   cloudwatch: ["cloudwatch", "CloudWatchClient", "ListMetricsCommand", {}],
   "cloudwatch-logs": ["cloudwatch-logs", "CloudWatchLogsClient", "DescribeLogGroupsCommand", {}],
   eventbridge: ["eventbridge", "EventBridgeClient", "ListEventBusesCommand", {}],
@@ -10,6 +11,7 @@ const probes: Record<string, [string, string, string, Record<string, unknown>]> 
   iam: ["iam", "IAMClient", "ListUsersCommand", {}],
   kinesis: ["kinesis", "KinesisClient", "ListStreamsCommand", {}],
   kms: ["kms", "KMSClient", "ListKeysCommand", {}],
+  lambda: ["lambda", "LambdaClient", "ListFunctionsCommand", {}],
   "resource-groups": ["resource-groups", "ResourceGroupsClient", "ListGroupsCommand", {}],
   "resource-groups-tagging-api": [
     "resource-groups-tagging-api",

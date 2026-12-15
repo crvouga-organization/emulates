@@ -103,6 +103,45 @@ function's result already parsed from JSON (raw bytes are parsed here too). With
 a request that reaches an integration answers `500 {"message":"Internal server error"}` with an
 `x-emulates-reason` header naming the option; it never fabricates a success.
 
+#### Over HTTP: `emulates serve` and fleets
+
+A served emulator cannot receive a function, so point it at a Lambda emulator's URL instead:
+`--lambda-endpoint <url>` on `serve` (or the `EMULATES_LAMBDA_ENDPOINT` environment variable; the
+flag wins). Each `AWS_PROXY` integration then calls the Lambda `Invoke` API at that endpoint, with
+the integration's function ARN as the name, so the function must exist there.
+
+```sh
+npx emulates-lambda serve --port 8928 &
+npx emulates-apigateway serve --lambda-endpoint http://127.0.0.1:8928
+```
+
+In a fleet config the flag goes in the entry's `options`:
+
+```json
+{
+  "services": {
+    "lambda": { "port": 8928 },
+    "apigateway": { "port": 8927, "options": { "lambda-endpoint": "http://127.0.0.1:8928" } }
+  }
+}
+```
+
+In code, `httpLambdaInvoker(endpoint, { namespace?, fetch? })` builds the same callback:
+`POST {endpoint}/2015-03-31/functions/{functionName}/invocations` with the event as JSON and
+`X-Amz-Invocation-Type`. The payload comes back parsed (`undefined` when empty) and
+`X-Amz-Function-Error` as `functionError` (a 502 here). A refused invocation, such as an unknown
+function, rejects with an `Error` whose `name` is the AWS error code (a 500 here). Invocations go to
+the Lambda emulator's default namespace unless `namespace` is passed (sent as
+`x-emulates-namespace`); the served flag does not pass one.
+
+```ts
+import { createRuntime, httpLambdaInvoker } from "emulates/apigateway"
+
+const runtime = createRuntime({
+  invokeLambda: httpLambdaInvoker("http://127.0.0.1:8928", { namespace: "worker-1" }),
+})
+```
+
 ## What is modelled
 
 Management plane (REST JSON, `apigateway.<region>.amazonaws.com`). Errors carry
@@ -204,6 +243,7 @@ bun add emulates
 - `ApigatewayAPI(options?)`: low-level AWS transport instance with `fetch`, `reset`, `operate(operation, input)` and `registerApi(spec)`.
 - `InvokeLambda`, `RestApiSpec`, `RegisteredApi` and the stored record types.
 - `matchRoute(resources, method, path)`: the data-plane route matcher.
+- `httpLambdaInvoker(endpoint, options?)`: an `invokeLambda` that calls the Lambda `Invoke` API over HTTP (`options.namespace`, `options.fetch`); what `serve --lambda-endpoint` / `EMULATES_LAMBDA_ENDPOINT` uses.
 - `INTEGRATION_TIMEOUT_MS` (29000): the default integration timeout before a 504; `TIMEOUT_POLL_MS` (10): how often a pending integration re-checks the shared clock; `USER_REQUEST` (`"_user_request_"`): the data-plane path segment.
 
 - `createRuntime(options?)`: in-process Fetch API and shared state controls.

@@ -90,6 +90,35 @@ const sfn = createRuntime({
 - When `invokeLambda` throws, the Task fails with `Lambda.<error.name>`, or `Lambda.ServiceException` for a plain `Error`. When `sendSqsMessage` throws, it fails with `SQS.<error.name>`, or `SQS.AmazonSQSException`. When a task handler throws, it fails with `error.name`, or `States.TaskFailed` for a plain `Error`. `TaskFailure(error, cause)` sets the error and cause exactly, wherever it is thrown.
 - With no dispatcher for a resource, or with an unsupported resource such as `.sync` or `.waitForTaskToken`, the execution fails with `States.Runtime`. The cause names the missing option: `emulates has no invokeLambda dispatcher for Task resource '…'`. The emulator never makes up a successful result.
 
+#### Dispatching to sibling emulators over HTTP
+
+Under `emulates serve` or a fleet, no callback can be passed in. Instead, point the served emulator at the Lambda and SQS emulators (or any Lambda- or SQS-compatible endpoint):
+
+| Flag | Env (used when the flag is absent) | Effect |
+| --- | --- | --- |
+| `--lambda-endpoint <url>` | `EMULATES_LAMBDA_ENDPOINT` | Lambda Task states call `POST <url>/2015-03-31/functions/<FunctionName>/invocations` |
+| `--sqs-endpoint <url>` | `EMULATES_SQS_ENDPOINT` | `sqs:sendMessage` Task states call `SendMessage` over AWS JSON 1.0 at `POST <url>/` |
+
+```sh
+emulates-step-functions serve --lambda-endpoint http://127.0.0.1:8928 --sqs-endpoint http://127.0.0.1:8813
+```
+
+In process, the same dispatchers are exported:
+
+```ts
+import { createRuntime, httpLambdaInvoker, httpSqsSender } from "emulates/step-functions"
+
+const sfn = createRuntime({
+  invokeLambda: httpLambdaInvoker("http://127.0.0.1:8928", { namespace: "tenant-a" }),
+  sendSqsMessage: httpSqsSender("http://127.0.0.1:8813"),
+})
+```
+
+- `httpLambdaInvoker(endpoint, { namespace?, fetch? })` sends `X-Amz-Invocation-Type` (default `RequestResponse`) and the payload as JSON. It resolves `{ statusCode, payload, functionError? }`, where `payload` is the parsed JSON body (`undefined` when empty) and `functionError` is the `X-Amz-Function-Error` header.
+- `httpSqsSender(endpoint, { namespace?, fetch? })` sends `{ QueueUrl, MessageBody, MessageAttributes?, MessageGroupId?, MessageDeduplicationId?, DelaySeconds? }` with `x-amz-target: AmazonSQS.SendMessage`. The queue is the one the Task's `QueueUrl` names. It resolves `{ messageId, md5OfMessageBody, sequenceNumber? }`.
+- A non-2xx answer rejects with an `Error` whose `name` is the AWS error code, taken from the `x-amzn-errortype` header, then the body's `__type`, then its `Type`. A `prefix#Code` or `Code:detail` value is cut down to `Code`. So an unknown function fails the Task with `Lambda.ResourceNotFoundException`, and a missing queue on the SQS emulator fails it with `SQS.AWS.SimpleQueueService.NonExistentQueue`.
+- Namespaces: the sibling answers from its default namespace. Pass `namespace` to the helper to send `x-emulates-namespace`. The served flags always use the default namespace.
+
 Supported language features:
 
 - Input and output processing: `InputPath`, `Parameters` (`"key.$"` data paths, `$$` context-object paths for `Execution`, `State` and `StateMachine`, and intrinsic calls), `ResultSelector`, `ResultPath` (`$` replaces the input, `$.a.b` merges into a copy of it, `null` discards the result) and `OutputPath`. Pass also supports `Result`.
@@ -139,11 +168,12 @@ The shared runtime also supplies reset, timeline, journal, metrics, faults, and 
 
 - `StepFunctionsAPI`, `StepFunctionsAPIOptions`, `StateMachineSeed`: handler and fixtures.
 - `InvokeLambda`, `SendSqsMessage`, `TaskHandler`, `TaskHandlerInput`, `TaskDispatchers`, `TaskFailure`: Task dispatch injection.
+- `httpLambdaInvoker`, `httpSqsSender`, `HttpDispatchOptions`: Task dispatchers that call a Lambda or SQS endpoint over HTTP.
 - `parseDefinition`, `Definition`, `DefinitionError`, `StatesError`, `SUPPORTED_INTRINSICS`: ASL validation and errors.
 - `Execution`, `ExecutionCursor`, `ExecutionStatus`, `HistoryEvent`, `StateMachine`: durable workflow state.
 - `createRuntime`, `StepFunctionsRuntime`, `StepFunctionsRuntimeOptions`: full emulates runtime.
 - `STEP_FUNCTIONS_NAMESPACE`, `STEP_FUNCTIONS_PRESETS`, `accessKeyCredential`: constants and controls.
 - `document`, `operationIds`, `supportedOperationIds`: generated OpenAPI metadata.
-- `createServer`, `StepFunctionsServerOptions`, `DEFAULT_PORT`, `serveTarget` from `./server`: Node HTTP adapter and CLI integration.
+- `createServer`, `StepFunctionsServerOptions`, `DEFAULT_PORT`, `serveTarget`, `dispatchEndpoints` from `./server`: Node HTTP adapter and CLI integration.
 
 Official oracle: [AWS Step Functions API Reference](https://docs.aws.amazon.com/step-functions/latest/apireference/Welcome.html).
