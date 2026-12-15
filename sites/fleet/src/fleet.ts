@@ -1,8 +1,22 @@
 import type { DurableObjectState, WebSocket as Socket } from "@cloudflare/workers-types"
 import { createDurableFleet } from "@crvouga/mockingbird-fleet/cloudflare"
-import { Archive, type ArchiveEnv, COLD_AFTER } from "./archive.js"
+import {
+  Archive,
+  type ArchiveEnv,
+  archiveRetryAt,
+  COLD_AFTER,
+  type DeepArchive,
+} from "./archive.js"
 import { readBounded } from "./body.js"
-import { ALLOCATION_ROWS, LEASE_RETRY, lease, rowsFor, Writes } from "./meter.js"
+import {
+  ALLOCATION_ROWS,
+  chargeShard,
+  LEASE_RETRY,
+  lease,
+  rowsFor,
+  Writes,
+  wantLease,
+} from "./meter.js"
 import { services } from "./services.js"
 import {
   bytes,
@@ -15,7 +29,7 @@ import {
   readState,
 } from "./state.js"
 import { TcpSessions, tcpServices } from "./tcp.js"
-import { admitTcp, type Objects } from "./tcp-budget.js"
+import { admitTcp, type Objects, shardFor } from "./tcp-budget.js"
 
 export { services }
 
@@ -24,7 +38,11 @@ const MAX_RESPONSE = 1_048_576
 const MAX_WARM = 4
 const problem = (status: number, error: string) => Response.json({ error }, { status })
 const ok = () => Response.json({ ok: true })
-const missing = () => problem(404, "Fleet expired or not found")
+const missing = () =>
+  new Response(JSON.stringify({ error: "Fleet expired or not found" }), {
+    status: 404,
+    headers: { "content-type": "application/json", "x-mockingbird-missing": "1" },
+  })
 const shardPattern = /^tcp-[a-f0-9]$/
 const sourcePattern = /^[a-f0-9]{16}$/
 const retryAt = (ms: number, response: Response) => {
@@ -36,6 +54,24 @@ function offline(): never {
 }
 const digest = async (token: string) =>
   new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)))
+const exactBuffer = (data: Uint8Array): ArrayBuffer =>
+  data.buffer instanceof ArrayBuffer &&
+  data.byteOffset === 0 &&
+  data.byteLength === data.buffer.byteLength
+    ? data.buffer
+    : data.slice().buffer
+function equalBytes(a: Uint8Array, b: Uint8Array) {
+  if (a.length !== b.length) return false
+  let diff = 0
+  for (let i = 0; i < a.length; i++) diff |= (a[i] ?? 0) ^ (b[i] ?? 0)
+  return diff === 0
+}
+function equalText(a: string, b: string) {
+  if (a.length !== b.length) return false
+  let diff = 0
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
+  return diff === 0
+}
 
 // Consume the emulator stream before committing its changes. A slow reader outside the
 // object must never hold admission, a timer, or an in-progress snapshot open.
@@ -71,20 +107,38 @@ function open(
     failed: snapshot.failed,
     dispose: () => host.fleet.dispose({ save: false }),
     async run(request: Request) {
-      const instance = await host.fleet.run(name, (runtime) => runtime)
-      const sqlite = instance.sqlite as { totalChanges?: number }
-      const before = sqlite.totalChanges
+      const instance = (await host.fleet.run(name, (runtime) => runtime)) as {
+        sqlite?: { totalChanges?: number }
+        journal: { clear(): void }
+        instance?: (namespace?: string) => unknown
+      }
+      instance.instance?.("default")
+      const before = instance.sqlite?.totalChanges
       const response = await buffered(await host.fetch(request))
       // The public host never serves request logs.
       instance.journal.clear()
       if (!response || response.status >= 500) return { response, change: undefined }
       // GET may still mutate records (e.g. Stripe's billing clock). Skip capture only on
       // reads where the engine positively reports no change, including after hydration.
-      if (request.method !== "GET" || before === undefined || before !== sqlite.totalChanges)
+      if (
+        request.method !== "GET" ||
+        before === undefined ||
+        before !== instance.sqlite?.totalChanges
+      )
         await host.fleet.flush()
       return { response, change: snapshot.take() }
     },
   }
+}
+
+type MemCounts = {
+  day: number
+  daily: number
+  minute: number
+  calls: number
+  usedAt: number
+  unflushed: number
+  savedAt: number
 }
 
 export class Fleet {
@@ -94,16 +148,46 @@ export class Fleet {
   private readonly budget: Objects
   private readonly writes: Writes
   private leaseRefused = 0
+  private memCounts: MemCounts | undefined
+
   constructor(
     private readonly ctx: DurableObjectState,
     env: { BUDGET: Objects } & ArchiveEnv,
   ) {
     this.budget = env.BUDGET
     this.writes = new Writes(env.BUDGET)
-    this.archive = new Archive(ctx.storage, env, `fleet/v1/${ctx.id.toString()}`)
-    this.tcp = new TcpSessions(ctx, env.BUDGET, this.archive, (total, rows) =>
-      this.chargeCommit(total, rows),
+    this.archive = new Archive(ctx.storage, env, ctx.id.toString())
+    this.tcp = new TcpSessions(
+      ctx,
+      env.BUDGET,
+      this.archive,
+      (total, rows) => this.chargeCommit(total, rows),
+      () => this.onPostgresWrite(),
     )
+  }
+
+  private isPermanent(usage: FleetState) {
+    return this.archive.isPermanent(usage)
+  }
+
+  private syncCounts(usage: FleetState, rowUsedAt: number | undefined, now: number) {
+    const day = Math.floor(now / DAY)
+    const minute = Math.floor(now / 60_000)
+    if (day !== usage.day) Object.assign(usage, { day, daily: 0 })
+    if (minute !== usage.minute) Object.assign(usage, { minute, calls: 0 })
+    if (rowUsedAt === undefined) return now
+    if (this.memCounts && rowUsedAt >= this.memCounts.savedAt) {
+      if (this.memCounts.day === day) usage.daily = Math.max(usage.daily, this.memCounts.daily)
+      if (this.memCounts.minute === minute)
+        usage.calls = Math.max(usage.calls, this.memCounts.calls)
+      return Math.max(rowUsedAt, this.memCounts.usedAt)
+    }
+    this.memCounts = undefined
+    return rowUsedAt
+  }
+
+  private onPostgresWrite() {
+    this.memCounts = undefined
   }
 
   // Every write is paid for before it happens: rows from the shard's daily pool and
@@ -114,33 +198,80 @@ export class Fleet {
     source: string | undefined,
     total: number,
     rows: number,
+    activate = false,
   ) {
     if (!shard || !shardPattern.test(shard)) return problem(503, "Hosting budget unavailable")
-    const leased = await lease(
-      this.budget,
-      shard,
-      source,
-      usage.lease,
-      total,
-      Date.now() + (usage.retentionDays ?? 7) * DAY + 900_000,
-      Date.now() < this.leaseRefused,
+    const expires = Date.now() + (usage.retentionDays || 7) * DAY + 900_000
+    const leasePlan = wantLease(usage.lease, total, expires)
+    if (
+      leasePlan &&
+      Date.now() < this.leaseRefused &&
+      leasePlan.want.bytes > (leasePlan.current?.bytes ?? 0)
     )
-    if (leased === "limit") this.leaseRefused = Date.now() + LEASE_RETRY
-    if (leased === "limit")
       return retryAt(
         Date.now() + 3_600_000,
         problem(507, "Hosted storage is full. Reset a namespace or retry later."),
       )
-    if (leased === "unavailable") return problem(503, "Hosting budget unavailable")
-    if (leased) usage.lease = leased
-    const taken = await this.writes.take(rows, shard, source)
-    if (taken === "limit")
+    const rowPlan =
+      rows > 0
+        ? this.writes.prepare(rows, source)
+        : ({ status: "ok", day: Math.floor(Date.now() / DAY) } as const)
+    if (rowPlan.status === "limit")
       return retryAt(
         (Math.floor(Date.now() / DAY) + 1) * DAY,
         problem(429, "Daily hosted write capacity reached"),
       )
-    if (taken === "unavailable") return problem(503, "Hosting budget unavailable")
-    return undefined
+    if (!activate && !leasePlan) {
+      if (rowPlan.status === "ok") {
+        if (rows > 0) this.writes.consume(rows, rowPlan.day)
+        return undefined
+      }
+      const taken = await this.writes.take(rows, shard, source)
+      if (taken === "limit")
+        return retryAt(
+          (Math.floor(Date.now() / DAY) + 1) * DAY,
+          problem(429, "Daily hosted write capacity reached"),
+        )
+      if (taken === "unavailable") return problem(503, "Hosting budget unavailable")
+      return undefined
+    }
+    const result = await chargeShard(this.budget, shard, source, {
+      ...(activate ? { activate: true } : {}),
+      ...(leasePlan ? { lease: leasePlan } : {}),
+      ...(rowPlan.status === "need" ? { rows: rowPlan.want } : {}),
+    })
+    if (result.ok) {
+      if (result.lease) usage.lease = result.lease
+      if (rowPlan.status === "need") this.writes.credit(rowPlan.want, rows, rowPlan.day)
+      else if (rows > 0) this.writes.consume(rows, rowPlan.day)
+      return undefined
+    }
+    if (result.reason === "activate")
+      return problem(429, "Daily extended fleet activation limit reached")
+    if (result.reason === "r2-storage")
+      return retryAt(
+        Date.now() + 3_600_000,
+        problem(
+          507,
+          "Permanent archive capacity reached. Pass ?ephemeral=1 for a 7-day fleet, or retry later.",
+        ),
+      )
+    if (result.reason === "storage") {
+      if (leasePlan && leasePlan.want.bytes > (leasePlan.current?.bytes ?? 0))
+        this.leaseRefused = Date.now() + LEASE_RETRY
+      return retryAt(
+        Date.now() + 3_600_000,
+        problem(507, "Hosted storage is full. Reset a namespace or retry later."),
+      )
+    }
+    if (result.reason === "rows") {
+      if (rowPlan.status === "need") this.writes.refuse(source, !!result.shareLimited, rowPlan.day)
+      return retryAt(
+        (Math.floor(Date.now() / DAY) + 1) * DAY,
+        problem(429, "Daily hosted write capacity reached"),
+      )
+    }
+    return problem(503, "Hosting budget unavailable")
   }
 
   // Leases are bookkeeping: keep them current on use, never refuse a read over them.
@@ -152,7 +283,7 @@ export class Fleet {
       source,
       usage.lease,
       bytes(usage),
-      Date.now() + (usage.retentionDays ?? 7) * DAY + 900_000,
+      Date.now() + (usage.retentionDays || 7) * DAY + 900_000,
     )
     if (typeof leased !== "object") return false
     usage.lease = leased
@@ -161,10 +292,14 @@ export class Fleet {
 
   private async chargeCommit(total: number, rows: number) {
     const row = this.read()
-    if (!row) throw Error("Fleet reset")
-    const usage = readState(row.usage)
-    const before = JSON.stringify(usage.lease)
-    const refused = await this.cost(usage, this.tcp.shard, this.tcp.source, total, rows)
+    const deep = row ? undefined : this.archive.deepState()
+    const usage = row ? readState(row.usage) : deep?.usage
+    if (!usage) throw Error("Fleet reset")
+    const beforeLease = JSON.stringify(usage.lease)
+    const beforeShard = usage.shard
+    const shard = this.tcp.shard ?? usage.shard ?? shardFor(this.ctx.id.toString())
+    usage.shard ??= shard
+    const refused = await this.cost(usage, shard, this.tcp.source, total, rows)
     if (refused)
       throw Object.assign(
         Error(refused.status === 503 ? "hosting budget unavailable" : "hosting limit reached"),
@@ -172,7 +307,7 @@ export class Fleet {
           code: refused.status === 503 ? "EIO" : "ENOSPC",
         },
       )
-    if (JSON.stringify(usage.lease) !== before)
+    if (row && (JSON.stringify(usage.lease) !== beforeLease || usage.shard !== beforeShard))
       this.ctx.storage.sql.exec("UPDATE fleet SET usage=?", JSON.stringify(usage))
   }
 
@@ -208,7 +343,9 @@ export class Fleet {
     this.ctx.waitUntil(entry.dispose().catch(() => {}))
   }
 
-  private async clear(until = 0) {
+  private async clear(until = 0, meta?: FleetState, remote?: { bytes: number; shard?: string }) {
+    this.memCounts = undefined
+    this.archive.clearDeep()
     this.tcp.close()
     for (const entry of this.warm.values()) this.retire(entry)
     this.warm.clear()
@@ -216,29 +353,44 @@ export class Fleet {
     const row = this.read()
     // Unknown metadata must not block owner deletion. Retire locally before
     // removing a cold copy, so a failed remote delete can only be retried.
-    const pending = !!row && /"(cold|backing)"\s*:/.test(row.usage)
+    const pending = Boolean(remote) || (!!row && /"(cold|backing)"\s*:/.test(row.usage))
+    const r2Bytes = remote?.bytes ?? meta?.r2Bytes ?? 0
+    const shard = remote?.shard ?? meta?.shard ?? shardFor(this.ctx.id.toString())
     if (until > Date.now() || pending) {
       await storage.setAlarm(pending ? Date.now() + 3600000 : until)
       storage.transactionSync(() => {
         storage.sql.exec("DROP TABLE IF EXISTS mockingbird_fleet")
         storage.sql.exec("DROP TABLE IF EXISTS fleet")
-        storage.sql.exec("CREATE TABLE retired(until INTEGER, pending INTEGER)")
-        storage.sql.exec("INSERT INTO retired VALUES(?,?)", until, Number(pending))
+        storage.sql.exec("DROP TABLE IF EXISTS retired")
+        storage.sql.exec(
+          "CREATE TABLE retired(until INTEGER, pending INTEGER, bytes INTEGER, shard TEXT)",
+        )
+        storage.sql.exec(
+          "INSERT INTO retired VALUES(?,?,?,?)",
+          until,
+          Number(pending),
+          r2Bytes,
+          shard,
+        )
       })
       if (pending) {
         await storage.sync()
-        await this.finishDeletion({ until, pending: 1 })
+        await this.finishDeletion({ until, pending: 1 }, r2Bytes, shard)
       }
     } else {
       await storage.deleteAll()
       await storage.deleteAlarm()
     }
   }
-  private async finishDeletion(row: { until: number; pending: number }) {
+  private async finishDeletion(
+    row: { until: number; pending: number },
+    r2Bytes = 0,
+    shard?: string,
+  ) {
     const storage = this.ctx.storage
     if (row.pending) {
       await storage.setAlarm(Date.now() + 3600000)
-      await this.archive.erase()
+      await this.archive.erase(r2Bytes, shard)
       storage.sql.exec("UPDATE retired SET pending=0")
     }
     if (row.until > Date.now()) await storage.setAlarm(row.until)
@@ -246,43 +398,103 @@ export class Fleet {
   }
   private retired() {
     const { sql } = this.ctx.storage
-    return sql.exec("SELECT 1 FROM sqlite_master WHERE name='retired'").toArray().length
-      ? sql.exec<{ until: number; pending: number }>("SELECT until,pending FROM retired").one()
-      : undefined
+    if (!sql.exec("SELECT 1 FROM sqlite_master WHERE name='retired'").toArray().length) return
+    const row = sql
+      .exec<{
+        until: number
+        pending: number
+        bytes?: number | null
+        shard?: string | null
+      }>("SELECT * FROM retired")
+      .one()
+    return {
+      until: Number(row.until),
+      pending: Number(row.pending),
+      ...(typeof row.bytes === "number" && Number.isSafeInteger(row.bytes) && row.bytes > 0
+        ? { bytes: row.bytes }
+        : {}),
+      ...(typeof row.shard === "string" && shardPattern.test(row.shard)
+        ? { shard: row.shard }
+        : {}),
+    }
   }
-  private async schedule(used: number, days: number) {
-    await this.ctx.storage.setAlarm(
-      used + (Number.isFinite(this.archive.min) ? COLD_AFTER : days * DAY),
-    )
+  private async schedule(now: number, usage: FleetState) {
+    await this.ctx.storage.setAlarm(this.archive.nextAlarm(now, usage))
   }
   alarm() {
     return this.ctx.blockConcurrencyWhile(async () => {
+      this.tcp.flush()
       const row = this.read()
       if (!row) {
         const retired = this.retired()
-        if (retired) await this.finishDeletion(retired)
+        if (retired) await this.finishDeletion(retired, retired.bytes ?? 0, retired.shard)
         return
       }
       const usage = readState(row.usage)
-      const expiry = row.usedAt + (usage.retentionDays ?? 7) * DAY
-      const cold = row.usedAt + COLD_AFTER
-      if (expiry <= Date.now()) {
+      const usedAt = this.syncCounts(usage, row.usedAt, Date.now())
+      const shard = usage.shard ?? shardFor(this.ctx.id.toString())
+      const permanent = this.isPermanent(usage)
+      const expiry = usedAt + (usage.retentionDays || 7) * DAY
+      const cold = usedAt + COLD_AFTER
+      if (!permanent && expiry <= Date.now()) {
+        if (usage.lease) {
+          try {
+            await lease(this.budget, shard, undefined, usage.lease, "release", Date.now())
+          } catch {
+            /* lease expires naturally */
+          }
+        }
         await this.ctx.storage.setAlarm(Date.now() + 3600000)
-        return this.clear()
+        return this.clear(0, usage)
       }
       if (Number.isFinite(this.archive.min) && !usage.cold && cold > Date.now())
-        return this.ctx.storage.setAlarm(cold)
-      await this.ctx.storage.setAlarm(expiry)
-      if (expiry - Date.now() < 86400000 && usage.cold !== "pending") return
-      if (!this.ctx.getWebSockets().some((socket) => socket.readyState === 1)) {
-        try {
-          if (!usage.cold && bytes(usage) >= this.archive.min) this.tcp.close()
-          const next = await this.archive.freeze(usage)
-          if (next && next < expiry - DAY) await this.ctx.storage.setAlarm(next)
-        } catch {
-          // Keep the hot copy on provider failure. Bound retries during outages.
-          await this.ctx.storage.setAlarm(Math.min(expiry, Date.now() + DAY))
+        return this.ctx.storage.setAlarm(permanent ? cold : Math.min(expiry, cold))
+      if (!permanent) await this.ctx.storage.setAlarm(expiry)
+      if (!permanent && expiry - Date.now() < 86400000 && usage.cold !== "pending") return
+      if (this.ctx.getWebSockets().some((socket) => socket.readyState === 1)) {
+        if (permanent) await this.ctx.storage.setAlarm(Date.now() + COLD_AFTER)
+        return
+      }
+      try {
+        if (!usage.cold && bytes(usage) >= this.archive.min) this.tcp.close()
+        const outcome = await this.archive.freeze(
+          usage,
+          new Uint8Array(row.admin),
+          usedAt,
+          permanent,
+        )
+        if (outcome?.deepSlept) {
+          if (usage.lease) {
+            try {
+              await lease(this.budget, shard, undefined, usage.lease, "release", Date.now())
+            } catch {
+              /* lease expires naturally */
+            }
+          }
+          for (const entry of this.warm.values()) this.retire(entry)
+          this.warm.clear()
+          this.memCounts = undefined
+          await this.ctx.storage.deleteAll()
+          await this.ctx.storage.deleteAlarm()
+          return
         }
+        if (outcome?.evicted && usage.lease) {
+          try {
+            const shrunk = await lease(this.budget, shard, undefined, usage.lease, 0, expiry)
+            if (typeof shrunk === "object") {
+              usage.lease = shrunk
+              this.ctx.storage.sql.exec("UPDATE fleet SET usage=?", JSON.stringify(usage))
+            }
+          } catch {
+            /* bookkeeping only */
+          }
+        }
+        if (outcome?.retryAt && (permanent || outcome.retryAt < expiry - DAY))
+          await this.ctx.storage.setAlarm(outcome.retryAt)
+      } catch {
+        // Keep the hot copy on provider failure. Bound retries with exponential backoff during outages.
+        const retry = archiveRetryAt(usedAt, Date.now(), this.ctx.id.toString())
+        await this.ctx.storage.setAlarm(permanent ? retry : Math.min(expiry, retry))
       }
     })
   }
@@ -301,24 +513,63 @@ export class Fleet {
     const name = request.headers.get("x-mockingbird-service")
     const namespace = request.headers.get("x-mockingbird-namespace") ?? "default"
     if (!namespacePattern.test(namespace)) return problem(400, "Invalid namespace")
+    this.tcp.flush()
     let row = this.read()
     if (name === null && pathname === "/healthz") return new Response(null, { status: 204 })
+    const shard = request.headers.get("x-mockingbird-shard")
+    const offered = request.headers.get("x-mockingbird-source") ?? undefined
+    const source = offered && sourcePattern.test(offered) ? offered : undefined
     if (name === null && pathname === "/__admin/create" && request.method === "POST") {
       if (row) return problem(409, "Fleet already exists")
       const { adminToken } = (await request.json()) as { adminToken: string }
-      const admin = await digest(adminToken)
       const usage = initialState()
-      await this.schedule(now, 7)
-      sql.exec("CREATE TABLE fleet (admin BLOB, usedAt INTEGER, usage TEXT)")
-      sql.exec("INSERT INTO fleet VALUES (?, ?, ?)", admin.buffer, now, JSON.stringify(usage))
+      const ephemeral = new URL(request.url).searchParams.get("ephemeral") === "1"
+      if (this.archive.permanentMode && ephemeral) usage.retentionDays = 7
+      if (shard && shardPattern.test(shard)) {
+        usage.shard = shard
+        const refused = await this.cost(usage, shard, source, 0, ALLOCATION_ROWS)
+        if (refused) return refused
+      }
+      const admin = await digest(adminToken)
+      await this.schedule(now, usage)
+      storage.transactionSync(() => {
+        sql.exec("CREATE TABLE fleet (admin BLOB, usedAt INTEGER, usage TEXT)")
+        sql.exec("INSERT INTO fleet VALUES (?, ?, ?)", admin.buffer, now, JSON.stringify(usage))
+      })
       return ok()
     }
     const until = Number(request.headers.get("x-mockingbird-activate"))
     const owner = request.headers.get("x-mockingbird-owner")
-    if (!row && owner && until > now && !this.retired()) {
+    const isRetired = Boolean(this.retired())
+    let deep: DeepArchive | undefined
+    if (
+      !row &&
+      !isRetired &&
+      this.archive.enabled &&
+      (Boolean(owner) || this.archive.permanentMode || !request.headers.has("upgrade"))
+    ) {
+      try {
+        deep = await this.archive.loadDeep()
+      } catch {
+        return problem(503, "Archive temporarily unavailable")
+      }
+    }
+    if (deep && !this.isPermanent(deep.usage)) {
+      const deepExpiry = deep.usedAt + (deep.usage.retentionDays || 7) * DAY
+      if (deepExpiry <= now) {
+        try {
+          await this.archive.erase(deep.compressedBytes, deep.usage.shard ?? shard ?? undefined)
+        } catch {
+          return problem(503, "Archive temporarily unavailable")
+        }
+        await this.clear(until)
+        return missing()
+      }
+    }
+    if (!row && !deep && owner && until > now && !isRetired) {
       if (name === null) {
-        if (request.headers.get("authorization") !== `Bearer ${owner}`)
-          return problem(401, "Invalid admin token")
+        const bearer = request.headers.get("authorization")?.match(/^Bearer (\S+)$/i)?.[1]
+        if (!bearer || !equalText(bearer, owner)) return problem(401, "Invalid admin token")
         if (pathname === "/__admin/delete") {
           await this.clear(until)
           return ok()
@@ -331,72 +582,117 @@ export class Fleet {
       const usage = initialState()
       usage.template = request.headers.get("x-mockingbird-template") ?? "empty"
       const retention = request.headers.get("x-mockingbird-retention")
-      usage.retentionDays = retention === "45" ? 45 : retention === "3" ? 3 : 7
-      if (usage.retentionDays === 45 && !(await this.archive.permit("activate")).ok)
-        return problem(429, "Daily extended fleet activation limit reached")
-      // A new fleet must hold its lease and pay for its rows before it exists.
-      const offered = request.headers.get("x-mockingbird-source") ?? undefined
+      usage.retentionDays =
+        retention === "0" ? 0 : retention === "45" ? 45 : retention === "3" ? 3 : 7
+      if (shard && shardPattern.test(shard)) usage.shard = shard
       const refused = await this.cost(
         usage,
-        request.headers.get("x-mockingbird-shard") ?? undefined,
-        offered && sourcePattern.test(offered) ? offered : undefined,
+        shard ?? undefined,
+        source,
         0,
         ALLOCATION_ROWS,
+        usage.retentionDays === 45 || usage.retentionDays === 0,
       )
       if (refused) return refused
       const admin = await digest(owner)
-      await this.schedule(now, usage.retentionDays)
+      await this.schedule(now, usage)
       storage.transactionSync(() => {
         sql.exec("CREATE TABLE fleet (admin BLOB, usedAt INTEGER, usage TEXT)")
         sql.exec("INSERT INTO fleet VALUES (?, ?, ?)", admin.buffer, now, JSON.stringify(usage))
       })
       row = this.read()
     }
-    if (!row) return missing()
+    if (!row && !deep) return missing()
     if (name === null) {
       const token = request.headers.get("authorization")?.match(/^Bearer (\S+)$/i)?.[1]
       if (!token) return problem(401, "Admin token required")
-      const expected = new Uint8Array(row.admin)
+      const expected = row ? new Uint8Array(row.admin) : deep ? deep.admin : undefined
       const actual = await digest(token)
-      if (actual.reduce((diff, n, i) => diff | (n ^ (expected[i] ?? 0)), 0) !== 0)
+      if (!expected?.length || !equalBytes(actual, expected))
         return problem(401, "Invalid admin token")
       if (pathname === "/__admin/delete" && request.method === "DELETE") {
         // Give the stored bytes back now. A failure only waits for the lease to end.
+        let meta: FleetState | undefined
+        let releaseShard: string | undefined
         try {
-          const held = readState(row.usage).lease
-          const shard = request.headers.get("x-mockingbird-shard")
-          if (held && shard && shardPattern.test(shard))
-            await lease(this.budget, shard, undefined, held, "release", Date.now())
+          meta = row ? readState(row.usage) : deep?.usage
+          const held = meta?.lease
+          releaseShard = shard && shardPattern.test(shard) ? shard : meta?.shard
+          if (held && releaseShard && shardPattern.test(releaseShard))
+            await lease(this.budget, releaseShard, undefined, held, "release", Date.now())
         } catch {
           /* bookkeeping only */
         }
-        await this.clear(until)
+        await this.clear(
+          until,
+          meta,
+          deep
+            ? { bytes: deep.compressedBytes, ...(releaseShard ? { shard: releaseShard } : {}) }
+            : undefined,
+        )
         return ok()
       }
     }
     let usage: FleetState
     try {
-      usage = readState(row.usage)
+      const rawUsage = row ? readState(row.usage) : deep ? structuredClone(deep.usage) : undefined
+      if (!rawUsage) return missing()
+      usage = rawUsage
     } catch {
       // The authenticated DELETE above remains available for recovery.
       return problem(503, "Fleet state unavailable")
     }
-    if (row.usedAt + (usage.retentionDays ?? 7) * DAY <= now) {
-      await this.clear()
+    let effectiveUsedAt: number
+    if (row) {
+      effectiveUsedAt = this.syncCounts(usage, row.usedAt, now)
+    } else {
+      this.syncCounts(usage, undefined, now)
+      effectiveUsedAt = deep?.usedAt ?? now
+    }
+    if (
+      row &&
+      !this.isPermanent(usage) &&
+      effectiveUsedAt + (usage.retentionDays || 7) * DAY <= now
+    ) {
+      if (usage.lease) {
+        try {
+          await lease(
+            this.budget,
+            usage.shard ?? shardFor(this.ctx.id.toString()),
+            undefined,
+            usage.lease,
+            "release",
+            Date.now(),
+          )
+        } catch {
+          /* lease expires naturally */
+        }
+      }
+      await this.clear(0, usage)
       return missing()
     }
-    const save = () =>
+    const save = () => {
+      if (!row) return
       sql.exec(
         "UPDATE fleet SET usedAt=max(usedAt,?), usage=?",
         request.headers.has("upgrade") ? now + 900000 : now,
         JSON.stringify(usage),
       )
+      this.memCounts = {
+        day: usage.day,
+        daily: usage.daily,
+        minute: usage.minute,
+        calls: usage.calls,
+        usedAt: now,
+        unflushed: 0,
+        savedAt: now,
+      }
+    }
     const blobs = documents(storage)
-    const shard = request.headers.get("x-mockingbird-shard")
-    const offered = request.headers.get("x-mockingbird-source") ?? undefined
-    const source = offered && sourcePattern.test(offered) ? offered : undefined
+    const activeShard = shard && shardPattern.test(shard) ? shard : usage.shard
     if (name === null) {
-      if (pathname === "/__admin/status" && request.method === "GET")
+      if (pathname === "/__admin/status" && request.method === "GET") {
+        const callsToday = usage.daily
         return Response.json({
           loaded: [
             ...new Set(
@@ -408,22 +704,67 @@ export class Fleet {
           writes: usage.writes,
           bytes: bytes(usage),
           namespaces: usage.namespaces.length,
-          callsToday: usage.day === Math.floor(now / DAY) ? usage.daily : 0,
+          callsToday,
+          ...(deep ? { archived: true } : {}),
         })
+      }
       if (pathname !== "/__admin/reset" || request.method !== "POST")
         return problem(404, "Unknown control")
+      if (namespace === "default") this.tcp.close()
+      for (const [key, entry] of this.warm)
+        if (key.startsWith(`${namespace}/`)) {
+          this.retire(entry)
+          this.warm.delete(key)
+        }
+      const prefix = `${namespace}/`
+      if (deep) {
+        const nextUsage = structuredClone(deep.usage)
+        for (const key of Object.keys(nextUsage.sizes)) {
+          if (!key.startsWith(prefix)) continue
+          delete nextUsage.sizes[key]
+          delete nextUsage.hashes[key]
+        }
+        nextUsage.namespaces = nextUsage.namespaces.filter((n) => n !== namespace)
+        nextUsage.shard = activeShard ?? shardFor(this.ctx.id.toString())
+        delete nextUsage.cold
+        nextUsage.backing = deep.digest
+        nextUsage.r2Bytes = deep.compressedBytes
+        nextUsage.archiveVersion = 2
+        const nextTotal = bytes(nextUsage)
+        const refused = await this.cost(
+          nextUsage,
+          nextUsage.shard,
+          source,
+          nextTotal,
+          rowsFor(nextTotal) + ALLOCATION_ROWS,
+        )
+        if (refused) return refused
+        await this.schedule(now, nextUsage)
+        storage.transactionSync(() => {
+          sql.exec("CREATE TABLE fleet (admin BLOB, usedAt INTEGER, usage TEXT)")
+          for (const [key, data] of deep.parts) {
+            if (!key.startsWith(prefix)) blobs.write(key, data)
+          }
+          sql.exec(
+            "INSERT INTO fleet VALUES (?, ?, ?)",
+            exactBuffer(deep.admin),
+            now,
+            JSON.stringify(nextUsage),
+          )
+        })
+        await storage.sync()
+        try {
+          await this.archive.forReset(nextUsage)
+        } catch {
+          return problem(503, "Archive temporarily unavailable")
+        }
+        return ok()
+      }
       try {
         await this.archive.forReset(usage)
       } catch {
         return problem(503, "Archive temporarily unavailable")
       }
-      const prefix = `${namespace}/`
-      if (namespace === "default") this.tcp.close()
-      for (const [key, entry] of this.warm)
-        if (key.startsWith(prefix)) {
-          this.retire(entry)
-          this.warm.delete(key)
-        }
       storage.transactionSync(() => {
         for (const key of Object.keys(usage.sizes)) {
           if (!key.startsWith(prefix)) continue
@@ -434,7 +775,8 @@ export class Fleet {
         usage.namespaces = usage.namespaces.filter((n) => n !== namespace)
         save()
       })
-      if (await this.renew(usage, shard, source)) save()
+      if (await this.renew(usage, activeShard ?? null, source)) save()
+      await this.schedule(now, usage)
       return ok()
     }
     const tcp =
@@ -455,10 +797,8 @@ export class Fleet {
       (!/^\/v1\/[a-z0-9_]+(?:\/|$)/.test(pathname) || pathname.startsWith("/v1/webhook_endpoints"))
     )
       return problem(403, "Only Stripe API calls without webhook registration are supported")
-    const day = Math.floor(now / DAY)
-    const minute = Math.floor(now / 60_000)
-    if (day !== usage.day) Object.assign(usage, { day, daily: 0 })
-    if (minute !== usage.minute) Object.assign(usage, { minute, calls: 0 })
+    const day = usage.day
+    const minute = usage.minute
     if (usage.daily >= 2000 || usage.calls >= 120) {
       const until = usage.daily >= 2000 ? (day + 1) * DAY : (minute + 1) * 60_000
       const response = problem(429, "Fleet request limit reached")
@@ -467,35 +807,49 @@ export class Fleet {
       response.headers.set("x-mockingbird-limit", "fleet")
       return response
     }
+    let namespaceAdded = false
     if (!usage.namespaces.includes(namespace)) {
       if (usage.namespaces.length >= 20) return problem(429, "Namespace limit reached")
       usage.namespaces.push(namespace)
+      namespaceAdded = true
     }
     usage.daily++
     usage.calls++
-    await this.renew(usage, shard, source)
+    if (deep) {
+      deep.usage.day = usage.day
+      deep.usage.daily = usage.daily
+      deep.usage.minute = usage.minute
+      deep.usage.calls = usage.calls
+      if (namespaceAdded && !deep.usage.namespaces.includes(namespace))
+        deep.usage.namespaces.push(namespace)
+    }
+    const leaseRenewed = row ? await this.renew(usage, activeShard ?? null, source) : false
     if (tcp) {
-      save()
+      if (row) save()
       try {
-        const shard = request.headers.get("x-mockingbird-shard")
-        if (!shard || !/^tcp-[a-f0-9]$/.test(shard)) return problem(403, "Missing TCP admission")
+        if (!activeShard || !shardPattern.test(activeShard))
+          return problem(403, "Missing TCP admission")
         if (offered !== undefined && !source) return problem(403, "Invalid TCP source")
         let tier = Number(request.headers.get("x-mockingbird-tier") ?? 100)
+        let credit = Number(request.headers.get("x-mockingbird-tcp-credit") ?? 0)
         // Unsigned keys cannot be checked at the edge. Admit them only now that the
         // fleet is known to exist, so guessed keys never spend the shared pool.
         if (request.headers.get("x-mockingbird-admitted") !== "1") {
-          const decision = await admitTcp(this.budget, shard, source)
+          const decision = await admitTcp(this.budget, activeShard, source)
           if (!decision.ok) return decision
           tier = Number(decision.headers.get("x-tier") ?? 0)
+          credit = Number(decision.headers.get("x-tcp-credit") ?? 0)
         }
-        return this.tcp.connect(name, shard, tier, source)
+        return this.tcp.connect(name, activeShard, tier, source, credit)
       } catch {
         return problem(503, "TCP service unavailable")
       }
     }
     // Refuse unsupported or over-quota calls before fetching private data.
     let archived: Map<string, Uint8Array> | undefined
-    if (usage.cold) {
+    if (deep) {
+      archived = deep.parts
+    } else if (usage.cold) {
       try {
         archived = await this.archive.thaw(usage)
       } catch {
@@ -520,54 +874,109 @@ export class Fleet {
     }
     // Only a committed runtime can re-enter the cache. On failure the next
     // request reopens this partition from SQLite, never its speculative state.
+    const persistCounts = () => {
+      if (!row) return
+      const unflushed = (this.memCounts?.unflushed ?? 0) + 1
+      const savedAt = this.memCounts?.savedAt ?? row.usedAt
+      if (
+        namespaceAdded ||
+        leaseRenewed ||
+        usage.calls >= 120 ||
+        usage.daily >= 2000 ||
+        unflushed >= 32 ||
+        now - savedAt >= 3_600_000 ||
+        now - row.usedAt >= 3_600_000
+      )
+        save()
+      else
+        this.memCounts = {
+          day: usage.day,
+          daily: usage.daily,
+          minute: usage.minute,
+          calls: usage.calls,
+          usedAt: now,
+          unflushed,
+          savedAt,
+        }
+    }
     try {
       let result: Awaited<ReturnType<typeof entry.run>>
       try {
         result = await entry.run(new Request(request, { headers }))
       } catch {
-        save()
+        persistCounts()
         return entry.failed()
           ? problem(503, "Stored state unavailable. Reset this namespace to discard it.")
           : problem(502, "Emulator request failed")
       }
       const { change, response } = result
       if (!response || response.status >= 500) {
-        save()
+        persistCounts()
         return problem(
           response?.status ?? 502,
           response ? "Emulator request failed" : "Response exceeds 1 MiB",
         )
       }
       if (change) {
-        const total = bytes(usage) - (usage.sizes[key] ?? 0) + change.data.length
+        const prevBytes = bytes(usage)
+        const total = prevBytes - (usage.sizes[key] ?? 0) + change.data.length
         if (total > MAX_STATE) {
-          save()
+          persistCounts()
           return problem(507, "Fleet exceeds 5 MB. Reset a namespace to free space.")
         }
-        const refused = await this.cost(
-          usage,
-          shard ?? undefined,
-          source,
-          total,
-          rowsFor(change.data.length),
-        )
+        const rowsNeeded = rowsFor(change.data.length) + (deep ? ALLOCATION_ROWS : 0)
+        const refused = await this.cost(usage, activeShard, source, total, rowsNeeded)
         if (refused) {
-          save()
+          persistCounts()
           return refused
         }
-        if (usage.cold) await this.schedule(now, usage.retentionDays ?? 7)
+        if (deep) {
+          usage.r2Bytes = deep.compressedBytes
+          usage.archiveVersion = 2
+          usage.shard = activeShard ?? shardFor(this.ctx.id.toString())
+        }
         usage.sizes[key] = change.data.length
         usage.hashes[key] = change.hash
         usage.writes++
+        if (deep || usage.cold || prevBytes < this.archive.min) await this.schedule(now, usage)
+      }
+      if (!row && !change) {
+        this.warm.set(key, entry)
+        return response
       }
       try {
-        storage.transactionSync(() => {
-          if (change) {
-            this.archive.promote(usage, key)
-            blobs.write(key, change.data)
-          }
-          save()
-        })
+        if (change || !row) {
+          storage.transactionSync(() => {
+            if (!row && deep && change) {
+              sql.exec("CREATE TABLE fleet (admin BLOB, usedAt INTEGER, usage TEXT)")
+              this.archive.promote(usage, key, deep)
+              blobs.write(key, change.data)
+              sql.exec(
+                "INSERT INTO fleet VALUES (?, ?, ?)",
+                exactBuffer(deep.admin),
+                now,
+                JSON.stringify(usage),
+              )
+              this.memCounts = {
+                day: usage.day,
+                daily: usage.daily,
+                minute: usage.minute,
+                calls: usage.calls,
+                usedAt: now,
+                unflushed: 0,
+                savedAt: now,
+              }
+            } else {
+              if (change) {
+                this.archive.promote(usage, key)
+                blobs.write(key, change.data)
+              }
+              save()
+            }
+          })
+        } else {
+          persistCounts()
+        }
       } catch {
         return problem(503, "Fleet storage unavailable")
       }

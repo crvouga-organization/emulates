@@ -40,7 +40,38 @@ const idPattern = /^[0-9a-f]{32}(?:[0-9a-f]{32})?$/
 let pendingTier: Promise<number> | undefined
 let tierUntil = 0,
   tier = 100
-const sources = new Map<string, { until: number; count: number }>()
+let healthyUntil = 0
+let pendingHealth: Promise<boolean> | undefined
+
+type WindowCount = { until: number; count: number }
+const sources = new Map<string, WindowCount>()
+const tcpMissSources = new Map<string, WindowCount>()
+const httpMissSources = new Map<string, WindowCount>()
+let tcpMissTotal: WindowCount = { until: 0, count: 0 }
+
+function equalText(a: string, b: string) {
+  if (a.length !== b.length) return false
+  let diff = 0
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
+  return diff === 0
+}
+
+function countWithin(map: Map<string, WindowCount>, key: string, limit: number, windowMs = 60_000) {
+  const now = Date.now()
+  let slot = map.get(key)
+  if (!slot || slot.until <= now) {
+    if (map.size >= 4096) map.delete(map.keys().next().value ?? "")
+    slot = { until: now + windowMs, count: 0 }
+    map.set(key, slot)
+  }
+  return ++slot.count <= limit
+}
+
+function underLimit(map: Map<string, WindowCount>, key: string, limit: number) {
+  const slot = map.get(key)
+  return !slot || Date.now() >= slot.until || slot.count < limit
+}
+
 async function pressure(env: Env) {
   if (Date.now() < tierUntil) return tier
   if (!pendingTier) {
@@ -59,16 +90,7 @@ async function pressure(env: Env) {
   }
   return pendingTier
 }
-function fair(source: string) {
-  const now = Date.now()
-  let slot = sources.get(source)
-  if (!slot || slot.until <= now) {
-    if (sources.size >= 4096) sources.delete(sources.keys().next().value ?? "")
-    slot = { until: now + 60000, count: 0 }
-    sources.set(source, slot)
-  }
-  return ++slot.count <= 60
-}
+
 // A platform limiter failure must never take the service down. Durable Object
 // quotas behind it still bound cost.
 async function limited(limiter: Limiter | undefined, key: string) {
@@ -87,10 +109,25 @@ const slow = () => {
 // Isolate-local negative caches keep known-denied traffic away from every object.
 const shareDenied = new Map<string, number>()
 const fleetDenied = new Map<string, number>()
+const tcpMisses = new Map<string, number>()
+const httpMisses = new Map<string, number>()
+
+type CreditSlot = { left: number; block: number; tier: string; until: number }
+const httpCredits = new Map<string, CreditSlot>()
+
 function remember(cache: Map<string, number>, key: string, until: number) {
   if (!(until > Date.now())) return
   if (cache.size >= 4096) cache.delete(cache.keys().next().value ?? "")
   cache.set(key, until)
+}
+function hasActive(cache: Map<string, number>, key: string) {
+  const until = cache.get(key)
+  if (until === undefined) return false
+  if (Date.now() >= until) {
+    cache.delete(key)
+    return false
+  }
+  return true
 }
 function cachedDenial(cache: Map<string, number>, key: string) {
   const until = cache.get(key)
@@ -121,7 +158,13 @@ async function publicReport(env: Env) {
     ...((await result.json()) as object),
     login: env.SPONSORS_LOGIN || undefined,
     retentionDays:
-      env.FLEET_SIGNING_KEY && env.FLEET_ARCHIVE && env.FLEET_RETENTION_DAYS === "45" ? 45 : 7,
+      env.FLEET_SIGNING_KEY && env.FLEET_ARCHIVE
+        ? env.FLEET_RETENTION_DAYS === "forever"
+          ? 0
+          : env.FLEET_RETENTION_DAYS === "45"
+            ? 45
+            : 7
+        : 7,
   })
 }
 
@@ -136,6 +179,36 @@ async function admit(env: Env, share: string, source?: string, control = false) 
   const cacheKey = control ? `control/${share}` : share
   const known = cachedDenial(shareDenied, cacheKey)
   if (known) return known
+  if (!source && !control) {
+    const day = today()
+    const slotKey = `${day}/${share}`
+    const slot = httpCredits.get(slotKey)
+    if (slot && slot.left > 0 && now < slot.until) {
+      slot.left--
+      return new Response(null, { status: 204, headers: { "x-tier": slot.tier } })
+    }
+    const nextBlock = slot && now < slot.until ? Math.min(16, slot.block * 2) : 1
+    const decision = await env.BUDGET.getByName("global").fetch(
+      new Request(`${origin}/block/${nextBlock}`, { headers: { share } }),
+    )
+    if (decision.ok) {
+      const granted = Math.max(1, Number(decision.headers.get("x-granted") || 1))
+      const tierHeader = decision.headers.get("x-tier") ?? "0"
+      const dayEnd = Number(decision.headers.get("x-until") || (day + 1) * 86_400_000)
+      if (httpCredits.size >= 4096) httpCredits.delete(httpCredits.keys().next().value ?? "")
+      httpCredits.set(slotKey, {
+        left: granted - 1,
+        block: nextBlock,
+        tier: tierHeader,
+        until: Math.min(dayEnd, now + 60_000),
+      })
+      return decision
+    }
+    httpCredits.delete(slotKey)
+    closedUntil = Number(decision.headers.get("closed-until"))
+    remember(shareDenied, cacheKey, Number(decision.headers.get("share-until")))
+    return decision
+  }
   const headers = new Headers({ share })
   if (source) {
     const hour = Math.floor(Date.now() / 3600000)
@@ -167,6 +240,8 @@ async function gateway(request: Request, env: Env): Promise<Response> {
   const { method } = request
   const input = request.headers
   if (url.pathname === "/v1/sponsors") {
+    const source = sourceOf(input.get("cf-connecting-ip"))
+    if (await limited(env.SOURCE_LIMIT, source)) return slow()
     if (
       method !== "POST" ||
       url.protocol !== "https:" ||
@@ -194,6 +269,8 @@ async function gateway(request: Request, env: Env): Promise<Response> {
     }
   }
   if (url.pathname === "/v1/allowance") {
+    const source = sourceOf(input.get("cf-connecting-ip"))
+    if (await limited(env.SOURCE_LIMIT, source)) return slow()
     const value = input.get("x-allowance")
     const credential = input.get("authorization")?.match(/^Bearer ([0-9a-f]{64})$/)?.[1]
     if (
@@ -209,7 +286,7 @@ async function gateway(request: Request, env: Env): Promise<Response> {
     const verifier = hex(
       new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(credential))),
     )
-    if (verifier !== env.BUDGET_VERIFIER) return fail(403)
+    if (!equalText(verifier, env.BUDGET_VERIFIER)) return fail(403)
     let body: string
     if (!request.body) return fail(400)
     try {
@@ -237,18 +314,24 @@ async function gateway(request: Request, env: Env): Promise<Response> {
     )
     cachedReport = undefined
     tierUntil = 0
+    httpCredits.clear()
     return new Response(null, { status: 204 })
   }
   if (url.pathname.startsWith("/v1/tcp/") && input.get("upgrade")?.toLowerCase() === "websocket") {
     if (method !== "GET" || url.protocol !== "https:" || input.has("origin")) return fail(403)
     if (env.TCP_ENABLED !== "1" && env.TCP_ENABLED !== "stage") return fail(404)
+    const service = url.pathname.slice(8)
     const peer = input.get("cf-connecting-ip") ?? ""
-    if (
-      !(await relayAddresses(env.RELAY_ADDRESSES)).has(peer) &&
-      (await limited(env.SOURCE_LIMIT, sourceOf(peer)))
-    )
-      return slow()
-    return negotiate(url.pathname.slice(8))
+    if (!(await relayAddresses(env.RELAY_ADDRESSES)).has(peer)) {
+      const src = sourceOf(peer)
+      if (await limited(env.SOURCE_LIMIT, src)) return slow()
+      if (
+        service !== "listeners" &&
+        (env.CREATE_LIMIT ? await limited(env.CREATE_LIMIT, src) : !countWithin(sources, src, 60))
+      )
+        return slow()
+    }
+    return negotiate(service)
   }
   if (
     url.pathname.startsWith("/v1/") &&
@@ -276,6 +359,15 @@ async function gateway(request: Request, env: Env): Promise<Response> {
       ? await sourceKey(env.FLEET_SIGNING_KEY, String(today()), source)
       : undefined
     const grant = await verify(env.FLEET_SIGNING_KEY, key, true)
+    if (!grant) {
+      if (hasActive(tcpMisses, key)) return fail(404)
+      const now = Date.now()
+      if (
+        (source && !underLimit(tcpMissSources, source, 8)) ||
+        (now < tcpMissTotal.until && tcpMissTotal.count >= 64)
+      )
+        return slow()
+    }
     const target = grant
       ? "signed-" +
         hex(
@@ -297,8 +389,20 @@ async function gateway(request: Request, env: Env): Promise<Response> {
       authorize(headers, grant)
       headers.set("x-mockingbird-admitted", "1")
       headers.set("x-mockingbird-tier", decision.headers.get("x-tier") ?? "0")
+      const credit = decision.headers.get("x-tcp-credit")
+      if (credit) headers.set("x-mockingbird-tcp-credit", credit)
     }
-    return env.FLEETS.getByName(target).fetch(new Request(origin + url.pathname, { headers }))
+    const response = await env.FLEETS.getByName(target).fetch(
+      new Request(origin + url.pathname, { headers }),
+    )
+    if (!grant && response.status === 404) {
+      const now = Date.now()
+      remember(tcpMisses, key, now + 300_000)
+      if (source) countWithin(tcpMissSources, source, 8)
+      if (now >= tcpMissTotal.until) tcpMissTotal = { until: now + 60_000, count: 1 }
+      else tcpMissTotal.count++
+    }
+    return response
   }
   if (url.protocol !== "https:" || input.has("upgrade") || input.has("content-encoding"))
     return fail(400)
@@ -308,30 +412,46 @@ async function gateway(request: Request, env: Env): Promise<Response> {
   const source = sourceOf(input.get("cf-connecting-ip"))
   if (await limited(env.SOURCE_LIMIT, source)) return slow()
   if (method === "GET" && url.pathname === "/healthz") {
-    const probes = await Promise.all([
+    if (!env.BUDGET || !env.FLEETS) return fail(503)
+    if (Date.now() < healthyUntil) return Response.json({ ok: true })
+    pendingHealth ??= Promise.all([
       env.BUDGET.getByName("global").fetch(new Request(`${origin}/healthz`)),
       env.FLEETS.getByName("health").fetch(new Request(`${origin}/healthz`)),
     ])
-    return probes.every((r) => r.status === 204) ? Response.json({ ok: true }) : fail(503)
+      .then((probes) => {
+        const ok = probes.every((r) => r.status === 204)
+        if (ok) healthyUntil = Date.now() + 10_000
+        return ok
+      })
+      .catch(() => false)
+      .finally(() => {
+        pendingHealth = undefined
+      })
+    return (await pendingHealth) ? Response.json({ ok: true }) : fail(503)
   }
   const create = method === "POST" && url.pathname === "/v1/fleets"
   const control = /^\/v1\/fleets\/([0-9a-f]{32}(?:[0-9a-f]{32})?)(?:\/(reset|status))?$/.exec(
     url.pathname,
   )
   const path = /^\/f\/([0-9a-f]{32}(?:[0-9a-f]{32})?)\/([a-z0-9-]+)(\/.*)?$/.exec(url.pathname)
+  const ephemeral = url.searchParams.get("ephemeral") === "1"
   if (create && env.FLEET_SIGNING_KEY) {
     if (request.body && Number(input.get("content-length") ?? 1) > 0) return fail(400)
-    if (env.CREATE_LIMIT ? await limited(env.CREATE_LIMIT, source) : !fair(source)) return slow()
+    if (
+      env.CREATE_LIMIT ? await limited(env.CREATE_LIMIT, source) : !countWithin(sources, source, 60)
+    )
+      return slow()
     const tier = await pressure(env)
     if (tier <= 10) return fail(429)
     const template = templates.indexOf(url.searchParams.get("template") ?? "empty")
     if (template < 0) return fail(400)
-    const grant = await issue(
-      env.FLEET_SIGNING_KEY,
-      tier <= 25,
-      template,
-      !!env.FLEET_ARCHIVE && env.FLEET_RETENTION_DAYS === "45",
-    )
+    const retentionMode: boolean | "forever" =
+      !ephemeral && env.FLEET_ARCHIVE
+        ? env.FLEET_RETENTION_DAYS === "forever"
+          ? "forever"
+          : env.FLEET_RETENTION_DAYS === "45"
+        : false
+    const grant = await issue(env.FLEET_SIGNING_KEY, tier <= 25, template, retentionMode)
     return created(env, grant.id, grant.admin, grant.database, grant.days)
   }
   if (create && url.searchParams.has("template")) return fail(400)
@@ -385,6 +505,10 @@ async function gateway(request: Request, env: Env): Promise<Response> {
   if (!create && !control) {
     const known = cachedDenial(fleetDenied, id)
     if (known) return known
+    if (!grant) {
+      if (hasActive(httpMisses, id)) return fail(404)
+      if (!underLimit(httpMissSources, source, 16)) return slow()
+    }
   }
   // One key per source and UTC day, shared by every pool that source spends.
   const share = await sourceKey(env.FLEET_SIGNING_KEY, String(today()), source)
@@ -396,7 +520,12 @@ async function gateway(request: Request, env: Env): Promise<Response> {
   )
   if (!decision.ok) return decision
   const route = await routeToFleet(
-    new Request(origin + vendorPath + url.search, { method, headers, body, redirect: "manual" }),
+    new Request(origin + vendorPath + (create && ephemeral ? "?ephemeral=1" : url.search), {
+      method,
+      headers,
+      body,
+      redirect: "manual",
+    }),
     { services: names, objectPer: "key" },
   )
   if (route instanceof Response) return route
@@ -418,9 +547,25 @@ async function gateway(request: Request, env: Env): Promise<Response> {
       id,
       Date.now() + 1000 * Number(response.headers.get("retry-after") || Number.NaN),
     )
+  if (
+    !grant &&
+    !create &&
+    response.status === 404 &&
+    response.headers.get("x-mockingbird-missing") === "1"
+  ) {
+    remember(httpMisses, id, Date.now() + 60_000)
+    countWithin(httpMissSources, source, 16)
+  }
   if (!adminToken || !response.ok) return response
+  httpMisses.delete(id)
   await response.body?.cancel()
-  return created(env, id, adminToken, route.id, 7)
+  return created(
+    env,
+    id,
+    adminToken,
+    route.id,
+    !ephemeral && env.FLEET_ARCHIVE && env.FLEET_RETENTION_DAYS === "forever" ? 0 : 7,
+  )
 }
 
 function created(

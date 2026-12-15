@@ -59,13 +59,13 @@ custom response headers are filtered. Generated vendor links may require rebasin
 | Scope | Fixed limits |
 | --- | --- |
 | HTTP | 30,000 admitted calls including controls per UTC day, excluding signed URL issuance |
-| TCP | Up to 65,536 data upgrades and 72,000 active fleet-seconds (20 fleet-hours) per UTC day, split across 16 shards. Each message pays for 100 ms |
+| TCP | Up to 32,768 data upgrades and 48,000 active fleet-seconds (13.3 fleet-hours) per UTC day, split across 16 shards. Each message pays for 100 ms |
 | Writes | 800,000 metered SQLite rows per UTC day across 16 shards, paid before each mutation, commit, new fleet and lease change, deletion included |
-| Storage | 3.6 GB leased across 16 shards. A fleet leases its bytes until three days past its expiry. A new fleet needs a lease before it exists |
-| Per source | One tenth of each daily pool: 3,000 HTTP calls (plus 100 owner controls), and per shard 409 TCP upgrades, 450 active seconds, 5,000 rows and 22.5 MB of new leases. 600 requests per minute at each Cloudflare location |
+| Storage | 3.6 GB hot SQLite leased across 16 shards plus 9.0 GB archived R2 bytes (562.5 MB/shard, with top 15% reserved exclusively for existing fleets and 8 MB/shard/day net R2 growth cap). A new fleet needs a lease before it exists |
+| Per source | One tenth of each daily pool: 3,000 HTTP calls (plus 100 owner controls), and per shard 204 TCP upgrades, 300 active seconds, 5,000 rows and 22.5 MB of new leases. 600 requests per minute at each Cloudflare location |
 | Creation | Signed URLs, 60 per minute per source at each Cloudflare location. Legacy fallback 10 per IP per UTC hour and 500 per day |
 | Fleet | 120 vendor requests per minute, 2,000 per UTC day, 20 namespaces |
-| State | 5,000,000 bytes of serialized service snapshots in aggregate, seven idle days, three on newly signed limited-mode URLs |
+| State | 5,000,000 bytes of serialized service snapshots in aggregate; non-empty fleets archive indefinitely (`forever`), seven idle days when empty or with `?ephemeral=1`, three on limited-mode URLs |
 | Transport | 256 KiB upload within 10 seconds, 3 seconds to start answering, 3 seconds to read up to 1 MiB of response |
 
 A source is one IPv4 address or one IPv6 /48, since tunnel brokers hand out a /48
@@ -88,10 +88,23 @@ or import named snapshots.
 
 The Worker buffers the response before committing. It writes changed 128 KiB chunks,
 the document length and SHA-256, usage counters and last activity in one SQLite
-transaction. A failed commit discards the speculative runtime. An unchanged GET
-only updates usage. A mutation still serializes the affected document in full.
-Treat an interrupted client connection as an unknown outcome. Check the result
-before retrying a write.
+transaction. A failed commit discards the speculative runtime. Unchanged warm HTTP
+GETs defer metadata writes in memory (persisting hit rate limits and syncing at
+most hourly or every 32 reads). A mutation still serializes the affected document
+in full with zero long-term data loss. PostgreSQL journal appends coalesce in memory
+up to 16 frames, 16 KiB, or 50 ms (and flush synchronously on disconnect, close, reset, or
+alarm), trading a bounded ≤50 ms crash window for an order-of-magnitude reduction in
+SQLite row writes with zero long-term data loss. Treat an interrupted client
+connection as an unknown outcome. Check the result before retrying a write.
+
+In `forever` mode, non-empty fleets freeze into a self-contained, gzip-compressed,
+SHA-256 and HMAC-authenticated R2 archive (`fleet/v2/<id>`) after one idle hour,
+release their SQLite storage lease, and clear all DO SQLite tables and alarms.
+Sleeping side projects consume 0 DO SQLite bytes and 0 DO alarms, wake seamlessly
+even past initial grant timestamps, and serve read-only HTTP or PostgreSQL queries
+straight from verified R2 bytes without rematerializing SQLite. Empty fleets still
+auto-expire after 7 idle days. Legacy `fleet/v1/<id>` archives, 32-hex capabilities,
+and `a3`/`a7`/`ad` tokens remain readable and compatible.
 
 The [reader](src/state.ts) accepts the original unversioned index and 1 MiB chunks.
 Legacy entries get a checksum on their next changed write. On restore a missing row,
@@ -208,18 +221,23 @@ the shared pools. Each layer rejects before the next, more expensive, one.
    machine as the Worker, with no network hop and no Durable Object. They fail open,
    because the quotas behind them still bound cost.
 2. Isolate-local negative caches remember a spent source share, a fleet over its own
-   minute or daily limit and a closed pool until their reset time.
+   minute or daily limit, unknown unsigned/legacy 404 misses, and a closed pool until
+   their reset time. Healthy `/healthz` probes are coalesced and cached for 10 seconds,
+   and static documentation assets bypass the Worker completely.
 3. Signed keys are verified with HMAC before admission. An unsigned TCP key cannot be
    checked at the edge, so its Fleet object admits it only after the fleet proves to
-   exist. Guessed keys cost one object request and never spend a shared pool.
+   exist, and misses are negative-cached and throttled at 8/min per source (never probing R2 outside forever mode).
+   Guessed keys never spend a shared pool.
 4. The Budget objects keep a keyed, daily-rotating 64-bit digest per source and
-   reserve its share in blocks of 16 calls or 60 seconds, like the pools themselves.
-   Eviction can only waste credits. Owner status and deletion get 100 calls of headroom.
-5. Global HTTP and per-shard TCP, row and storage pools cap every billed quantity,
-   and the account spending blocks stay as the last guard.
+   reserve its share in blocks (adaptive `1 → 2 → 4 → 8 → 16` for HTTP calls, 16 for
+   TCP calls, 60 for TCP seconds, and 128+ for metered rows), auto-recovering monthly
+   spending pauses at UTC month rollover whenever the funded budget is positive. Eviction can
+   only waste unused credits. Owner status and deletion get 100 calls of headroom.
+5. Global HTTP and per-shard TCP, row, hot SQLite lease, and R2 archive byte pools
+   cap every billed quantity, and the account spending blocks stay as the last guard.
 
 Every pool is sized so that an attacker spending all of them, every day of a 31-day
-month, still leaves the bill under $12.50 ($9 fixed). [bench/ceiling.ts](bench/ceiling.ts)
+month, still leaves the bill under $10.50 ($9 fixed). [bench/ceiling.ts](bench/ceiling.ts)
 derives that bound from the constants, and [test/ceiling.test.ts](test/ceiling.test.ts)
 fails the build when a change would cross a billing cliff or the bound.
 
@@ -230,9 +248,14 @@ fails the build when a change would cross a billing cliff or the bound.
   pay rows from their shard's daily pool first, twice for rows that a later deletion
   will write again. A spent pool answers 429 (PostgreSQL `53100 disk_full`) until the
   next UTC day. A Fleet remembers a refusal, so it does not ask again per write.
-- **Storage.** Stored bytes are leased, not owned. A lease runs to three days past the
-  fleet's expiry, so a lost release, a crash or an expired fleet frees its share
-  when the lease ends. Bytes already held always renew. A full ceiling answers 507.
+- **Storage.** Hot SQLite bytes are leased until 14 days past expiry (with
+  atomic activation + lease + row reservation on `/charge` in 32 KiB steps), while R2
+  archive bytes are tracked per shard within a 9.0 GB total cap (16 × 562.5 MB), reserving
+  the top 15% exclusively for existing fleets and bounding net daily R2 growth to 8 MB/shard.
+  A lost release, a crash or an expired fleet frees its SQLite lease when it ends. Bytes
+  already held always renew. A full ceiling answers 507 (for R2 soft reserve, new grants
+  can use `?ephemeral=1`; cooling defers with exponential `1d → 3d → 7d` backoff while
+  keeping SQLite data intact).
 - **Requests.** Admission, meter blocks, cached refusals and the relay's one new
   connection per second bound object requests.
 
@@ -260,15 +283,16 @@ bypass the relay fall under the same edge limits and caches.
 
 The [TCP budget](src/tcp-budget.ts) separates connection attempts from time spent
 running emulators. The first hex digit of the fleet key selects one of 16 shards.
-Each permits at most 4,096 data upgrades and 4,500 active fleet-seconds per UTC
-day (3,500 with extended retention). The shard reserves blocks of 16 admissions and 60 seconds in SQLite before
+Each permits at most 2,048 data upgrades and 3,000 active fleet-seconds per UTC
+day (2,400 with extended or permanent retention). The shard reserves blocks of 16 admissions and 60 seconds in SQLite before
 spending them from memory. Eviction can waste unused credits. Skewed demand can
 exhaust one shard early. HTTP and admin traffic have a separate allowance. Each
 TCP upgrade still counts against the individual fleet's minute and daily limits.
 
 Pending sockets and idle PostgreSQL sessions can [hibernate](https://developers.cloudflare.com/durable-objects/platform/pricing/).
 Cloudflare stops duration billing when the object is idle and eligible, even before
-eviction. The first frame reserves one second. Up to three sockets share the running clock.
+eviction. The first second is piggybacked on `/tcp`, and subsequent renewals reserve
+5s idle or 15s active slices. Up to three sockets share the running clock.
 A drained, resumable session stores a bounded checkpoint in the WebSocket attachment
 without a SQLite write. The last one to park cancels the renewal timer and can carry
 unused credit through eviction. A wake consumes this credit once, within the same
@@ -284,14 +308,14 @@ The relay still enforces 60 seconds idle and 15 minutes total. Direct WebSocket
 clients are also checked on input and admission. Close unused pools, commit or
 roll back promptly and check commit outcomes before retrying writes.
 
-The 45-day profile allows 15.6 active TCP fleet-hours per UTC day at full
-allowance (16 shards × 3,500 seconds), leaving duration for archive uploads,
+The 45-day / forever profile allows 10.7 active TCP fleet-hours per UTC day at full
+allowance (16 shards × 2,400 seconds), leaving duration for archive uploads,
 restores and cooling alarms. Idle retention is independent of this daily budget.
-The seven-day profile allows 20 fleet-hours per day (16 shards × 4,500 seconds),
+The seven-day profile allows 13.3 fleet-hours per day (16 shards × 3,000 seconds),
 under one continuously active Fleet object. Both support bursts, not continuously
 busy databases. At 0.128 GB per active object, spending either for 31 days with
-every other pool also spent models under 360,000 GB-s, inside the 400,000
-included. Run `bun bench/ceiling.ts` for the whole bound.
+every other pool also spent models well inside the 400,000 GB-s inclusion. Run
+`bun bench/ceiling.ts` for the whole bound.
 Each new TCP session normally opens two Worker WebSockets. Only the data upgrade
 goes through admission. Incoming Durable Object messages are metered at 20 per
 request. The existing account-wide usage blocks remain the final safeguards.
@@ -316,8 +340,8 @@ per session. It is an illustration, not a throughput or cost guarantee.
 
 Review actual billed GB-s, requests, CPU, row writes, stored bytes and transfer
 each month. At 30 days the 400,000 included GB-s cover about 29 active hours
-per day across the entire account. Target 20 or fewer for TCP to leave headroom.
-The 20-hour (seven-day) and 15.6-hour (45-day) pools keep TCP at that target. Revisit them only after
+per day across the entire account. Target 13 or fewer for TCP to leave headroom.
+The 13.3-hour (seven-day) and 10.7-hour (45-day / forever) pools keep TCP at that target. Revisit them only after
 measuring the share spent on pinned sessions and the donations available.
 
 ### Light project capacity
@@ -341,13 +365,14 @@ not a measurement of user behavior or Cloudflare usage.
 
 ### HTTP
 
-Each admitted vendor call uses one Worker invocation, one shared admission call and one
-fleet call. The global Budget persists non-creation admissions in blocks of up
-to 16. Eviction may discard up to 15 unused calls. Only legacy creation checks use
-SQLite per issuance. Warm reads still save per-fleet quota metadata. Snapshot writes count changed partitions,
-not SQLite billing rows. Four warm partitions per object bound retained service instances.
-Code loads through dynamic imports. The API-only build removes browser and admin bundles.
-There are no background flush timers. Namespace reset deletes stored partitions directly.
+Each admitted vendor call uses one Worker invocation, an adaptive isolate admission
+block (averaging far less than one shared `Budget` call across bursts, starting at 1
+so single-request callers waste zero credits), and one fleet call. Warm reads defer
+SQLite metadata updates (0 SQLite writes per read, syncing every 32 reads or hourly).
+Snapshot writes count changed partitions, not SQLite billing rows. Four warm partitions
+per object bound retained service instances. Code loads through dynamic imports. The
+API-only build removes browser and admin bundles. There are no background flush timers
+for HTTP. Namespace reset deletes stored partitions directly.
 
 At 10,000 admitted calls per day over 30 days, allow about 300,000 Worker requests and
 600,000 object requests plus alarms. At 100 ms active per object invocation this is about

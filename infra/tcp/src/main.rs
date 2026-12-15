@@ -78,6 +78,35 @@ enum Command {
     Route(String),
 }
 
+fn parse_ssl_request(ssl: &[u8; 8]) -> bool {
+    u64::from_be_bytes(*ssl) == 0x0000_0008_04d2_162f
+}
+
+fn parse_startup_len(prefix: &[u8; 4]) -> Option<usize> {
+    let len = u32::from_be_bytes(*prefix) as usize;
+    (9..=8192).contains(&len).then_some(len)
+}
+
+fn validate_startup_body(body: &[u8]) -> bool {
+    body.len() >= 5
+        && u32::from_be_bytes([body[0], body[1], body[2], body[3]]) == 196_608
+        && body.last() == Some(&0)
+}
+
+fn parse_password_route(auth: &[u8; 70]) -> Option<&str> {
+    if auth[0] != b'p'
+        || u32::from_be_bytes([auth[1], auth[2], auth[3], auth[4]]) != 69
+        || auth[69] != 0
+    {
+        return None;
+    }
+    let route = &auth[5..69];
+    route
+        .iter()
+        .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        .then(|| std::str::from_utf8(route).unwrap())
+}
+
 impl Relay {
     // The Worker trusts x-mockingbird-client only from this relay's own address,
     // so per-client fair shares follow the real client, not the shared relay.
@@ -143,8 +172,48 @@ impl Relay {
         }
     }
 
+    async fn negotiate_postgres(&self, mut tcp: TcpStream) -> Result<(Client, Upstream)> {
+        let _queued = self.negotiating.try_acquire()?;
+        let _handshake = self.handshakes.acquire().await?;
+        tune(&tcp)?;
+        let client = tcp.peer_addr()?.ip();
+        let mut ssl = [0u8; 8];
+        tcp.read_exact(&mut ssl).await?;
+        if !parse_ssl_request(&ssl) {
+            return Err("TLS required".into());
+        }
+        tcp.write_all(b"S").await?;
+        tcp.flush().await?;
+        let engine = UnbufferedServerConnection::new(self.acceptor.clone())?;
+        let mut secure = tls::Stream::open(tcp, tls::Engine::Server(engine)).await?;
+        let mut prefix = [0u8; 4];
+        secure.read_exact(&mut prefix).await?;
+        let length = parse_startup_len(&prefix).ok_or("Startup size")?;
+        let mut body = vec![0u8; length - 4];
+        secure.read_exact(&mut body).await?;
+        if !validate_startup_body(&body) {
+            return Err("Startup".into());
+        }
+        secure.write_all(&[82, 0, 0, 0, 8, 0, 0, 0, 3]).await?;
+        secure.flush().await?;
+        let mut auth = [0u8; 70];
+        secure.read_exact(&mut auth).await?;
+        let route = parse_password_route(&auth)
+            .ok_or("Authentication")?
+            .to_owned();
+        let mut startup = Vec::with_capacity(length);
+        startup.extend_from_slice(&prefix);
+        startup.extend_from_slice(&body);
+        let mut upstream = self.dial("postgres", Some((&route, client))).await?;
+        upstream.send(Message::binary(startup)).await?;
+        Ok((secure, upstream))
+    }
+
     // Only authenticated Worker frames are controls. Client bytes are always binary data.
     async fn negotiate(&self, tcp: TcpStream, service: &str) -> Result<(Client, Upstream)> {
+        if service == "postgres" {
+            return self.negotiate_postgres(tcp).await;
+        }
         // Bound the wait queue independently from established sessions.
         let _queued = self.negotiating.try_acquire()?;
         let _handshake = self.handshakes.acquire().await?;
@@ -374,7 +443,7 @@ async fn run() -> Result<()> {
         } else if running.is_empty() {
             5
         } else {
-            60
+            300
         }))
         .await;
     }
@@ -412,5 +481,47 @@ mod tests {
             r#"{"listeners":[{"service":"echo","port":1234,"url":"wss://example.org"}]}"#
         )
         .is_err());
+    }
+
+    #[test]
+    fn postgres_handshake_parsers_match_protocol_bounds() {
+        assert!(parse_ssl_request(&0x0000_0008_04d2_162fu64.to_be_bytes()));
+        assert!(!parse_ssl_request(&[0; 8]));
+
+        assert_eq!(parse_startup_len(&9u32.to_be_bytes()), Some(9));
+        assert_eq!(parse_startup_len(&8192u32.to_be_bytes()), Some(8192));
+        assert_eq!(parse_startup_len(&8u32.to_be_bytes()), None);
+        assert_eq!(parse_startup_len(&8193u32.to_be_bytes()), None);
+
+        let mut valid_body = Vec::from(196_608u32.to_be_bytes());
+        valid_body.extend_from_slice(b"user\0postgres\0\0");
+        assert!(validate_startup_body(&valid_body));
+        assert!(!validate_startup_body(&196_608u32.to_be_bytes()));
+        let mut bad_proto = valid_body.clone();
+        bad_proto[3] = 1;
+        assert!(!validate_startup_body(&bad_proto));
+        let mut no_nul = valid_body.clone();
+        *no_nul.last_mut().unwrap() = b'x';
+        assert!(!validate_startup_body(&no_nul));
+
+        let mut auth = [0u8; 70];
+        auth[0] = b'p';
+        auth[1..5].copy_from_slice(&69u32.to_be_bytes());
+        auth[5..69].fill(b'a');
+        auth[69] = 0;
+        assert_eq!(parse_password_route(&auth), Some("a".repeat(64).as_str()));
+
+        let mut bad_tag = auth;
+        bad_tag[0] = b'q';
+        assert_eq!(parse_password_route(&bad_tag), None);
+        let mut bad_len = auth;
+        bad_len[1..5].copy_from_slice(&70u32.to_be_bytes());
+        assert_eq!(parse_password_route(&bad_len), None);
+        let mut bad_hex = auth;
+        bad_hex[10] = b'G';
+        assert_eq!(parse_password_route(&bad_hex), None);
+        let mut bad_nul = auth;
+        bad_nul[69] = b'a';
+        assert_eq!(parse_password_route(&bad_nul), None);
     }
 }
