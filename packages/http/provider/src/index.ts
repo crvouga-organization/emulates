@@ -98,7 +98,7 @@ export class ProviderAPI {
       useRandom(this.options.random)
       await next()
     })
-    const docs = `https://docs.emulates.dev/services/${this.plugin.name}`
+    const docs = `https://emulates.dev/services/${this.plugin.name}`
     app.onError(createApiErrorHandler(docs))
     app.use("*", cors())
     app.use("*", createErrorHandler(docs))
