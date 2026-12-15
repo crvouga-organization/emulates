@@ -91,11 +91,13 @@ the document length and SHA-256, usage counters and last activity in one SQLite
 transaction. A failed commit discards the speculative runtime. Unchanged warm HTTP
 GETs defer metadata writes in memory (persisting hit rate limits and syncing at
 most hourly or every 32 reads). A mutation still serializes the affected document
-in full with zero long-term data loss. PostgreSQL journal appends coalesce in memory
-up to 16 frames, 16 KiB, or 50 ms (and flush synchronously on disconnect, close, reset, or
-alarm), trading a bounded ≤50 ms crash window for an order-of-magnitude reduction in
-SQLite row writes with zero long-term data loss. Treat an interrupted client
-connection as an unknown outcome. Check the result before retrying a write.
+in full. A PostgreSQL commit writes its journal frame to SQLite before the engine
+acknowledges it. Frames extend a tail chunk of up to 16 KiB, so each commit rewrites
+one bounded chunk row plus the fleet row. The output gate holds the acknowledgement
+until that write is durable, so no eviction, deploy or crash can lose an acknowledged
+commit. A failed write refuses the commit and closes the sessions, which reopen from
+the last durable image. Treat an interrupted client connection as an unknown outcome.
+Check the result before retrying a write.
 
 In `forever` mode, non-empty fleets freeze into a self-contained, gzip-compressed,
 SHA-256 and HMAC-authenticated R2 archive (`fleet/v2/<id>`) after one idle hour,
@@ -105,6 +107,14 @@ even past initial grant timestamps, and serve read-only HTTP or PostgreSQL queri
 straight from verified R2 bytes without rematerializing SQLite. Empty fleets still
 auto-expire after 7 idle days. Legacy `fleet/v1/<id>` archives, 32-hex capabilities,
 and `a3`/`a7`/`ad` tokens remain readable and compatible.
+
+Permanent retention is a promise to the data, not a deployment setting. Legacy
+fleets created in `forever` mode record `retentionDays: 0`, deep archives record it
+in their own header, and a deep archive is never expired on read. A non-empty
+`retentionDays: 0` fleet never expires, even if `FLEET_RETENTION_DAYS` is rolled back
+or the archive binding is removed; it then stays hot instead of sleeping. If a freeze
+is interrupted, the fleet keeps serving its complete local copy while R2 is down and
+retries the cleanup later.
 
 The [reader](src/state.ts) accepts the original unversioned index and 1 MiB chunks.
 Legacy entries get a checksum on their next changed write. On restore a missing row,
@@ -222,11 +232,15 @@ the shared pools. Each layer rejects before the next, more expensive, one.
    because the quotas behind them still bound cost.
 2. Isolate-local negative caches remember a spent source share, a fleet over its own
    minute or daily limit, unknown unsigned/legacy 404 misses, and a closed pool until
-   their reset time. Healthy `/healthz` probes are coalesced and cached for 10 seconds,
-   and static documentation assets bypass the Worker completely.
+   their reset time. A paused or spent funding tier is announced as a global closure,
+   so gateways stop asking the singleton for a minute; owner controls still pass.
+   Healthy `/healthz` probes are coalesced and cached for 10 seconds, failed ones for
+   2 seconds, the public report for a minute (10 seconds after a failure), and static
+   documentation assets bypass the Worker completely.
 3. Signed keys are verified with HMAC before admission. An unsigned TCP key cannot be
-   checked at the edge, so its Fleet object admits it only after the fleet proves to
-   exist, and misses are negative-cached and throttled at 8/min per source (never probing R2 outside forever mode).
+   checked at the edge, so it is accepted only through the relay, whose per-address
+   connection rate bounds guessing. Its Fleet object admits it only after the fleet
+   proves to exist, and misses are negative-cached and throttled at 8/min per source.
    Guessed keys never spend a shared pool.
 4. The Budget objects keep a keyed, daily-rotating 64-bit digest per source and
    reserve its share in blocks (adaptive `1 → 2 → 4 → 8 → 16` for HTTP calls, 16 for

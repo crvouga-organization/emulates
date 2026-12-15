@@ -166,8 +166,10 @@ export class Fleet {
     )
   }
 
+  // A non-empty fleet promised permanent retention keeps it even if the archive binding
+  // or the retention mode later changes: it stays hot rather than expire.
   private isPermanent(usage: FleetState) {
-    return this.archive.isPermanent(usage)
+    return (usage.retentionDays === 0 && bytes(usage) > 0) || this.archive.isPermanent(usage)
   }
 
   private syncCounts(usage: FleetState, rowUsedAt: number | undefined, now: number) {
@@ -307,8 +309,20 @@ export class Fleet {
           code: refused.status === 503 ? "EIO" : "ENOSPC",
         },
       )
-    if (row && (JSON.stringify(usage.lease) !== beforeLease || usage.shard !== beforeShard))
-      this.ctx.storage.sql.exec("UPDATE fleet SET usage=?", JSON.stringify(usage))
+    if (JSON.stringify(usage.lease) === beforeLease && usage.shard === beforeShard) return
+    // The Budget call above let other events run: an HTTP write, a reset or a freeze
+    // may have changed the index since it was read. Merge only the bookkeeping this
+    // charge owns into the current row, never write back the stale copy.
+    const live = this.read()
+    if (!live) {
+      if (row) throw Error("Fleet reset")
+      return
+    }
+    const current = readState(live.usage)
+    if (usage.lease) current.lease = usage.lease
+    else delete current.lease
+    current.shard ??= usage.shard
+    this.ctx.storage.sql.exec("UPDATE fleet SET usage=?", JSON.stringify(current))
   }
 
   webSocketMessage(socket: Socket, data: ArrayBuffer | string) {
@@ -423,7 +437,6 @@ export class Fleet {
   }
   alarm() {
     return this.ctx.blockConcurrencyWhile(async () => {
-      this.tcp.flush()
       const row = this.read()
       if (!row) {
         const retired = this.retired()
@@ -513,7 +526,6 @@ export class Fleet {
     const name = request.headers.get("x-emulates-service")
     const namespace = request.headers.get("x-emulates-namespace") ?? "default"
     if (!namespacePattern.test(namespace)) return problem(400, "Invalid namespace")
-    this.tcp.flush()
     let row = this.read()
     if (name === null && pathname === "/healthz") return new Response(null, { status: 204 })
     const shard = request.headers.get("x-emulates-shard")
@@ -524,7 +536,8 @@ export class Fleet {
       const { adminToken } = (await request.json()) as { adminToken: string }
       const usage = initialState()
       const ephemeral = new URL(request.url).searchParams.get("ephemeral") === "1"
-      if (this.archive.permanentMode && ephemeral) usage.retentionDays = 7
+      // Record the promise made at creation, so a later retention mode change keeps it.
+      if (this.archive.permanentMode) usage.retentionDays = ephemeral ? 7 : 0
       if (shard && shardPattern.test(shard)) {
         usage.shard = shard
         const refused = await this.cost(usage, shard, source, 0, ALLOCATION_ROWS)
@@ -554,23 +567,24 @@ export class Fleet {
         return problem(503, "Archive temporarily unavailable")
       }
     }
-    if (deep && !this.isPermanent(deep.usage)) {
-      const deepExpiry = deep.usedAt + (deep.usage.retentionDays || 7) * DAY
-      if (deepExpiry <= now) {
-        try {
-          await this.archive.erase(deep.compressedBytes, deep.usage.shard ?? shard ?? undefined)
-        } catch {
-          return problem(503, "Archive temporarily unavailable")
-        }
-        await this.clear(until)
-        return missing()
-      }
-    }
+    // Only a permanent, non-empty fleet ever deep-sleeps. Keep that promise across later
+    // retention mode changes: a deep archive is never expired on read.
+    if (deep && deep.usage.retentionDays !== 0) deep.usage.retentionDays = 0
     if (!row && !deep && owner && until > now && !isRetired) {
       if (name === null) {
         const bearer = request.headers.get("authorization")?.match(/^Bearer (\S+)$/i)?.[1]
         if (!bearer || !equalText(bearer, owner)) return problem(401, "Invalid admin token")
         if (pathname === "/__admin/delete") {
+          // The revocation record is a table, a row and an alarm until the grant's
+          // deadline. Pay for them like any allocation.
+          if (!shard || !shardPattern.test(shard)) return problem(503, "Hosting budget unavailable")
+          const taken = await this.writes.take(ALLOCATION_ROWS, shard, source)
+          if (taken === "limit")
+            return retryAt(
+              (Math.floor(Date.now() / DAY) + 1) * DAY,
+              problem(429, "Daily hosted write capacity reached"),
+            )
+          if (taken === "unavailable") return problem(503, "Hosting budget unavailable")
           await this.clear(until)
           return ok()
         }
@@ -938,7 +952,11 @@ export class Fleet {
         usage.sizes[key] = change.data.length
         usage.hashes[key] = change.hash
         usage.writes++
-        if (deep || usage.cold || prevBytes < this.archive.min) await this.schedule(now, usage)
+        // The alarm re-arms itself from usedAt. Reschedule only when this write changes
+        // which alarm is due: a wake from the archive, or the first byte past the cooling
+        // threshold. Every setAlarm is a billed write.
+        if (deep || usage.cold || (prevBytes < this.archive.min && total >= this.archive.min))
+          await this.schedule(now, usage)
       }
       if (!row && !change) {
         this.warm.set(key, entry)

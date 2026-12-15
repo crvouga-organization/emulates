@@ -14,7 +14,6 @@ export type Peer = {
 }
 type Server = {
   close(): void
-  flush?(): void
   connect(peer: Peer): { input(data: Uint8Array): void; close(): void }
 }
 
@@ -144,17 +143,6 @@ export class TcpSessions {
     private onWrite?: () => void,
   ) {}
 
-  flush() {
-    for (const server of this.servers.values()) {
-      try {
-        server.flush?.()
-      } catch {
-        this.close()
-        return
-      }
-    }
-  }
-
   close() {
     this.generation++
     this.renewal = undefined
@@ -162,13 +150,6 @@ export class TcpSessions {
     this.timer = undefined
     const servers = [...this.servers.values()]
     this.servers.clear()
-    for (const server of servers) {
-      try {
-        server.flush?.()
-      } catch {
-        /* server closes below */
-      }
-    }
     for (const session of this.sessions.values()) session.end()
     for (const socket of this.ctx.getWebSockets())
       if (socket.readyState === 1) socket.close(1001, "reset")
@@ -205,7 +186,6 @@ export class TcpSessions {
   }
 
   disconnect(socket: Socket) {
-    this.flush()
     this.sessions.get(socket)?.end()
     if (socket.readyState === 1 || socket.readyState === 2) socket.close(1000)
   }

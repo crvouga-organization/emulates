@@ -1159,9 +1159,12 @@ test("guessed TCP keys never spend shared admission, real unsigned fleets still 
   for (let i = 0; i < 4; i++) {
     const guess = createHash("sha256").update(`guess-${i}`).digest("hex")
     expect((await tcp(guess, "192.0.2.1")).status).toBe(404)
+    expect((await tcp(guess, relay, "192.0.2.1")).status).toBe(404)
   }
   expect(await shards()).toEqual([])
-  expect((await tcp(password, "192.0.2.1")).status).toBe(101)
+  // Unsigned keys only travel through the relay, whose connection rate bounds guessing.
+  expect((await tcp(password, "192.0.2.1")).status).toBe(404)
+  expect((await tcp(password, relay, "192.0.2.1")).status).toBe(101)
   expect(await shards()).toEqual([{ calls: 16 }])
   expect((await admin(send, legacy, "delete")).ok).toBe(true)
 })

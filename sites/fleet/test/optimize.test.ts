@@ -921,7 +921,7 @@ test("deep-sleep partial and full reset, crash-safe DELETE, warm 32-read/120-min
   ).toBe(429)
 }, 30_000)
 
-test("Postgres journal coalescing, multi-connection peer.idle, and deep-sleep read + sibling promotion", async () => {
+test("Postgres commits are durable before acknowledgement, peers park idle, and deep-sleep read + sibling promotion", async () => {
   const db = new Database(":memory:")
   const adminBytes = Buffer.from(createHash("sha256").update("pg-admin").digest())
   db.run("CREATE TABLE fleet (admin BLOB, usedAt INTEGER, usage TEXT)")
@@ -1067,25 +1067,28 @@ test("Postgres journal coalescing, multi-connection peer.idle, and deep-sleep re
     "insert into items select i, repeat('x',128) || i from generate_series(1,300) as g(i)",
   )
   await c1.query("update items set name='prime' where id=1")
-  sqlWrites = 0
-  // 2 rapid updates + concurrent read stay buffered or coalesce into <= 1 flush, and BOTH peers become idle!
+  // Every acknowledged commit is already in SQLite when the client sees it: one
+  // bounded journal chunk row plus the fleet row, never a buffer a crash could drop.
   const idleBefore1 = c1.idleCount()
   const idleBefore2 = c2.idleCount()
-  await c1.query("update items set name='v-0' where id=1")
-  await c1.query("update items set name='v-1' where id=1")
+  for (let i = 0; i < 18; i++) {
+    sqlWrites = 0
+    await c1.query(`update items set name='v-${i - 8}' where id=1`)
+    expect(sqlWrites).toBe(2)
+  }
   await c2.query("select 1")
-  expect(sqlWrites).toBeLessThanOrEqual(2)
-  await Bun.sleep(220)
-  expect(sqlWrites).toBe(2)
-  expect(c1.idleCount()).toBe(idleBefore1 + 1)
-  expect(c2.idleCount()).toBe(idleBefore2 + 1)
+  // Idle follows ReadyForQuery on the next turn; nothing waits on a journal timer.
+  await Bun.sleep(20)
+  expect(c1.idleCount()).toBeGreaterThan(idleBefore1)
+  expect(c2.idleCount()).toBeGreaterThan(idleBefore2)
 
-  // 16 rapid updates flush immediately at COALESCE_MAX_FRAMES (without needing a sleep), well under uncoalesced 32 writes.
-  sqlWrites = 0
-  for (let i = 2; i < 18; i++) await c1.query(`update items set name='v-${i - 8}' where id=1`)
-  expect(sqlWrites).toBeGreaterThanOrEqual(2)
-  expect(sqlWrites).toBeLessThanOrEqual(4)
-  await Bun.sleep(220)
+  // Simulate a crash: no close, no timers, no flush. A fresh engine on the same
+  // storage must see the last acknowledged commit.
+  const recovered = await openPostgres(ctx)
+  const after = await dial(recovered)
+  expect((await after.query("select name from items where id=1")).includes("v-9")).toBe(true)
+  after.close()
+  recovered.close()
   expect((await c2.query("select name from items where id=1")).includes("v-9")).toBe(true)
   c1.close()
   c2.close()

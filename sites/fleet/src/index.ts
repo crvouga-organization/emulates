@@ -41,6 +41,7 @@ let pendingTier: Promise<number> | undefined
 let tierUntil = 0,
   tier = 100
 let healthyUntil = 0
+let unhealthyUntil = 0
 let pendingHealth: Promise<boolean> | undefined
 
 type WindowCount = { until: number; count: number }
@@ -168,9 +169,16 @@ async function publicReport(env: Env) {
   })
 }
 
+// Never let a refusal without a global deadline reopen a known closure early.
+function close(decision: Response) {
+  const until = Number(decision.headers.get("closed-until"))
+  if (until > closedUntil) closedUntil = until
+}
+
 async function admit(env: Env, share: string, source?: string, control = false) {
   const now = Date.now()
-  if (now < closedUntil) {
+  // Owner controls keep headroom past a closed vendor pool; their share cache bounds them.
+  if (!control && now < closedUntil) {
     const response = fail(429)
     response.headers.set("retry-after", String(Math.ceil((closedUntil - now) / 1000)))
     return response
@@ -205,7 +213,7 @@ async function admit(env: Env, share: string, source?: string, control = false) 
       return decision
     }
     httpCredits.delete(slotKey)
-    closedUntil = Number(decision.headers.get("closed-until"))
+    close(decision)
     remember(shareDenied, cacheKey, Number(decision.headers.get("share-until")))
     return decision
   }
@@ -222,7 +230,7 @@ async function admit(env: Env, share: string, source?: string, control = false) 
     new Request(origin + (control ? "/control" : "/"), { headers }),
   )
   if (decision.ok) return decision
-  closedUntil = Number(decision.headers.get("closed-until"))
+  if (!control) close(decision)
   remember(shareDenied, cacheKey, Number(decision.headers.get("share-until")))
   return decision
 }
@@ -258,13 +266,16 @@ async function gateway(request: Request, env: Env): Promise<Response> {
     return result
   }
   if (url.pathname === "/v1/transparency" && method === "GET" && url.protocol === "https:") {
+    if (await limited(env.SOURCE_LIMIT, sourceOf(input.get("cf-connecting-ip")))) return slow()
     if (!cachedReport || Date.now() >= cachedReport.until)
       cachedReport = { until: Date.now() + 60000, body: publicReport(env) }
     const current = cachedReport
     try {
       return new Response(await current.body, { headers: { "content-type": "application/json" } })
     } catch {
-      if (cachedReport === current) cachedReport = undefined
+      // Remember a failure briefly too, so an outage never sends every request to the object.
+      if (cachedReport === current && current.until > Date.now() + 10_000)
+        current.until = Date.now() + 10_000
       return fail(503)
     }
   }
@@ -360,6 +371,10 @@ async function gateway(request: Request, env: Env): Promise<Response> {
       : undefined
     const grant = await verify(env.FLEET_SIGNING_KEY, key, true)
     if (!grant) {
+      // An unsigned key cannot be checked at the edge. Accept it only through the relay,
+      // whose per-address connection rate bounds the objects a guesser can wake. Direct
+      // clients from rotating addresses would otherwise be bounded per isolate only.
+      if (!relayed) return fail(404)
       if (hasActive(tcpMisses, key)) return fail(404)
       const now = Date.now()
       if (
@@ -414,6 +429,7 @@ async function gateway(request: Request, env: Env): Promise<Response> {
   if (method === "GET" && url.pathname === "/healthz") {
     if (!env.BUDGET || !env.FLEETS) return fail(503)
     if (Date.now() < healthyUntil) return Response.json({ ok: true })
+    if (Date.now() < unhealthyUntil) return fail(503)
     pendingHealth ??= Promise.all([
       env.BUDGET.getByName("global").fetch(new Request(`${origin}/healthz`)),
       env.FLEETS.getByName("health").fetch(new Request(`${origin}/healthz`)),
@@ -421,9 +437,14 @@ async function gateway(request: Request, env: Env): Promise<Response> {
       .then((probes) => {
         const ok = probes.every((r) => r.status === 204)
         if (ok) healthyUntil = Date.now() + 10_000
+        // A short negative cache keeps a flood of probes off both objects during an outage.
+        else unhealthyUntil = Date.now() + 2_000
         return ok
       })
-      .catch(() => false)
+      .catch(() => {
+        unhealthyUntil = Date.now() + 2_000
+        return false
+      })
       .finally(() => {
         pendingHealth = undefined
       })
