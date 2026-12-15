@@ -1,14 +1,15 @@
 # Admin controls: reset, snapshots, clock and faults
 
-Admin controls are the test controls every emulates HTTP emulator answers: isolate state by key, reset it, snapshot and restore it, and move the clock. They also inject faults, latency and timeouts, and replay all of it from a seed. They are the same on every emulator, and the same whether you set them at boot, call the admin API, or send a request header.
+Isolate test data, reset state, restore snapshots, move the clock, and simulate failures in any HTTP emulator.
 
 <!-- search: admin controls control plane __admin snapshot restore reset clock time travel faults latency timeout namespace isolation seed deterministic headers -->
 
 ## Find a control
 
-Each control has its own page. That page is the interface: every route, body field, header, boot option, in-process method, admin screen and error.
+Choose a task below for its routes, headers, boot options, and examples. Use a seed to replay faults, latency, and timeouts.
 
-**Save state and put it back:** [Snapshot and restore](admin-controls/SNAPSHOT_AND_RESTORE.md). Take one with `POST /__admin/snapshots`. Restore it with `POST /__admin/snapshots/<id>/restore`. On the admin page the sidebar item is **Snapshot & restore** (`/__admin/ui#snapshots`) and **Restore** is the button on a saved snapshot. The **Restore** button on **Checkpoints** checks out a checkpoint. That is [a different control](admin-controls/CHECKPOINTS_AND_BRANCHES.md).
+In the admin UI, **Snapshot & restore** restores a saved snapshot. **Restore** under **Checkpoints**
+checks out a [checkpoint](admin-controls/CHECKPOINTS_AND_BRANCHES.md).
 
 ### State
 

@@ -1,7 +1,6 @@
 # Infrastructure emulators: Docker, Hermes and GitHub
 
-This document defines the boundaries and planned evidence for the Docker Engine,
-Hermes peer-run, and GitHub REST packages.
+Review the planned scope and verification criteria for Docker Engine, Hermes peer runs, and GitHub REST.
 
 It implements
 [US-001 of the requirements](../tasks/prd-infrastructure-orchestration-mocks.md#us-001-define-package-boundaries-and-scenario-ownership).

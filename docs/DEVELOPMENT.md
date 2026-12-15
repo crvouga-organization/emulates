@@ -1,6 +1,6 @@
 # Developing emulates: setup, packages and checks
 
-This guide covers working on the emulates repository: requirements, how the packages are layered, and the quality gates every change passes.
+Set up a local checkout, find the packages affected by your change, and run the same checks as CI.
 
 ## Requirements
 

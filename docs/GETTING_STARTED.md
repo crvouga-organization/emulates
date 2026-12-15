@@ -1,18 +1,14 @@
 # Getting started: your first test against an emulator
 
-Install emulates, point the vendor's own SDK at it, and run a passing test, with no Docker, no network and no vendor account.
+Use the official Stripe SDK to create and retrieve a customer in memory. You need Node 22+ or Bun 1.2+ and a package manager.
 
 <!-- search: quick start first test install vitest stripe sdk in-process createRuntime fetch serve one emulator fleet emulates.json -->
 
-An HTTP emulator answers the same HTTP requests as a real service (Stripe,
-Twilio, Amazon S3 and [the rest of the catalog](https://emulates.dev/services)) from state
-it keeps in memory. It is written in isomorphic TypeScript: the same package runs in-process in Node 22+,
-Bun 1.2+, browsers, and Workers. This page uses the Stripe emulator; every other HTTP emulator works
-the same way with its own SDK.
+The SDK sends requests to the emulator inside your test process. You can run the test offline without Docker or a Stripe account.
 
 ## 1. Install
 
-Install the emulator, the official SDK it stands in for, and a test runner:
+Install emulates, the Stripe SDK, and Vitest.
 
 ```bash
 npm install -D emulates stripe vitest
@@ -44,9 +40,7 @@ test("creates a customer and reads it back", async () => {
 })
 ```
 
-`createRuntime()` starts the emulator inside the test process and returns its `fetch`. The SDK's
-`httpClient` is the one option that changes: the Stripe SDK sends its requests to that `fetch`
-instead of `api.stripe.com`, and the emulator answers with the same JSON, status codes and errors.
+The only SDK setting you change is `httpClient`. It routes requests to `emulator.fetch` instead of `api.stripe.com`.
 
 ## 3. Run it
 
@@ -64,30 +58,20 @@ memory. Nothing left the process, and the next `createRuntime()` starts from the
 
 ## Use another emulator
 
-Every HTTP emulator has the same `createRuntime().fetch(request)` entry point. Each one's page in
-the [emulator catalog](https://emulates.dev/services) leads with its install command and a
-usage example with that vendor's own SDK, then lists the operations it supports and the ones it
-does not. Database emulators expose their documented SQL or wire protocol instead of `fetch`.
-
-Starting points for common integrations:
-
-- [Stripe emulator](https://emulates.dev/services/stripe): payments, billing, and webhooks.
-- [PostgreSQL emulator](https://emulates.dev/services/postgres): the PostgreSQL SQL dialect, in memory, with an optional wire-protocol server.
-- [Amazon S3 emulator](https://emulates.dev/services/s3): buckets and object storage.
-- [Twilio emulator](https://emulates.dev/services/twilio): Verify, Lookup, Messaging and voice.
-
-Read each package README and its coverage notes before relying on an operation: each package
-declares the vendor surface it implements and the evidence for its parity.
+Find your service in the [catalog](https://emulates.dev/services) for SDK setup, supported operations, and known gaps.
+HTTP emulators expose `createRuntime().fetch(request)`. Database emulators use SQL or a wire protocol.
 
 ## Next steps
 
-Once a test passes, these cover the other ways to run emulators and to control them:
-
-- [Serve an emulator on a local port](#serve-an-emulator-on-a-local-port), when your app takes a base URL instead of a `fetch`.
-- [Control an emulator](#control-an-emulator): reset, snapshot, move the clock and inject faults between tests.
-- [Build a checkout in-process](#run-in-process-in-a-test) with the PostgreSQL and Stripe emulators together.
-- [Mount an emulator inside your app](#mount-an-emulator-inside-your-app), under your own origin.
-- [Run a fleet](#run-a-fleet): several emulators from one `emulates.json`, each on its own port, with one dashboard.
+| What your app needs | Where to start |
+| --- | --- |
+| A single service URL | [Serve an emulator on a local port](#serve-an-emulator-on-a-local-port) |
+| Isolated tests, snapshots, or simulated failures | [Control an emulator](#control-an-emulator) |
+| A checkout with PostgreSQL and Stripe | [Run both in your test process](#run-in-process-in-a-test) |
+| An endpoint on the app’s own origin | [Mount an emulator](#mount-an-emulator-inside-your-app) |
+| Several service URLs and a dashboard | [Run a fleet](#run-a-fleet) |
+| A fleet managed by your test runner | [Call `startFleet`](FLEETS.md#dashboard) |
+| One container for the whole fleet | [Single-container example](../packages/examples/fleet-reference/README.md) |
 
 ## Serve an emulator on a local port
 
@@ -97,22 +81,8 @@ When the app talks to one vendor, serve that emulator alone. Every service has a
 npx emulates-stripe serve --port 8787
 ```
 
-Point your SDK's base URL at the printed endpoint. HTTP emulators share the same
-[admin controls](ADMIN_CONTROLS.md) under `/__admin`:
-
-| Route | Purpose |
-| --- | --- |
-| `GET /__admin/health` | Readiness |
-| `GET /__admin` | Every route and control header, with a summary each |
-| `GET /__admin/controls` | The namespace's seed, clock, latency, faults and snapshots. [Control document](admin-controls/CONTROL_DOCUMENT.md) |
-| `POST /__admin/reset` | Return the namespace to its boot state. [Reset](admin-controls/RESET.md) |
-| `POST /__admin/snapshots` | Save the namespace. [Snapshot and restore](admin-controls/SNAPSHOT_AND_RESTORE.md) |
-| `POST /__admin/snapshots/<id>/restore` | Put that namespace back. Same page: the admin screen is **Snapshot & restore** |
-| `POST /__admin/clock` | Set, freeze or advance time. [Clock](admin-controls/CLOCK.md) |
-| `POST /__admin/faults` | Make requests fail. [Faults](admin-controls/FAULTS.md) |
-| `GET /__admin/state` | Collections and stored records. [Journal, metrics and state](admin-controls/JOURNAL_AND_STATE.md) |
-| `GET /__admin/requests` | Request journal |
-| `GET /__admin/ui` | Interactive runtime administration |
+Set your SDK’s base URL to the printed endpoint. Check readiness at `GET /__admin/health`
+or open [the admin UI](http://localhost:8787/__admin/ui) to inspect requests and state.
 
 ## Control an emulator
 
@@ -143,15 +113,8 @@ await fetch("http://localhost:8787/v1/customers", {
 await fetch("http://localhost:8787/__admin/reset", { method: "POST", headers })
 ```
 
-Each control has its own page with its full interface:
-[namespaces](admin-controls/NAMESPACES.md), [reset](admin-controls/RESET.md),
-[snapshot and restore](admin-controls/SNAPSHOT_AND_RESTORE.md) (`POST /__admin/snapshots/<id>/restore`, or **Restore** on the **Snapshot & restore** screen), [clock](admin-controls/CLOCK.md),
-[checkpoints and branches](admin-controls/CHECKPOINTS_AND_BRANCHES.md),
-[faults](admin-controls/FAULTS.md), [latency and timeouts](admin-controls/LATENCY_AND_TIMEOUTS.md),
-[seed and determinism](admin-controls/SEED_AND_DETERMINISM.md),
-[boot](admin-controls/BOOT.md) and [request headers](admin-controls/REQUEST_HEADERS.md).
-[Admin controls](ADMIN_CONTROLS.md) is the map, and the
-[reference](admin-controls/REFERENCE.md) lists every route and header.
+See [Admin controls](ADMIN_CONTROLS.md) for task-based examples and the
+[reference](admin-controls/REFERENCE.md) for every route and header.
 
 Use `adminPrefix` or `--admin-prefix` to relocate the control routes. Configure an admin
 key when you need one; see [Authoring a service](AUTHORING_A_SERVICE.md) for the shared
@@ -164,10 +127,10 @@ inside the test process. Use it for unit and integration tests that can inject a
 
 ### Install the package
 
-This checkout example uses PostgreSQL for products and orders, and Stripe for payments. Install both emulators alongside your development dependencies:
+This checkout uses PostgreSQL for products and orders, and Stripe for payments. Install the SDK alongside emulates.
 
 ```bash
-npm install -D emulates
+npm install -D emulates stripe
 ```
 
 The portable entry runs in Node 22+, Bun 1.2+, browsers, and Workers. Listening servers use
@@ -317,59 +280,12 @@ Slack's Node listener.
 
 ## Run a fleet
 
-A fleet is several emulators started together from one `emulates.json`: one command starts
-each emulator on its own port, with one controller to reset, snapshot and
-[namespace](admin-controls/NAMESPACES.md) them together, and one dashboard for their admin UIs
-and the notifications your app sends. Use it when your app talks to more than one service, or
-when it takes base URLs rather than a `fetch`.
+Follow the [fleet quick start](FLEETS.md#quick-start) to start Stripe, Twilio, and Resend.
+Use the ports in that example for the commands below. If you choose dynamic ports, read
+`services.<name>.url` from `ready.json` and substitute the assigned URLs.
 
-This fleet runs Stripe for payments, Twilio for SMS and WhatsApp, and Resend for email. Swap in
-the emulators your app calls: a service is named by its service name
-(`emulates/stripe` is `stripe`). Node 22 or newer.
-
-1. **Install** the emulates package:
-
-   ```bash
-   npm install -D emulates
-   ```
-
-2. **Declare** the fleet in `emulates.json`, next to your `package.json`:
-
-   ```json
-   {
-     "control": { "port": 9000 },
-     "services": {
-       "stripe": { "port": 9001 },
-       "twilio": { "port": 9002 },
-       "resend": { "port": 9003 }
-     }
-   }
-   ```
-
-3. **Start** it. One process runs every emulator, the controller and the dashboard; Ctrl+C stops them all:
-
-   ```bash
-   npx emulates serve --config emulates.json --dashboard --ready-file ready.json
-   # fleet ready: http://127.0.0.1:9000/__admin/fleet
-   # dashboard:   http://127.0.0.1:8790
-   ```
-
-4. **Point your app at it.** `ready.json` has every emulator's URL as `services.<name>.url`. Set
-   each SDK's base URL to it, with any synthetic key; no vendor account is needed:
-
-   ```bash
-   STRIPE_API_HOST=127.0.0.1 STRIPE_API_PORT=9001 STRIPE_API_PROTOCOL=http   # new Stripe(key, { host, port, protocol })
-   TWILIO_API_BASE_URL=http://127.0.0.1:9002                                 # twilioMockUrl(uri, base)
-   RESEND_BASE_URL=http://127.0.0.1:9003                                     # read by the resend SDK itself
-   ```
-
-   The variable names are your application's own, except `RESEND_BASE_URL`. Each
-   [package README](https://emulates.dev/services) shows the SDK option to set.
-
-5. **Open the dashboard** at `http://127.0.0.1:8790`. The **Emulators** tab is every emulator's
-   admin UI: state, clock, faults, request journal and snapshots. The **Notifications** tab shows
-   every SMS, WhatsApp message, email, push and chat message your app sent, on a phone, a webmail
-   inbox and a chat window.
+Open [the dashboard](http://127.0.0.1:8790). **Emulators** shows each service’s state and request journal.
+**Notifications** shows messages your app sends through the emulators.
 
 Send a text through the Twilio emulator and watch it arrive in the Notifications tab:
 
@@ -380,22 +296,7 @@ curl http://127.0.0.1:9002/api/2010-04-01/Accounts/AC000000000000000000000000000
   --data-urlencode "Body=Your code is 123456"
 ```
 
-### What the fleet gives you
-
-- **One config, one process.** `emulates.json` is the whole stack: HTTP emulators, PostgreSQL
-  and Redis. A failed boot names the service and closes the listeners that already started.
-- **A port per emulator.** Each emulator has its own listener. Give it a fixed port, or
-  `"port": 0` for a free one so parallel fleets never collide; `ready.json` (`--ready-file`, or
-  `--ready-json` on standard output) lists the URLs that were actually bound.
-- **One controller.** `http://127.0.0.1:9000/__admin/fleet` resets, snapshots and restores a
-  namespace across every emulator in one call, and moves their clocks together.
-- **One dashboard.** `--dashboard` serves every emulator's admin UI from one origin, with no
-  further install. `--dashboard-port <n>` moves it; `"dashboard": true` in the config turns it on
-  without a flag.
-- **Notifications, with the same flag.** The Notifications tab reads the Twilio, Resend, FCM, SES,
-  SNS, Customer.io, Mailosaur, Slack and Cognito emulators in the fleet. Tests read the same messages from
-  the dashboard's JSON API: `GET http://127.0.0.1:8790/api/wait?to=%2B12025550123`. See
-  [Notifications](NOTIFICATIONS.md).
+For automated assertions, use the [notifications client](notifications/CLIENT.md) to wait for the message.
 
 ### Control the fleet
 
@@ -410,24 +311,8 @@ curl -X POST http://127.0.0.1:9000/__admin/fleet/namespaces/default/snapshots
 curl -X POST http://127.0.0.1:9000/__admin/fleet/namespaces/default/snapshots/<id>/restore
 ```
 
-Each emulator also answers its own [admin controls](ADMIN_CONTROLS.md) on its own port
-(`http://127.0.0.1:9001/__admin/...`), and a request can pick a
-[namespace](admin-controls/NAMESPACES.md) with `x-emulates-namespace`, so parallel test workers
-share one fleet without sharing state. [Fleets](FLEETS.md) covers the configuration, discovery,
-the controller's routes, archives and the dashboard.
-
-## Other ways to run it
-
-Every way to run an emulator, and when to use it:
-
-| Way | Use it when | Where |
-| --- | --- | --- |
-| A fleet | The app talks to several services, each at a base URL | [Run a fleet](#run-a-fleet) |
-| In-process, in a test | The test can hand the SDK a `fetch`; no port, no server | [Run in-process](#run-in-process-in-a-test) |
-| One emulator on a port | The app talks to one vendor | [Serve one emulator](#serve-an-emulator-on-a-local-port) |
-| Mounted in your app | The emulator should share your app's origin | [Mount an emulator](#mount-an-emulator-inside-your-app) |
-| A fleet from code | A test runner's global setup should own the fleet | [`startFleet`](FLEETS.md#dashboard) |
-| In a container | The fleet ships as one image | [Single-container reference](../packages/examples/fleet-reference/README.md) |
+For parallel workers, give each worker its own [namespace](admin-controls/NAMESPACES.md)
+with `x-emulates-namespace`. See [fleet controls](FLEETS.md#fleet-controls) for controller routes.
 
 ## Load synthetic provider fixtures
 

@@ -1,6 +1,6 @@
 # Build a custom emulator or add one to the catalog
 
-Build a custom HTTP emulator in your own project with the public runtime, or contribute a vendor emulator to the emulates catalog.
+Use the public runtime to build your own HTTP emulator or contribute a public vendor API to the catalog.
 
 ## Custom HTTP services in your own project
 

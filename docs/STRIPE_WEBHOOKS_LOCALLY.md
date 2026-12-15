@@ -1,6 +1,6 @@
 # Test Stripe webhook handling without a Stripe account
 
-A successful API call tells you that your app requested a payment. A webhook test checks a different path. The app must verify the incoming event, update the right order and avoid duplicating side effects on redelivery.
+Verify the event signature, check that the right order changes, and replay the event to catch duplicate side effects.
 
 ## Separate the two directions
 

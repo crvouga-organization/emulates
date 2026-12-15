@@ -1,6 +1,6 @@
 # Testing emulators for parity with vendor APIs
 
-How every emulator is proven to behave like its vendor: differential contracts, property-based walks, and live parity against real sandboxes.
+Check reproducibility with independent emulator instances and compare supported operations against a vendor sandbox.
 
 Validation combines differential contracts, focused unit and integration tests, fuzzing, and
 **property-based testing (PBT)** with [fast-check](https://fast-check.dev/). Stateful API walks are
