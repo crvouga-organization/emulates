@@ -1,3 +1,5 @@
+import { expect, test } from "bun:test";
+import { Database } from "../../../src/index.ts";
 import { parity, queryErrorParity, sequenceParity } from "../helpers.ts";
 
 // #678: the rest of PostgreSQL's run-time parameters, their checks and pg_settings
@@ -33,7 +35,7 @@ sequenceParity(
   [
     { sql: "SHOW max_connections", query: true },
     { sql: "SHOW shared_buffers", query: true },
-    { sql: "SHOW wal_level", query: true },
+    // wal_level is logical here (the oracle has replica): divergence logical-replication-wal-level
     { sql: "SHOW block_size", query: true },
     { sql: "SHOW ssl", query: true },
     { sql: "SHOW in_hot_standby", query: true },
@@ -186,3 +188,13 @@ sequenceParity(
     { sql: "SELECT msg FROM srr_log ORDER BY msg", query: true },
   ],
 );
+
+// divergence logical-replication-wal-level: a logical replication publisher reports wal_level = logical
+test("wal_level is logical", () => {
+  const db = new Database();
+  expect(db.query("SHOW wal_level")).toEqual([{ wal_level: "logical" }]);
+  expect(db.query("SELECT setting, boot_val, context FROM pg_settings WHERE name = 'wal_level'")).toEqual([
+    { setting: "logical", boot_val: "logical", context: "postmaster" },
+  ]);
+  expect(() => db.exec("SET wal_level = replica")).toThrow();
+});

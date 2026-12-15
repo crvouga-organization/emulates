@@ -25,6 +25,7 @@ import { observation, type StatementObserver } from "../runtime/statement-observ
 import { Cluster, type Session } from "./cluster.ts";
 import { Connection, type ServerFaultState, type ServerFaults, type ServerLog, type WireSleep } from "./connection.ts";
 import { Durability, type DurableOptions, type DurableStorage, openImage } from "./durable.ts";
+import type { ReplicationOptions } from "./replication.ts";
 import { ScramCredentialStore } from "./scram.ts";
 import { type ClientStream, socketAddresses, toSocket } from "./stream.ts";
 
@@ -74,6 +75,11 @@ export type WireServerOptions = {
    * `/wire` (Node, Bun) provides.
    */
   durable?: DurableStorage | DurableOptions;
+  /**
+   * Logical replication limits: `max_replication_slots`, the most bytes of changes one slot may
+   * retain before it is invalidated, and the walsender's keepalive interval and timeout.
+   */
+  replication?: ReplicationOptions;
 };
 
 /** A `pg_hba.conf` authentication method the server supports. */
@@ -178,7 +184,7 @@ const assemble = (
       `durable storage holds no database "${initialName}" (it has ${[...restored.keys()].sort().join(", ")}); start with that databaseName or an empty storage`,
     );
   }
-  const cluster = new Cluster(restored?.get(initialName) ?? seed, initialName);
+  const cluster = new Cluster(restored?.get(initialName) ?? seed, initialName, options.replication);
   for (const [name, database] of restored ?? []) if (name !== initialName) cluster.attach(name, database);
   let durability: Durability | null = null;
   if (durable) {

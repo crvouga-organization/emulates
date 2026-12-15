@@ -40,6 +40,7 @@ import type {
 import { pgError, unsupported } from "../errors/error.ts";
 import type { ParserApi } from "./api.ts";
 import * as ext from "./ext-692.ts";
+import * as pub from "./publication.ts";
 import { parseIsJson, parseSqlJsonFunction } from "./sqljson.ts";
 import { type Token, tokenize } from "../lexer/tokenize.ts";
 
@@ -1931,7 +1932,8 @@ export class Parser {
     if (this.atKw("cast")) throw unsupported("CREATE CAST");
     if (this.atKw("operator")) throw unsupported("CREATE OPERATOR");
     if (this.atKw("aggregate")) throw unsupported("CREATE AGGREGATE");
-    if (this.atKw("publication") || this.atKw("subscription")) throw unsupported("replication");
+    if (this.atKw("publication")) return pub.parseCreatePublication(this.ext());
+    if (this.atKw("subscription")) throw unsupported("CREATE SUBSCRIPTION");
     if (this.atKw("server") || this.atKw("foreign")) throw unsupported("foreign data wrappers");
     if (this.atKw("tablespace")) throw unsupported("CREATE TABLESPACE");
     if (this.atKw("statistics")) throw unsupported("CREATE STATISTICS");
@@ -3237,6 +3239,7 @@ export class Parser {
     if (this.atKw("role") || this.atKw("user") || this.atKw("group")) return ext.parseAlterRole(this.ext());
     if (this.atKw("policy")) return ext.parseAlterPolicy(this.ext());
     if (this.atKw("event") && this.atKw("trigger", 1)) return ext.parseAlterEventTrigger(this.ext());
+    if (this.atKw("publication")) return pub.parseAlterPublication(this.ext());
     if (this.atKw("default") && this.atKw("privileges", 1)) {
       return ext.parseRoleUtility(this.ext(), "ALTER DEFAULT PRIVILEGES");
     }
@@ -3394,6 +3397,15 @@ export class Parser {
       this.expectKw("security");
       return { kind: "row_security", force };
     }
+    if (this.atKw("replica") && this.atKw("identity", 1)) {
+      this.pos += 2;
+      if (this.eatKw("default")) return { kind: "replica_identity", identity: "d", index: null };
+      if (this.eatKw("full")) return { kind: "replica_identity", identity: "f", index: null };
+      if (this.eatKw("nothing")) return { kind: "replica_identity", identity: "n", index: null };
+      this.expectKw("using");
+      this.expectKw("index");
+      return { kind: "replica_identity", identity: "i", index: this.ident() };
+    }
     if (this.atKw("attach") && this.atKw("partition", 1)) {
       this.pos += 2;
       const name = this.qualifiedName();
@@ -3444,6 +3456,7 @@ export class Parser {
       this.pos += 2;
       kind = "event_trigger";
     } else if (this.atKw("owned")) return ext.parseRoleUtility(this.ext(), "DROP OWNED");
+    else if (this.eatKw("publication")) return pub.parseDropPublication(this.ext());
     else this.errorAt(this.peek(), "unrecognized DROP");
     const ifExists = this.parseIfExists();
     const names: string[][] = [];

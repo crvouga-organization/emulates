@@ -12,6 +12,7 @@ import {
 import { executeAlterPolicy, executeCreatePolicy } from "./row-security.ts";
 import { executeAlterCompositeType, executeCreateCompositeType } from "./composite.ts";
 import { executeAlterEventTrigger, executeCreateEventTrigger } from "./event-triggers.ts";
+import { executeAlterPublication, executeCreatePublication, executeDropPublication } from "./publication.ts";
 
 /** Statements added for issue #692 (cursors, roles, policies, composite types, event triggers). */
 export function dispatch692(env: ExecEnv, stmt: Statement692): ExecResult {
@@ -46,5 +47,11 @@ export function dispatch692(env: ExecEnv, stmt: Statement692): ExecResult {
       return executeCreateEventTrigger(env, stmt);
     case "alter_event_trigger":
       return executeAlterEventTrigger(env, stmt);
+    case "create_publication":
+      return executeCreatePublication(env, stmt);
+    case "alter_publication":
+      return executeAlterPublication(env, stmt);
+    case "drop_publication":
+      return executeDropPublication(env, stmt);
   }
 }

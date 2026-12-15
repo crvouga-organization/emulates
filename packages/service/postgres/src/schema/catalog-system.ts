@@ -12,6 +12,7 @@ import { TIMEZONE_ABBREVS, TIMEZONE_NAMES } from "../types/timezone-data.ts";
 import { type Datum, TYPE_OIDS, type TypeId } from "../types/value.ts";
 import { catalogRelationOid } from "./catalog-oids.ts";
 import { ACCESS_METHODS } from "./index-catalog.ts";
+import { publicationCatalogRelation } from "./catalog-publication.ts";
 
 /**
  * Catalogs that describe the engine itself rather than a user's objects: column defaults,
@@ -626,6 +627,6 @@ export function systemCatalogRelation(ctx: EngineCtx, name: string): Relation | 
     case "pg_timezone_abbrevs":
       return pgTimezoneAbbrevs();
     default:
-      return null;
+      return publicationCatalogRelation(ctx, name);
   }
 }

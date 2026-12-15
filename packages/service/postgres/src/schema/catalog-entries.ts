@@ -112,5 +112,7 @@ export function descriptions(state: DatabaseState): DescriptionRow[] {
     if (entry.contype !== "n") push(entry.oid, CLASS_OIDS.pg_constraint, 0, entry.constraint.comment);
   }
   for (const entry of triggerEntries(state)) push(entry.oid, CLASS_OIDS.pg_trigger, 0, entry.trigger.comment);
+  // COMMENT ON PUBLICATION (pg_publication's oid is 6104)
+  for (const pub of state.catalogExt.publications?.values() ?? []) push(pub.oid, 6104, 0, pub.comment);
   return rows;
 }

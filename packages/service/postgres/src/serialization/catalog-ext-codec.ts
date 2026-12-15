@@ -4,6 +4,7 @@ import {
   type DbRoleSetting,
   EMPTY_CATALOG_EXT,
   type EventTriggerData,
+  type PublicationData,
   type RoleData,
   type TableExt,
 } from "../storage/catalog-ext.ts";
@@ -22,6 +23,7 @@ interface CatalogExtBjv {
   tables: Array<TableExt & { oid: number }>;
   eventTriggers: EventTriggerData[];
   dbRoleSettings?: DbRoleSetting[];
+  publications?: PublicationData[];
 }
 
 /** Drop `undefined` members (BJV would turn them into null). */
@@ -43,6 +45,7 @@ function toBjv(ext: CatalogExt): CatalogExtBjv {
     eventTriggers: [...ext.eventTriggers.values()],
     // only when present, so a catalog without any encodes as before
     ...(ext.dbRoleSettings?.length ? { dbRoleSettings: ext.dbRoleSettings } : {}),
+    ...(ext.publications?.size ? { publications: [...ext.publications.values()] } : {}),
   }) as CatalogExtBjv;
 }
 
@@ -79,5 +82,6 @@ export function catalogExtFromBjv(value: unknown): CatalogExt {
     ),
     eventTriggers: new Map(v.eventTriggers.map((e) => [e.name, e])),
     ...(v.dbRoleSettings?.length ? { dbRoleSettings: v.dbRoleSettings } : {}),
+    ...(v.publications?.length ? { publications: new Map(v.publications.map((p) => [p.name, p])) } : {}),
   };
 }

@@ -38,6 +38,7 @@ import {
   typeDisplayName,
   UNKNOWN,
 } from "../types/value.ts";
+import { checkReplicaIdentityFor } from "./publication.ts";
 import { commandResult, type ExecEnv, type ExecResult, type Relation, RowScope } from "./relation.ts";
 import { evalReturning, type ReturningRow } from "./returning.ts";
 import { applyWith, buildFrom, evalPredicate, evalScalar, executeSelectStmt } from "./select.ts";
@@ -710,6 +711,7 @@ function insertRoutedRow(env: ExecEnv, root: TableData, row: Datum[]): { table: 
 function updateRows(env0: ExecEnv, stmt: UpdateStmt, root?: TableData): ExecResult {
   const env = applyWith(env0, stmt.with);
   const table = requireTargetTable(env, stmt.table, "update");
+  checkReplicaIdentityFor(env.ctx.state, table, "update");
   const label = stmt.alias ?? table.name;
   fireStatementTriggers(env, table, "before", "update");
 
@@ -908,6 +910,7 @@ export function executeDelete(env0: ExecEnv, stmt: DeleteStmt): ExecResult {
 function deleteRows(env0: ExecEnv, stmt: DeleteStmt): ExecResult {
   const env = applyWith(env0, stmt.with);
   const table = requireTargetTable(env, stmt.table, "delete from");
+  checkReplicaIdentityFor(env.ctx.state, table, "delete");
   const label = stmt.alias ?? table.name;
   fireStatementTriggers(env, table, "before", "delete");
 
