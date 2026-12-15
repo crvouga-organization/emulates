@@ -41,20 +41,32 @@ The namespace defaults to `default` and accepts 1–64 ASCII letters, digits, do
 or hyphens. A reset deletes that namespace across all services. GET the same admin URL with
 `/status` in place of `/reset` to inspect warm services, snapshot writes and persisted bytes.
 DELETE removes the entire fleet. The internal admin tree, including its namespace URL aliases,
-is unavailable. Namespace separation is for concurrent tests. Create separate fleets for
+is unavailable, with one exception: the captured inbox. Nothing is ever delivered, so email sent
+through Resend and texts and Verify codes sent through Twilio stay in the fleet.
+`GET /v1/fleets/<id>/admin/resend/outbox` and `/admin/twilio/outbox`, with the admin token and
+an optional namespace header, return them as `{ "messages": [...] }`. Each read is one request
+against the fleet's limits. A namespace that never used the service answers an empty list without
+loading it, and an unused signed grant answers an empty list without being created. Namespace separation is for concurrent tests. Create separate fleets for
 independent trust boundaries.
 
 ## Scope and limits
 
-The public allowlist is Airtable, Expo Push, Resend, Slack, Stripe v1 and Turnstile. These are
-the repository's HTTP emulators with their existing operation coverage. When the
+The public allowlist is Airtable, Expo Push, Resend, S3, Slack, Stripe v1, Turnstile and
+Twilio (Messaging, Verify and Lookup). These are the repository's HTTP emulators with their
+existing operation coverage. [Free infra](../../docs/FREE_INFRA.md) shows how an app points each
+official SDK at its URL. When the
 [TCP gateway](../../infra/tcp/README.md) is enabled, fleet creation also
 returns private `tcpUrls` for the default namespace. `tcpUrls.postgres` and the
 existing `databaseUrl` contain the same connection string. Its dedicated WebSocket
 route carries PostgreSQL traffic to the same Fleet object. HTTP service paths reject
 upgrades. Redis sockets, Slack Socket Mode, interactive pages, upstream proxying
 and outbound delivery remain unavailable. Cookies, redirects, active HTML and
-custom response headers are filtered. Generated vendor links may require rebasing.
+custom response headers are filtered. S3 responses keep `ETag`, `Last-Modified`, range,
+`x-amz-*` metadata and stored content types, except types a browser could run, which stay
+`text/plain` under the sandbox policy. Presigned S3 URLs fail because their signature covers the
+unprefixed path, compressed or `aws-chunked` request bodies are refused, and S3 bucket
+notification listeners answer 501. Twilio status callbacks need egress and are never sent.
+Generated vendor links may require rebasing.
 
 | Scope | Fixed limits |
 | --- | --- |

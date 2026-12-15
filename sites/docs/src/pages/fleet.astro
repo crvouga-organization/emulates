@@ -1,52 +1,148 @@
 ---
 import { highlightSource } from "../../integrations/catalog/markdown.ts"
 import Base from "../layouts/Base.astro"
-import { CI_EXAMPLE, STRIPE_EXAMPLE } from "../lib/hosted-fleet.ts"
+import {
+  CI_EXAMPLE,
+  HOSTED_SERVICES,
+  INBOX_EXAMPLE,
+  POSTGRES_EXAMPLE,
+  RESEND_EXAMPLE,
+  S3_EXAMPLE,
+  STRIPE_EXAMPLE,
+  SWAP_TABLE,
+  TWILIO_EXAMPLE,
+} from "../lib/hosted-fleet.ts"
 import { breadcrumbNode } from "../lib/structured-data.ts"
 import { CodeFrame } from "../ui/code.tsx"
 import { Funding } from "../ui/funding.tsx"
 import { FleetLauncher } from "../ui/hosted-fleet.tsx"
 import { Section, TextLink } from "../ui/primitives.tsx"
 
-const stripe = await highlightSource(STRIPE_EXAMPLE, "js")
+const examples = [
+  {
+    id: "postgres",
+    title: "PostgreSQL",
+    file: "db.mjs",
+    install: "npm install pg",
+    note: "Set DATABASE_URL to the fleet's databaseUrl, a standard TLS connection string. Other drivers, ORMs and psql take it the same way.",
+    code: POSTGRES_EXAMPLE,
+  },
+  {
+    id: "s3",
+    title: "S3 and R2 object storage",
+    file: "storage.mjs",
+    install: "npm install @aws-sdk/client-s3",
+    note: "Set S3_ENDPOINT to the fleet's s3 URL. R2 speaks the same API, so an R2 client changes the same way.",
+    code: S3_EXAMPLE,
+  },
+  {
+    id: "email",
+    title: "Email with Resend",
+    file: "email.mjs",
+    install: "npm install resend",
+    note: "Run with RESEND_BASE_URL set to the fleet's resend URL. The email lands in the captured inbox.",
+    code: RESEND_EXAMPLE,
+  },
+  {
+    id: "sms",
+    title: "SMS and verification codes with Twilio",
+    file: "sms.mjs",
+    install: "npm install twilio",
+    note: "Set TWILIO_BASE_URL to the fleet's twilio URL. Texts and Verify codes land in the captured inbox.",
+    code: TWILIO_EXAMPLE,
+  },
+  {
+    id: "inbox",
+    title: "Read the captured inbox",
+    file: "inbox.mjs",
+    install: "",
+    note: "Use this in end-to-end tests to click a magic link or type a verification code. Set id and adminToken from the fleet you created.",
+    code: INBOX_EXAMPLE,
+  },
+  {
+    id: "stripe",
+    title: "Payments with Stripe",
+    file: "stripe.mjs",
+    install: "npm install stripe@16.12.0",
+    note: "Set STRIPE_BASE_URL to the fleet's stripe URL.",
+    code: STRIPE_EXAMPLE,
+  },
+]
+const highlighted = await Promise.all(
+  examples.map(async (example) => ({
+    ...example,
+    html: await highlightSource(example.code, "js"),
+  })),
+)
 const ci = await highlightSource(CI_EXAMPLE, "js")
 ---
 
 <Base
-  title="Hosted fleets"
-  description="Create a free, temporary set of HTTPS API emulators for development and CI. Copy a base URL and test with the Stripe SDK. No account required."
-  jsonLd={[breadcrumbNode([{ name: "Hosted fleets" }])]}
+  title="Free infra for side projects"
+  description="Free hosted Postgres, S3, email, SMS and payments APIs for toy projects and CI. One click, no signup. Point the SDKs you already use at the URLs; email and texts land in a captured inbox."
+  jsonLd={[breadcrumbNode([{ name: "Free infra" }])]}
 >
   <div class="mx-auto max-w-3xl py-4">
-    <h1 class="text-4xl font-bold tracking-tight">Hosted fleets</h1>
+    <h1 class="text-4xl font-bold tracking-tight">Free infra for side projects</h1>
     <p class="mt-4 text-lg leading-relaxed">
-      Get a test URL for each of six APIs. Free, with no signup.
-      Use only synthetic data and fake credentials.
+      A database, object storage, email, SMS and payments for your toy project in one click.
+      No signup, no card, no keys. Keep your SDKs and change only the base URL.
     </p>
-    <ul class="mt-4 flex flex-wrap gap-2" aria-label="Hosted emulators">
-      {["Airtable", "Expo Push", "Resend", "Slack", "Stripe", "Cloudflare Turnstile"].map((service) => (
-        <li class="rounded-md border border-border bg-surface px-2.5 py-1 text-sm font-medium">{service}</li>
+    <ul class="mt-4 flex flex-wrap gap-2" aria-label="Hosted services">
+      {HOSTED_SERVICES.map((service) => (
+        <li class="rounded-md border border-border bg-surface px-2.5 py-1 text-sm font-medium" title={service.replaces}>
+          {service.title}
+        </li>
       ))}
     </ul>
     <p class="mt-3 text-sm leading-relaxed text-muted">
-      Each fleet shares a quota of 2,000 calls per day, 120 per minute, 20 namespaces and 5 MB of state.
-      Your URL shows its retention policy when issued. Saved fleets persist in cold storage; empty or limited-mode fleets expire when idle. Check the hosting budget below for current limits.
+      Email and texts are captured in an inbox on this page, never delivered, so nothing costs money and
+      nothing can be abused. Each fleet gets 2,000 calls a day, 120 a minute, 20 namespaces and 5 MB of
+      state, and saved data persists in cold storage. Use synthetic data only: anyone with a fleet URL can
+      read it.
     </p>
     <FleetLauncher client:load />
     <noscript>Enable JavaScript to create a fleet here, or use the CI example below.</noscript>
-    <p class="text-sm text-muted">
-      When enabled, the API also returns a verified TLS PostgreSQL URL. For the full catalog, outbound webhooks
-      or unlimited local use, <TextLink href="/docs/fleets">run a fleet locally</TextLink>.
-    </p>
     <Funding client:load />
-    <Section title="Try the Stripe SDK">
-      <p class="mb-4 text-sm leading-relaxed text-muted">
-        Run <code>npm install stripe@16.12.0</code> and set <code>STRIPE_BASE_URL</code> in your
-        environment to the Stripe URL above. Save this example as <code>stripe.mjs</code> and run
-        <code>node stripe.mjs</code>.
+    <Section
+      id="swap"
+      title="Swap it in"
+      description="Create a fleet, then set one value per service. The app's code stays the same."
+    >
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm">
+          <thead>
+            <tr class="border-b border-border">
+              <th class="py-2 pr-4 font-medium">Service</th>
+              <th class="py-2 pr-4 font-medium">Set</th>
+              <th class="py-2 font-medium">Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            {SWAP_TABLE.map((row) => (
+              <tr class="border-b border-separator align-top">
+                <td class="py-2 pr-4 font-medium">{row.service}</td>
+                <td class="py-2 pr-4"><code>{row.set}</code></td>
+                <td class="py-2 text-muted">{row.notes}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p class="mt-4 text-sm text-muted">
+        The full guide covers environment files, per-test namespaces and what each service leaves out:
+        <TextLink href="/docs/free-infra">Free infra guide</TextLink>.
       </p>
-      <CodeFrame label="stripe.mjs" html={stripe} icon="file" ariaLabel="Write and retrieve a Stripe customer" />
     </Section>
+    {highlighted.map((example) => (
+      <Section id={example.id} title={example.title}>
+        <p class="mb-4 text-sm leading-relaxed text-muted">
+          {example.install ? <><code>{example.install}</code>. </> : null}
+          {example.note}
+        </p>
+        <CodeFrame label={example.file} html={example.html} icon="file" ariaLabel={example.title} />
+      </Section>
+    ))}
     <Section id="ci" title="Create a fleet in CI" description="This standalone example uses the same Stripe package. It creates a fleet, resets one namespace across every service and deletes the fleet when the test finishes.">
       <p class="mb-4 text-sm leading-relaxed text-muted">
         Share one fleet across parallel tests. Give each worker a distinct
@@ -54,6 +150,14 @@ const ci = await highlightSource(CI_EXAMPLE, "js")
         Requests without a namespace use <code>default</code>. Keep URLs and tokens out of logs.
       </p>
       <CodeFrame label="ci.mjs" html={ci} icon="file" ariaLabel="Create, reset and delete a fleet in CI" />
+    </Section>
+    <Section id="limits" title="What it is, and what it is not">
+      <ul class="list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted">
+        <li>Emulators, not the vendors. They answer the vendors' APIs with the same paths, errors and IDs, so the official SDKs work, but nothing is ever sent to a real phone, inbox or bank.</li>
+        <li>For toy projects, demos and tests. Use synthetic data and fake credentials. A fleet URL is a password: anyone holding one can read and change the fleet.</li>
+        <li>Unavailable on the hosted copy: webhooks and other outbound calls, presigned S3 URLs, streaming uploads, OAuth sign-in pages, Redis and the rest of the catalog. <TextLink href="/docs/fleets">Run a fleet locally</TextLink> for all of them, without limits.</li>
+        <li>Free because it is cheap to run, and funded by sponsors. When the budget runs low, new fleets pause before existing ones slow down.</li>
+      </ul>
     </Section>
   </div>
 </Base>

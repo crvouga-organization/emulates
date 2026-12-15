@@ -128,11 +128,15 @@ export async function openPostgres(
         )
       })
     } catch (error) {
-      // The engine already applied this commit in memory. Close every session so the
-      // next connection reopens from the last durable image, never from unsaved state.
-      closed = true
-      onFatal?.()
-      ctx.waitUntil(server.close().catch(() => {}))
+      // A refused write rolls back in SQLite, and the engine undoes the commit in memory
+      // and reports it as not persisted. Only a broken journal chain needs every session
+      // to reopen from the last durable image.
+      const message = error instanceof Error ? error.message : ""
+      if (message === "Stale checkpoint" || message === "Missing journal tail") {
+        closed = true
+        onFatal?.()
+        ctx.waitUntil(server.close().catch(() => {}))
+      }
       throw error
     }
     previous = nextHash

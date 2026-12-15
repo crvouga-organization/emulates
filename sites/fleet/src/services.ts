@@ -16,6 +16,10 @@ export const services = {
     version: "0.0.0-development",
     load: () => import("@crvouga/emulates-service-resend"),
   }),
+  s3: httpEmulator({
+    version: "0.0.0-development",
+    load: () => import("@crvouga/emulates-service-s3"),
+  }),
   slack: httpEmulator({
     version: "0.0.0-development",
     load: () => import("@crvouga/emulates-service-slack"),
@@ -29,6 +33,12 @@ export const services = {
     version: "0.0.0-development",
     load: () => import("@crvouga/emulates-service-turnstile"),
   }),
+  // Messages, Verify and Lookup. Status callbacks and inbound webhooks need egress, which the
+  // public host never has: a sent message is captured in the fleet's outbox instead.
+  twilio: httpEmulator({
+    version: "0.0.0-development",
+    load: () => import("@crvouga/emulates-service-twilio"),
+  }),
 }
 
 /** What each one is, for a page or an index. */
@@ -36,7 +46,9 @@ export const catalog = [
   { name: "airtable", title: "Airtable", category: "productivity" },
   { name: "expo-push", title: "Expo Push", category: "communication" },
   { name: "resend", title: "Resend", category: "communication" },
+  { name: "s3", title: "Amazon S3", category: "storage" },
   { name: "slack", title: "Slack", category: "communication" },
   { name: "stripe", title: "Stripe", category: "payments" },
   { name: "turnstile", title: "Cloudflare Turnstile", category: "identity" },
+  { name: "twilio", title: "Twilio", category: "communication" },
 ]

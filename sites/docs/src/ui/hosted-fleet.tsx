@@ -1,9 +1,165 @@
 import { buttonVariants } from "@heroui/react"
 import { useState } from "react"
-import { FLEETS_API, type HostedFleet } from "../lib/hosted-fleet.ts"
+import {
+  FLEETS_API,
+  type HostedFleet,
+  type InboxMessage,
+  inboxMessages,
+} from "../lib/hosted-fleet.ts"
 import { Icon } from "./icon.tsx"
 
 const field = "rounded-md border border-border bg-background px-3 py-2 text-sm"
+
+const call = (url: string, init: RequestInit = {}) =>
+  fetch(url, {
+    ...init,
+    credentials: "omit",
+    redirect: "error",
+    cache: "no-store",
+    referrerPolicy: "no-referrer",
+    signal: AbortSignal.timeout(15000),
+  })
+
+const TEST_ACCOUNT = `AC${"0".repeat(32)}`
+
+/**
+ * What the app sent through Resend and Twilio. Nothing leaves the fleet, so this is the only
+ * place the messages appear. It reads on demand, never on a timer: every read is a request
+ * against the fleet's daily quota.
+ */
+export function FleetInbox({ fleet }: { fleet: HostedFleet }) {
+  const [messages, setMessages] = useState<InboxMessage[]>()
+  const [busy, setBusy] = useState<"" | "refresh" | "email" | "sms">("")
+  const [error, setError] = useState("")
+
+  async function refresh() {
+    const outboxes = await Promise.all(
+      ["resend", "twilio"].map(async (service) => {
+        const response = await call(`${FLEETS_API}/${fleet.id}/admin/${service}/outbox`, {
+          headers: { Authorization: `Bearer ${fleet.adminToken}` },
+        })
+        if (response.status === 429) throw new Error("limit")
+        if (!response.ok) throw new Error("unavailable")
+        return response.json()
+      }),
+    )
+    setMessages(inboxMessages(outboxes[0], outboxes[1]))
+  }
+
+  async function run(action: "refresh" | "email" | "sms") {
+    setBusy(action)
+    setError("")
+    try {
+      if (action === "email") {
+        const response = await call(`${fleet.urls.resend}/emails`, {
+          method: "POST",
+          headers: { Authorization: "Bearer re_test", "Content-Type": "application/json" },
+          body: JSON.stringify({
+            from: "App <app@example.com>",
+            to: "you@example.com",
+            subject: "Welcome to the free fleet",
+            text: "This email was captured. It was never delivered.",
+          }),
+        })
+        if (response.status === 429) throw new Error("limit")
+        if (!response.ok) throw new Error("unavailable")
+      }
+      if (action === "sms") {
+        const response = await call(
+          `${fleet.urls.twilio}/api/2010-04-01/Accounts/${TEST_ACCOUNT}/Messages.json`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Basic ${btoa(`${TEST_ACCOUNT}:fixture-token`)}`,
+              "Content-Type": "application/x-www-form-urlencoded",
+            },
+            body: new URLSearchParams({
+              To: "+15005550006",
+              From: "+15005550001",
+              Body: "Your code is 123456. Captured, never sent.",
+            }),
+          },
+        )
+        if (response.status === 429) throw new Error("limit")
+        if (!response.ok) throw new Error("unavailable")
+      }
+      await refresh()
+    } catch (cause) {
+      setError(
+        cause instanceof Error && cause.message === "limit"
+          ? "Request limit reached. Try again later."
+          : "Could not reach the inbox. Try again later.",
+      )
+    } finally {
+      setBusy("")
+    }
+  }
+
+  const ready = fleet.urls.resend && fleet.urls.twilio
+  if (!ready) return null
+  return (
+    <section aria-label="Captured inbox" className="mt-4 border-t border-separator pt-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="mr-auto font-medium">Captured inbox</h2>
+        <button
+          type="button"
+          className={buttonVariants({ variant: "secondary", size: "sm" })}
+          disabled={!!busy}
+          onClick={() => run("email")}
+        >
+          {busy === "email" ? "Sending…" : "Send test email"}
+        </button>
+        <button
+          type="button"
+          className={buttonVariants({ variant: "secondary", size: "sm" })}
+          disabled={!!busy}
+          onClick={() => run("sms")}
+        >
+          {busy === "sms" ? "Sending…" : "Send test SMS"}
+        </button>
+        <button
+          type="button"
+          className={buttonVariants({ variant: "ghost", size: "sm" })}
+          disabled={!!busy}
+          onClick={() => run("refresh")}
+        >
+          {busy === "refresh" ? "Refreshing…" : "Refresh"}
+        </button>
+      </div>
+      <p className="mt-2 text-sm text-muted">
+        Email sent through Resend and texts sent through Twilio land here. They are never delivered.
+      </p>
+      {error ? (
+        <p role="alert" className="mt-3 text-sm text-danger">
+          {error}
+        </p>
+      ) : null}
+      {messages === undefined ? null : messages.length === 0 ? (
+        <p className="mt-3 text-sm">Nothing sent yet.</p>
+      ) : (
+        <ul className="mt-3 divide-y divide-separator rounded-md border border-border">
+          {messages.map((message) => (
+            <li key={`${message.channel}-${message.id}`} className="p-3 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded border border-border px-1.5 text-xs uppercase">
+                  {message.channel}
+                </span>
+                <span className="font-medium">{message.title}</span>
+                <span className="ml-auto text-muted">to {message.to}</span>
+              </div>
+              <p className="mt-1 break-words text-muted">{message.body}</p>
+              {message.code ? (
+                <p className="mt-1">
+                  Code <code className="select-all font-mono">{message.code}</code>
+                </p>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
 
 export function FleetLauncher() {
   const [fleet, setFleet] = useState<HostedFleet>()
@@ -139,6 +295,7 @@ export function FleetLauncher() {
               </button>
             </div>
           </details>
+          <FleetInbox fleet={fleet} />
         </>
       ) : null}
       <div

@@ -501,13 +501,23 @@ test("warm HTTP reads defer SQLite writes, while /healthz caches and unsigned mi
   expect(blockRes.status).toBe(204)
   expect(blockRes.headers.get("x-granted")).toBe("4")
 
-  // Unsigned TCP 404 guessing throttles at 8 per source without hitting R2/DO past 8.
+  // Unsigned TCP keys sent directly, not through the relay, are refused before any object.
+  const direct = await send(`${api}/v1/postgres`, {
+    headers: {
+      "x-test-tcp": "1",
+      "x-test-source": "198.51.100.99",
+      "x-emulates-fleet": createHash("sha256").update("bad-tcp-direct").digest("hex"),
+    },
+  })
+  expect(((await direct.json()) as { status: number }).status).toBe(404)
+  // Through the relay, unsigned 404 guessing throttles at 8 per client without hitting R2/DO past 8.
   for (let i = 0; i < 8; i++) {
     const guess = createHash("sha256").update(`bad-tcp-${i}`).digest("hex")
     const r = await send(`${api}/v1/postgres`, {
       headers: {
         "x-test-tcp": "1",
-        "x-test-source": "198.51.100.99",
+        "x-test-source": relay,
+        "x-emulates-client": "198.51.100.99",
         "x-emulates-fleet": guess,
       },
     })
@@ -516,7 +526,8 @@ test("warm HTTP reads defer SQLite writes, while /healthz caches and unsigned mi
   const throttled = await send(`${api}/v1/postgres`, {
     headers: {
       "x-test-tcp": "1",
-      "x-test-source": "198.51.100.99",
+      "x-test-source": relay,
+      "x-emulates-client": "198.51.100.99",
       "x-emulates-fleet": createHash("sha256").update("bad-tcp-9").digest("hex"),
     },
   })

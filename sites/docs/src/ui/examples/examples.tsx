@@ -46,7 +46,7 @@ export function ExamplesIndex({
     <>
       <PageHeader
         title="Examples"
-        description="Small, real full-stack apps that compose emulates’ emulators the way you would in production — client, server, database, and every “vendor” call in one process, with no real network. Each one is a working app you can run locally, not a snippet."
+        description="Small, real apps that compose emulates’ emulators the way you would in production: in one process with no real network, or on one free hosted fleet. Each one is a working app you can run, not a snippet."
       />
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,21rem),1fr))] gap-4">
         {examples.map((example) => (
@@ -69,7 +69,7 @@ export function ExamplesIndex({
                 size="sm"
                 icon="play"
               >
-                Live demo
+                {example.action ?? "Live demo"}
               </ButtonLink>
               <ButtonLink
                 href={`${repo}/tree/main/${example.packagePath}`}
@@ -162,6 +162,28 @@ export function MedicalTestingHowTo() {
       button for each channel. Ada starts with two fictional reports. Changes last until the example
       closes; reopening starts a fresh workspace.
     </p>
+  )
+}
+
+/** An example's page header: title, description and the services it uses. */
+export function ExampleHeader({
+  example,
+  services,
+}: {
+  example: AppExample
+  services: Record<string, ServiceRef>
+}) {
+  return (
+    <div className="flex max-w-3xl flex-col gap-4">
+      <PageHeader
+        eyebrow={<Link href="/examples">Examples</Link>}
+        title={example.title}
+        description={example.description}
+      />
+      <div className="-mt-2">
+        <ServiceChips names={example.servicesUsed} services={services} />
+      </div>
+    </div>
   )
 }
 

@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/crvouga-organization/emulates/actions/workflows/pr.yml/badge.svg)](https://github.com/crvouga-organization/emulates/actions/workflows/pr.yml) [![License](https://img.shields.io/badge/license-MIT-2563eb)](#license)
 
-[Service catalog](https://emulates.dev/services) · [Quick start](#quick-start) · [Guides](#guides) · [Contributing](#contributing)
+[Service catalog](https://emulates.dev/services) · [Quick start](#quick-start) · [Free infra](#free-infra-for-side-projects) · [Guides](#guides) · [Contributing](#contributing)
 
 </div>
 
@@ -52,11 +52,18 @@ The SDK sends requests to the emulator’s Fetch handler. Each call to `createRu
 
 See the [service catalog](https://emulates.dev/services) for SDK examples, supported operations, and known gaps. If your app expects a URL, [serve one emulator](docs/GETTING_STARTED.md#serve-an-emulator-on-a-local-port) or [start a fleet](docs/FLEETS.md#quick-start).
 
+## Free infra for side projects
+
+Need URLs instead of an in-process emulator? [emulates.dev/fleet](https://emulates.dev/fleet) hosts PostgreSQL, S3, Resend, Twilio, Stripe, Slack, Airtable, Expo Push and Turnstile for toy projects and CI. It takes one click, with no signup, card or vendor keys. Point the SDKs your app already uses at the URLs. Email and texts land in a captured inbox and are never delivered.
+
+Set `DATABASE_URL`, an S3 endpoint, `RESEND_BASE_URL` or a Twilio `httpClient` and keep the rest of the code. See the [free infra guide](docs/FREE_INFRA.md).
+
 ## Guides
 
 ### Run emulators
 
 - [Getting started: your first test against an emulator](docs/GETTING_STARTED.md)
+- [Free infra: hosted Postgres, S3, email and SMS for side projects](docs/FREE_INFRA.md)
 - [Fleets: run every emulator from one emulates.json](docs/FLEETS.md)
 - [Admin controls: reset, snapshots, clock and faults](docs/ADMIN_CONTROLS.md)
 - [Notifications harness for SMS, email and push](docs/NOTIFICATIONS.md)

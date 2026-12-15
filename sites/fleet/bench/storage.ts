@@ -223,7 +223,9 @@ if (regression) {
   // Leave headroom for schema changes, but catch a full image per mutation,
   // unbounded journals and local data accidentally retained after archival.
   assert(bound <= 4_000_000)
-  assert(writes <= 500)
+  // Every acknowledged commit is durable: one tail chunk row and the fleet row each,
+  // plus periodic checkpoints. Never buffered, never a row per chunk of the image.
+  assert(writes <= 2.5 * count)
   assert(compressed <= 25000)
   assert(afterBytes <= 16384)
 }

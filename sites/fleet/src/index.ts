@@ -7,7 +7,7 @@ import { billingStatus, report } from "./report.js"
 import { relayAddresses, sourceKey, sourceOf } from "./source.js"
 import { namespacePattern } from "./state.js"
 import { tcpServices } from "./tcp.js"
-import { admitTcp, type Objects, shardFor } from "./tcp-budget.js"
+import { admitTcp, forgetTcpDenials, type Objects, shardFor } from "./tcp-budget.js"
 import { authentic } from "./webhook.js"
 
 export { Budget } from "./budget.js"
@@ -326,6 +326,11 @@ async function gateway(request: Request, env: Env): Promise<Response> {
     cachedReport = undefined
     tierUntil = 0
     httpCredits.clear()
+    // A new allowance reopens what the old one closed. Other isolates hold a closure for at
+    // most the minute it promised.
+    closedUntil = 0
+    shareDenied.clear()
+    forgetTcpDenials()
     return new Response(null, { status: 204 })
   }
   if (url.pathname.startsWith("/v1/tcp/") && input.get("upgrade")?.toLowerCase() === "websocket") {
@@ -455,6 +460,13 @@ async function gateway(request: Request, env: Env): Promise<Response> {
     url.pathname,
   )
   const path = /^\/f\/([0-9a-f]{32}(?:[0-9a-f]{32})?)\/([a-z0-9-]+)(\/.*)?$/.exec(url.pathname)
+  // The captured inbox: what an app "sent" through Resend or Twilio, readable only with the
+  // fleet's admin token. Nothing is ever delivered.
+  const outbox =
+    /^\/v1\/fleets\/([0-9a-f]{32}(?:[0-9a-f]{32})?)\/admin\/(resend|twilio)\/outbox$/.exec(
+      url.pathname,
+    )
+  if (outbox && method !== "GET") return fail(405)
   const ephemeral = url.searchParams.get("ephemeral") === "1"
   if (create && env.FLEET_SIGNING_KEY) {
     if (request.body && Number(input.get("content-length") ?? 1) > 0) return fail(400)
@@ -487,7 +499,9 @@ async function gateway(request: Request, env: Env): Promise<Response> {
       headers.delete(name)
   }
   headers.set(namespace, ns)
-  const id = create ? token() : (control?.[1] ?? path?.[1] ?? input.get("x-emulates-fleet"))
+  const id = create
+    ? token()
+    : (control?.[1] ?? outbox?.[1] ?? path?.[1] ?? input.get("x-emulates-fleet"))
   if (!id || !idPattern.test(id)) return fail(404)
   const grant = id.length === 64 ? await verify(env.FLEET_SIGNING_KEY, id) : undefined
   if (id.length === 64 && !grant) return fail(404)
@@ -512,6 +526,12 @@ async function gateway(request: Request, env: Env): Promise<Response> {
       body = JSON.stringify({ adminToken })
       headers.set("content-type", "application/json")
     }
+  } else if (outbox) {
+    if (request.body && Number(input.get("content-length") ?? 1) > 0) return fail(400)
+    headers.set("x-emulates-service", outbox[2] as string)
+    // Set only here, after every client x-emulates-* header was stripped above.
+    headers.set("x-emulates-outbox", "1")
+    vendorPath = "/__admin/outbox"
   } else {
     const service = path?.[2] ?? input.get("x-emulates-service")
     if (!service || !names.includes(service)) return fail(404)
@@ -638,6 +658,28 @@ export default {
     for (const key of ["retry-after", "request-id", "stripe-version", "x-request-id"]) {
       const value = response.headers.get(key)
       if (value) headers.set(key, value)
+    }
+    // Object storage answers in headers: ETags for multipart uploads, ranges, metadata and the
+    // stored content type. Anything a browser could run stays text/plain under the sandbox.
+    if (
+      response.status !== 101 &&
+      (/^\/f\/[0-9a-f]{32}(?:[0-9a-f]{32})?\/s3(?:\/|$)/.test(url.pathname) ||
+        (!url.pathname.startsWith("/v1/") &&
+          !url.pathname.startsWith("/f/") &&
+          request.headers.get("x-emulates-service") === "s3"))
+    ) {
+      for (const [key, value] of response.headers) {
+        if (
+          /^(?:etag|last-modified|content-range|accept-ranges|content-disposition|content-language|expires)$/.test(
+            key,
+          ) ||
+          (key.startsWith("x-amz-") && key !== "x-amz-website-redirect-location")
+        )
+          headers.set(key, value)
+      }
+      const type = response.headers.get("content-type")?.toLowerCase() ?? ""
+      if (type && !/html|xml|svg|javascript|ecmascript|wasm|multipart|pdf|xsl/.test(type))
+        headers.set("content-type", type)
     }
     return new Response(response.body, { status: response.status, headers })
   },
