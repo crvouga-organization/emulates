@@ -75,7 +75,7 @@ admission. They ride the `*.emulates.dev/*` route and a proxied wildcard DNS rec
 ## Scope and limits
 
 The public allowlist is Airtable, Expo Push, Resend, S3, Slack, Stripe v1, Turnstile and
-Twilio (Messaging, Verify and Lookup) on the API host, and Google sign-in, OpenID Connect and
+Twilio (Messaging, Verify and Lookup), TMDB v3 and YouTube Data v3 on the API host, and Google sign-in, OpenID Connect and
 GitHub on [browser origins](#browser-origins). These are the repository's HTTP emulators with their
 existing operation coverage. [Free infra](../../docs/FREE_INFRA.md) shows how an app points each
 official SDK at its URL. When the

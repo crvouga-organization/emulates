@@ -690,7 +690,12 @@ async function browser(
   headers.set("x-emulates-shard", shardFor(target.hash))
   headers.set("x-emulates-source", share)
   const response = await env.FLEETS.getByName(target.object).fetch(
-    new Request(url, { method, headers, body: method === "GET" || method === "HEAD" ? null : content, redirect: "manual" }),
+    new Request(url, {
+      method,
+      headers,
+      body: method === "GET" || method === "HEAD" ? null : content,
+      redirect: "manual",
+    }),
   )
   if (response.headers.get("x-emulates-limit") === "fleet")
     remember(

@@ -16,8 +16,10 @@ const serviceSchemas: Readonly<Record<string, Schema>> = {
   s3: baseline,
   slack: baseline,
   stripe: baseline,
+  tmdb: baseline,
   turnstile: baseline,
   twilio: baseline,
+  youtube: baseline,
 }
 const registered = (name: string) =>
   Object.hasOwn(serviceSchemas, name) ? serviceSchemas[name] : undefined

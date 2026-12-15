@@ -65,6 +65,9 @@
     "parity": "Video search, video and channel lookups, paging, errors and quota",
     "parityTier": "cold",
     "playground": {
+      "headers": {
+        "X-Goog-Api-Key": "mock_youtube_key"
+      },
       "operation": "SearchList"
     },
     "status": "wip",

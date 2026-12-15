@@ -391,7 +391,11 @@ test("sign-in and GitHub answer on the fleet's own origins, with pages, redirect
     form({ transaction, action: "select", account: "test-user" }),
   )
   expect(consent.status).toBe(200)
-  const allowed = await visit(origins.google, "/interaction", form({ transaction, action: "allow" }))
+  const allowed = await visit(
+    origins.google,
+    "/interaction",
+    form({ transaction, action: "allow" }),
+  )
   expect(allowed.status).toBe(302)
   const location = new URL(allowed.headers.get("location") ?? "")
   expect(location.origin + location.pathname).toBe(callback)
@@ -429,9 +433,9 @@ test("sign-in and GitHub answer on the fleet's own origins, with pages, redirect
   // The emulator's own controls stay private on its origin.
   expect((await visit(origins.google, "/__admin/clients")).status).toBe(404)
   // Each provider is its own issuer.
-  const oidc = (await (
-    await visit(origins.oidc, "/.well-known/openid-configuration")
-  ).json()) as { issuer: string }
+  const oidc = (await (await visit(origins.oidc, "/.well-known/openid-configuration")).json()) as {
+    issuer: string
+  }
   expect(oidc.issuer).toBe(origins.oidc)
 
   // GitHub: the OAuth app sign-in page, its redirect, and the REST API with the token.
@@ -444,7 +448,13 @@ test("sign-in and GitHub answer on the fleet's own origins, with pages, redirect
   const back = await visit(
     origins.github,
     "/login/oauth/callback",
-    form({ login: "admin", redirect_uri: callback, scope: "repo", state: "g1", client_id: "Iv1.fixture" }),
+    form({
+      login: "admin",
+      redirect_uri: callback,
+      scope: "repo",
+      state: "g1",
+      client_id: "Iv1.fixture",
+    }),
   )
   expect(back.status).toBe(302)
   const code = new URL(back.headers.get("location") ?? "").searchParams.get("code") ?? ""
@@ -468,6 +478,37 @@ test("sign-in and GitHub answer on the fleet's own origins, with pages, redirect
   expect((await admin(send, fleet, "delete")).ok).toBe(true)
   expect((await visit(origins.google, "/.well-known/openid-configuration")).status).toBe(404)
 }, 30_000)
+
+test("TMDB and YouTube serve one synthetic catalog whose trailers resolve on both", async () => {
+  const fleet = await create(send)
+  const tmdb = (path: string) =>
+    send(`${fleet.urls.tmdb}${path}`, { headers: { authorization: "Bearer mock_tmdb_token" } })
+  expect((await send(`${fleet.urls.tmdb}/3/movie/popular`)).status).toBe(401)
+  const popular = (await (await tmdb("/3/movie/popular?page=1")).json()) as {
+    page: number
+    total_pages: number
+    results: { id: number; title: string }[]
+  }
+  expect(popular.page).toBe(1)
+  expect(popular.results.length).toBeGreaterThan(0)
+  const movie = popular.results[0] as { id: number; title: string }
+  const details = (await (await tmdb(`/3/movie/${movie.id}?append_to_response=videos`)).json()) as {
+    title: string
+    videos: { results: { site: string; key: string }[] }
+  }
+  expect(details.title).toBe(movie.title)
+  const trailer = details.videos.results.find((video) => video.site === "YouTube")
+  expect(trailer).toBeDefined()
+  const videos = (await (
+    await send(
+      `${fleet.urls.youtube}/youtube/v3/videos?part=snippet&id=${trailer?.key}&key=mock_youtube_key`,
+    )
+  ).json()) as { items: { id: string }[] }
+  expect(videos.items.map((item) => item.id)).toEqual([trailer?.key ?? ""])
+  const missing = await send(`${fleet.urls.youtube}/youtube/v3/search?part=snippet&q=x`)
+  expect(missing.status).toBe(403)
+  expect((await admin(send, fleet, "delete")).ok).toBe(true)
+})
 
 test("S3 keeps object headers, refuses active content types and streaming listeners", async () => {
   const fleet = await create(send)
@@ -759,7 +800,7 @@ test("all public runtimes reopen the original production format and migrate inde
   turnstile.sequences.push({ name: "tokens", kind: "collection", value: 1 })
   // Every service the original format shipped with. Services added later have no
   // production documents older than their current schema.
-  const addedLater = new Set(["s3", "twilio"])
+  const addedLater = new Set(["s3", "twilio", "tmdb", "youtube"])
   const original = Object.keys(fleet.urls).filter((s) => !addedLater.has(s))
   expect(Object.keys(fixtures).sort()).toEqual(original.map((s) => `default/${s}`).sort())
   await sql.exec(

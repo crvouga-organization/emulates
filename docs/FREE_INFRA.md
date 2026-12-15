@@ -21,6 +21,8 @@ returns a fleet: one private URL per service, a PostgreSQL connection string and
 | Sign in with Google | Google OAuth / OpenID Connect | issuer = `origins.google` |
 | OpenID Connect | Auth0, Keycloak, any OIDC provider | issuer = `origins.oidc` |
 | GitHub | GitHub OAuth apps and the REST API | OAuth and API base URL = `origins.github` |
+| TMDB | The Movie Database API v3 | base URL = `urls.tmdb`, token `mock_tmdb_token` |
+| YouTube | YouTube Data API v3 | base URL = `urls.youtube`, key `mock_youtube_key` |
 | Slack, Airtable, Expo Push, Turnstile | Their public APIs | the SDK's base URL = `urls.<service>` |
 
 Each emulator answers the vendor's own API, with the same paths, IDs, errors and status codes,
@@ -199,6 +201,28 @@ on `/user`, `/repos/…` and the rest. Point the OAuth endpoints (`/login/oauth/
 client id and secret work until you seed OAuth apps. Seed repositories with
 `POST …/admin/github/repositories`. Webhook deliveries are recorded and readable through the API's
 `/hooks/<id>/deliveries`, never sent.
+
+## Movies and trailers with TMDB and YouTube
+
+TMDB and YouTube serve one synthetic catalog: invented films, people, shows, channels and
+trailers, the same on every fleet. A TMDB movie's `videos` with `site: "YouTube"` resolve on the
+YouTube API with the same title, so a trailer lookup works end to end. Point the base URLs at
+`urls.tmdb` (paths start with `/3/`) and `urls.youtube` (paths start with `/youtube/v3/`) and use
+the emulators' fixed credentials: `Authorization: Bearer mock_tmdb_token` (or `?api_key=`) and
+`?key=mock_youtube_key`.
+
+```js
+const tmdb = (path) =>
+  fetch(`${process.env.TMDB_BASE_URL}/3${path}`, {
+    headers: { authorization: `Bearer ${process.env.TMDB_API_READ_ACCESS_TOKEN}` },
+  }).then((r) => r.json())
+
+const { results } = await tmdb("/movie/popular")
+const movie = await tmdb(`/movie/${results[0].id}?append_to_response=videos,credits`)
+```
+
+Poster and thumbnail paths point at the emulators' own placeholder images, which the hosted copy
+serves as text: render real artwork only against the real APIs.
 
 ## The captured inbox
 

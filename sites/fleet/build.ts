@@ -31,6 +31,16 @@ const result = await build({
               /emulates-notifications|\/system-view|\/admin-ui\.js$|\/emulates-admin-logo-|\/server-[A-Z0-9]+\.js$/,
           },
           (args) => {
+            // Sign-in pages are the OAuth and GitHub emulators' product, served only on a fleet's
+            // browser origins.
+            if (
+              /[\\/](?:emulates-service-(?:oauth|github)|service[\\/](?:oauth|github))[\\/]/.test(
+                args.importer,
+              ) ||
+              // The vendor-page renderer GitHub's authorize page uses.
+              /[\\/]runtime[\\/]dist[\\/]http-provider\.js$/.test(args.importer)
+            )
+              return undefined
             if (args.kind === "dynamic-import")
               return { path: "unavailable", namespace: "api-only" }
             return undefined
@@ -54,5 +64,8 @@ for (const [file, meta] of Object.entries(result.metafile.outputs)) {
   console.log(file, meta.bytes, "bytes,", bytes, "gzip")
 }
 console.log("Worker gzip bytes", total)
-// Native PostgreSQL transport loads only on a database connection (~378 KiB gzip).
-if (total > (1024 + 416) * 1024) throw new Error("Worker exceeds the hosted bundle budget")
+// Native PostgreSQL transport loads only on a database connection (~378 KiB gzip). The sign-in
+// and GitHub pages (~340 KiB of server-rendered UI, each package bundling its own React) load
+// only on a fleet's browser origins; GitHub, TMDB and YouTube APIs add ~80 KiB. Cloudflare's
+// own ceiling is 3 MB compressed on the free plan.
+if (total > 2048 * 1024) throw new Error("Worker exceeds the hosted bundle budget")

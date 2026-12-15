@@ -54,6 +54,16 @@ export const services = {
     version: "0.0.0-development",
     load: () => import("@crvouga/emulates-service-stripe"),
   }),
+  // A synthetic movie catalog, built from a seeded vocabulary: the same films on every boot.
+  tmdb: httpEmulator({
+    version: "0.0.0-development",
+    load: () => import("@crvouga/emulates-service-tmdb"),
+  }),
+  // Trailers and channels that agree with TMDB's YouTube keys, from the same seed.
+  youtube: httpEmulator({
+    version: "0.0.0-development",
+    load: () => import("@crvouga/emulates-service-youtube"),
+  }),
   turnstile: httpEmulator({
     version: "0.0.0-development",
     load: () => import("@crvouga/emulates-service-turnstile"),
@@ -77,6 +87,8 @@ export const catalog = [
   { name: "s3", title: "Amazon S3", category: "storage" },
   { name: "slack", title: "Slack", category: "communication" },
   { name: "stripe", title: "Stripe", category: "payments" },
+  { name: "tmdb", title: "TMDB", category: "media" },
   { name: "turnstile", title: "Cloudflare Turnstile", category: "identity" },
   { name: "twilio", title: "Twilio", category: "communication" },
+  { name: "youtube", title: "YouTube Data API", category: "media" },
 ]

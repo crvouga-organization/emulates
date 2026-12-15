@@ -4653,8 +4653,10 @@
         "@crvouga/emulates-service-s3": "workspace:*",
         "@crvouga/emulates-service-slack": "workspace:*",
         "@crvouga/emulates-service-stripe": "workspace:*",
+        "@crvouga/emulates-service-tmdb": "workspace:*",
         "@crvouga/emulates-service-turnstile": "workspace:*",
         "@crvouga/emulates-service-twilio": "workspace:*",
+        "@crvouga/emulates-service-youtube": "workspace:*",
       },
       "devDependencies": {
         "@aws-sdk/client-s3": "3.1132.0",

@@ -61,9 +61,7 @@ const hex = (bytes: Uint8Array) =>
 
 /** Every browser origin of a fleet, keyed by provider. */
 export async function browserOrigins(id: string) {
-  const digest = new Uint8Array(
-    await crypto.subtle.digest("SHA-256", new TextEncoder().encode(id)),
-  )
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(id)))
   const label = (id.length === 64 ? "s" : "u") + base32(digest)
   return Object.fromEntries(
     Object.keys(browserServices).map((alias) => [alias, `https://${alias}-${label}.${zone}`]),
