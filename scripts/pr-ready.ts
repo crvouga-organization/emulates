@@ -12,7 +12,8 @@
  * `logs` prints a plain-text excerpt. Human/child noise never reaches stdout.
  *
  * Required merge checks are Commitlint, Check (Biome) and Hosted TCP E2E from pr.yml, plus SQL verification
- * from sql-verification.yml. Each is pinned to GitHub Actions in REQUIRED_CHECKS; keep the
+ * from sql-verification.yml, plus the per-language "Analyze (…)" jobs of CodeQL default setup
+ * (enabled in repository settings). Each is pinned to GitHub Actions in REQUIRED_CHECKS; keep the
  * workflow job names and that list aligned. Other release checks (build, tests, smoke, …)
  * run on main after merge and hold publishing.
  */
@@ -35,6 +36,11 @@ const REQUIRED_CHECKS: RequiredStatusCheck[] = [
   { context: "Check", integration_id: ACTIONS_INTEGRATION_ID },
   { context: "Hosted TCP E2E", integration_id: ACTIONS_INTEGRATION_ID },
   { context: "SQL verification", integration_id: ACTIONS_INTEGRATION_ID },
+  // CodeQL default setup (repository settings, not a workflow file) runs one job per language.
+  { context: "Analyze (actions)", integration_id: ACTIONS_INTEGRATION_ID },
+  { context: "Analyze (javascript-typescript)", integration_id: ACTIONS_INTEGRATION_ID },
+  { context: "Analyze (python)", integration_id: ACTIONS_INTEGRATION_ID },
+  { context: "Analyze (rust)", integration_id: ACTIONS_INTEGRATION_ID },
 ]
 const REQUIRED_CHECK_CONTEXTS = REQUIRED_CHECKS.map((check) => check.context)
 /** pr.yml's workflow name: its jobs gate through the required Check job, which needs them all. */
