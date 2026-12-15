@@ -113,7 +113,7 @@ export const serve = async (api: FetchAPI, options: NodeServeOptions = {}): Prom
       }
       if (!aborted.signal.aborted) res.end()
     } catch (error) {
-      if ((error as { code?: string }).code === "EMULATES_DROP") req.socket.destroy()
+      if ((error as { code?: string } | null)?.code === "EMULATES_DROP") req.socket.destroy()
       else if (!aborted.signal.aborted && !res.destroyed) {
         if (res.headersSent) res.destroy()
         else {
@@ -122,7 +122,7 @@ export const serve = async (api: FetchAPI, options: NodeServeOptions = {}): Prom
             JSON.stringify({
               error: {
                 type: "emulates_internal",
-                message: error instanceof Error ? error.message : String(error),
+                message: "Internal server error",
               },
             }),
           )

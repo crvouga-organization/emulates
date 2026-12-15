@@ -23,14 +23,18 @@ export function holdFormPosts(emulator: Emulator): Emulator {
     async fetch(request) {
       const response = await emulator.fetch(request)
       if (!response.headers.get("content-type")?.includes("html")) return response
-      const html = (await response.text())
-        .replace(/ onload="document\.forms\[0\]\.submit\(\)"/, "")
-        .replace(
-          /<script nonce="[^"]*">document\.getElementById\('callback'\)\.submit\(\)<\/script>/,
-          "",
+      const page = new DOMParser().parseFromString(await response.text(), "text/html")
+      if (page.body.getAttribute("onload") === "document.forms[0].submit()")
+        page.body.removeAttribute("onload")
+      for (const script of Array.from(page.scripts)) {
+        const code = script.textContent ?? ""
+        if (
+          code.includes("EmulatesFormPost") ||
+          code.includes("document.getElementById('callback').submit()")
         )
-        // The shared form-post page (`renderFormPostPage`) submits through this script.
-        .replace(/<script[^>]*>[^<]*EmulatesFormPost[^<]*<\/script>/, "")
+          script.remove()
+      }
+      const html = `<!doctype html>${page.documentElement.outerHTML}`
       return new Response(html, { status: response.status, headers: response.headers })
     },
   }
