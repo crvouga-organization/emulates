@@ -111,7 +111,8 @@ export const SWAP_TABLE = [
   {
     service: "GitHub",
     set: "OAuth endpoints and API base URL = origins.github",
-    notes: "Sign-in tokens work on the REST API. Webhook deliveries recorded, never sent.",
+    notes:
+      "Make one call on fleet.emulates.dev first to start the fleet. Sign-in tokens work on the REST API. Webhook deliveries recorded, never sent.",
   },
   {
     service: "TMDB and YouTube",

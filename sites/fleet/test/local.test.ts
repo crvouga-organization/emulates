@@ -1274,6 +1274,20 @@ test("stateless signed grants allocate on first use, reject forgery and cannot r
   expect(await tables()).toHaveLength(0)
   expect((await admin(signed, first, "status")).status).toBe(200)
   expect(await tables()).toHaveLength(0)
+  // A sign-in origin holds only the fleet's hash, so it cannot start the fleet: it says how.
+  const discover = (base: string) =>
+    fetch(`${origin}/.well-known/openid-configuration`, {
+      headers: {
+        "x-test-host": new URL(base).host,
+        "x-test-source": "192.0.2.1",
+        "x-test-signed": "1",
+      },
+    })
+  const discovery = () => discover(first.origins.google)
+  const before = await discovery()
+  expect(before.status).toBe(404)
+  expect(((await before.json()) as { error: string }).error).toContain("nothing has used it yet")
+  expect(await tables()).toHaveLength(0)
   const read = (url: string) =>
     signed(`${url}/emails`, { headers: { authorization: "Bearer re_test" } })
   const forged = first.id.slice(0, -1) + (first.id.endsWith("0") ? "1" : "0")
@@ -1285,6 +1299,14 @@ test("stateless signed grants allocate on first use, reject forgery and cannot r
   const both = await Promise.all([read(first.urls.resend), read(first.urls.resend)])
   expect(both.map((r) => r.status)).toEqual([200, 200])
   expect(await tables()).toHaveLength(1)
+  // The miss is remembered briefly, with the same hint; a fleet already in use answers at once.
+  expect(((await (await discovery()).json()) as { error: string }).error).toContain(
+    "fleet.emulates.dev",
+  )
+  const used = await create(signed)
+  expect((await read(used.urls.resend)).status).toBe(200)
+  const issuer = await discover(used.origins.google)
+  expect(((await issuer.json()) as { issuer: string }).issuer).toBe(used.origins.google)
   expect((await admin(signed, first, "delete")).status).toBe(200)
   await mf.unsafeEvictDurableObject("fleet", "Fleet", scope)
   expect((await read(first.urls.resend)).status).toBe(404)
