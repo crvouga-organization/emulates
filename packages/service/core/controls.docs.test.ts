@@ -255,7 +255,8 @@ describe("the admin controls guide is easy to find a control in", () => {
     const headers = new Set<string>(Object.values(CONTROL_HEADERS))
     for (const [header] of section.matchAll(/x-emulates-[a-z-]+/g))
       expect([header, headers.has(header)]).toEqual([header, true])
-    expect(read("README.md")).toContain("## Admin controls")
+    // The README links the guide; the controls themselves live in docs/ADMIN_CONTROLS.md.
+    expect(read("README.md")).toContain("](docs/ADMIN_CONTROLS.md)")
   })
 })
 
