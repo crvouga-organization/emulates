@@ -1809,6 +1809,21 @@
     "logo": "/brands/textract.png",
     "logoSource": "site"
   },
+  "tmdb": {
+    "vendor": "The Movie Database",
+    "website": "https://www.themoviedb.org",
+    "docs": "https://developer.themoviedb.org/reference/intro/getting-started",
+    "description": "Community-built movie and TV metadata API.",
+    "input": {
+      "website": "https://www.themoviedb.org",
+      "docs": "https://developer.themoviedb.org/reference/intro/getting-started",
+      "name": "The Movie Database",
+      "description": "Community-built movie and TV metadata API."
+    },
+    "color": "#01B4E4",
+    "logo": "/brands/tmdb.svg",
+    "logoSource": "simple-icons"
+  },
   "turnstile": {
     "vendor": "Cloudflare Turnstile",
     "website": "https://www.cloudflare.com/products/turnstile/",
@@ -1961,5 +1976,21 @@
     "color": null,
     "logo": "/brands/workos.png",
     "logoSource": "site"
+  },
+  "youtube": {
+    "vendor": "YouTube",
+    "website": "https://www.youtube.com",
+    "docs": "https://developers.google.com/youtube/v3/docs",
+    "description": "Video search and metadata for YouTube videos and channels.",
+    "input": {
+      "website": "https://www.youtube.com",
+      "docs": "https://developers.google.com/youtube/v3/docs",
+      "name": "YouTube",
+      "icon": "youtube",
+      "description": "Video search and metadata for YouTube videos and channels."
+    },
+    "color": "#FF0000",
+    "logo": "/brands/youtube.svg",
+    "logoSource": "simple-icons"
   }
 }

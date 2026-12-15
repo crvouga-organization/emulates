@@ -41,6 +41,7 @@ export const CATEGORIES = {
     blurb: "In-memory SQL engines, key-value stores, connection poolers and search.",
   },
   storage: { label: "Storage", blurb: "Object and file storage APIs for binary test fixtures." },
+  media: { label: "Media", blurb: "Movie and TV metadata, video search and artwork." },
 } as const satisfies Record<string, { label: string; blurb: string }>
 
 export type CategorySlug = keyof typeof CATEGORIES

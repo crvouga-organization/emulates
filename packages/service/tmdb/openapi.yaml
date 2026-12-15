@@ -1,0 +1,309 @@
+openapi: 3.1.0
+info:
+  title: TMDB API v3 subset
+  version: '3'
+  x-emulates-upstream:
+    url: https://developer.themoviedb.org/reference/intro/getting-started
+servers:
+  - url: https://api.themoviedb.org
+paths:
+  /3/configuration:
+    get:
+      operationId: GetConfiguration
+      parameters: [{ $ref: '#/components/parameters/api_key' }]
+      responses:
+        '200':
+          description: Image base URLs and sizes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [images, change_keys]
+                properties:
+                  images: { type: object, required: [base_url, secure_base_url, backdrop_sizes, logo_sizes, poster_sizes, profile_sizes, still_sizes] }
+        '401': { $ref: '#/components/responses/Error' }
+      x-emulates: { supported: true, parity: { enabled: true, safe: true } }
+  /3/search/movie:
+    get:
+      operationId: SearchMovie
+      parameters:
+        - $ref: '#/components/parameters/query'
+        - $ref: '#/components/parameters/include_adult'
+        - { name: year, in: query, schema: { type: string, pattern: '^\d{4}$' } }
+        - { name: primary_release_year, in: query, schema: { type: string, pattern: '^\d{4}$' } }
+        - $ref: '#/components/parameters/language'
+        - $ref: '#/components/parameters/region'
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/api_key'
+      responses:
+        '200': { $ref: '#/components/responses/Page' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+      x-emulates: { supported: true, parity: { enabled: true, safe: true } }
+  /3/search/tv:
+    get:
+      operationId: SearchTv
+      parameters:
+        - $ref: '#/components/parameters/query'
+        - $ref: '#/components/parameters/include_adult'
+        - { name: first_air_date_year, in: query, schema: { type: string, pattern: '^\d{4}$' } }
+        - $ref: '#/components/parameters/language'
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/api_key'
+      responses:
+        '200': { $ref: '#/components/responses/Page' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+      x-emulates: { supported: true, parity: { enabled: true, safe: true } }
+  /3/search/multi:
+    get:
+      operationId: SearchMulti
+      parameters:
+        - $ref: '#/components/parameters/query'
+        - $ref: '#/components/parameters/include_adult'
+        - $ref: '#/components/parameters/language'
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/api_key'
+      responses:
+        '200': { $ref: '#/components/responses/Page' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+      x-emulates: { supported: true, parity: { enabled: true, safe: true } }
+  /3/discover/movie:
+    get:
+      operationId: DiscoverMovie
+      parameters:
+        - { name: sort_by, in: query, schema: { type: string, enum: [original_title.asc, original_title.desc, popularity.asc, popularity.desc, revenue.asc, revenue.desc, primary_release_date.asc, primary_release_date.desc, title.asc, title.desc, vote_average.asc, vote_average.desc, vote_count.asc, vote_count.desc] } }
+        - { name: with_genres, in: query, schema: { $ref: '#/components/schemas/ids' }, example: '18' }
+        - { name: without_genres, in: query, schema: { $ref: '#/components/schemas/ids' } }
+        - { name: with_cast, in: query, schema: { $ref: '#/components/schemas/ids' } }
+        - { name: with_crew, in: query, schema: { $ref: '#/components/schemas/ids' } }
+        - { name: with_people, in: query, schema: { $ref: '#/components/schemas/ids' } }
+        - { name: with_original_language, in: query, schema: { type: string, enum: [en, fr, es, ja, ko, de, it, hi] } }
+        - { name: primary_release_year, in: query, schema: { $ref: '#/components/schemas/year' } }
+        - { name: year, in: query, schema: { $ref: '#/components/schemas/year' } }
+        - { name: primary_release_date.gte, in: query, schema: { $ref: '#/components/schemas/date' } }
+        - { name: primary_release_date.lte, in: query, schema: { $ref: '#/components/schemas/date' } }
+        - { name: release_date.gte, in: query, schema: { $ref: '#/components/schemas/date' } }
+        - { name: release_date.lte, in: query, schema: { $ref: '#/components/schemas/date' } }
+        - { name: vote_average.gte, in: query, schema: { type: number, minimum: 0, maximum: 10 } }
+        - { name: vote_average.lte, in: query, schema: { type: number, minimum: 0, maximum: 10 } }
+        - { name: vote_count.gte, in: query, schema: { type: integer, minimum: 0 } }
+        - { name: vote_count.lte, in: query, schema: { type: integer, minimum: 0 } }
+        - { name: with_runtime.gte, in: query, schema: { type: integer, minimum: 0 } }
+        - { name: with_runtime.lte, in: query, schema: { type: integer, minimum: 0 } }
+        - $ref: '#/components/parameters/include_adult'
+        - $ref: '#/components/parameters/language'
+        - $ref: '#/components/parameters/region'
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/api_key'
+      responses:
+        '200': { $ref: '#/components/responses/Page' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+      x-emulates: { supported: true, parity: { enabled: true, safe: true } }
+  /3/movie/popular:
+    get:
+      operationId: MoviePopular
+      parameters: [{ $ref: '#/components/parameters/language' }, { $ref: '#/components/parameters/region' }, { $ref: '#/components/parameters/page' }, { $ref: '#/components/parameters/api_key' }]
+      responses: { '200': { $ref: '#/components/responses/Page' }, '400': { $ref: '#/components/responses/Error' }, '401': { $ref: '#/components/responses/Error' } }
+      x-emulates: { supported: true, parity: { enabled: true, safe: true } }
+  /3/movie/top_rated:
+    get:
+      operationId: MovieTopRated
+      parameters: [{ $ref: '#/components/parameters/language' }, { $ref: '#/components/parameters/region' }, { $ref: '#/components/parameters/page' }, { $ref: '#/components/parameters/api_key' }]
+      responses: { '200': { $ref: '#/components/responses/Page' }, '400': { $ref: '#/components/responses/Error' }, '401': { $ref: '#/components/responses/Error' } }
+      x-emulates: { supported: true, parity: { enabled: true, safe: true } }
+  /3/movie/now_playing:
+    get:
+      operationId: MovieNowPlaying
+      parameters: [{ $ref: '#/components/parameters/language' }, { $ref: '#/components/parameters/region' }, { $ref: '#/components/parameters/page' }, { $ref: '#/components/parameters/api_key' }]
+      responses: { '200': { $ref: '#/components/responses/DatedPage' }, '400': { $ref: '#/components/responses/Error' }, '401': { $ref: '#/components/responses/Error' } }
+      x-emulates: { supported: true, parity: { enabled: true, safe: true } }
+  /3/movie/upcoming:
+    get:
+      operationId: MovieUpcoming
+      parameters: [{ $ref: '#/components/parameters/language' }, { $ref: '#/components/parameters/region' }, { $ref: '#/components/parameters/page' }, { $ref: '#/components/parameters/api_key' }]
+      responses: { '200': { $ref: '#/components/responses/DatedPage' }, '400': { $ref: '#/components/responses/Error' }, '401': { $ref: '#/components/responses/Error' } }
+      x-emulates: { supported: true, parity: { enabled: true, safe: true } }
+  /3/trending/movie/{time_window}:
+    get:
+      operationId: TrendingMovies
+      parameters:
+        - { name: time_window, in: path, required: true, schema: { type: string, enum: [day, week] } }
+        - $ref: '#/components/parameters/language'
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/api_key'
+      responses: { '200': { $ref: '#/components/responses/Page' }, '400': { $ref: '#/components/responses/Error' }, '401': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' } }
+      x-emulates: { supported: true, parity: { enabled: true, safe: true } }
+  /3/genre/movie/list:
+    get:
+      operationId: GenreMovieList
+      parameters: [{ $ref: '#/components/parameters/language' }, { $ref: '#/components/parameters/api_key' }]
+      responses: { '200': { $ref: '#/components/responses/Genres' }, '401': { $ref: '#/components/responses/Error' } }
+      x-emulates: { supported: true, parity: { enabled: true, safe: true } }
+  /3/genre/tv/list:
+    get:
+      operationId: GenreTvList
+      parameters: [{ $ref: '#/components/parameters/language' }, { $ref: '#/components/parameters/api_key' }]
+      responses: { '200': { $ref: '#/components/responses/Genres' }, '401': { $ref: '#/components/responses/Error' } }
+      x-emulates: { supported: true, parity: { enabled: true, safe: true } }
+  /3/movie/{movie_id}:
+    get:
+      operationId: GetMovie
+      parameters:
+        - $ref: '#/components/parameters/movie_id'
+        - $ref: '#/components/parameters/append_to_response'
+        - $ref: '#/components/parameters/language'
+        - $ref: '#/components/parameters/api_key'
+      responses:
+        '200':
+          description: Movie details
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [adult, backdrop_path, budget, genres, id, imdb_id, original_language, original_title, overview, popularity, poster_path, production_companies, release_date, revenue, runtime, status, tagline, title, video, vote_average, vote_count]
+                properties: { id: { type: integer }, title: { type: string }, genres: { type: array } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+      x-emulates: { supported: true, parity: { enabled: true, safe: true } }
+  /3/movie/{movie_id}/videos:
+    get:
+      operationId: GetMovieVideos
+      parameters: [{ $ref: '#/components/parameters/movie_id' }, { $ref: '#/components/parameters/language' }, { $ref: '#/components/parameters/api_key' }]
+      responses: { '200': { $ref: '#/components/responses/Results' }, '401': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' } }
+      x-emulates: { supported: true, parity: { enabled: true, safe: true } }
+  /3/movie/{movie_id}/credits:
+    get:
+      operationId: GetMovieCredits
+      parameters: [{ $ref: '#/components/parameters/movie_id' }, { $ref: '#/components/parameters/language' }, { $ref: '#/components/parameters/api_key' }]
+      responses:
+        '200': { description: Cast and crew, content: { application/json: { schema: { type: object, required: [id, cast, crew] } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+      x-emulates: { supported: true, parity: { enabled: true, safe: true } }
+  /3/movie/{movie_id}/images:
+    get:
+      operationId: GetMovieImages
+      parameters:
+        - $ref: '#/components/parameters/movie_id'
+        - { name: include_image_language, in: query, schema: { type: string, maxLength: 40 } }
+        - $ref: '#/components/parameters/language'
+        - $ref: '#/components/parameters/api_key'
+      responses:
+        '200': { description: 'Posters, backdrops and logos', content: { application/json: { schema: { type: object, required: [id, backdrops, logos, posters] } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+      x-emulates: { supported: true, parity: { enabled: true, safe: true } }
+  /3/movie/{movie_id}/similar:
+    get:
+      operationId: GetMovieSimilar
+      parameters: [{ $ref: '#/components/parameters/movie_id' }, { $ref: '#/components/parameters/language' }, { $ref: '#/components/parameters/page' }, { $ref: '#/components/parameters/api_key' }]
+      responses: { '200': { $ref: '#/components/responses/Page' }, '400': { $ref: '#/components/responses/Error' }, '401': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' } }
+      x-emulates: { supported: true, parity: { enabled: true, safe: true } }
+  /3/movie/{movie_id}/recommendations:
+    get:
+      operationId: GetMovieRecommendations
+      parameters: [{ $ref: '#/components/parameters/movie_id' }, { $ref: '#/components/parameters/language' }, { $ref: '#/components/parameters/page' }, { $ref: '#/components/parameters/api_key' }]
+      responses: { '200': { $ref: '#/components/responses/Page' }, '400': { $ref: '#/components/responses/Error' }, '401': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' } }
+      x-emulates: { supported: true, parity: { enabled: true, safe: true } }
+  /3/movie/{movie_id}/release_dates:
+    get:
+      operationId: GetMovieReleaseDates
+      parameters: [{ $ref: '#/components/parameters/movie_id' }, { $ref: '#/components/parameters/api_key' }]
+      responses: { '200': { $ref: '#/components/responses/Results' }, '401': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' } }
+      x-emulates: { supported: true, parity: { enabled: true, safe: true } }
+  /3/person/{person_id}:
+    get:
+      operationId: GetPerson
+      parameters:
+        - { name: person_id, in: path, required: true, schema: { $ref: '#/components/schemas/id' } }
+        - $ref: '#/components/parameters/append_to_response'
+        - $ref: '#/components/parameters/language'
+        - $ref: '#/components/parameters/api_key'
+      responses:
+        '200': { description: Person details, content: { application/json: { schema: { type: object, required: [id, name, biography, birthday, deathday, gender, known_for_department, place_of_birth, popularity, profile_path] } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+      x-emulates: { supported: true, parity: { enabled: true, safe: true } }
+  /3/tv/{series_id}:
+    get:
+      operationId: GetTv
+      parameters:
+        - { name: series_id, in: path, required: true, schema: { $ref: '#/components/schemas/id' } }
+        - $ref: '#/components/parameters/append_to_response'
+        - $ref: '#/components/parameters/language'
+        - $ref: '#/components/parameters/api_key'
+      responses:
+        '200': { description: Series details, content: { application/json: { schema: { type: object, required: [id, name, first_air_date, genres, number_of_seasons, number_of_episodes, seasons, status, overview] } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+      x-emulates: { supported: true, parity: { enabled: true, safe: true } }
+  /__admin/blobs/t/p/{size}/{file_path}:
+    x-emulates-internal: true
+    get:
+      operationId: GetImage
+      parameters:
+        - { name: size, in: path, required: true, schema: { type: string, maxLength: 20 } }
+        - { name: file_path, in: path, required: true, schema: { type: string, maxLength: 100 } }
+      responses:
+        '200': { description: Placeholder image, content: { image/svg+xml: { schema: { type: string } } } }
+        '404': { description: Unknown size, content: { text/plain: { schema: { type: string } } } }
+      x-emulates: { supported: true, parity: { enabled: false, reason: Local placeholder bytes standing in for the TMDB image CDN, safe: true } }
+components:
+  parameters:
+    api_key: { name: api_key, in: query, schema: { type: string, maxLength: 400 } }
+    query: { name: query, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 60 }, example: the }
+    include_adult: { name: include_adult, in: query, schema: { type: boolean } }
+    language: { name: language, in: query, schema: { type: string, pattern: '^[a-z]{2}(-[A-Z]{2})?$' }, example: en-US }
+    region: { name: region, in: query, schema: { type: string, pattern: '^[A-Z]{2}$' } }
+    page: { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 500 } }
+    movie_id: { name: movie_id, in: path, required: true, schema: { $ref: '#/components/schemas/id' } }
+    append_to_response: { name: append_to_response, in: query, schema: { type: string, maxLength: 200 }, example: 'videos,credits' }
+  responses:
+    Error:
+      description: TMDB status envelope
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [success, status_code, status_message]
+            properties: { success: { const: false }, status_code: { type: integer }, status_message: { type: string } }
+    Page:
+      description: A page of results
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/page' }
+    DatedPage:
+      description: A page of movies and the date window it covers
+      content:
+        application/json:
+          schema: { allOf: [{ $ref: '#/components/schemas/page' }, { type: object, required: [dates] }] }
+    Results:
+      description: Results for one movie
+      content:
+        application/json:
+          schema: { type: object, required: [id, results], properties: { results: { type: array } } }
+    Genres:
+      description: Genre taxonomy
+      content:
+        application/json:
+          schema: { type: object, required: [genres], properties: { genres: { type: array, items: { type: object, required: [id, name] } } } }
+  schemas:
+    id: { type: integer, minimum: 1, maximum: 9999999 }
+    ids: { type: string, pattern: '^\d+([,|]\d+)*$' }
+    year: { type: integer, minimum: 1900, maximum: 2100 }
+    date: { type: string, format: date }
+    page:
+      type: object
+      required: [page, results, total_pages, total_results]
+      properties:
+        page: { type: integer, minimum: 1 }
+        total_pages: { type: integer, minimum: 1, maximum: 500 }
+        total_results: { type: integer, minimum: 0 }
+        results: { type: array, items: { type: object, required: [id, popularity] } }
