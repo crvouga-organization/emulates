@@ -1,7 +1,7 @@
 {
-  "name": "@crvouga/mockingbird-notifications",
+  "name": "@crvouga/emulates-notifications",
   "version": "0.0.0-development",
-  "description": "Notification test harness for Mockingbird fleets: every SMS, WhatsApp message, email, push and chat message your app sends through the Twilio, Resend, FCM, SES, SNS, Customer.io, Mailosaur, Slack and Cognito emulators, on lifelike phone, mail and chat screens and a JSON API for tests.",
+  "description": "Notification test harness for emulates fleets: every SMS, WhatsApp message, email, push and chat message your app sends through the Twilio, Resend, FCM, SES, SNS, Customer.io, Mailosaur, Slack and Cognito emulators, on lifelike phone, mail and chat screens and a JSON API for tests.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -44,20 +44,16 @@
     }
   },
   "bin": {
-    "mockingbird-notifications": "./dist/cli.js"
-  },
-  "publishConfig": {
-    "access": "public",
-    "provenance": true
+    "emulates-notifications": "./dist/cli.js"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/crvouga-organization/mockingbird.git",
+    "url": "git+https://github.com/crvouga-organization/emulates.git",
     "directory": "packages/notifications"
   },
-  "homepage": "https://github.com/crvouga-organization/mockingbird/tree/main/packages/notifications#readme",
+  "homepage": "https://github.com/crvouga-organization/emulates/tree/main/packages/notifications#readme",
   "keywords": [
-    "mockingbird",
+    "emulates",
     "notifications",
     "sms",
     "email",
@@ -67,7 +63,7 @@
     "chat",
     "testing"
   ],
-  "mockingbird": {
+  "emulates": {
     "runtime": "node",
     "layer": "tool",
     "entries": {
@@ -75,7 +71,7 @@
     }
   },
   "scripts": {
-    "build": "bun ../ui/scripts/bundle.ts --ssr src/ui/embed.ts --client src/ui/browser.ts --global MockingbirdNotifications && bun ../../scripts/bundle-service.ts",
+    "build": "bun ../ui/scripts/bundle.ts --ssr src/ui/embed.ts --client src/ui/browser.ts --global EmulatesNotifications && bun ../../scripts/bundle-service.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "biome check .",
     "test": "bun test",
@@ -90,17 +86,17 @@
   "devDependencies": {
     "@aws-sdk/client-ses": "3.1001.0",
     "@aws-sdk/client-sns": "3.1001.0",
-    "@crvouga/mockingbird-adapter-node": "workspace:*",
-    "@crvouga/mockingbird-admin-ui": "workspace:*",
-    "@crvouga/mockingbird-service-cognito": "workspace:*",
-    "@crvouga/mockingbird-service-customerio": "workspace:*",
-    "@crvouga/mockingbird-service-fcm": "workspace:*",
-    "@crvouga/mockingbird-service-mailosaur": "workspace:*",
-    "@crvouga/mockingbird-service-resend": "workspace:*",
-    "@crvouga/mockingbird-service-ses": "workspace:*",
-    "@crvouga/mockingbird-service-slack": "workspace:*",
-    "@crvouga/mockingbird-service-sns": "workspace:*",
-    "@crvouga/mockingbird-service-twilio": "workspace:*",
+    "@crvouga/emulates-adapter-node": "workspace:*",
+    "@crvouga/emulates-admin-ui": "workspace:*",
+    "@crvouga/emulates-service-cognito": "workspace:*",
+    "@crvouga/emulates-service-customerio": "workspace:*",
+    "@crvouga/emulates-service-fcm": "workspace:*",
+    "@crvouga/emulates-service-mailosaur": "workspace:*",
+    "@crvouga/emulates-service-resend": "workspace:*",
+    "@crvouga/emulates-service-ses": "workspace:*",
+    "@crvouga/emulates-service-slack": "workspace:*",
+    "@crvouga/emulates-service-sns": "workspace:*",
+    "@crvouga/emulates-service-twilio": "workspace:*",
     "@gravity-ui/icons": "2.23.1",
     "@heroui/react": "3.2.7",
     "@heroui/styles": "3.2.7",
@@ -117,6 +113,8 @@
     "vite": "8.3.7"
   },
   "dependencies": {
-    "@crvouga/mockingbird-ui": "workspace:*"
-  }
+    "@crvouga/emulates-ui": "workspace:*"
+  },
+  "private": true,
+  "emulatesEntry": true
 }

@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-formbricks
+# emulates/formbricks
 
-> **Formbricks emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/formbricks).
+> **Formbricks emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/formbricks).
 
 Stateful emulator of open-source **[Formbricks](https://github.com/formbricks/formbricks)** (6.x) for
 test suites: the client environment state the JS SDK loads surveys from, response creation with
@@ -10,18 +10,18 @@ surveys, `x-api-key`), the widget script the web SDK loads, and the response pip
 synthetic survey corpus (`src/corpus/surveys.json`: NPS, Onboarding, Product Feedback, a link
 survey and a paused survey; invented content).
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/formbricks/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/formbricks/SUPPORT.md)
 - The contract (`openapi.yaml`) is hand-authored from upstream Formbricks 6.0.0's route handlers
   and the [docs](https://formbricks.com/docs).
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-formbricks
+npm install -D emulates
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-formbricks serve`, `createServer` from `./server` (Node), or `createRuntime`
+`npx emulates-formbricks serve`, `createServer` from `./server` (Node), or `createRuntime`
 with any Fetch server.
 
 ## Usage
@@ -31,7 +31,7 @@ Point the SDK's `appUrl` (and your management API base URL) at the emulator, use
 SDKs send), and any management API key.
 
 ```bash
-npx mockingbird-formbricks serve --port 8813 \
+npx emulates-formbricks serve --port 8813 \
   --webhook-url http://127.0.0.1:3000/webhooks/formbricks \
   --webhook-secret "whsec_…"
 ```
@@ -39,12 +39,12 @@ npx mockingbird-formbricks serve --port 8813 \
 Boot it with your own settings and surveys, without a wrapper process or a `PUT` after boot:
 
 ```bash
-npx mockingbird-formbricks serve \
+npx emulates-formbricks serve \
   --settings '{"workspaces": ["cworkspace000000000000002"], "legacyEnvironmentIds": {"cenvironment0000000000002": "cworkspace000000000000002"}}' \
   --surveys ./surveys.json
 ```
 
-`--settings <json|file>` (or `MOCKINGBIRD_SETTINGS`, or a fleet entry's `settings`) takes the
+`--settings <json|file>` (or `EMULATES_SETTINGS`, or a fleet entry's `settings`) takes the
 fields of `GET|PUT /__admin/settings`, checked with their types (a misspelled key is an error). They
 are every namespace's defaults, a reset returns to them, and a field you give replaces the
 built-in value whole (give `legacyEnvironmentIds` and the default environment alias is gone).
@@ -56,8 +56,8 @@ every configured workspace, and `type`, `status` and a legacy `environmentId` ar
 In a fleet, set `options: {"surveys": "surveys.json"}`.
 
 ```ts
-import { WORKSPACE_ID } from "@crvouga/mockingbird-service-formbricks"
-import { createServer } from "@crvouga/mockingbird-service-formbricks/server"
+import { WORKSPACE_ID } from "emulates/formbricks"
+import { createServer } from "emulates/formbricks/server"
 
 // Test setup: the emulator, posting response webhooks to the app's handler.
 const server = await createServer({
@@ -131,7 +131,7 @@ string), `management_unauthorized`, `connection_drop`, `duplicate` (the next web
 
 ### Namespaces
 
-`x-mockingbird-namespace`, a `/__admin/ns/<name>` prefix on the app URL, or by credential: the workspace
+`x-emulates-namespace`, a `/__admin/ns/<name>` prefix on the app URL, or by credential: the workspace
 (or legacy environment) id in the client paths (the SDK cannot add headers) or the management
 `x-api-key`, through `PUT /__admin/credentials {"credentials": {"<workspace id or key>":
 "<namespace>"}}`.
@@ -166,4 +166,4 @@ string), `management_unauthorized`, `connection_drop`, `duplicate` (the next web
 | `document`, `operationIds`, `supportedOperationIds` | values | The vendored OpenAPI contract and its operation ids. |
 | `createServer`, `serveTarget`, `DEFAULT_PORT` (`./server`) | Node | Serve over `node:http`; the `serve` CLI target; port 8813. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).

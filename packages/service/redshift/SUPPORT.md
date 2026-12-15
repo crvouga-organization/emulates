@@ -1,4 +1,4 @@
-# Amazon Redshift (Mockingbird subset) — operation support
+# Amazon Redshift (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

@@ -1,17 +1,17 @@
-# @crvouga/mockingbird-service-polar
+# emulates/polar
 
-> **Polar emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/polar).
+> **Polar emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/polar).
 
 WIP Polar AccessLink v3 emulator: OAuth 2.0 authorization code, user registration and the exercise endpoints, with the 30-day visibility window.
 
 ## Install
 
-`bun add @crvouga/mockingbird-service-polar`
+`bun add emulates`
 
 ## Usage
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-polar/server"
+import { createServer } from "emulates/polar/server"
 
 // Test setup: a local Polar. The user is registered with the client ten days ago and has an
 // exercise uploaded afterwards. Seeds, presets and the clock are the only emulator-specific lines.
@@ -62,7 +62,7 @@ console.log(await exercises.json())
 await server.close()
 ```
 
-Run `mockingbird-polar serve --port 12157`. The consumer has three origin settings: set the API origin, the token URL (`<origin>/v2/oauth2/token`) and the authorize URL (`<origin>/oauth2/authorization`) to the emulator. One emulator serves all three route sets, so they share the origin. The consent page is a browser redirect, so a browser cannot send `x-mockingbird-namespace`: use the `/__admin/ns/<name>` prefix (`<origin>/__admin/ns/<name>/oauth2/authorization`) to pick a namespace for it.
+Run `emulates-polar serve --port 12157`. The consumer has three origin settings: set the API origin, the token URL (`<origin>/v2/oauth2/token`) and the authorize URL (`<origin>/oauth2/authorization`) to the emulator. One emulator serves all three route sets, so they share the origin. The consent page is a browser redirect, so a browser cannot send `x-emulates-namespace`: use the `/__admin/ns/<name>` prefix (`<origin>/__admin/ns/<name>/oauth2/authorization`) to pick a namespace for it.
 
 ## Routes and state
 
@@ -85,7 +85,7 @@ Seed through options (`clients`, `users`, `registrations`, `exercises`, `tokens`
 - `POST /__admin/tokens/revoke` `{token}`: that token answers 401 from then on.
 - The clock (`POST /__admin/clock`) moves the 30-day window and the code lifetime.
 
-Presets (`POST /__admin/faults {"preset": ..., "count": n}`): `unauthorized` (401), `rate_limited` (429 with `RateLimit-Usage`, `RateLimit-Limit`, `RateLimit-Reset`, no `Retry-After`), `rate_limited_retry_after` (the same plus `Retry-After: 5`), `server_error` (500) and `connection_drop`. Generic faults add any other status, headers or latency. Header namespaces (`x-mockingbird-namespace`), `/__admin/ns/<name>` paths and bearer-token mappings (`PUT /__admin/credentials`) isolate users, registrations, exercises and tokens. Journals record metadata, not bodies. No webhooks.
+Presets (`POST /__admin/faults {"preset": ..., "count": n}`): `unauthorized` (401), `rate_limited` (429 with `RateLimit-Usage`, `RateLimit-Limit`, `RateLimit-Reset`, no `Retry-After`), `rate_limited_retry_after` (the same plus `Retry-After: 5`), `server_error` (500) and `connection_drop`. Generic faults add any other status, headers or latency. Header namespaces (`x-emulates-namespace`), `/__admin/ns/<name>` paths and bearer-token mappings (`PUT /__admin/credentials`) isolate users, registrations, exercises and tokens. Journals record metadata, not bodies. No webhooks.
 
 ## Oracle and tests
 

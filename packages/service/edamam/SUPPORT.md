@@ -1,4 +1,4 @@
-# Edamam APIs (Mockingbird subset) — operation support
+# Edamam APIs (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

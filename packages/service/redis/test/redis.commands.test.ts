@@ -181,7 +181,7 @@ describe("MEMORY USAGE and OBJECT (#499)", () => {
     const { client } = setup()
     for (const sub of ["DOCTOR", "STATS", "MALLOC-STATS"]) {
       expect(await rejects(client.call("MEMORY", sub))).toBe(
-        `ERR MEMORY ${sub} is not supported by the Mockingbird Redis emulator`,
+        `ERR MEMORY ${sub} is not supported by the emulates Redis emulator`,
       )
     }
     expect(await client.call("MEMORY", "PURGE")).toBe("OK")
@@ -586,7 +586,7 @@ describe("ACL (#507)", () => {
       "HELP",
     ]) {
       expect(await rejects(client.call("ACL", sub, "x"))).toBe(
-        `ERR ACL ${sub} is not supported by the Mockingbird Redis emulator`,
+        `ERR ACL ${sub} is not supported by the emulates Redis emulator`,
       )
     }
     expect(await client.call("ACL", "USERS")).toEqual(["default"])
@@ -650,10 +650,10 @@ describe("COMMAND (#507)", () => {
   test("GETKEYSANDFLAGS and HELP are explicit unsupported errors", async () => {
     const { client } = setup()
     expect(await rejects(client.call("COMMAND", "GETKEYSANDFLAGS", "GET", "a"))).toBe(
-      "ERR COMMAND GETKEYSANDFLAGS is not supported by the Mockingbird Redis emulator",
+      "ERR COMMAND GETKEYSANDFLAGS is not supported by the emulates Redis emulator",
     )
     expect(await rejects(client.call("COMMAND", "HELP"))).toBe(
-      "ERR COMMAND HELP is not supported by the Mockingbird Redis emulator",
+      "ERR COMMAND HELP is not supported by the emulates Redis emulator",
     )
   })
 })

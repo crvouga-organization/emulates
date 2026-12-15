@@ -2,9 +2,9 @@
 # edit the overlay in that script, not this file, then `bun run generate`.
 openapi: 3.1.0
 info:
-  title: "LifeFile API v2, vendored for Mockingbird"
+  title: "LifeFile API v2, vendored for emulates"
   version: 2.20261116.2
-  x-mockingbird-upstream:
+  x-emulates-upstream:
     sandbox: https://apitest.lifefile.net:10165/api/v2
     tokenUrl: /api/v2/auth/token
     note: "Trimmed to the operations the emulator models. Field names, types, limits and statuses come from LifeFile's published v2 contract; prose is left out. Where the recorded sandbox replies differ, the recordings win."
@@ -107,7 +107,7 @@ paths:
       tags:
         - auth
       x-lifefile-privilege: auth.token.revoke
-      x-mockingbird:
+      x-emulates:
         parity:
           safe: false
           reason: Revokes the bearer token the run is using.
@@ -189,7 +189,7 @@ paths:
       tags:
         - auth
       x-lifefile-privilege: auth.secret.rotate
-      x-mockingbird:
+      x-emulates:
         parity:
           safe: false
           reason: "Rotates the real API user's secret and revokes every token it holds."
@@ -355,7 +355,7 @@ paths:
       tags:
         - orders
       x-lifefile-privilege: orders.create
-      x-mockingbird:
+      x-emulates:
         parity:
           safe: false
           reason: Places a real order with the pharmacy.
@@ -536,7 +536,7 @@ paths:
       tags:
         - orders
       x-lifefile-privilege: orders.status.update
-      x-mockingbird:
+      x-emulates:
         parity:
           safe: false
           reason: "Moves a real order through the pharmacy's workflow."
@@ -656,7 +656,7 @@ paths:
       tags:
         - orders
       x-lifefile-privilege: orders.shipping.update
-      x-mockingbird:
+      x-emulates:
         parity:
           safe: false
           reason: Changes where a real order ships.
@@ -2279,21 +2279,21 @@ components:
         id:
           type: integer
           format: int32
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         createdOn:
           type:
             - string
             - "null"
           format: date-time-local
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         lastUpdatedOn:
           type:
             - string
             - "null"
           format: date-time-local
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         general:
           required:
@@ -2760,7 +2760,7 @@ components:
             orderId:
               type: integer
               format: int32
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: id
             fastTrack:
               type:
@@ -4556,7 +4556,7 @@ components:
       properties:
         access_token:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: token
         token_type:
           type: string

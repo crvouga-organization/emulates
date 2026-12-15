@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { bootSqlite } from "@crvouga/mockingbird-service"
+import { bootSqlite } from "@crvouga/emulates-service"
 import {
   Broker,
   type BrokerPolicy,

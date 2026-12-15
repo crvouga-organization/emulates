@@ -31,7 +31,7 @@ export async function generate(directory: string, outreach: Draft[] = []) {
   await writeFile(
     join(directory, "README.md"),
     [
-      "# Mockingbird draft library",
+      "# emulates draft library",
       "",
       "These are drafts. Generating them never contacts anyone. The first heading is the title or subject. For social posts with no title field, use only the body.",
       "",
@@ -39,7 +39,7 @@ export async function generate(directory: string, outreach: Draft[] = []) {
       "",
       "## Hacker News (private research only)",
       "",
-      "The [HN guidelines](https://news.ycombinator.com/newsguidelines.html) prohibit generated text and automated posting. This channel is excluded from the manifest. For private reference, check the [playgrounds](https://mockingbird.codes/services), [coverage](https://mockingbird.codes/coverage) and [architecture](https://mockingbird.codes/why). Verify any timing against a reproducible run with the same workload and runner.",
+      "The [HN guidelines](https://news.ycombinator.com/newsguidelines.html) prohibit generated text and automated posting. This channel is excluded from the manifest. For private reference, check the [playgrounds](https://emulates.dev/services), [coverage](https://emulates.dev/coverage) and [architecture](https://emulates.dev/why). Verify any timing against a reproducible run with the same workload and runner.",
       "",
       "## Drafts",
       "",

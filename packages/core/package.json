@@ -1,8 +1,8 @@
 {
-  "name": "@crvouga/mockingbird-core",
+  "name": "@crvouga/emulates-core",
   "version": "0.0.0-development",
   "private": true,
-  "description": "Universal contracts shared by Mockingbird packages: the Fetch-native API interface.",
+  "description": "Universal contracts shared by emulates packages: the Fetch-native API interface.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -18,16 +18,16 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/crvouga-organization/mockingbird.git",
+    "url": "git+https://github.com/crvouga-organization/emulates.git",
     "directory": "packages/core"
   },
-  "homepage": "https://github.com/crvouga-organization/mockingbird/tree/main/packages/core#readme",
+  "homepage": "https://github.com/crvouga-organization/emulates/tree/main/packages/core#readme",
   "keywords": [
-    "mockingbird",
+    "emulates",
     "emulator",
     "fetch"
   ],
-  "mockingbird": {
+  "emulates": {
     "runtime": "portable",
     "layer": "core"
   },

@@ -108,15 +108,15 @@ fn parse_password_route(auth: &[u8; 70]) -> Option<&str> {
 }
 
 impl Relay {
-    // The Worker trusts x-mockingbird-client only from this relay's own address,
+    // The Worker trusts x-emulates-client only from this relay's own address,
     // so per-client fair shares follow the real client, not the shared relay.
     async fn dial(&self, path: &str, ticket: Option<(&str, IpAddr)>) -> Result<Upstream> {
         let mut request =
             format!("wss://{}:{}/v1/{path}", self.host, self.port).into_client_request()?;
         if let Some((value, client)) = ticket {
             let headers = request.headers_mut();
-            headers.insert("x-mockingbird-fleet", value.parse()?);
-            headers.insert("x-mockingbird-client", client.to_string().parse()?);
+            headers.insert("x-emulates-fleet", value.parse()?);
+            headers.insert("x-emulates-client", client.to_string().parse()?);
         }
         let socket = TcpStream::connect((self.host, self.port)).await?;
         tune(&socket)?;
@@ -380,7 +380,7 @@ async fn run() -> Result<()> {
         "127.0.0.1"
     } else {
         roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-        "fleet.mockingbird.codes"
+        "fleet.emulates.dev"
     };
     let client = ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()?

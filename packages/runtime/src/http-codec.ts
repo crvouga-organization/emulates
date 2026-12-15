@@ -1,1 +1,1 @@
-export * from "@crvouga/mockingbird-http-codec"
+export * from "@crvouga/emulates-http-codec"

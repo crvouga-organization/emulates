@@ -52,7 +52,7 @@ export async function reconcile(
       headers: {
         authorization: `Bearer ${token}`,
         "content-type": "application/json",
-        "user-agent": "mockingbird-funding",
+        "user-agent": "emulates-funding",
       },
       body: JSON.stringify({ query, variables: { login, after } }),
     })

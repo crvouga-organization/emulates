@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: LiveKit Server API (Mockingbird subset)
+  title: LiveKit Server API (emulates subset)
   version: "2.19.1"
   description: |
     Twirp JSON room, participant, agent dispatch, egress, and SIP contract.
@@ -16,7 +16,7 @@ paths:
       description: Agent dispatch with a signed roomAdmin JWT; protobuf JSON names accept snake_case or camelCase.
       security:
         - bearerAuth: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: true, safe: false }
       requestBody:
@@ -41,7 +41,7 @@ paths:
       description: Agent dispatch with a signed roomAdmin JWT; protobuf JSON names accept snake_case or camelCase.
       security:
         - bearerAuth: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         reason: Includes first-join token dispatches. The room configuration behavior is a best guess, not oracle-verified.
         parity: { enabled: true, safe: true }
@@ -67,7 +67,7 @@ paths:
       description: Agent dispatch with a signed roomAdmin JWT; protobuf JSON names accept snake_case or camelCase.
       security:
         - bearerAuth: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: true, safe: false }
       requestBody:
@@ -89,7 +89,7 @@ paths:
   /twirp/livekit.RoomService/{method}:
     post:
       operationId: RoomService
-      x-mockingbird: { supported: true, parity: { enabled: true, safe: false } }
+      x-emulates: { supported: true, parity: { enabled: true, safe: false } }
       parameters:
         - { name: method, in: path, required: true, schema: { type: string } }
         - { name: Authorization, in: header, required: true, schema: { type: string } }
@@ -100,7 +100,7 @@ paths:
   /twirp/livekit.Egress/{method}:
     post:
       operationId: EgressService
-      x-mockingbird: { supported: true, parity: { enabled: true, safe: false } }
+      x-emulates: { supported: true, parity: { enabled: true, safe: false } }
       parameters:
         - { name: method, in: path, required: true, schema: { type: string } }
       requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
@@ -109,7 +109,7 @@ paths:
   /twirp/livekit.SIP/{method}:
     post:
       operationId: SipService
-      x-mockingbird: { supported: true, parity: { enabled: true, safe: false } }
+      x-emulates: { supported: true, parity: { enabled: true, safe: false } }
       parameters:
         - { name: method, in: path, required: true, schema: { type: string } }
       requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
@@ -151,10 +151,10 @@ components:
         room: { $ref: "#/components/schemas/RoomName" }
         dispatchId:
           type: string
-          x-mockingbird-resource-ref: { type: agent_dispatch, missing: AD_missing }
+          x-emulates-resource-ref: { type: agent_dispatch, missing: AD_missing }
         dispatch_id:
           type: string
-          x-mockingbird-resource-ref: { type: agent_dispatch, missing: AD_missing }
+          x-emulates-resource-ref: { type: agent_dispatch, missing: AD_missing }
     DeleteDispatchRequest:
       allOf:
         - $ref: "#/components/schemas/ListDispatchRequest"
@@ -168,12 +168,12 @@ components:
       properties:
         id:
           type: string
-          x-mockingbird-resource: { type: agent_dispatch, identity: true }
+          x-emulates-resource: { type: agent_dispatch, identity: true }
         agentName: { type: string }
         source:
           type: string
           enum: [token]
-          description: Mockingbird provenance for a dispatch created by a join token.
+          description: emulates provenance for a dispatch created by a join token.
         room: { type: string }
         metadata: { type: string }
         state:
@@ -183,11 +183,11 @@ components:
             createdAt:
               type: string
               pattern: "^[0-9]+$"
-              x-mockingbird-volatile: { kind: timestamp }
+              x-emulates-volatile: { kind: timestamp }
             deletedAt:
               type: string
               pattern: "^[0-9]+$"
-              x-mockingbird-volatile: { kind: timestamp }
+              x-emulates-volatile: { kind: timestamp }
             jobs:
               type: array
               items: { $ref: "#/components/schemas/AgentJob" }

@@ -1,8 +1,8 @@
 {
-  "name": "@crvouga/mockingbird-sqlite",
+  "name": "@crvouga/emulates-sqlite",
   "version": "0.0.0-development",
   "private": true,
-  "description": "Owned sync SqliteClient port for Mockingbird services. Defaults to @crvouga/mockingbird-service-sqlite; accepts any duck-typed SQLite client.",
+  "description": "Owned sync SqliteClient port for emulates services. Defaults to @crvouga/emulates-service-sqlite; accepts any duck-typed SQLite client.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -18,15 +18,15 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/crvouga-organization/mockingbird.git",
+    "url": "git+https://github.com/crvouga-organization/emulates.git",
     "directory": "packages/sqlite"
   },
-  "homepage": "https://github.com/crvouga-organization/mockingbird/tree/main/packages/sqlite#readme",
+  "homepage": "https://github.com/crvouga-organization/emulates/tree/main/packages/sqlite#readme",
   "keywords": [
-    "mockingbird",
+    "emulates",
     "sqlite"
   ],
-  "mockingbird": {
+  "emulates": {
     "runtime": "portable",
     "layer": "sqlite"
   },
@@ -39,10 +39,10 @@
     "pack:check": "bun ../../scripts/pack-check.ts"
   },
   "dependencies": {
-    "@crvouga/mockingbird-service-sqlite": "workspace:*"
+    "@crvouga/emulates-service-sqlite": "workspace:*"
   },
   "devDependencies": {
-    "@crvouga/mockingbird-testing": "workspace:*",
+    "@crvouga/emulates-testing": "workspace:*",
     "fast-check": "4.9.0"
   }
 }

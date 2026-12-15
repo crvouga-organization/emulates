@@ -1,5 +1,5 @@
 import type { DurableObjectState } from "@cloudflare/workers-types"
-import { readDurableJournal } from "@crvouga/mockingbird-core"
+import { readDurableJournal } from "@crvouga/emulates-core"
 import type { Archive } from "./archive.js"
 import { ALLOCATION_ROWS, JOURNAL_ROWS, rowsFor } from "./meter.js"
 import { bytes, documents, MAX_STATE, readState } from "./state.js"
@@ -76,7 +76,7 @@ export async function openPostgres(
   onWrite?: () => void,
   onFatal?: () => void,
 ) {
-  const { createWireServer } = await import("@crvouga/mockingbird-service-postgres/transport")
+  const { createWireServer } = await import("@crvouga/emulates-service-postgres/transport")
   const { storage } = ctx
   const blobs = documents(storage)
   let closed = false
@@ -149,7 +149,7 @@ export async function openPostgres(
         const data = exactBuffer(combined)
         if (combine) {
           const result = storage.sql.exec(
-            "UPDATE mockingbird_fleet SET bytes=CAST(bytes||? AS BLOB) WHERE name=? AND part=? AND length(bytes)=? RETURNING part",
+            "UPDATE emulates_fleet SET bytes=CAST(bytes||? AS BLOB) WHERE name=? AND part=? AND length(bytes)=? RETURNING part",
             data,
             key,
             part - 1,
@@ -157,7 +157,7 @@ export async function openPostgres(
           )
           if (!result.toArray().length) throw Error("Missing journal tail")
         } else {
-          storage.sql.exec("INSERT INTO mockingbird_fleet VALUES(?,?,?)", key, part, data)
+          storage.sql.exec("INSERT INTO emulates_fleet VALUES(?,?,?)", key, part, data)
         }
         state.sizes[key] = (state.sizes[key] ?? 0) + combined.length
         state.hashes[key] = nextHash
@@ -232,13 +232,13 @@ export async function openPostgres(
           single ??
           new TextEncoder().encode(
             JSON.stringify({
-              format: "mockingbird.service-state/v1",
+              format: "emulates.service-state/v1",
               version: "0.0.0-development",
               settings: [],
               snapshots: {},
               namespaces: {
                 default: {
-                  format: "mockingbird.postgres/v1",
+                  format: "emulates.postgres/v1",
                   databases: [...image].map(([name, value]) => ({ name, bytes: encode(value) })),
                   clock: { frozen: false, wallOffsetMs: 0 },
                   faults: {},
@@ -454,6 +454,12 @@ function decodeImage(raw: Uint8Array) {
   if (raw[0] !== 123) return new Map([["postgres", raw]])
   const doc = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw))
   const snapshot = doc.namespaces.default
+  const prefix =
+    typeof doc.format === "string" && /^([a-z]+)\.service-state\/v1$/.exec(doc.format)?.[1]
+  if (prefix && snapshot?.format === prefix + ".postgres/v1") {
+    doc.format = "emulates.service-state/v1"
+    snapshot.format = "emulates.postgres/v1"
+  }
   if (
     !fields(doc, ["format", "version", "namespaces", "settings", "snapshots"]) ||
     typeof doc.version !== "string" ||
@@ -463,8 +469,8 @@ function decodeImage(raw: Uint8Array) {
     snapshot.clock.frozen !== false ||
     snapshot.clock.wallOffsetMs !== 0 ||
     !fields(snapshot.faults, []) ||
-    doc.format !== "mockingbird.service-state/v1" ||
-    snapshot.format !== "mockingbird.postgres/v1" ||
+    doc.format !== "emulates.service-state/v1" ||
+    snapshot.format !== "emulates.postgres/v1" ||
     !Array.isArray(snapshot.databases) ||
     !Array.isArray(doc.settings) ||
     doc.settings.length ||

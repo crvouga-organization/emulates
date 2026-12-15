@@ -1,4 +1,4 @@
-# Amazon S3 Control (Mockingbird subset) — operation support
+# Amazon S3 Control (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

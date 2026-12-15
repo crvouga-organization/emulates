@@ -2,7 +2,7 @@ import {
   type RuntimeOptions,
   type ServiceRuntime,
   createRuntime as serviceRuntime,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 import { document, MICROSOFT_NAMESPACE, MicrosoftAPI, type MicrosoftAPIOptions } from "./index.js"
 export type MicrosoftRuntimeOptions = Pick<
   RuntimeOptions<MicrosoftAPI>,

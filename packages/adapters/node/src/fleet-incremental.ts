@@ -1,7 +1,7 @@
 import { digest, type FleetArchive, sealArchive, validateArchive } from "./fleet-archive.js"
 
 export type IncrementalArchive = {
-  format: "mockingbird.incremental/v1"
+  format: "emulates.incremental/v1"
   base: string
   baseSha256: string
   target: Omit<FleetArchive, "sha256" | "namespaces"> & {
@@ -51,7 +51,7 @@ export function incrementalArchive(
     }
   const { sha256: _sha256, namespaces: _namespaces, ...header } = target
   const content = {
-    format: "mockingbird.incremental/v1" as const,
+    format: "emulates.incremental/v1" as const,
     base: baseReference ?? base.sha256,
     baseSha256: base.sha256,
     target: { ...header, namespaces },
@@ -68,8 +68,8 @@ export async function materializeArchive(
   depth = 0,
 ): Promise<FleetArchive> {
   if (depth > 32) throw new Error("archive dependency chain exceeds 32 bases")
-  if (entry.format === "mockingbird.fleet/v1") return validateArchive(entry)
-  if (entry.format !== "mockingbird.incremental/v1")
+  if (entry.format === "emulates.fleet/v1") return validateArchive(entry)
+  if (entry.format !== "emulates.incremental/v1")
     throw new Error("unsupported archive chain component")
   const { sha256, ...content } = entry
   if (sha256 !== digest(content) || !/^[a-f0-9]{64}$/.test(entry.base))
@@ -118,7 +118,7 @@ export async function archiveReachability(
     const entry = await load(id)
     await materializeArchive(entry, load)
     reachable.add(id)
-    if (entry.format === "mockingbird.incremental/v1") await visit(entry.base, depth + 1)
+    if (entry.format === "emulates.incremental/v1") await visit(entry.base, depth + 1)
     visiting.delete(id)
   }
   for (const id of retained) await visit(id, 0)

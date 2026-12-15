@@ -1,4 +1,4 @@
-import { type Clock, createClock, parseDuration, restoreClock } from "@crvouga/mockingbird-service"
+import { type Clock, createClock, parseDuration, restoreClock } from "@crvouga/emulates-service"
 import type { InProcessRuntime } from "./in-process.js"
 
 type Codec<T, Point> = {
@@ -92,7 +92,7 @@ export function snapshotParticipant<T, Point>(codec: Codec<T, Point>) {
       const path = new URL(request.url).pathname
       if (path === "/__admin/health") return Response.json({ status: "ok", service: "participant" })
       if (path === "/__admin/clock" && ["GET", "POST"].includes(request.method) && codec.clock) {
-        const namespace = request.headers.get("x-mockingbird-namespace") ?? "default"
+        const namespace = request.headers.get("x-emulates-namespace") ?? "default"
         if (!/^[A-Za-z0-9_.-]{1,64}$/.test(namespace))
           return Response.json({ error: "invalid namespace" }, { status: 400 })
         const clock = codec.clock(value(namespace))
@@ -137,7 +137,7 @@ export function snapshotParticipant<T, Point>(codec: Codec<T, Point>) {
       return Response.json(
         {
           error: {
-            type: "mockingbird_unsupported",
+            type: "emulates_unsupported",
             message: "Use the engine API inside fleet.run; this participant has no HTTP vendor API",
           },
         },
@@ -194,7 +194,7 @@ export function postgresParticipant<T extends PostgresValue<T>>(options: {
     },
     restore: (_value, point) => open(point.snapshot, point.clock),
     encode: (_value, point) => ({
-      format: "mockingbird.postgres/v1",
+      format: "emulates.postgres/v1",
       databases: [
         { name: options.database ?? "postgres", bytes: bytesToBase64(point.snapshot.encode()) },
       ],
@@ -209,7 +209,7 @@ export function postgresParticipant<T extends PostgresValue<T>>(options: {
         faults?: Record<string, unknown>
       }
       if (
-        doc?.format !== "mockingbird.postgres/v1" ||
+        doc?.format !== "emulates.postgres/v1" ||
         !Array.isArray(doc.databases) ||
         doc.databases.length !== 1 ||
         doc.databases[0]?.name !== (options.database ?? "postgres") ||
@@ -289,11 +289,11 @@ export function mountedParticipant<
           runtime.fleetExport(runtime.fleetSnapshot(namespace)),
         ]),
       ),
-    encode: (_value, point) => ({ format: "mockingbird.mounts/v1", mounts: point }),
+    encode: (_value, point) => ({ format: "emulates.mounts/v1", mounts: point }),
     decode: ({ mounted: value, namespace }, document) => {
       const doc = document as { format?: unknown; mounts?: Record<string, unknown> }
       if (
-        doc?.format !== "mockingbird.mounts/v1" ||
+        doc?.format !== "emulates.mounts/v1" ||
         !doc.mounts ||
         typeof doc.mounts !== "object" ||
         Array.isArray(doc.mounts) ||

@@ -4,7 +4,7 @@ import {
   LoadingState,
   PageHeader,
   StatusChip,
-} from "@crvouga/mockingbird-ui/react"
+} from "@crvouga/emulates-ui/react"
 import {
   ArrowDownToLine,
   ArrowLeft,

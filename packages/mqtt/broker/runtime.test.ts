@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { externalClock } from "@crvouga/mockingbird-service"
+import { externalClock } from "@crvouga/emulates-service"
 import { observeClock } from "./src/runtime.js"
 
 test("observing an external clock preserves read-only controls (#1018)", () => {

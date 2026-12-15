@@ -26,7 +26,7 @@ curl localhost:8787/__admin
   "service": "stripe",
   "namespace": "default",
   "adminPrefix": "/__admin",
-  "docs": "https://mockingbird.codes/docs/admin-controls"
+  "docs": "https://emulates.dev/docs/admin-controls"
 }
 ```
 
@@ -111,26 +111,26 @@ An emulator adds its own routes beside these (webhook deliveries, an outbox, ven
 
 ## Choosing the namespace
 
-Every admin route acts on one [namespace](NAMESPACES.md): the one named by `?namespace=<key>`, else by `x-mockingbird-namespace`, else `default`. `/__admin/ns/<key>/…` reaches the vendor API in that namespace for clients that can only set a base URL.
+Every admin route acts on one [namespace](NAMESPACES.md): the one named by `?namespace=<key>`, else by `x-emulates-namespace`, else `default`. `/__admin/ns/<key>/…` reaches the vendor API in that namespace for clients that can only set a base URL.
 
 ## Headers
 
 | Header | Value | Page |
 | --- | --- | --- |
-| `x-mockingbird-namespace` | `<key>` | [Namespaces](NAMESPACES.md) |
-| `x-mockingbird-branch` | `<name>` | [Checkpoints and branches](CHECKPOINTS_AND_BRANCHES.md) |
-| `x-mockingbird-at` | `<checkpoint>` | [Checkpoints and branches](CHECKPOINTS_AND_BRANCHES.md) |
-| `x-mockingbird-reset` | `true` | [Reset](RESET.md) |
-| `x-mockingbird-restore` | `<snapshot>` | [Snapshot and restore](SNAPSHOT_AND_RESTORE.md) |
-| `x-mockingbird-snapshot` | `<name>` | [Snapshot and restore](SNAPSHOT_AND_RESTORE.md) |
-| `x-mockingbird-seed` | `<seed>` | [Seed and determinism](SEED_AND_DETERMINISM.md) |
-| `x-mockingbird-time` | `<instant>` | [Clock](CLOCK.md) |
-| `x-mockingbird-advance` | `<duration>` | [Clock](CLOCK.md) |
-| `x-mockingbird-virtual-time` | `true \| false` | [Latency and timeouts](LATENCY_AND_TIMEOUTS.md#virtual-time) |
-| `x-mockingbird-delay` | `<duration>` | [Latency and timeouts](LATENCY_AND_TIMEOUTS.md) |
-| `x-mockingbird-timeout` | `<duration>` | [Latency and timeouts](LATENCY_AND_TIMEOUTS.md#timeouts) |
-| `x-mockingbird-fault` | status, `drop`, preset, pairs or JSON | [Faults](FAULTS.md#request-header) |
-| `x-mockingbird-admin-key` | `<key>` | [Access](#access) |
+| `x-emulates-namespace` | `<key>` | [Namespaces](NAMESPACES.md) |
+| `x-emulates-branch` | `<name>` | [Checkpoints and branches](CHECKPOINTS_AND_BRANCHES.md) |
+| `x-emulates-at` | `<checkpoint>` | [Checkpoints and branches](CHECKPOINTS_AND_BRANCHES.md) |
+| `x-emulates-reset` | `true` | [Reset](RESET.md) |
+| `x-emulates-restore` | `<snapshot>` | [Snapshot and restore](SNAPSHOT_AND_RESTORE.md) |
+| `x-emulates-snapshot` | `<name>` | [Snapshot and restore](SNAPSHOT_AND_RESTORE.md) |
+| `x-emulates-seed` | `<seed>` | [Seed and determinism](SEED_AND_DETERMINISM.md) |
+| `x-emulates-time` | `<instant>` | [Clock](CLOCK.md) |
+| `x-emulates-advance` | `<duration>` | [Clock](CLOCK.md) |
+| `x-emulates-virtual-time` | `true \| false` | [Latency and timeouts](LATENCY_AND_TIMEOUTS.md#virtual-time) |
+| `x-emulates-delay` | `<duration>` | [Latency and timeouts](LATENCY_AND_TIMEOUTS.md) |
+| `x-emulates-timeout` | `<duration>` | [Latency and timeouts](LATENCY_AND_TIMEOUTS.md#timeouts) |
+| `x-emulates-fault` | status, `drop`, preset, pairs or JSON | [Faults](FAULTS.md#request-header) |
+| `x-emulates-admin-key` | `<key>` | [Access](#access) |
 
 Scope, order and response headers are on [Request headers](REQUEST_HEADERS.md).
 
@@ -150,7 +150,7 @@ Request bodies are JSON. A `content-type` header is not required.
 An admin error always has this shape, never a vendor's:
 
 ```jsonc
-{ "error": { "type": "mockingbird_admin", "message": "no snapshot nope in namespace default" } }
+{ "error": { "type": "emulates_admin", "message": "no snapshot nope in namespace default" } }
 ```
 
 | Status | Means |
@@ -166,12 +166,12 @@ A request that is refused has changed nothing.
 
 Without an admin key the controls are open, which suits a local test process.
 
-Set one with `adminKey` on `createRuntime` or `createServer`, `--admin-key <key>`, or `MOCKINGBIRD_ADMIN_KEY`. Then `x-mockingbird-admin-key: <key>` is required on:
+Set one with `adminKey` on `createRuntime` or `createServer`, `--admin-key <key>`, or `EMULATES_ADMIN_KEY`. Then `x-emulates-admin-key: <key>` is required on:
 
 - every admin route except `GET /__admin/health` and the admin page's shell (`GET /__admin/ui`), which holds no data;
-- any vendor request carrying a control header that changes state or injects a failure. The three that only select (`x-mockingbird-namespace`, `x-mockingbird-branch`, `x-mockingbird-at`) need no key, except a write with `x-mockingbird-at` on `main`, which rewinds it.
+- any vendor request carrying a control header that changes state or injects a failure. The three that only select (`x-emulates-namespace`, `x-emulates-branch`, `x-emulates-at`) need no key, except a write with `x-emulates-at` on `main`, which rewinds it.
 
-`adminPrefix`, `--admin-prefix <path>` or `MOCKINGBIRD_ADMIN_PREFIX` moves the whole tree from `/__admin` to another path.
+`adminPrefix`, `--admin-prefix <path>` or `EMULATES_ADMIN_PREFIX` moves the whole tree from `/__admin` to another path.
 
 ## Admin page
 
@@ -201,7 +201,7 @@ The Node server and the CLI destroy the socket for a `drop`, a `timeout` or a `t
 `PUT /__admin/upstream` accepts `{mode: "emulated" | "forward", baseUrl?}`. Forward requires
 a boot-injected `upstream.fetch` and explicit HTTP base URL; otherwise it returns 409 without
 changing the mode. Invalid modes or base URLs return 400. Base URLs cannot contain credentials,
-queries or fragments. `x-mockingbird-upstream` with `emulated` or `forward` overrides just one request,
+queries or fragments. `x-emulates-upstream` with `emulated` or `forward` overrides just one request,
 requires the admin key when configured, and rejects any other value.
 
 FCM HTTP v1 send, Resend, Twilio, Customer.io and Slack expose forwarding options. Other FCM

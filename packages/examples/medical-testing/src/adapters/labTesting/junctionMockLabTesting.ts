@@ -1,5 +1,5 @@
-import type { UpstreamOptions } from "@crvouga/mockingbird-service"
-import { createRuntime } from "@crvouga/mockingbird-service-junction"
+import type { UpstreamOptions } from "@crvouga/emulates-service"
+import { createRuntime } from "@crvouga/emulates-service-junction"
 import type {
   CreateLabOrderInput,
   LabCatalogEntry,
@@ -8,7 +8,7 @@ import type {
 } from "../../app/ports/labTestingClient.js"
 
 const BASE_URL = "https://api.sandbox.tryvital.io"
-const API_KEY = "sk_us_mockingbird"
+const API_KEY = "sk_us_emulates"
 
 /** How long a freshly placed order takes to reach each step in this demo. */
 const KIT_SHIPPED_DELAY_MS = 700
@@ -29,7 +29,7 @@ type JunctionOrderResponse = { order: { id: string } }
 type JunctionCatalogResponse = { data: { id: string; method: string }[] }
 
 /**
- * Implements `LabTestingClient` against Mockingbird's in-process Junction
+ * Implements `LabTestingClient` against emulates’ in-process Junction
  * (Vital-shaped) mock. `dispatch` delivers this adapter's own webhooks back
  * into the app's `/api/webhooks/lab-testing` route — the same in-process,
  * no-socket call pattern used everywhere else in this app.

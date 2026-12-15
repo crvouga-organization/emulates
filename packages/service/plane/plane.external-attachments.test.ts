@@ -113,8 +113,8 @@ test("attachment namespace URLs survive a custom admin prefix; faults leave no f
         headers: {
           "content-type": "application/json",
           "X-API-Key": "plane_test",
-          "x-mockingbird-namespace": "worker",
-          "x-mockingbird-admin-key": "admin-test",
+          "x-emulates-namespace": "worker",
+          "x-emulates-admin-key": "admin-test",
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       }),

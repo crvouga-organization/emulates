@@ -1,4 +1,4 @@
-# Daily.co REST API (Mockingbird subset) — operation support
+# Daily.co REST API (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

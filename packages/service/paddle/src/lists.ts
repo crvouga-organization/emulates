@@ -1,4 +1,4 @@
-import type { OperationContext } from "@crvouga/mockingbird-service"
+import type { OperationContext } from "@crvouga/emulates-service"
 import { invalidField, PaddleError } from "./errors.js"
 
 export type Page<T> = {

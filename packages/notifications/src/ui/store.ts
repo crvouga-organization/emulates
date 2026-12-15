@@ -175,7 +175,7 @@ export function createStore(options: AppOptions = {}) {
       : (options.motion as "full" | "reduce")
   const animate = () => motion() === "full"
 
-  const soundKey = "mockingbird-notifications:sound"
+  const soundKey = "emulates-notifications:sound"
   const storedSound = (): boolean | null => {
     if (!storage) return null
     try {
@@ -193,7 +193,7 @@ export function createStore(options: AppOptions = {}) {
 
   // ── Read state (per namespace, per browser) ──────────────────────────────────
 
-  const seenKey = () => `mockingbird-notifications:seen:${state.namespace}`
+  const seenKey = () => `emulates-notifications:seen:${state.namespace}`
   let seen = new Set<string>(options.seen ?? [])
   const loadSeen = () => {
     if (!storage) return
@@ -349,7 +349,7 @@ export function createStore(options: AppOptions = {}) {
   const updateTitle = () => {
     if (!syncUrl || !live || typeof document === "undefined") return
     const total = CHANNELS.reduce((sum, c) => sum + unreadIn(c), 0)
-    document.title = `${total ? `(${total}) ` : ""}${title()} · Mockingbird`
+    document.title = `${total ? `(${total}) ` : ""}${title()} · emulates`
   }
 
   /** Drop selections whose message is gone, and mark what the devices show as read. */

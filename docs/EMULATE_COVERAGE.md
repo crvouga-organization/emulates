@@ -1,13 +1,13 @@
 # Emulate coverage audit: providers and parity
 
-This audit records how Mockingbird covers the 14 public providers in [Emulate](https://emulate.dev/) and
+This audit records how emulates covers the 14 public providers in [Emulate](https://emulate.dev/) and
 [vercel-labs/emulate](https://github.com/vercel-labs/emulate). The comparison target is the npm
 package `emulate@0.12.1`, pinned in `packages/parity/package-oracle/package.json` and `bun.lock`.
 Licensed handler sources are pinned to commit `c77cb73e7ab525c5260dd36c04c91a54a23e7e75`;
 `packages/http/provider/port.json` records every source path and SHA-256 digest.
 
 The competitor is an independent test oracle. Its npm package is a development dependency of
-one private parity package. Public services expose vendor APIs through Mockingbird's existing
+one private parity package. Public services expose vendor APIs through emulates’ existing
 Fetch runtime, SQLite [namespaces](admin-controls/NAMESPACES.md), Timeline, clock, faults and [admin controls](ADMIN_CONTROLS.md). They do not import
 Emulate's runtime, CLI, server, adapters, persistence engine or npm package. Apache-2.0 source
 ports retain their attribution and license in every service that distributes them.
@@ -34,7 +34,7 @@ ports retain their attribution and license in every service that distributes the
 The pinned inventory has **734 registrations**, including inspector pages and competitor assets.
 `test/coverage.test.ts` requires a supported native operation for every vendor route, comparing
 method and normalized parameter templates. Font/favicon routes and root inspector pages are
-classified as tooling. Emulate's synthetic Stripe checkout URLs map to Mockingbird's existing
+classified as tooling. Emulate's synthetic Stripe checkout URLs map to emulates’ existing
 `GET/POST /c/pay/{session}` capability; their unknown-session redirect bug is not reproduced.
 The vendor customer-session endpoint is implemented directly in native Stripe state.
 
@@ -67,14 +67,14 @@ Operation registration alone is not evidence that every real vendor behavior is 
 A second pass compared the CLI, adapters, configuration and developer workflows rather than
 only vendor handlers. The useful gaps were filled in the native runtime:
 
-| Emulate idea | Mockingbird adoption |
+| Emulate idea | emulates adoption |
 | --- | --- |
 | Embed selected providers beneath an application's own origin | Every shared HTTP runtime now has `mount(prefix)`, returning Fetch and Next.js method handlers. No additional framework package or service runtime is needed. |
 | Correct URLs in embedded OAuth flows | Trusted request metadata preserves the mount path through native namespace dispatch. Discovery, issuer/JWKS URLs, local forms, redirects, cookie paths and pagination stay under the mount; absolute callback destinations are preserved. |
 | Seed configuration usable from the CLI | Thirteen provider CLIs accept `--fixtures <json>` and `--base-url`. Fleet entries accept inline `fixtures` and `baseUrl`, with explicit flags taking precedence. Stripe retains its existing corpus workflow. |
 | Prepare GitHub App keys without hand-writing PEM fixtures | The native GitHub package exports `prepareFixtures`. It returns generated private keys directly to test code, excludes supplied keys, and reuses prepared identity across reset. |
 | Retain generated identities through persistence | Google, Apple, Microsoft, Okta and Clerk sign with namespace-backed RSA keys. Tests restore snapshots into separate processes and compare JWKS, preventing process-global signing state from invalidating restored tokens. Reset keeps the identity stable for clients with cached JWKS. |
-| Install only the providers used by the app | Already supported through independently bundled native service packages. Mounting retains this property. |
+| Install only the providers used by the app | One installation includes every provider. Import only the subpaths you use. Mounting retains this property. |
 | One command for multiple services | Already supported by fleets, with atomic readiness, rollback, shutdown, private connections and coordinated native controls. |
 | Request/state inspection, reset and reusable snapshots | Already supported by native admin UI, journals, SQLite and Timeline. Mounted handlers preserve those controls and their admin key checks. |
 
@@ -102,7 +102,7 @@ at ephemeral listener ports and namespace paths. A complete Google OAuth exchang
 token against the advertised JWKS and checks expiry against the frozen native clock.
 The adapted licensed provider suite passes **635 cases**, with **75 expected
 failures retained from upstream**. Those expected failures describe upstream's known omissions;
-they are not independent proof of vendor parity. The suite uses Mockingbird's SQLite-backed
+they are not independent proof of vendor parity. The suite uses emulates’ SQLite-backed
 models and portable handlers; a test-only Node listener supports SDK cases.
 
 Native Stripe has richer objects and error diagnostics than the competitor, and starts each

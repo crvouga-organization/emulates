@@ -9,7 +9,7 @@ import WebSocket from "ws"
 import { startRelay } from "./local-relay.mjs"
 
 const dir = process.env.LOCAL_GATEWAY_DIR
-const origin = dir ? "https://127.0.0.1:18782" : "https://fleet.mockingbird.codes"
+const origin = dir ? "https://127.0.0.1:18782" : "https://fleet.emulates.dev"
 const api = `${origin}/v1/fleets`
 const local = dir ? await startRelay(18782) : null
 const shared = process.argv.includes("--shared") && !dir
@@ -34,7 +34,7 @@ function databaseUrl(fleet) {
   assert(fleet.databaseUrl)
   assert.equal(fleet.tcpUrls.postgres, fleet.databaseUrl)
   const url = new URL(fleet.databaseUrl)
-  assert.equal(url.hostname, "db.mockingbird.codes")
+  assert.equal(url.hostname, "db.emulates.dev")
   assert.equal(url.searchParams.get("sslmode"), "verify-full")
   if (local) {
     url.hostname = "127.0.0.1"
@@ -98,7 +98,7 @@ async function run() {
   if (dir) {
     const dial = () =>
       new WebSocket("wss://127.0.0.1:18782/v1/postgres", {
-        headers: { "x-mockingbird-fleet": new URL(url).password },
+        headers: { "x-emulates-fleet": new URL(url).password },
         handshakeTimeout: 5000,
       })
     const sessions = Array.from({ length: 3 }, dial)

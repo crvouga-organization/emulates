@@ -1,4 +1,4 @@
-# Google Calendar v3 + Google OAuth (Mockingbird subset) — operation support
+# Google Calendar v3 + Google OAuth (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

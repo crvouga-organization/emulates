@@ -1,18 +1,18 @@
 /**
  * The benchmark report (`bun run benchmarks/report-html.ts`, and beside every `benchmarks/run.ts`
- * JSON): one static page in the Mockingbird design system, rendered with React and HeroUI into
+ * JSON): one static page in the emulates design system, rendered with React and HeroUI into
  * `renderDocument` with the stylesheet inlined, so it opens from disk with no JavaScript.
  */
-import { renderDocument } from "@crvouga/mockingbird-ui/document";
+import { renderDocument } from "@crvouga/emulates-ui/document";
 import {
   AppShell,
   EmptyState,
   KeyValueList,
-  MockingbirdProvider,
+  EmulatesProvider,
   PageHeader,
   StatusChip,
-} from "@crvouga/mockingbird-ui/react";
-import { MOCKINGBIRD_CSS } from "@crvouga/mockingbird-ui/styles";
+} from "@crvouga/emulates-ui/react";
+import { EMULATES_CSS } from "@crvouga/emulates-ui/styles";
 import { buttonVariants, Card, Table } from "@heroui/react";
 // Not `renderPage`: the report is never hydrated, so static markup is all it needs.
 import { renderToStaticMarkup } from "react-dom/server";
@@ -316,11 +316,11 @@ export function renderHtmlReport(report: BenchReport): string {
   return renderDocument({
     title: `${ENGINE} benchmarks — ${report.tier}`,
     body: renderToStaticMarkup(
-      <MockingbirdProvider>
+      <EmulatesProvider>
         <BenchmarkReport report={report} />
-      </MockingbirdProvider>,
+      </EmulatesProvider>,
     ),
-    css: MOCKINGBIRD_CSS,
+    css: EMULATES_CSS,
     rememberTheme: true,
   });
 }

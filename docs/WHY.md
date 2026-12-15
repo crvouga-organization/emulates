@@ -1,6 +1,6 @@
-# Why Mockingbird: local emulators of third-party APIs
+# Why emulates: local emulators of third-party APIs
 
-Mockingbird is a catalog of high-fidelity emulators for public third-party APIs and databases.
+emulates is a catalog of high-fidelity emulators for public third-party APIs and databases.
 Each entry documents the vendor operations it supports and how to run them with your client.
 The project focuses on expanding that coverage and matching vendor behavior, including state
 changes, errors, and webhooks.
@@ -9,8 +9,8 @@ changes, errors, and webhooks.
 
 Each HTTP emulator accepts the vendor's request paths, headers, and payload shapes through
 `fetch(Request) → Response`. It returns vendor-compatible responses and error envelopes,
-and stores records in an in-memory SQL engine. Run the ones your application calls as a [fleet](FLEETS.md): one `mockingbird.json`, one
-`mockingbird-fleet serve --dashboard`, each emulator on its own port, and one dashboard for their
+and stores records in an in-memory SQL engine. Run the ones your application calls as a [fleet](FLEETS.md): one `emulates.json`, one
+`emulates-fleet serve --dashboard`, each emulator on its own port, and one dashboard for their
 admin UIs and the notifications your app sent. Then point each official SDK at its emulator's URL.
 In a test that can inject a `fetch`, hand the client the emulator's Fetch handler instead and no
 port is opened at all.
@@ -34,7 +34,7 @@ limits, and repeated webhook deliveries using the service's documented controls.
 
 ## Verification against contracts and oracles
 
-Mockingbird verifies the supported behavior with
+emulates verifies the supported behavior with
 property-based tests driven by each contract (details in [TESTING.md](TESTING.md)):
 
 1. **Self-parity, in CI.** Random stateful walks generated from the OpenAPI spec run against two
@@ -48,10 +48,10 @@ property-based tests driven by each contract (details in [TESTING.md](TESTING.md
 
 ## Parity
 
-Every service declares its own parity in `package.json` as `mockingbird.parity`: a short
+Every service declares its own parity in `package.json` as `emulates.parity`: a short
 statement of the vendor surface it keeps in step. The docs site, `llms.txt` and `catalog.json`
 show that statement, generated from that one field. The current list is the
-[services catalog](https://mockingbird.codes/services).
+[services catalog](https://emulates.dev/services).
 
 ## Docs that cannot drift
 
@@ -78,6 +78,6 @@ README as markdown at `/services/<name>.md`, all of them in `/llms-full.txt`, an
 ## When not to use it
 
 - For a final check against the real vendor before a release. Run a small live suite for that.
-  Mockingbird's own live parity exists for the same reason.
+  emulates’ own live parity exists for the same reason.
 - For vendor behavior an emulator does not model yet. Each package's README and `SUPPORT.md` say what
   is deliberately not modelled.

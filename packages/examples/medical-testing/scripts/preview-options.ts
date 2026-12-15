@@ -1,5 +1,5 @@
 import { resolve } from "node:path"
-import { browserRuntimeBuildOptions } from "@crvouga/mockingbird-adapter-browser/build"
+import { browserRuntimeBuildOptions } from "@crvouga/emulates-adapter-browser/build"
 
 const root = resolve(import.meta.dir, "..")
 
@@ -10,7 +10,7 @@ const root = resolve(import.meta.dir, "..")
  */
 export const previewOptions = {
   entry: resolve(root, "src/app.ts"),
-  title: "Lab system preview · Mockingbird",
+  title: "Lab system preview · emulates",
   hostId: "system",
   esbuild: { ...browserRuntimeBuildOptions(), absWorkingDir: root },
 }

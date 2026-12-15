@@ -1,4 +1,4 @@
-import { createRuntime } from "@crvouga/mockingbird-service-checkr"
+import { createRuntime } from "@crvouga/emulates-service-checkr"
 import type { Meta, StoryObj } from "@storybook/html-vite"
 import { page } from "../../../src/story.js"
 

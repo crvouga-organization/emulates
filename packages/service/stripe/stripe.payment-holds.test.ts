@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { createClock } from "@crvouga/mockingbird-service"
+import { createClock } from "@crvouga/emulates-service"
 import Stripe from "stripe"
 import { createRuntime } from "./src/index.js"
 
@@ -225,7 +225,7 @@ describe("per-customer payment holds: lookup faults", () => {
     const put = await runtime.fetch(
       new Request("http://stripe.test/__admin/payment-holds/cus_a", {
         method: "PUT",
-        headers: { "x-mockingbird-namespace": "worker-1" },
+        headers: { "x-emulates-namespace": "worker-1" },
       }),
     )
     expect(put.status).toBe(200)

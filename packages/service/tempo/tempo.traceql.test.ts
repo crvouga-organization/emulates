@@ -113,7 +113,7 @@ describe("TraceQL subset", () => {
     ]) {
       const refused = failure(query)
       expect([query, refused.kind]).toEqual([query, "unsupported"])
-      expect(refused.message).toEndWith("not yet supported (Mockingbird emulates a TraceQL subset)")
+      expect(refused.message).toEndWith("not yet supported (emulates emulates a TraceQL subset)")
     }
     expect(failure('{ .a =~ "b" }').message).toStartWith("binary operation (=~) ")
     expect(failure("{ status = error }").message).toStartWith("intrinsic (status) ")

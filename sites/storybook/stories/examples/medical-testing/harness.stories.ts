@@ -17,7 +17,7 @@ export default {
 let stop: (() => void) | undefined
 const render = () => {
   stop?.()
-  localStorage.removeItem("mockingbird.system-switcher.rotation")
+  localStorage.removeItem("emulates.system-switcher.rotation")
   const host = document.createElement("div")
   host.style.height = "100vh"
   let attempts = 0

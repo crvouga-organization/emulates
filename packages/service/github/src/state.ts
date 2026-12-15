@@ -1,6 +1,6 @@
-import { pullCommitShas } from "@crvouga/mockingbird-http-provider"
-import { Collection, IdSequence } from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+import { pullCommitShas } from "@crvouga/emulates-http-provider"
+import { Collection, IdSequence } from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 export class RefError extends Error {
   constructor(
     readonly status: number,

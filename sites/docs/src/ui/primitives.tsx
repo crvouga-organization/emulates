@@ -1,10 +1,10 @@
 /**
- * The docs site's building blocks, composed from HeroUI and the shared Mockingbird components so
- * every page reads like every other Mockingbird surface. Pages (`src/pages/*.astro`) only arrange
+ * The docs site's building blocks, composed from HeroUI and the shared emulates components so
+ * every page reads like every other emulates surface. Pages (`src/pages/*.astro`) only arrange
  * these; none of them carries styles of its own.
  */
 
-import { PageHeader } from "@crvouga/mockingbird-ui/react"
+import { PageHeader } from "@crvouga/emulates-ui/react"
 import { avatarVariants, Breadcrumbs, buttonVariants, Card, Chip, Link } from "@heroui/react"
 import type { ElementType, ReactNode } from "react"
 import { initials } from "../lib/format.ts"

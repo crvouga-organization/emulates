@@ -1,4 +1,4 @@
-import type { FetchAPI } from "@crvouga/mockingbird-core"
+import type { FetchAPI } from "@crvouga/emulates-core"
 import {
   getTwilioStore,
   ProviderExpansion,
@@ -7,8 +7,8 @@ import {
   selectOperations,
   type TwilioSeedConfig,
   twilioPlugin,
-} from "@crvouga/mockingbird-http-provider"
-import type { OpenAPIDocument } from "@crvouga/mockingbird-openapi"
+} from "@crvouga/emulates-http-provider"
+import type { OpenAPIDocument } from "@crvouga/emulates-openapi"
 import {
   type APIOptions,
   AT_HEADER,
@@ -25,8 +25,8 @@ import {
   type OperationContext,
   type Service,
   toBase64,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { Hono } from "hono"
 import {
   callbackUrl,
@@ -51,8 +51,8 @@ import {
 } from "./state.js"
 import { durationSeconds, mixDownToMono, readWav, synthesizeWav } from "./wav.js"
 
-export type { FetchAPI } from "@crvouga/mockingbird-core"
-export type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+export type { FetchAPI } from "@crvouga/emulates-core"
+export type { SqliteClient } from "@crvouga/emulates-sqlite"
 export type { OperationId, SupportedOperationId } from "./generated/openapi.js"
 export { document, operationIds, supportedOperationIds } from "./generated/openapi.js"
 export type { LookupResult, ValidationError } from "./phone.js"

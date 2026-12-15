@@ -35,7 +35,7 @@ export default {
 } satisfies Meta
 
 const reset = () => {
-  for (const key of [ROTATION_KEY, ORDER_KEY, INCLUDED_KEY, "mockingbird.system-switcher.dock"])
+  for (const key of [ROTATION_KEY, ORDER_KEY, INCLUDED_KEY, "emulates.system-switcher.dock"])
     localStorage.removeItem(key)
 }
 
@@ -51,7 +51,7 @@ const part =
 /** The partner portal: an isolated document that reports what it can see. */
 const PARTNER_DOCUMENT = `<!doctype html><html><body style="font:15px system-ui;padding:24px 72px"><h2>Partner portal</h2><p id="status">Waiting for the bridge…</p><script>
 addEventListener("message", (event) => {
-  if (event.data?.type !== "mockingbird-preview-connect") return
+  if (event.data?.type !== "emulates-preview-connect") return
   const port = event.ports[0]
   const shared = typeof window.shellSecret
   document.getElementById("status").textContent = "Bridge connected · shell globals: " + shared

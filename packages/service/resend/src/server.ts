@@ -5,10 +5,10 @@ import {
   providerServeOptions,
   providerServeValues,
   type ServeTarget,
-} from "@crvouga/mockingbird-adapter-node"
+} from "@crvouga/emulates-adapter-node"
 import { createRuntime, type ResendRuntime, type ResendRuntimeOptions } from "./runtime.js"
 
-/** Port `mockingbird-resend serve` listens on when none is given. */
+/** Port `emulates-resend serve` listens on when none is given. */
 export const DEFAULT_PORT = 8794
 
 export type ResendServerOptions = ResendRuntimeOptions & {
@@ -93,6 +93,6 @@ export const serveTarget: ServeTarget = {
     "auth: Authorization: Bearer re_… (any key); set RESEND_BASE_URL before importing resend",
     "outbox: GET /__admin/outbox?to=&tag=category:<v>, GET /__admin/outbox/:id/links",
     "inbound: POST /__admin/inbound {from, to, subject, text?, html?, attachments?} → email.received",
-    "namespaces: x-mockingbird-namespace, /__admin/ns/<name>/…, or PUT /__admin/credentials {<api key>: <ns>}",
+    "namespaces: x-emulates-namespace, /__admin/ns/<name>/…, or PUT /__admin/credentials {<api key>: <ns>}",
   ],
 }

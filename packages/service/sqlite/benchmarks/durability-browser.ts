@@ -12,7 +12,7 @@ const files = new Map([
 ]);
 
 const html = String.raw`<!doctype html><meta charset="utf-8">
-<title>Mockingbird browser durability benchmark</title>
+<title>emulates browser durability benchmark</title>
 <style>body{font:16px system-ui;margin:2rem}pre{white-space:pre-wrap}</style>
 <h1>Browser durability and runtime</h1><pre id="result">Running…</pre>
 <script src="/sql-wasm.js"></script><script type="module">
@@ -36,20 +36,20 @@ const measure = async (name, run, count = 1) => {
 try {
   const SQL = await initSqlJs({ locateFile: () => '/sql-wasm.wasm' });
   for (const n of [1000, 10000]) {
-    for (const engine of ['mockingbird', 'sql.js']) {
-      const db = engine === 'mockingbird' ? new sqlite.Database() : new SQL.Database();
+    for (const engine of ['emulates', 'sql.js']) {
+      const db = engine === 'emulates' ? new sqlite.Database() : new SQL.Database();
       db.exec('CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT NOT NULL)');
       const insert = db.prepare('INSERT INTO t VALUES (?, ?)');
       const start = performance.now();
       db.exec('BEGIN');
-      for (let i = 0; i < n; i++) engine === 'mockingbird' ? insert.run(i, 'row-' + i) : insert.run([i, 'row-' + i]);
+      for (let i = 0; i < n; i++) engine === 'emulates' ? insert.run(i, 'row-' + i) : insert.run([i, 'row-' + i]);
       db.exec('COMMIT');
       report.results.push({ name: engine + '/insert/' + n, totalMs: performance.now() - start });
       const lookup = db.prepare('SELECT name FROM t WHERE id = ?');
       await measure(engine + '/lookup/' + n, () => {
         for (let i = 0; i < 5000; i++) {
           let row;
-          if (engine === 'mockingbird') row = lookup.get(i % n);
+          if (engine === 'emulates') row = lookup.get(i % n);
           else { lookup.reset(); lookup.bind([i % n]); check(lookup.step(), 'missing wasm row'); row = lookup.getAsObject(); }
           check(row.name === 'row-' + (i % n), 'incorrect lookup');
         }
@@ -61,8 +61,8 @@ try {
   for (const [engine, module] of [['sqlite', sqlite], ['postgres', postgres]]) {
     for (const adapter of ['indexedDB', 'localStorage']) {
       const backend = adapter === 'indexedDB'
-        ? new module.IndexedDBDurabilityBackend({ name: 'mockingbird-browser-benchmark' })
-        : new module.LocalStorageDurabilityBackend({ prefix: 'mockingbird-browser-benchmark:' });
+        ? new module.IndexedDBDurabilityBackend({ name: 'emulates-browser-benchmark' })
+        : new module.LocalStorageDurabilityBackend({ prefix: 'emulates-browser-benchmark:' });
       const key = engine + '/' + adapter + '/' + Date.now();
       const handle = await module.openDurableDatabase({ key, backend });
       report.stage = engine + '/' + adapter;
@@ -97,7 +97,7 @@ try {
   }
   for (const [engine, module] of [['sqlite', sqlite], ['postgres', postgres]]) {
     report.stage = engine + '/production/100000';
-    const backend = new module.IndexedDBDurabilityBackend({ name: 'mockingbird-browser-production' });
+    const backend = new module.IndexedDBDurabilityBackend({ name: 'emulates-browser-production' });
     const key = engine + '/indexed-100000';
     const handle = await module.openDurableDatabase({ key, backend });
     const db = handle.value;
@@ -130,7 +130,7 @@ try {
   }
   for (const [engine, module] of [['sqlite', sqlite], ['postgres', postgres]]) {
     report.stage = engine + '/buffered/100000';
-    const storage = new module.IndexedDBDurabilityBackend({ name: 'mockingbird-browser-buffered', durability: 'relaxed' });
+    const storage = new module.IndexedDBDurabilityBackend({ name: 'emulates-browser-buffered', durability: 'relaxed' });
     let maxCommitBytes = 0;
     let observing = false;
     const backend = {
@@ -190,7 +190,7 @@ try {
   }
   // A page subarray must not make IndexedDB clone/store its whole backing image.
   report.stage = 'durability/indexedDB/dense-1MiB';
-  const denseBackend = new sqlite.IndexedDBDurabilityBackend({ name: 'mockingbird-browser-compact-pages' });
+  const denseBackend = new sqlite.IndexedDBDurabilityBackend({ name: 'emulates-browser-compact-pages' });
   const dense = await sqlite.openDurable({
     key: 'image', backend: denseBackend,
     codec: { create: () => new Uint8Array(1024 * 1024), decode: bytes => bytes, encode: bytes => bytes },
@@ -210,7 +210,7 @@ try {
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
-  const pageDb = await requestValue(indexedDB.open('mockingbird-browser-compact-pages', 1));
+  const pageDb = await requestValue(indexedDB.open('emulates-browser-compact-pages', 1));
   const savedPages = await requestValue(pageDb.transaction('pages').objectStore('pages').index('image').getAll('image'));
   pageDb.close();
   report.compactPages = {

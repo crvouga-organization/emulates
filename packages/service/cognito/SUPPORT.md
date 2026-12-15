@@ -1,4 +1,4 @@
-# Amazon Cognito Identity Provider (Mockingbird subset) — operation support
+# Amazon Cognito Identity Provider (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

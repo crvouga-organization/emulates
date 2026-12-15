@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { createRuntime } from "@crvouga/mockingbird-service-twilio"
+import { createRuntime } from "@crvouga/emulates-service-twilio"
 import { createFleet } from "./src/in-process.js"
 
 const request = () => new Request("http://mock/__admin/health")

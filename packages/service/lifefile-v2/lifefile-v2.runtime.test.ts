@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { createClock } from "@crvouga/mockingbird-service"
+import { createClock } from "@crvouga/emulates-service"
 import {
   createRuntime,
   document,
@@ -69,7 +69,7 @@ const admin = async (
       method,
       headers: {
         "content-type": "application/json",
-        ...(namespace ? { "x-mockingbird-namespace": namespace } : {}),
+        ...(namespace ? { "x-emulates-namespace": namespace } : {}),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     }),
@@ -90,9 +90,9 @@ const placed = async (client: ReturnType<typeof consumer>, uuid = crypto.randomU
 describe("service contract", () => {
   test("the docs playground's sign-in sample from the contract issues a token on a fresh emulator", async () => {
     const pkg = (await Bun.file(new URL("./package.json", import.meta.url)).json()) as {
-      mockingbird: { playground: { operation: string; headers: Record<string, string> } }
+      emulates: { playground: { operation: string; headers: Record<string, string> } }
     }
-    const { operation, headers } = pkg.mockingbird.playground
+    const { operation, headers } = pkg.emulates.playground
     const paths = (
       document as unknown as {
         paths: Record<string, Record<string, { operationId?: string; requestBody?: unknown }>>
@@ -147,7 +147,7 @@ describe("service contract", () => {
           headers: {
             "x-vendor-id": "10001",
             "content-type": "application/x-www-form-urlencoded",
-            "x-mockingbird-namespace": "a",
+            "x-emulates-namespace": "a",
           },
           body: "grant_type=client_credentials&client_id=client-c&client_secret=s",
         }),
@@ -177,7 +177,7 @@ describe("service contract", () => {
         body: "grant_type=client_credentials&client_id=client-c&client_secret=s",
       }),
     )
-    expect(issued.headers.get("x-mockingbird")).toContain("ns=a")
+    expect(issued.headers.get("x-emulates")).toContain("ns=a")
     const { access_token } = (await issued.json()) as { access_token: string }
     const read = await runtime.fetch(
       new Request(`${BASE}/api/v2/orders/${id}`, {
@@ -203,7 +203,7 @@ describe("service contract", () => {
         body: "grant_type=client_credentials&client_id=client-c&client_secret=s",
       }),
     )
-    expect(issued.headers.get("x-mockingbird")).toContain("ns=b")
+    expect(issued.headers.get("x-emulates")).toContain("ns=b")
     const { access_token } = (await issued.json()) as { access_token: string }
     const read = await runtime.fetch(
       new Request(`${BASE}/__admin/ns/b/api/v2/orders`, {
@@ -230,7 +230,7 @@ describe("service contract", () => {
         }),
       }),
     )
-    expect(issued.headers.get("x-mockingbird")).toContain("ns=a")
+    expect(issued.headers.get("x-emulates")).toContain("ns=a")
     const { access_token } = (await issued.json()) as { access_token: string }
     const read = await runtime.fetch(
       new Request(`${BASE}/api/v2/orders/${id}`, {
@@ -719,7 +719,7 @@ describe("long-running limits (M1 namespace lifecycle)", () => {
   })
 })
 
-describe("time-travel reads (x-mockingbird-at)", () => {
+describe("time-travel reads (x-emulates-at)", () => {
   const signIn = async (fetch: (r: Request) => Promise<Response>) => {
     const response = await fetch(
       new Request(`${BASE}/api/v2/auth/token`, {
@@ -751,14 +751,14 @@ describe("time-travel reads (x-mockingbird-at)", () => {
           authorization: `Bearer ${token}`,
           "x-vendor-id": "10001",
           "content-type": "application/json",
-          ...(options.at ? { "x-mockingbird-at": options.at } : {}),
+          ...(options.at ? { "x-emulates-at": options.at } : {}),
         },
         ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
       }),
     )
   const create = async (fetch: (r: Request) => Promise<Response>, token: string) => {
     const response = await api(fetch, token, "POST", "/orders", { body: orderBody() })
-    const checkpoint = response.headers.get("x-mockingbird-checkpoint")
+    const checkpoint = response.headers.get("x-emulates-checkpoint")
     const body = (await response.json()) as { data: { orderId: number } }
     if (!checkpoint) throw new Error("create reply carries no checkpoint")
     return { id: body.data.orderId, checkpoint }
@@ -851,8 +851,8 @@ describe("time-travel reads (x-mockingbird-at)", () => {
         headers: {
           authorization: `Bearer ${token}`,
           "x-vendor-id": "10001",
-          "x-mockingbird-branch": "replay",
-          "x-mockingbird-at": checkpoint,
+          "x-emulates-branch": "replay",
+          "x-emulates-at": checkpoint,
         },
       }),
     )

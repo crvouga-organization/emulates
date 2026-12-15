@@ -15,7 +15,7 @@ afterAll(async () => {
 /** A fixture app in a directory of its own, served on any free port, logging into `lines`. */
 const fixture = async (options: Partial<DevPreviewOptions> = {}, app?: string) => {
   // The real path: esbuild names the files it read by it, and they are what is watched.
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "mockingbird-preview-dev-")))
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "emulates-preview-dev-")))
   dirs.push(root)
   writeFileSync(
     join(root, "app.ts"),
@@ -101,7 +101,7 @@ describe("devPreview", () => {
     const source = await loader.text()
     // The dev loader: updates apply at once, and build errors show in the page.
     expect(source).toContain(`"countdownMs": 0`)
-    expect(source).toContain("mockingbird-preview-dev-error")
+    expect(source).toContain("emulates-preview-dev-error")
 
     const app = await get(`/${version?.entry.slice(2)}`)
     expect(app.status).toBe(200)

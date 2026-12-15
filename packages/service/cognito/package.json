@@ -1,5 +1,5 @@
 {
-  "name": "@crvouga/mockingbird-service-cognito",
+  "name": "@crvouga/emulates-service-cognito",
   "version": "0.0.0-development",
   "description": "Stateful Amazon Cognito User Pools emulator for AWS SDK and browser authentication tests.",
   "license": "MIT",
@@ -26,20 +26,16 @@
     }
   },
   "bin": {
-    "mockingbird-cognito": "./dist/cli.js"
-  },
-  "publishConfig": {
-    "access": "public",
-    "provenance": true
+    "emulates-cognito": "./dist/cli.js"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/crvouga-organization/mockingbird.git",
+    "url": "git+https://github.com/crvouga-organization/emulates.git",
     "directory": "packages/service/cognito"
   },
-  "homepage": "https://mockingbird.codes/services/cognito",
+  "homepage": "https://emulates.dev/services/cognito",
   "keywords": [
-    "mockingbird",
+    "emulates",
     "aws",
     "cognito",
     "authentication",
@@ -51,7 +47,7 @@
     "typescript",
     "in-memory"
   ],
-  "mockingbird": {
+  "emulates": {
     "runtime": "portable",
     "entries": {
       "server": "node",
@@ -75,7 +71,7 @@
       "oracle": {
         "kind": "Live vendor API or sandbox",
         "command": "bun run parity:service -- cognito",
-        "note": "Run from a Mockingbird checkout; credentials come only from .env.local or GitHub Actions secrets. Missing credentials exit 2."
+        "note": "Run from an emulates checkout; credentials come only from .env.local or GitHub Actions secrets. Missing credentials exit 2."
       },
       "introspection": [
         "GET /__admin/health",
@@ -87,7 +83,7 @@
         "GET /__admin/faults/presets",
         "GET /__admin/ui"
       ],
-      "reporting": "https://github.com/crvouga-organization/mockingbird/blob/main/docs/REPORTING_ISSUES.md"
+      "reporting": "https://github.com/crvouga-organization/emulates/blob/main/docs/REPORTING_ISSUES.md"
     }
   },
   "scripts": {
@@ -103,22 +99,22 @@
     "pack:check": "bun ../../../scripts/pack-check.ts"
   },
   "dependencies": {
-    "@crvouga/mockingbird-runtime": "workspace:*",
-    "@crvouga/mockingbird-service-sqlite": "workspace:*",
-    "@crvouga/mockingbird-ui": "workspace:*"
+    "@crvouga/emulates-runtime": "workspace:*",
+    "@crvouga/emulates-service-sqlite": "workspace:*",
+    "@crvouga/emulates-ui": "workspace:*"
   },
   "devDependencies": {
     "@aws-sdk/client-cognito-identity-provider": "3.1132.0",
-    "@crvouga/mockingbird-adapter-node": "workspace:*",
-    "@crvouga/mockingbird-core": "workspace:*",
-    "@crvouga/mockingbird-http-codec": "workspace:*",
-    "@crvouga/mockingbird-openapi": "workspace:*",
-    "@crvouga/mockingbird-openapi-codegen": "workspace:*",
-    "@crvouga/mockingbird-openapi-metadata": "workspace:*",
-    "@crvouga/mockingbird-parity": "workspace:*",
-    "@crvouga/mockingbird-service": "workspace:*",
-    "@crvouga/mockingbird-sqlite": "workspace:*",
-    "@crvouga/mockingbird-testing": "workspace:*",
+    "@crvouga/emulates-adapter-node": "workspace:*",
+    "@crvouga/emulates-core": "workspace:*",
+    "@crvouga/emulates-http-codec": "workspace:*",
+    "@crvouga/emulates-openapi": "workspace:*",
+    "@crvouga/emulates-openapi-codegen": "workspace:*",
+    "@crvouga/emulates-openapi-metadata": "workspace:*",
+    "@crvouga/emulates-parity": "workspace:*",
+    "@crvouga/emulates-service": "workspace:*",
+    "@crvouga/emulates-sqlite": "workspace:*",
+    "@crvouga/emulates-testing": "workspace:*",
     "amazon-cognito-identity-js": "6.3.17",
     "fast-check": "4.9.0",
     "jose": "6.2.2",
@@ -137,5 +133,7 @@
       "browser": "./src/ui/server.tsx",
       "default": "./dist-ui/server.js"
     }
-  }
+  },
+  "private": true,
+  "emulatesEntry": true
 }

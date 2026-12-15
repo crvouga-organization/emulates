@@ -1,11 +1,11 @@
 openapi: 3.1.0
 info:
-  title: ElevenLabs Text to Speech API (Mockingbird subset)
+  title: ElevenLabs Text to Speech API (emulates subset)
   description: |
     Emulator subset of the ElevenLabs text-to-speech convert and stream endpoints. The answer is local synthetic audio (a tone), encoded exactly as
     the requested `output_format` says; nothing is synthesized by a model and nothing is billed.
   version: "1"
-  x-mockingbird-upstream:
+  x-emulates-upstream:
     source: https://api.elevenlabs.io/openapi.json
     note: >-
       Trimmed from the vendor's published OpenAPI document (operation `text_to_speech_full`)
@@ -21,7 +21,7 @@ paths:
     post:
       operationId: ConvertTextToSpeech
       summary: Convert text to speech and return the audio file.
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -96,12 +96,12 @@ paths:
               description: The media type of the audio, which follows `output_format`.
               schema:
                 type: string
-              x-mockingbird-parity-header: true
+              x-emulates-parity-header: true
             character-cost:
               description: Characters the request was charged for (the length of `text`).
               schema:
                 type: string
-              x-mockingbird-parity-header: true
+              x-emulates-parity-header: true
             request-id:
               schema:
                 type: string
@@ -151,7 +151,7 @@ paths:
                 $ref: "#/components/schemas/HTTPValidationError"
         "501":
           description: >-
-            Mockingbird only: the format is one the vendor accepts but the emulator cannot
+            emulates only: the format is one the vendor accepts but the emulator cannot
             encode, and no queued script supplies its bytes.
           content:
             application/json:
@@ -164,7 +164,7 @@ paths:
       description: >-
         The emulator sends bounded audio chunks without a Content-Length header.
         The chunk boundaries are emulator-defined.
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -206,14 +206,14 @@ components:
               type: string
             message:
               type: string
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: opaque
             status:
               type: string
               description: The legacy identifier, e.g. `invalid_api_key`.
             request_id:
               type: string
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: id
             param:
               type: string
@@ -245,5 +245,5 @@ components:
           description: The offending value (`null` for a missing field).
         ctx:
           type: object
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: opaque

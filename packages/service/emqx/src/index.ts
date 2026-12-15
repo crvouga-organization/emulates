@@ -1,4 +1,4 @@
-import type { FetchAPI } from "@crvouga/mockingbird-core"
+import type { FetchAPI } from "@crvouga/emulates-core"
 import {
   type AuthorizeRequest,
   Broker,
@@ -9,7 +9,7 @@ import {
   type JsonValue,
   type Properties,
   ReasonCode,
-} from "@crvouga/mockingbird-mqtt-broker"
+} from "@crvouga/emulates-mqtt-broker"
 import {
   type APIOptions,
   basicAuth,
@@ -22,13 +22,13 @@ import {
   type OperationContext,
   type Service,
   unsupportedMediaType,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { type Acl, checkAcl, verifyJwt } from "./auth.js"
 import { document, type SupportedOperationId } from "./generated/openapi.js"
 import { EmqxState, type SettingsPatch } from "./state.js"
 
-export type { FetchAPI } from "@crvouga/mockingbird-core"
+export type { FetchAPI } from "@crvouga/emulates-core"
 export type {
   Broker,
   ClientInfo,
@@ -37,9 +37,9 @@ export type {
   SubscriptionRecord,
   Transport,
   TransportInfo,
-} from "@crvouga/mockingbird-mqtt-broker"
-export { ReasonCode } from "@crvouga/mockingbird-mqtt-broker"
-export type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-mqtt-broker"
+export { ReasonCode } from "@crvouga/emulates-mqtt-broker"
+export type { SqliteClient } from "@crvouga/emulates-sqlite"
 export type { Acl, AclRule } from "./auth.js"
 export { checkAcl, parseAcl } from "./auth.js"
 export type { OperationId, SupportedOperationId } from "./generated/openapi.js"
@@ -328,11 +328,7 @@ export class EmqxAPI implements FetchAPI {
       return publishError(400, ReasonCode.PacketTooLarge, "packet_too_large")
     }
     if (body.retain === true) {
-      return apiError(
-        400,
-        "BAD_REQUEST",
-        "retain: retained messages are not modelled by Mockingbird",
-      )
+      return apiError(400, "BAD_REQUEST", "retain: retained messages are not modelled by emulates")
     }
     const given = body.properties ?? {}
     const properties: Properties = {

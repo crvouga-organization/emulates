@@ -17,7 +17,7 @@ import { join } from "node:path";
 import type { ClusterImage, DurableStorage } from "./durable.ts";
 
 const MANIFEST = "MANIFEST.json";
-const FORMAT = "mockingbird-postgres-durable";
+const FORMAT = "emulates-postgres-durable";
 const VERSION = 1;
 const SNAPSHOT_FILE = /^[0-9a-f]{64}\.pgmm$/;
 

@@ -1,4 +1,4 @@
-# Redis (Mockingbird subset) — command support
+# Redis (emulates subset) — command support
 
 Work in progress. Replies are checked against the Redis command reference and local Redis 8.4.0
 spot checks. The server reports `redis_version` 7.2.4 and `redis_mode:standalone`.
@@ -75,7 +75,7 @@ run). Tests: `test/redis.commands.test.ts`.
 | command | status |
 | --- | --- |
 | `MONITOR` | Supported. The connection replies `+OK`, then receives `+<sec>.<micros> [<db> <addr>] "name" "arg" ...` for every command other connections run (name as typed, `sdscatrepr` quoting, `<db>` is the caller's database, `lua` for calls made by a script, after its `eval` line). `AUTH`/`HELLO ... AUTH` credentials show as `(redacted)`; admin commands, unknown commands, arity errors and commands queued in `MULTI` are not shown (as Redis). A monitoring connection cannot run keyspace commands (`ERR Replica can't interact with the keyspace`). Timestamps follow the injected clock. |
-| `MEMORY USAGE key [SAMPLES n]` | Best guess: nil for a missing key, otherwise a deterministic positive size (24 + key length + value bytes + a fixed per-element overhead). Grows with the value but does not match Redis's allocator bytes (`SET mk value` is `32` on Redis 8.4.0). `MEMORY PURGE` is `OK`. `MEMORY DOCTOR`, `STATS`, `MALLOC-STATS`, `HELP` return an explicit `ERR MEMORY <sub> is not supported by the Mockingbird Redis emulator` (emulator limitation, not a Redis error). |
+| `MEMORY USAGE key [SAMPLES n]` | Best guess: nil for a missing key, otherwise a deterministic positive size (24 + key length + value bytes + a fixed per-element overhead). Grows with the value but does not match Redis's allocator bytes (`SET mk value` is `32` on Redis 8.4.0). `MEMORY PURGE` is `OK`. `MEMORY DOCTOR`, `STATS`, `MALLOC-STATS`, `HELP` return an explicit `ERR MEMORY <sub> is not supported by the emulates Redis emulator` (emulator limitation, not a Redis error). |
 | `OBJECT IDLETIME key` | Seconds since the key was last written or read (not by `OBJECT`/`TYPE`-style peeks), tracked on the injected clock, so `emulator.advance(5000)` makes it `5`; nil for a missing key. Whole seconds from a millisecond clock, whereas Redis uses a coarse 1-second LRU clock. |
 | `OBJECT FREQ key` | The report's exact LFU error (the emulator has no LFU policy); nil for a missing key. |
 | `OBJECT ENCODING key`, `REFCOUNT key`, `HELP` | Encoding names (`int`, `embstr`, `raw`, `listpack`, `quicklist`, `intset`, `hashtable`, `skiplist`, `listpackex`, `stream`) use Redis 8.4.0's default thresholds (best guess beyond `listpack` for a small list, which the report observed). `REFCOUNT` is always `1`. |
@@ -87,9 +87,9 @@ run). Tests: `test/redis.commands.test.ts`.
 | `HEXPIRE` | Full, with `HPEXPIRE`, `HEXPIREAT`, `HPEXPIREAT`, `HTTL`, `HPTTL`, `HEXPIRETIME`, `HPEXPIRETIME`, `HPERSIST`, `NX\|XX\|GT\|LT`, per-field result codes. |
 | `SLOWLOG` | `GET` is always empty, `LEN` is `0`, `RESET` is `OK`, `HELP` lists the subcommands. The emulator has no wall-clock command latency to threshold on, so nothing is ever slow (an emulator model, not an observed Redis log). |
 | `ACL WHOAMI`, `USERS`, `LIST` | Describe the users given to `createRedis` (`password`, `users`): `default` plus any extra, `LIST` shows `nopass` or the SHA-256 of the password and `-@write` for `readOnly` users. |
-| `ACL SETUSER`, `GETUSER`, `DELUSER`, `CAT`, `LOG`, `GENPASS`, `DRYRUN`, `LOAD`, `SAVE`, `HELP` | **Unsupported**: `ERR ACL <sub> is not supported by the Mockingbird Redis emulator`. There is no defensible deterministic model for a full ACL rule engine; users are fixed at construction and nothing changes. |
+| `ACL SETUSER`, `GETUSER`, `DELUSER`, `CAT`, `LOG`, `GENPASS`, `DRYRUN`, `LOAD`, `SAVE`, `HELP` | **Unsupported**: `ERR ACL <sub> is not supported by the emulates Redis emulator`. There is no defensible deterministic model for a full ACL rule engine; users are fixed at construction and nothing changes. |
 | `COMMAND`, `COMMAND COUNT`, `LIST` (incl. `FILTERBY`), `INFO`, `DOCS`, `GETKEYS` | Metadata for the commands the emulator implements (captured from redis-server 8.4.0 by `scripts/command-table.ts`). `COMMAND COUNT` is the number of those commands, not Redis's `272`. `GETKEYS` handles fixed key specs plus `EVAL`, `ZUNIONSTORE`-style `numkeys`, `LMPOP` and `XREAD`. Sub-command entries and key specifications inside `INFO` are empty arrays. |
-| `COMMAND GETKEYSANDFLAGS`, `COMMAND HELP` | **Unsupported**, explicit `ERR COMMAND <sub> is not supported by the Mockingbird Redis emulator`. |
+| `COMMAND GETKEYSANDFLAGS`, `COMMAND HELP` | **Unsupported**, explicit `ERR COMMAND <sub> is not supported by the emulates Redis emulator`. |
 
 ## Issue #753: XREVRANGE, RESP3 scores, keyspace notifications, missing commands
 
@@ -111,7 +111,7 @@ commands were captured from redis-server 8.4.0 (`scripts/command-table.ts`). Tes
 | `PFCOUNT` is exact, and `GET`/`STRLEN` of an HLL key show this emulator's encoding (`HYLL` magic, then the members), not Redis's registers | **best guess, not oracle-verified**: Redis's estimate has a 0.81% standard error, so the exact count is what an approximate count converges to for small sets |
 | `FUNCTION LOAD [REPLACE]` (metadata, compile and registration errors, `Function ... already exists`, `No functions registered`), `FCALL`/`FCALL_RO` (`Function not found`, key-count errors, `no-writes` flag, `*_ro` refusal, `user_function:N` error positions), `FUNCTION LIST [WITHCODE] [LIBRARYNAME]` (RESP2 shape), `DELETE`, `FLUSH` | oracle |
 | `FUNCTION LIST` order (load order; Redis's is hash order), `FUNCTION LIST` flags as an array (Redis sends a RESP3 set), `FUNCTION KILL` answering `NOTBUSY`, `FUNCTION STATS` | **best guess, not oracle-verified** |
-| `FUNCTION DUMP`, `RESTORE`, `HELP` | **Unsupported**: explicit `ERR FUNCTION <sub> is not supported by the Mockingbird Redis emulator` (emulator limitation, not a Redis error). Libraries are not part of `snapshot()` / fleet archives and `reset()` drops them. |
+| `FUNCTION DUMP`, `RESTORE`, `HELP` | **Unsupported**: explicit `ERR FUNCTION <sub> is not supported by the emulates Redis emulator` (emulator limitation, not a Redis error). Libraries are not part of `snapshot()` / fleet archives and `reset()` drops them. |
 
 ### Keyspace notifications
 
@@ -156,7 +156,7 @@ connection (`createRespServer` from `/transport`, no `node:` import: browser, wo
 paths run the same session code, so blocking commands, `MULTI`, pub/sub and `CLIENT` behave the
 same; a closed stream releases the session as a closed socket does. `test/redis.transport.test.ts`
 drives it with unmodified ioredis over in-memory web streams and over a Node `Duplex`. Not a
-vendor behaviour, so there is no oracle comparison; the in-process transport is a Mockingbird
+vendor behaviour, so there is no oracle comparison; the in-process transport is a emulates
 feature.
 
 ## Fleet controls
@@ -167,7 +167,7 @@ admission rules are unchanged.
 
 The fleet adapter supports dynamic namespace listeners, finite numeric seeds, boot/reset clocks,
 connection admission quotas, private pre-ready seeding listeners, bounded key/type/TTL inspection,
-and portable `mockingbird.redis/v1` archives. Binary values, Maps, bigint stream ids, Lua scripts,
+and portable `emulates.redis/v1` archives. Binary values, Maps, bigint stream ids, Lua scripts,
 random state, consumer pause state and queued/delayed BullMQ work survive process replacement.
 Live blocked/active work must drain before capture. Fleet latency/fault profiles are unsupported for
 RESP children and are rejected explicitly. See [Fleets](../../../docs/FLEETS.md) and the adapter's

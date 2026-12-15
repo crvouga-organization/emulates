@@ -8,7 +8,7 @@ import {
 import { frame, frameDocument } from "../../src/frame.js"
 
 /**
- * What the preview dev server (`devPreview`, `mockingbird-preview dev`) draws of its own: the
+ * What the preview dev server (`devPreview`, `emulates-preview dev`) draws of its own: the
  * build error card over a running app, and the page it answers with before any build has
  * succeeded. Everything else on screen is the app.
  */

@@ -1,8 +1,8 @@
-# @crvouga/mockingbird-notifications
+# emulates/notifications
 
-> Local emulators. Real API contracts. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on, written in isomorphic TypeScript.
+> Local emulators. Real API contracts. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on, written in isomorphic TypeScript.
 
-A notification test harness for a Mockingbird fleet. It reads the same emulators your application
+A notification test harness for an emulates fleet. It reads the same emulators your application
 sends through and shows every SMS, WhatsApp message, email, push and chat message the way the
 recipient would see it: a phone's Messages app, a phone lock screen (iOS) or notification shade
 (Android), a webmail inbox, and a team chat window.
@@ -16,9 +16,9 @@ Automated tests get the same data from a JSON API and a small client.
 | Push | Firebase Cloud Messaging | iOS lock screen or Android shade, chosen from the device token's platform; title, body, image, data, badge, sound |
 | Chat | Slack (`chat.postMessage`, `chat.postEphemeral` and incoming webhooks) | Team chat window: a channel list, bot messages with mrkdwn, Block Kit blocks, attachments and reactions |
 
-The [Notifications guide](https://mockingbird.codes/docs/notifications) on the docs site
+The [Notifications guide](https://emulates.dev/docs/notifications) on the docs site
 splits this README into pages, and the
-[lab ordering example](https://mockingbird.codes/examples/medical-testing) runs it live.
+[lab ordering example](https://emulates.dev/examples/medical-testing) runs it live.
 
 The harness only reads. It sends `GET` requests to each emulator's admin routes (`/__admin/outbox`
 or `/__admin/state/...`) and never changes emulator state. The device art is generic: no vendor
@@ -27,29 +27,29 @@ logos.
 ## Install
 
 ```sh
-npm install -D @crvouga/mockingbird-notifications
+npm install -D emulates
 ```
 
-Node 22 or newer. Install it next to `@crvouga/mockingbird-fleet` and the emulator packages your
+Node 22 or newer. Install it next to `emulates/fleet` and the emulator packages your
 application uses.
 
 ## Run it against your fleet
 
 The recommended way: one flag on the fleet starts the harness with it, on a page that also has
-every emulator's admin UI (`@crvouga/mockingbird-fleet` brings this package with it, so a project
+every emulator's admin UI (`emulates/fleet` brings this package with it, so a project
 that runs a fleet installs nothing more):
 
 ```sh
-mockingbird-fleet serve --config mockingbird.json --dashboard           # dashboard: http://127.0.0.1:8790
+emulates-fleet serve --config emulates.json --dashboard           # dashboard: http://127.0.0.1:8790
 ```
 
 Or run it on its own: start the fleet as usual, then point the harness at the fleet controller or its ready file:
 
 ```sh
-mockingbird-fleet serve --config mockingbird.json --ready-file ready.json
-mockingbird-notifications serve --manifest ready.json                   # http://127.0.0.1:8790
+emulates-fleet serve --config emulates.json --ready-file ready.json
+emulates-notifications serve --manifest ready.json                   # http://127.0.0.1:8790
 # or, with the controller URL from the ready file:
-mockingbird-notifications serve --fleet http://127.0.0.1:9000/__admin/fleet
+emulates-notifications serve --fleet http://127.0.0.1:9000/__admin/fleet
 ```
 
 With `--fleet`, the harness asks the controller what each entry is, so aliases work (`push` with
@@ -59,7 +59,7 @@ messaging emulators (Stripe, Postgres, …) are skipped. Emulators outside a fle
 directly:
 
 ```sh
-mockingbird-notifications serve --service twilio=http://127.0.0.1:8798 --service resend=http://127.0.0.1:8794
+emulates-notifications serve --service twilio=http://127.0.0.1:8798 --service resend=http://127.0.0.1:8794
 ```
 
 | Flag | Meaning |
@@ -70,7 +70,7 @@ mockingbird-notifications serve --service twilio=http://127.0.0.1:8798 --service
 | `--port`, `--host` | Listener. Default `127.0.0.1:8790`; `--port 0` picks a free port. |
 | `--namespace <name>` | Watch this namespace in the background (repeatable). Default `default`, or every fleet namespace with `--fleet`. Any namespace the UI or an API call asks for is watched from then on. |
 | `--poll <ms>` | Background poll interval, default 750. `0` reads only when asked. |
-| `--admin-key-env <VAR>` | Environment variable with the admin key (default `MOCKINGBIRD_ADMIN_KEY`), sent as `x-mockingbird-admin-key`. |
+| `--admin-key-env <VAR>` | Environment variable with the admin key (default `EMULATES_ADMIN_KEY`), sent as `x-emulates-admin-key`. |
 | `--tab <name>` | The tab the page opens on: `notifications` (default) or `emulators`. |
 | `--no-emulators` | Serve the notifications UI alone, without the Emulators tab. |
 | `--ready-json` | Print `{"url": …}` once listening. |
@@ -91,7 +91,7 @@ the tab); a harness you serve yourself takes `admin: adminGateway()` from `./ser
 
 ## The UI
 
-`/` shows four devices side by side, in the same Mockingbird UI as the admin
+`/` shows four devices side by side, in the same emulates UI as the admin
 (React and HeroUI, light or dark): a header with the **Live** status and the **Devices** and
 **Timeline** switch, then the filter, the **Namespace** select, **Follow new**, **Sound** and a
 status chip per emulator. Each device has a recipient picker (phone number, push token,
@@ -154,7 +154,7 @@ things:
 Wait for the API first, then open a link to the message and assert on what the user would see:
 
 ```ts
-import { NotificationClient, selectors, TEST_IDS } from "@crvouga/mockingbird-notifications"
+import { NotificationClient, selectors, TEST_IDS } from "emulates/notifications"
 import { expect, test } from "@playwright/test"
 
 const notifications = new NotificationClient("http://127.0.0.1:8790")
@@ -204,20 +204,20 @@ share a harness, give each one its own namespace (`?namespace=`) or open a deep 
 recipient: a link with `to=` stays on that recipient instead of following new arrivals. Set
 `?follow=0` on any other link that should stay put.
 
-[`e2e/ui.e2e.ts`](https://github.com/crvouga/mockingbird/blob/main/packages/notifications/e2e/ui.e2e.ts)
+[`e2e/ui.e2e.ts`](https://github.com/crvouga-organization/emulates/blob/main/packages/notifications/e2e/ui.e2e.ts)
 in this repository is a complete, passing example with real Twilio, Resend, FCM and Slack emulators.
 
 ## Embed the UI
 
-`@crvouga/mockingbird-notifications/ui` mounts the same UI on any element, for example as a tab in
+`emulates/notifications/ui` mounts the same UI on any element, for example as a tab in
 your own development shell. It reads an in-process harness directly, so the emulators, the harness
 and the UI can all run in one browser tab with no server:
 
 ```ts
-import { createNotificationHarness } from "@crvouga/mockingbird-notifications"
-import { mountNotifications } from "@crvouga/mockingbird-notifications/ui"
-import { createRuntime as resend } from "@crvouga/mockingbird-service-resend"
-import { createRuntime as twilio } from "@crvouga/mockingbird-service-twilio"
+import { createNotificationHarness } from "emulates/notifications"
+import { mountNotifications } from "emulates/notifications/ui"
+import { createRuntime as resend } from "emulates/resend"
+import { createRuntime as twilio } from "emulates/twilio"
 
 const harness = createNotificationHarness({ services: { twilio: twilio(), resend: resend() } })
 const panel = document.getElementById("notifications") as HTMLElement
@@ -228,21 +228,21 @@ ui.destroy()
 ```
 
 The UI is React and HeroUI inside, prebuilt into this package, so your app needs neither. It adds
-Mockingbird's stylesheet (`@crvouga/mockingbird-ui/styles`) and the device skins (`STYLES`, scoped to
+emulates’ stylesheet (`emulates/ui/styles`) and the device skins (`STYLES`, scoped to
 `.mb-notifications`) once to the document, or to the shadow root that holds `panel`; pass
 `injectStyles: false` to serve them yourself. Options: `harness`, or `fetch` and `baseUrl` for a harness on
 another origin; `channels` (which devices to show); `layout` (`auto`, `tabs` or `grid`) and `tabs` (show the
 channel tabs); `chrome` (show the header and filters); `scale` (draw the devices smaller, `0.5` to `1`); `sound`; `motion`
 (`auto`, `full` or `reduce`); `onArrive`; `openLink`, called with the address of a link clicked in a message, which returns true when the embedder followed it itself (a link back into its own app in the same page) instead of letting it open in a new tab; and `syncUrl`, which reads and writes `?view=`-style
-links on the page. The [lab ordering example](https://github.com/crvouga/mockingbird/tree/main/packages/examples/medical-testing)
+links on the page. The [lab ordering example](https://github.com/crvouga-organization/emulates/tree/main/packages/examples/medical-testing)
 mounts it as its Notifications tab.
 
-`mountDashboard` puts the Mockingbird shell and tabs over that UI and an emulators panel you draw:
+`mountDashboard` puts the emulates shell and tabs over that UI and an emulators panel you draw:
 
 ```ts
-import { createNotificationHarness } from "@crvouga/mockingbird-notifications"
-import { mountDashboard } from "@crvouga/mockingbird-notifications/ui"
-import { createRuntime as twilio } from "@crvouga/mockingbird-service-twilio"
+import { createNotificationHarness } from "emulates/notifications"
+import { mountDashboard } from "emulates/notifications/ui"
+import { createRuntime as twilio } from "emulates/twilio"
 
 const harness = createNotificationHarness({ services: { twilio: twilio() } })
 const dashboard = mountDashboard(document.getElementById("lab") as HTMLElement, {
@@ -271,7 +271,7 @@ script, so it runs under a strict Content-Security-Policy.
 `NotificationClient` talks to a running harness:
 
 ```ts
-import { NotificationClient } from "@crvouga/mockingbird-notifications"
+import { NotificationClient } from "emulates/notifications"
 
 const notifications = new NotificationClient("http://127.0.0.1:8790", { namespace: "worker-3" })
 
@@ -289,8 +289,8 @@ const url = notifications.link({ id: invite?.id })
 Or run the harness inside the test process, against servers or in-process runtimes:
 
 ```ts
-import { createNotificationHarness } from "@crvouga/mockingbird-notifications"
-import { createRuntime as twilio } from "@crvouga/mockingbird-service-twilio"
+import { createNotificationHarness } from "emulates/notifications"
+import { createRuntime as twilio } from "emulates/twilio"
 
 const harness = createNotificationHarness({ services: { twilio: twilio() }, pollIntervalMs: 0 })
 // …the app sends through the same runtime…
@@ -298,7 +298,7 @@ const [sms] = await harness.waitFor({ channel: "sms", to: "+12025550123" })
 harness.close()
 ```
 
-`createServer` from `@crvouga/mockingbird-notifications/server` serves the same harness over
+`createServer` from `emulates/notifications/server` serves the same harness over
 `node:http` and takes the CLI's options (`fleet`, `manifest` as a path or object, `services`,
 `namespaces`, `pollIntervalMs`, `adminKey`, `port`, `host`).
 
@@ -360,8 +360,8 @@ forwards to Mailosaur (`--forward-to-inbox`), the Mailosaur copy is hidden so th
 | `CHANNELS` | value | Every channel, in device order: `sms`, `push`, `email`, `chat`. |
 | `TEST_IDS`, `selectors` | values | Every `data-testid` the UI renders, and CSS selector builders for browser tests. Also exported from `./ui`. |
 | `mountNotifications` (`./ui`) | function | `(element, {harness, …})` → `{ready, show, setNamespace, setSound, render, destroy}`. Mounts the UI on an element. |
-| `mountDashboard` (`./ui`) | function | `(element, {emulators, notifications, tabs, …})` → `{show, active, tabs, aside, notifications, destroy}`. The Mockingbird shell and tabs over an emulators panel and the notifications UI. Also `DASHBOARD_STYLES` and `DASHBOARD_ROOT_CLASS`. |
-| `createApp`, `STYLES`, `ROOT_CLASS` (`./ui`) | browser | The UI without the style injection and embedded defaults, the device skins' scoped stylesheet (pair it with `MOCKINGBIRD_CSS`), and its root class. |
+| `mountDashboard` (`./ui`) | function | `(element, {emulators, notifications, tabs, …})` → `{show, active, tabs, aside, notifications, destroy}`. The emulates shell and tabs over an emulators panel and the notifications UI. Also `DASHBOARD_STYLES` and `DASHBOARD_ROOT_CLASS`. |
+| `createApp`, `STYLES`, `ROOT_CLASS` (`./ui`) | browser | The UI without the style injection and embedded defaults, the device skins' scoped stylesheet (pair it with `EMULATES_CSS`), and its root class. |
 | `createServer`, `manifestFile`, `DEFAULT_PORT` (`./server`) | Node | Serve the harness over `node:http`; `manifestFile(path)` re-reads a fleet ready file. Port 8790. |
 | `adminGateway` (`./server`) | Node | The harness's `admin` option: fronts every emulator's admin API and admin UI under `/admin/`. `createServer` passes it by default. |
 
@@ -388,7 +388,7 @@ bun run --cwd packages/notifications e2e        # the browser tests (bunx playwr
 bun run --cwd packages/notifications storybook  # every UI state, from fixtures
 ```
 
-Portable hosts can import `adminGateway` from `@crvouga/mockingbird-notifications/admin-gateway`
+Portable hosts can import `adminGateway` from `emulates/notifications/admin-gateway`
 and pass it as `createNotificationHarness({admin: adminGateway(), services, ...})`. This serves
 the existing aggregate admin UI alongside notifications without importing Node's server entry.
 Anyone reaching this gateway can use its configured admin keys; mount it only inside the host's

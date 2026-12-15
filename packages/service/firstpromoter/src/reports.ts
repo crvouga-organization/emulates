@@ -1,4 +1,4 @@
-import { jsonRes, type OperationContext } from "@crvouga/mockingbird-service"
+import { jsonRes, type OperationContext } from "@crvouga/emulates-service"
 import { sortRows } from "./sorting.js"
 import type { ClickRecord, FirstPromoterState } from "./state.js"
 
@@ -102,7 +102,7 @@ export function promoterReport(
   for (const column of columns) {
     if (!dimension && ["monthly_churn", "3m_epc", "6m_epc"].includes(column))
       return jsonRes(501, {
-        code: "mockingbird_unsupported",
+        code: "emulates_unsupported",
         message: `Unsupported metric: ${column}`,
       })
     if (!allowed.includes(column) && !(dimension === "url" && column === "url"))

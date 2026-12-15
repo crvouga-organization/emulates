@@ -13,7 +13,7 @@ test("worker runtime owns authenticated LiveKit state, inbox, attributes, text a
     onmessage=async({data})=>{
       if(data.port){hostSignalState(data.port,runtime.instance("fixture"));return}
       try {
-        const response=await runtime.fetch(new Request("http://mock"+data.path,{method:data.body===undefined?"GET":"POST",headers:{"content-type":"application/json","x-mockingbird-namespace":"fixture"},...(data.body===undefined?{}:{body:JSON.stringify(data.body)})}));
+        const response=await runtime.fetch(new Request("http://mock"+data.path,{method:data.body===undefined?"GET":"POST",headers:{"content-type":"application/json","x-emulates-namespace":"fixture"},...(data.body===undefined?{}:{body:JSON.stringify(data.body)})}));
         postMessage({id:data.id,status:response.status,body:await response.json()});
       } catch(error){postMessage({id:data.id,error:String(error)})}
     };

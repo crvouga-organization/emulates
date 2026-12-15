@@ -5,7 +5,7 @@
  * the bucket the rewrite records in a header.
  */
 export const DEFAULT_VIRTUAL_HOSTS: readonly string[] = ["localhost"]
-export const VIRTUAL_BUCKET_HEADER = "x-mockingbird-s3-virtual-bucket"
+export const VIRTUAL_BUCKET_HEADER = "x-emulates-s3-virtual-bucket"
 
 /** The bucket a `Host` names under one of the base hosts, or `undefined` for a path-style host. */
 export const virtualBucket = (host: string, bases: readonly string[]): string | undefined => {

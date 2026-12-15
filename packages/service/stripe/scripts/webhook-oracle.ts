@@ -1,10 +1,10 @@
-import { replaceKnownIds } from "@crvouga/mockingbird-canonicalize"
-import type { ResourceTable, Side } from "@crvouga/mockingbird-model"
+import { replaceKnownIds } from "@crvouga/emulates-canonicalize"
+import type { ResourceTable, Side } from "@crvouga/emulates-model"
 import {
   createWebhookCollector,
   type WebhookRow,
   type WebhookStore,
-} from "@crvouga/mockingbird-webhook-collector"
+} from "@crvouga/emulates-webhook-collector"
 
 type JsonObject = Record<string, unknown>
 const record = (value: unknown): JsonObject | undefined =>

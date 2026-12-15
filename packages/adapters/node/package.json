@@ -1,8 +1,8 @@
 {
-  "name": "@crvouga/mockingbird-adapter-node",
+  "name": "@crvouga/emulates-adapter-node",
   "version": "0.0.0-development",
   "private": true,
-  "description": "Serve any Mockingbird FetchAPI over node:http.",
+  "description": "Serve any emulates FetchAPI over node:http.",
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
@@ -18,16 +18,16 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/crvouga-organization/mockingbird.git",
+    "url": "git+https://github.com/crvouga-organization/emulates.git",
     "directory": "packages/adapters/node"
   },
-  "homepage": "https://github.com/crvouga-organization/mockingbird/tree/main/packages/adapters/node#readme",
+  "homepage": "https://github.com/crvouga-organization/emulates/tree/main/packages/adapters/node#readme",
   "keywords": [
-    "mockingbird",
+    "emulates",
     "adapter",
     "node"
   ],
-  "mockingbird": {
+  "emulates": {
     "runtime": "node",
     "layer": "adapter"
   },
@@ -40,11 +40,11 @@
     "pack:check": "bun ../../../scripts/pack-check.ts"
   },
   "dependencies": {
-    "@crvouga/mockingbird-core": "workspace:*",
-    "@crvouga/mockingbird-service": "workspace:*"
+    "@crvouga/emulates-core": "workspace:*",
+    "@crvouga/emulates-service": "workspace:*"
   },
   "devDependencies": {
-    "@crvouga/mockingbird-testing": "workspace:*",
+    "@crvouga/emulates-testing": "workspace:*",
     "@types/node": "22.20.1",
     "@types/pg": "8.23.1",
     "fast-check": "4.9.0",

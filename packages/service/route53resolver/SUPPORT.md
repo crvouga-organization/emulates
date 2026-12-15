@@ -1,4 +1,4 @@
-# Amazon Route 53 Resolver (Mockingbird subset) — operation support
+# Amazon Route 53 Resolver (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

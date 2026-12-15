@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Open Wearables (Mockingbird WIP subset)",
+    "title": "Open Wearables (emulates WIP subset)",
     "version": "1",
     "description": "Public upstream routes with deterministic emulator-only unsupported errors for deployment extensions."
   },
@@ -19,7 +19,7 @@
     "/api/v1/oauth/providers": {
       "get": {
         "operationId": "ListProviders",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "notes": "Best guess, not oracle-verified; see README.",
           "parity": {
@@ -68,7 +68,7 @@
     "/api/v1/users": {
       "post": {
         "operationId": "CreateUser",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "notes": "Best guess, not oracle-verified; see README.",
           "parity": {
@@ -123,7 +123,7 @@
     "/api/v1/users/{user_id}": {
       "get": {
         "operationId": "GetUser",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "notes": "Best guess, not oracle-verified; see README.",
           "parity": {
@@ -166,7 +166,7 @@
     "/api/v1/users/{user_id}/connections": {
       "get": {
         "operationId": "ListConnections",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "notes": "Best guess, not oracle-verified; see README.",
           "parity": {
@@ -209,7 +209,7 @@
     "/api/v1/users/{user_id}/connections/{provider}": {
       "delete": {
         "operationId": "DisconnectProvider",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "notes": "Best guess, not oracle-verified; see README.",
           "parity": {
@@ -269,7 +269,7 @@
     "/api/v1/providers/{provider}/users/{user_id}/sync": {
       "post": {
         "operationId": "QueueSync",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "notes": "Best guess, not oracle-verified; see README.",
           "parity": {
@@ -343,7 +343,7 @@
     "/api/v1/oauth/{provider}/authorize": {
       "get": {
         "operationId": "AuthorizeProvider",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "notes": "Emulated consent based on public upstream flow; not live provider parity.",
           "parity": {
@@ -410,7 +410,7 @@
     "/api/v1/sdk/users": {
       "post": {
         "operationId": "DeploymentCreateUser",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": false,
           "notes": "Explicit emulator unsupported error; see README.",
           "parity": {
@@ -441,7 +441,7 @@
     "/api/v1/providers/{provider}/users/{user_id}/register": {
       "post": {
         "operationId": "DeploymentRegister",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": false,
           "notes": "Explicit emulator unsupported error; see README.",
           "parity": {
@@ -499,7 +499,7 @@
     "/api/v1/providers/{provider}/users/{user_id}/deregister": {
       "delete": {
         "operationId": "DeploymentDeregister",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": false,
           "notes": "Explicit emulator unsupported error; see README.",
           "parity": {
@@ -557,7 +557,7 @@
     "/api/v1/providers/{provider}/users/{user_id}/sync/{task_id}/receipt": {
       "get": {
         "operationId": "DeploymentReceipt",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": false,
           "notes": "Explicit emulator unsupported error; see README.",
           "parity": {
@@ -623,7 +623,7 @@
     "/api/v1/sdk/users/{user_id}/sync/apple/healthion": {
       "post": {
         "operationId": "DeploymentAppleUpload",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": false,
           "notes": "Explicit emulator unsupported error; see README.",
           "parity": {
@@ -664,7 +664,7 @@
     "/users/{user_id}/pair": {
       "get": {
         "operationId": "PairUser",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "notes": "Emulated consent based on public upstream flow; not live provider parity.",
           "parity": {
@@ -712,7 +712,7 @@
     "/users/{user_id}/pair/{provider}": {
       "get": {
         "operationId": "PairProvider",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "notes": "Emulated consent based on public upstream flow; not live provider parity.",
           "parity": {
@@ -774,11 +774,11 @@
         "security": []
       }
     },
-    "/mockingbird/oauth/{state}": {
+    "/emulates/oauth/{state}": {
       "get": {
         "operationId": "ConsentPage",
         "security": [],
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -816,7 +816,7 @@
       "post": {
         "operationId": "DecideConsent",
         "security": [],
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,

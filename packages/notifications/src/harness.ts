@@ -36,7 +36,7 @@ export type HarnessOptions = {
   namespaces?: "all" | string[]
   /** Background polling interval. `0` turns it off; reads still sync on demand. Default 750 ms. */
   pollIntervalMs?: number
-  /** Sent as `x-mockingbird-admin-key` to the fleet and every emulator. */
+  /** Sent as `x-emulates-admin-key` to the fleet and every emulator. */
   adminKey?: string
   /** Admin keys by emulator name, for emulators whose key is not `adminKey`. */
   adminKeys?: Record<string, string>
@@ -100,7 +100,7 @@ const json = (status: number, body: unknown, headers: Record<string, string> = {
   })
 
 const errorBody = (status: number, message: string) =>
-  json(status, { error: { type: "mockingbird_notifications", message } })
+  json(status, { error: { type: "emulates_notifications", message } })
 
 const REDISCOVER_MS = 2_000
 const DUPLICATE_WINDOW_MS = 10_000
@@ -138,11 +138,11 @@ export const createNotificationHarness = (options: HarnessOptions = {}): Notific
     throw new Error("createNotificationHarness: pass fleet, manifest or services")
   const fetchImpl: FetchLike = options.fetch ?? ((request) => fetch(request))
   const authHeaders: Record<string, string> = options.adminKey
-    ? { "x-mockingbird-admin-key": options.adminKey }
+    ? { "x-emulates-admin-key": options.adminKey }
     : {}
   const headersFor = (name: string): Record<string, string> => {
     const key = options.adminKeys?.[name]
-    return key ? { "x-mockingbird-admin-key": key } : authHeaders
+    return key ? { "x-emulates-admin-key": key } : authHeaders
   }
   const followAll = (options.namespaces ?? (options.fleet ? "all" : undefined)) === "all"
   const watched = new Set<string>(
@@ -218,7 +218,7 @@ export const createNotificationHarness = (options: HarnessOptions = {}): Notific
       new Request(`${endpoint.adminUrl}${path}`, {
         headers: {
           ...headersFor(endpoint.name),
-          "x-mockingbird-namespace": namespace,
+          "x-emulates-namespace": namespace,
           accept: "application/json",
         },
       }),
@@ -526,7 +526,7 @@ export const createNotificationHarness = (options: HarnessOptions = {}): Notific
       } catch (error) {
         return json(408, {
           error: {
-            type: "mockingbird_notifications",
+            type: "emulates_notifications",
             message: error instanceof Error ? error.message : String(error),
           },
           notifications: (error as { found?: unknown }).found ?? [],

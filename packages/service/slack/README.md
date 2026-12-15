@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-slack
+# emulates/slack
 
-> **Slack emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/slack).
+> **Slack emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/slack).
 
 Stateful emulator of **Slack** for test suites: incoming webhooks, the Web API methods our apps
 call, and the Socket Mode control plane Bolt needs in order to boot, with an **outbox** of
@@ -9,18 +9,18 @@ everything the app "sent". A suite asserts that an alert fired
 retry paths (429 with `retry-after`, 5xx) and the terminal ones (`no_text`, `no_service`,
 `channel_not_found`) with named presets.
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/slack/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/slack/SUPPORT.md)
 - Slack publishes no maintained OpenAPI for these methods: the contract (`openapi.yaml`) is
   hand-authored from Slack's documented wire shapes and our consumers.
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-slack
+npm install -D emulates
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-slack serve`, `createServer` from `./server` (Node), or `createRuntime` with
+`npx emulates-slack serve`, `createServer` from `./server` (Node), or `createRuntime` with
 any Fetch server.
 
 ## Usage
@@ -36,13 +36,13 @@ Bolt in Socket Mode uses that same `clientOptions.slackApiUrl` (Bolt copies it i
 on this process.
 
 ```bash
-npx mockingbird-slack serve --port 8808
+npx emulates-slack serve --port 8808
 ```
 
 ```ts
 import { IncomingWebhook } from "@slack/webhook"
 import { WebClient } from "@slack/web-api"
-import { createServer } from "@crvouga/mockingbird-service-slack/server"
+import { createServer } from "emulates/slack/server"
 
 const server = await createServer()
 
@@ -114,7 +114,7 @@ Fault presets (`POST /__admin/faults {"preset": "<name>", "count"?: n, "params"?
 
 ### Namespaces
 
-`x-mockingbird-namespace`, a `/__admin/ns/<name>` prefix on the webhook URL or API base, or by
+`x-emulates-namespace`, a `/__admin/ns/<name>` prefix on the webhook URL or API base, or by
 credential: `PUT /__admin/credentials {"credentials": {"xoxb-worker-a": "a", "T000/B000/XXXX": "b"}}`
 maps a bot token or a webhook's `T/B/X` path to a namespace.
 
@@ -153,7 +153,7 @@ or nested parent returns thread_not_found without recording a message. This stri
 is a **best guess, not oracle-verified**.
 
 ```ts
-import { createRuntime } from "@crvouga/mockingbird-service-slack"
+import { createRuntime } from "emulates/slack"
 
 export function interactiveTest(sink: (request: Request) => Promise<Response>) {
   const runtime = createRuntime({ interactions: { signingSecret: "fixture", sink } })
@@ -225,14 +225,14 @@ The local cursor format, deleted-parent behavior and scripted controls are a
 | `document`, `operationIds`, `supportedOperationIds` | values | The vendored OpenAPI contract and its operation ids. |
 | `createServer`, `serveTarget`, `DEFAULT_PORT` (`./server`) | Node | Serve over `node:http`; the `serve` CLI target; port 8808. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).
 
 ## Forwarding through an injected transport
 
 `createRuntime({ upstream: { baseUrl, fetch, rewriteAuth?, mode? } })` opts into the shared
 forwarding controls. There is no default upstream transport or production URL: supply both
 explicitly. Mode starts as `emulated`; `PUT /__admin/upstream {"mode":"forward"}` changes only
-the selected namespace. The per-request `x-mockingbird-upstream` override, faults, journal,
+the selected namespace. The per-request `x-emulates-upstream` override, faults, journal,
 reset and snapshot controls work in both modes. Admin requests always stay local.
 
 Authentication rewriting happens on a separate outgoing Request. Rewritten credentials are

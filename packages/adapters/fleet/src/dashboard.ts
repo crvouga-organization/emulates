@@ -1,4 +1,4 @@
-import type { FleetDashboardStarter, MockingbirdConfig } from "@crvouga/mockingbird-adapter-node"
+import type { EmulatesConfig, FleetDashboardStarter } from "@crvouga/emulates-adapter-node"
 
 /** Port the dashboard listens on when none is given: the notifications harness's own default. */
 export const DASHBOARD_PORT = 8790
@@ -8,7 +8,7 @@ export type FleetDashboardOptions = {
   port?: number
   /** Default `127.0.0.1`. */
   host?: string
-  /** Shown in the tab bar and the page title. Default `Mockingbird`. */
+  /** Shown in the tab bar and the page title. Default `emulates`. */
   title?: string
   /** The tab the page opens on. Default `emulators`. */
   defaultTab?: "emulators" | "notifications"
@@ -18,7 +18,7 @@ export type FleetDashboardOptions = {
 
 /** `dashboard` as a fleet configuration or `startFleet` gives it, as options; undefined when off. */
 export const dashboardOptions = (
-  value: MockingbirdConfig["dashboard"] | FleetDashboardOptions | undefined,
+  value: EmulatesConfig["dashboard"] | FleetDashboardOptions | undefined,
 ): FleetDashboardOptions | undefined => (value ? (value === true ? {} : value) : undefined)
 
 /**
@@ -39,12 +39,12 @@ export const fleetDashboard =
       ),
     )
     // Loaded on demand: a fleet without a dashboard never reads the admin UI bundle.
-    const { createServer } = await import("@crvouga/mockingbird-notifications/server")
+    const { createServer } = await import("@crvouga/emulates-notifications/server")
     try {
       const server = await createServer({
         fleet: manifest.adminBase,
         port,
-        title: options.title ?? "Mockingbird",
+        title: options.title ?? "emulates",
         defaultTab: options.defaultTab ?? "emulators",
         ...(options.host !== undefined ? { host: options.host } : {}),
         ...(options.pollIntervalMs !== undefined ? { pollIntervalMs: options.pollIntervalMs } : {}),

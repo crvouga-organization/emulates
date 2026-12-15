@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import type { SystemServices } from "@crvouga/mockingbird-ui"
+import type { SystemServices } from "@crvouga/emulates-ui"
 import { buildDemo } from "./src/composition/build.js"
 import { createLabDevResources } from "./src/composition/dev.js"
 import {

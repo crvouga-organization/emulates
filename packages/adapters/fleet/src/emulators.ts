@@ -1,5 +1,5 @@
-import type { UpstreamOptions } from "@crvouga/mockingbird-service"
-import { type Clock, createClock, restoreClock } from "@crvouga/mockingbird-service"
+import type { UpstreamOptions } from "@crvouga/emulates-service"
+import { type Clock, createClock, restoreClock } from "@crvouga/emulates-service"
 import type { FleetConnection } from "./connection.js"
 import type { InProcessRuntime } from "./in-process.js"
 import { base64ToBytes, bytesToBase64, snapshotParticipant } from "./participants.js"
@@ -16,7 +16,7 @@ type Emulator = {
  * ```ts
  * stripe: httpEmulator({
  *   version: "1.4.0",
- *   load: () => import("@crvouga/mockingbird-service-stripe"),
+ *   load: () => import("@crvouga/emulates-service-stripe"),
  * })
  * ```
  *
@@ -57,12 +57,12 @@ const withoutNamespace = (request: Request): Request => {
   const url = new URL(request.url)
   url.searchParams.delete("namespace")
   const plain = new Request(url, request)
-  plain.headers.delete("x-mockingbird-namespace")
+  plain.headers.delete("x-emulates-namespace")
   return plain
 }
 const namespaceOf = (request: Request): string =>
   new URL(request.url).searchParams.get("namespace") ??
-  request.headers.get("x-mockingbird-namespace") ??
+  request.headers.get("x-emulates-namespace") ??
   "default"
 
 const clockAt = (state?: { now: number; frozen: boolean }): Clock => {
@@ -117,9 +117,9 @@ type PostgresServer = {
  * postgres: postgresEmulator({
  *   version: "1.4.0",
  *   load: async () => ({
- *     ...(await import("@crvouga/mockingbird-service-postgres")),
- *     ...(await import("@crvouga/mockingbird-service-postgres/transport")),
- *     ...(await import("@crvouga/mockingbird-service-postgres/admin")),
+ *     ...(await import("@crvouga/emulates-service-postgres")),
+ *     ...(await import("@crvouga/emulates-service-postgres/transport")),
+ *     ...(await import("@crvouga/emulates-service-postgres/admin")),
  *   }),
  * })
  * ```
@@ -177,7 +177,7 @@ export function postgresEmulator(
           faults: server.faultState(),
         }),
         encode: (_value, { databases, clock, faults }) => ({
-          format: "mockingbird.postgres/v1",
+          format: "emulates.postgres/v1",
           databases: [...databases].map(([name, point]) => ({
             name,
             bytes: bytesToBase64(point.encode()),
@@ -193,7 +193,7 @@ export function postgresEmulator(
             faults?: object
           }
           if (
-            doc?.format !== "mockingbird.postgres/v1" ||
+            doc?.format !== "emulates.postgres/v1" ||
             !Array.isArray(doc.databases) ||
             !doc.databases.length ||
             !isClock(doc.clock)
@@ -261,14 +261,14 @@ export function sqliteEmulator(
         },
         snapshot: ({ database, clock }) => ({ point: database.snapshot(), clock: clock.state() }),
         encode: (_value, { point, clock }) => ({
-          format: "mockingbird.sqlite/v1",
+          format: "emulates.sqlite/v1",
           bytes: bytesToBase64(point.encode()),
           clock: { now: clock.now, frozen: clock.frozen },
         }),
         decode: (_value, document) => {
           const doc = document as { format?: unknown; bytes?: unknown; clock?: unknown }
           if (
-            doc?.format !== "mockingbird.sqlite/v1" ||
+            doc?.format !== "emulates.sqlite/v1" ||
             typeof doc.bytes !== "string" ||
             !isClock(doc.clock)
           )
@@ -317,8 +317,8 @@ type RedisEngine = {
  * redis: redisEmulator({
  *   version: "1.4.0",
  *   load: async () => ({
- *     ...(await import("@crvouga/mockingbird-service-redis")),
- *     ...(await import("@crvouga/mockingbird-service-redis/transport")),
+ *     ...(await import("@crvouga/emulates-service-redis")),
+ *     ...(await import("@crvouga/emulates-service-redis/transport")),
  *   }),
  * })
  * ```

@@ -1,4 +1,4 @@
-# PgBouncer (Mockingbird subset) — support
+# PgBouncer (emulates subset) — support
 
 Work in progress. Targets PgBouncer 1.25.x with `pool_mode = transaction` and
 `server_reset_query_always = 0`, speaking PostgreSQL frontend/backend protocol 3.0.
@@ -12,7 +12,7 @@ Work in progress. Targets PgBouncer 1.25.x with `pool_mode = transaction` and
 | New-service request #976 | the SQLSTATEs and messages listed below as "reporter-specified" |
 
 **Not oracle-verified.** No real PgBouncer was run while building this package. The acceptance
-tests run the proxy against `@crvouga/mockingbird-service-postgres`, not a real PostgreSQL.
+tests run the proxy against `emulates/postgres`, not a real PostgreSQL.
 `bun run parity` compares a few scenarios with a real PgBouncer when `PGBOUNCER_URL` is set.
 
 ## Surface

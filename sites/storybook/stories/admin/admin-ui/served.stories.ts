@@ -1,4 +1,4 @@
-import { createAdmin } from "@crvouga/mockingbird-service-sqlite/admin"
+import { createAdmin } from "@crvouga/emulates-service-sqlite/admin"
 import type { Meta, StoryObj } from "@storybook/html-vite"
 import { served } from "./admin.js"
 import { control, ORIGIN, shop } from "./store.js"
@@ -6,7 +6,7 @@ import { control, ORIGIN, shop } from "./store.js"
 /**
  * `GET /__admin/ui` exactly as an emulator serves it: the document
  * `packages/service/core/src/admin-ui.ts` renders, with the prebuilt client
- * (`@crvouga/mockingbird-admin-ui/document`, built from `packages/admin-ui`) inlined. The other
+ * (`@crvouga/emulates-admin-ui/document`, built from `packages/admin-ui`) inlined. The other
  * admin stories mount the client from source; these show what ships.
  */
 export default {

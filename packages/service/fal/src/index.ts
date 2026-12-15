@@ -5,8 +5,8 @@ import {
   IdSequence,
   type MockCreateOptions,
   type RequestLog,
-} from "@crvouga/mockingbird-service"
-import { clearNamespace } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import { clearNamespace } from "@crvouga/emulates-sqlite"
 import { document } from "./generated/openapi.js"
 
 export { document, operationIds, supportedOperationIds } from "./generated/openapi.js"

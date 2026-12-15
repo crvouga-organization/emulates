@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { createInstalledServiceLoader, startFleet } from "@crvouga/mockingbird-adapter-node"
+import { createInstalledServiceLoader, startFleet } from "@crvouga/emulates-adapter-node"
 import { NotificationClient } from "./src/index.js"
 import { createServer, type NotificationServer } from "./src/server.js"
 import * as send from "./test/send.js"
@@ -38,7 +38,7 @@ beforeAll(async () => {
       }),
     },
   )
-  dir = mkdtempSync(join(tmpdir(), "mockingbird-notifications-"))
+  dir = mkdtempSync(join(tmpdir(), "emulates-notifications-"))
   const manifestPath = join(dir, "ready.json")
   writeFileSync(manifestPath, JSON.stringify(fleet.manifest))
   byFleet = await createServer({ fleet: fleet.manifest.adminBase, pollIntervalMs: 100 })

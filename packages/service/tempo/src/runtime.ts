@@ -6,8 +6,8 @@ import {
   type MockControls,
   type RequestLog,
   type ServiceRuntime,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { document } from "./generated/openapi.js"
 import { TEMPO_NAMESPACE, TempoAPI, tempoCredential } from "./index.js"
 import { OtlpError } from "./otlp.js"
@@ -100,7 +100,7 @@ export type TempoRuntime = ServiceRuntime<TempoAPI>
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
 const adminError = (status: number, message: string) =>
-  json(status, { error: { type: "mockingbird_admin", message } })
+  json(status, { error: { type: "emulates_admin", message } })
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 const strings = (value: unknown): value is string[] =>
@@ -211,7 +211,7 @@ const adminRoutes = (runtime: ServiceRuntime<TempoAPI>): AdminRoutes => ({
 })
 
 /**
- * The Tempo emulator with Mockingbird's full service contract: `/__admin/health`, `/__admin/*`
+ * The Tempo emulator with emulates’ full service contract: `/__admin/health`, `/__admin/*`
  * (traces, spans, settings), namespaces by header, by `/__admin/ns/<name>` path prefix or by
  * credential (a bearer token or a Basic username), clock control, checkpoints and fault presets.
  */

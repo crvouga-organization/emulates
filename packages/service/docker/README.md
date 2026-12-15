@@ -1,10 +1,10 @@
-# @crvouga/mockingbird-service-docker
+# emulates/docker
 
-> **Docker Engine emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/docker).
+> **Docker Engine emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/docker).
 
 Work-in-progress Docker Engine API 1.52 emulator. It implements GET/HEAD `/_ping`,
 GET `/version`, `/info`, `/containers/json`, and `/containers/{id}/json`, plus
-Mockingbird's shared runtime controls. POST `/containers/create` persists a stopped
+emulates’ shared runtime controls. POST `/containers/create` persists a stopped
 container. Start, wait, stop, kill, and removal use explicit simulated completion.
 The Node entry supports non-TTY attach and scripted duplex streams. The contract is
 pinned in [API_EVIDENCE.md](API_EVIDENCE.md); [SUPPORT.md](SUPPORT.md) lists operations.
@@ -12,14 +12,14 @@ pinned in [API_EVIDENCE.md](API_EVIDENCE.md); [SUPPORT.md](SUPPORT.md) lists ope
 ## Install
 
 ```sh
-bun add @crvouga/mockingbird-service-docker
+bun add emulates
 ```
 
 ## Usage
 
 ```ts
 import { DockerClient } from "@docker/node-sdk"
-import { createServer } from "@crvouga/mockingbird-service-docker/server"
+import { createServer } from "emulates/docker/server"
 
 // Docker's Node SDK, as your application uses it (run with Node; its transport does not
 // work under Bun). Only the Docker host changes.
@@ -37,7 +37,7 @@ imports a Node server. The Node entry provides `createServer()` with an ephemera
 loopback port by default; close it with `await server.close()` after a test.
 
 ```sh
-mockingbird-docker serve --port 8826
+emulates-docker serve --port 8826
 ```
 
 HTTP clients can target `http://127.0.0.1:8826`. A Docker client using `DOCKER_HOST`
@@ -56,7 +56,7 @@ loopback port and synthetic state; no Docker installation is needed.
 
 ```ts
 import { DockerClient } from "@docker/node-sdk"
-import { createServer } from "@crvouga/mockingbird-service-docker/server"
+import { createServer } from "emulates/docker/server"
 
 const server = await createServer({ seed: 42 })
 const docker = await DockerClient.fromDockerHost(`tcp://${server.host}:${server.port}`)
@@ -79,7 +79,7 @@ namespace. It never downloads an image or starts a process. For example:
 
 ```ts
 import { DockerClient } from "@docker/node-sdk"
-import { createServer } from "@crvouga/mockingbird-service-docker/server"
+import { createServer } from "emulates/docker/server"
 
 const server = await createServer({ seed: 42 })
 
@@ -154,7 +154,7 @@ strings. Request environment keys and labels take precedence. `Entrypoint: [""]`
 clears the image entrypoint; provide a replacement command when doing so.
 
 Use `?name=...` for a stable name. Conflicting names return 409, including concurrent
-creation requests. Omitted names use `mockingbird_<id-prefix>`. Responses contain
+creation requests. Omitted names use `emulates_<id-prefix>`. Responses contain
 `Id` and `Warnings`; IDs are deterministic synthetic 64-character hex strings,
 immutable within stored records and restored with the shared ID sequence by
 Timeline checkout. New records inspect as `created` with `Running: false`.
@@ -248,7 +248,7 @@ under failure scenarios below.
 ## Controls
 
 - `GET /__admin/health` reports readiness and service identity.
-- Select independent state with `x-mockingbird-namespace` or `/__admin/ns/<name>/…`.
+- Select independent state with `x-emulates-namespace` or `/__admin/ns/<name>/…`.
 - `POST /__admin/reset` resets the selected namespace's records and Timeline;
   `?all=1` resets all namespaces. It preserves clock, fault configuration and journal.
 - `POST /__admin/clock` accepts shared `set`, `advance`, and `freeze` controls.
@@ -265,16 +265,16 @@ selection, webhooks and provider credentials are not configured.
 
 ## API
 
-The portable `@crvouga/mockingbird-service-docker` entry exports:
+The portable `emulates/docker` entry exports:
 
 - `DockerAPI`: provider Fetch handler with `fetch`, `reset`, and `close`.
 - `DOCKER_NAMESPACE`: default storage namespace (`docker`).
-- `createRuntime`: provider plus standard Mockingbird controls and Timeline.
+- `createRuntime`: provider plus standard emulates controls and Timeline.
 - `document`: annotated OpenAPI contract.
 - `operationIds`: all inventoried operation IDs, including unsupported routes.
 - `supportedOperationIds`: currently implemented operation IDs.
 
-The Node-only `@crvouga/mockingbird-service-docker/server` entry exports:
+The Node-only `emulates/docker/server` entry exports:
 
 - `createServer`: HTTP server with `runtime`, `url`, `port`, `host`, `server`,
   `close`, `attachments()`, and optional Unix `socketPath`.
@@ -283,11 +283,11 @@ The Node-only `@crvouga/mockingbird-service-docker/server` entry exports:
 
 Type exports include `DockerAPIOptions`, `DockerRuntime`, `DockerRuntimeOptions`,
 `OperationId`, `SupportedOperationId`, and the Node entry's `DockerServer` and
-`DockerServerOptions`, `AttachStreamOptions`, and `DockerAttachment`. The executable `mockingbird-docker` provides `serve`.
+`DockerServerOptions`, `AttachStreamOptions`, and `DockerAttachment`. The executable `emulates-docker` provides `serve`.
 
 ## Deliberately not modelled
 
-Fetch attach and unsupported options return Mockingbird-specific 501 JSON errors;
+Fetch attach and unsupported options return emulates-specific 501 JSON errors;
 unknown routes return 404. The emulator never starts real containers or executes
 commands. The Node server supports the documented non-TTY attach handshake and
 scripted duplex streams; a Fetch response cannot represent that upgrade.
@@ -348,7 +348,7 @@ return transport-specific 413 or 408 and close the connection without invoking a
 provider operation. Response waits have no artificial execution deadline. Header
 size is limited to 16 KiB, header/request receive time to 30 seconds, idle
 keep-alive to 5 seconds, and simultaneous connections to `maxConnections` (default
-128). These limits are Mockingbird controls, not Docker Engine parity claims.
+128). These limits are emulates controls, not Docker Engine parity claims.
 The existing CLI/shared fleet target still uses the shared TCP adapter; Unix
 sockets and these Docker transport limits currently require `createServer`.
 No peer credentials, procfs provenance, host isolation or real Engine access is
@@ -388,7 +388,7 @@ the separately invoked oracle performs the authorized provider comparison.
 restored container or a new execution after its lifetime ends.
 
 ```ts
-import type { DockerServer } from "@crvouga/mockingbird-service-docker/server"
+import type { DockerServer } from "emulates/docker/server"
 
 // Call after a client attaches to a running container on this server.
 export async function writeAttachedOutput(server: DockerServer) {

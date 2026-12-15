@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { createClock } from "@crvouga/mockingbird-service"
+import { createClock } from "@crvouga/emulates-service"
 import { createRuntime, DEFAULT_DATABASES, type OAuthCode } from "./src/index.js"
 import { createServer } from "./src/server.js"
 import { client, pageMarkdown } from "./test/consumer.js"

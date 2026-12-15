@@ -777,19 +777,19 @@ describe("15. namespaces", () => {
       (name: string): Fetcher =>
       (request) => {
         const headers = new Headers(request.headers)
-        headers.set("x-mockingbird-namespace", name)
+        headers.set("x-emulates-namespace", name)
         return runtime.fetch(new Request(request, { headers }))
       }
     const a = inNamespace("a"),
       b = inNamespace("b")
     const logs = [{ logId: 1, startTime: "2026-09-02T06:00:00.000-07:00" }]
-    await admin("/activity-logs", { logs }, { "x-mockingbird-namespace": "a" })
+    await admin("/activity-logs", { logs }, { "x-emulates-namespace": "a" })
     await admin(
       "/activity-logs",
       { logs: [{ logId: 2, startTime: "2026-09-03T06:00:00.000-07:00" }] },
-      { "x-mockingbird-namespace": "b" },
+      { "x-emulates-namespace": "b" },
     )
-    await admin("/sleep-logs", { logs: [crossing.log] }, { "x-mockingbird-namespace": "a" })
+    await admin("/sleep-logs", { logs: [crossing.log] }, { "x-emulates-namespace": "a" })
     const ta = await login(a),
       tb = await login(b)
     expect(
@@ -798,7 +798,7 @@ describe("15. namespaces", () => {
     expect(
       (await syncActivities(b, config, tb.access, "2026-09-01")).logs.map((l) => l.logId),
     ).toEqual([2])
-    await admin("/reset", {}, { "x-mockingbird-namespace": "a" })
+    await admin("/reset", {}, { "x-emulates-namespace": "a" })
     expect((await syncActivities(a, config, ta.access, "2026-09-01")).status).toBe(401)
     const ta2 = await login(a)
     expect((await syncActivities(a, config, ta2.access, "2026-09-01")).logs).toEqual([])

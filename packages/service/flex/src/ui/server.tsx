@@ -6,19 +6,19 @@
  * `src/hosted.ts` imports lazily through `#ui/server`, so React never loads on the payments API's
  * path.
  */
-import { CenteredCard } from "@crvouga/mockingbird-ui/react"
-import { renderPage } from "@crvouga/mockingbird-ui/react/server"
-import { MOCKINGBIRD_CSS } from "@crvouga/mockingbird-ui/styles"
+import { CenteredCard } from "@crvouga/emulates-ui/react"
+import { renderPage } from "@crvouga/emulates-ui/react/server"
+import { EMULATES_CSS } from "@crvouga/emulates-ui/styles"
 import { Alert, Button, buttonVariants, Input, Label, TextField } from "@heroui/react"
 import type { ReactNode } from "react"
 
 const PRODUCT = "Flex"
-const NOTICE = "A Mockingbird emulator: no real account is used."
+const NOTICE = "A emulates emulator: no real account is used."
 
 const document = (title: string, element: ReactNode): string =>
   renderPage(element, {
     title: `${title} · ${PRODUCT}`,
-    css: MOCKINGBIRD_CSS,
+    css: EMULATES_CSS,
     rememberTheme: true,
   })
 

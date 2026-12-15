@@ -4,14 +4,14 @@ import { randomUUID } from "node:crypto"
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type { EndpointManifest } from "@crvouga/mockingbird-service-stripe/fleet"
+import type { EndpointManifest } from "@crvouga/emulates-service-stripe/fleet"
 import { Redis } from "ioredis"
 import { Client } from "pg"
 
 const host = process.argv.includes("--host"),
-  image = process.argv.find((a) => a.startsWith("--image="))?.slice(8) ?? "mockingbird-fleet:smoke"
+  image = process.argv.find((a) => a.startsWith("--image="))?.slice(8) ?? "emulates-fleet:smoke"
 const directory = await mkdtemp(join(tmpdir(), "fleet-container-smoke-")),
-  name = `mockingbird-smoke-${randomUUID()}`,
+  name = `emulates-smoke-${randomUUID()}`,
   volume = `${name}-state`,
   adminKey = "synthetic-reference-admin"
 const command = async (args: string[]) => {
@@ -40,7 +40,7 @@ const start = async () => {
         ...process.env,
         FLEET_STATE_DIR: directory,
         FLEET_CONFIG: config,
-        MOCKINGBIRD_ADMIN_KEY: adminKey,
+        EMULATES_ADMIN_KEY: adminKey,
       },
       stdio: ["ignore", "pipe", "pipe"],
     })
@@ -57,7 +57,7 @@ const start = async () => {
       "--mount",
       `type=volume,source=${volume},target=/state`,
       "--env",
-      `MOCKINGBIRD_ADMIN_KEY=${adminKey}`,
+      `EMULATES_ADMIN_KEY=${adminKey}`,
       "-p",
       "127.0.0.1::9000",
       "-p",
@@ -141,7 +141,7 @@ const exercise = async (manifest: EndpointManifest, seed: boolean) => {
           await fetch(`${manifest.services.stripe?.url}/v1/customers`, {
             method: "POST",
             headers: {
-              authorization: "Bearer sk_test_mockingbird",
+              authorization: "Bearer sk_test_emulates",
               "content-type": "application/x-www-form-urlencoded",
             },
             body: "email=synthetic%40example.test",
@@ -157,7 +157,7 @@ const exercise = async (manifest: EndpointManifest, seed: boolean) => {
     assert.equal(await redis.get("synthetic-reference"), "persistent")
     const customers = (await (
       await fetch(`${manifest.services.stripe?.url}/v1/customers`, {
-        headers: { authorization: "Bearer sk_test_mockingbird" },
+        headers: { authorization: "Bearer sk_test_emulates" },
       })
     ).json()) as { data: { email: string }[] }
     assert.equal(customers.data[0]?.email, "synthetic@example.test")

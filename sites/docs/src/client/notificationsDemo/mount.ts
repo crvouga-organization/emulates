@@ -4,9 +4,9 @@
  * points the notifications harness at them, and mounts the harness's own UI. The buttons call the
  * emulators' vendor APIs; the devices show what the harness read back.
  */
-import { loaders } from "virtual:mockingbird/runtimes"
-import { createNotificationHarness, type Notification } from "@crvouga/mockingbird-notifications"
-import { type AppHandle, mountNotifications, STYLES } from "@crvouga/mockingbird-notifications/ui"
+import { loaders } from "virtual:emulates/runtimes"
+import { createNotificationHarness, type Notification } from "@crvouga/emulates-notifications"
+import { type AppHandle, mountNotifications, STYLES } from "@crvouga/emulates-notifications/ui"
 import { chipClass, methodChipClass } from "../../ui/landing/chips.ts"
 import {
   CHECKOUT_STEPS,
@@ -53,7 +53,7 @@ const createRuntimes = async (): Promise<DemoRuntimes> => {
  * above the demo when it loads.
  */
 const installSkins = () => {
-  const id = "mockingbird-notifications-styles"
+  const id = "emulates-notifications-styles"
   if (document.getElementById(id)) return
   const style = document.createElement("style")
   style.id = id

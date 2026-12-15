@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-lifefile
+# emulates/lifefile
 
-> **LifeFile emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/lifefile).
+> **LifeFile emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/lifefile).
 
 Work-in-progress LifeFile pharmacy order gateway for synthetic integration tests. This is a
 **best guess, not oracle-verified**. It models order submission, idempotency, configurable shipping
@@ -9,7 +9,7 @@ refusals, cancellation and Basic-auth Data Push without contacting a pharmacy.
 ## Install
 
 ```sh
-bun add -d @crvouga/mockingbird-service-lifefile
+bun add -d emulates
 ```
 
 ## Usage
@@ -18,7 +18,7 @@ Point your application's LifeFile base URL at the local server. Keep real pharma
 and patient data out of tests.
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-lifefile/server"
+import { createServer } from "emulates/lifefile/server"
 
 const server = await createServer()
 try {
@@ -115,7 +115,7 @@ one through `POST /__admin/faults` with `{"preset":"reject"}`. For a particular 
 The same matcher scopes 500/malformed/timeout rules. Faults that refuse creation leave no order
 or push behind. Duplicate and invalid-auth push controls deliberately exercise receiver handling.
 
-Namespaces select isolated fixtures/state by `x-mockingbird-namespace`, by the standard
+Namespaces select isolated fixtures/state by `x-emulates-namespace`, by the standard
 `/__admin/ns/<name>/` prefix, or by Basic username after mapping it through
 `PUT /__admin/credentials`. Snapshots, reset and Timeline history use the shared runtime.
 
@@ -131,7 +131,7 @@ Public types are `LifeFileAPIOptions`, `PushOptions`, `OrderRecord`, `Settings`,
 
 The `./server` entry exports `createServer`, `serveTarget` and `DEFAULT_PORT` (8819), plus types
 `LifeFileServer` and `LifeFileServerOptions`. `createServer` listens on an ephemeral local port by
-default and returns `{url, close, runtime, ...}`. The `mockingbird-lifefile serve` CLI uses the
+default and returns `{url, close, runtime, ...}`. The `emulates-lifefile serve` CLI uses the
 fixed default port. `serveTarget` supports fleet hosting and the shared admin controls.
 
 ## Live parity

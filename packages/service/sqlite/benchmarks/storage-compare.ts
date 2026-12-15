@@ -9,7 +9,7 @@ const root = await realpath(join(import.meta.dir, "../../../.."));
 const refIndex = process.argv.indexOf("--baseline");
 const baseline = refIndex >= 0 ? process.argv[refIndex + 1] : "HEAD";
 if (!baseline || baseline.startsWith("-")) throw new Error("Expected --baseline <git revision>");
-const directory = await mkdtemp(join(tmpdir(), "mockingbird-storage-benchmark-"));
+const directory = await mkdtemp(join(tmpdir(), "emulates-storage-benchmark-"));
 const changed = new Set([
   "packages/service/core/src/collection.ts",
   "packages/service/sqlite/src/storage/table.ts",

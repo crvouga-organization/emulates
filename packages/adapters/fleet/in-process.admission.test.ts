@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { Collection, createRuntime, createWebhookHub, signers } from "@crvouga/mockingbird-service"
+import { Collection, createRuntime, createWebhookHub, signers } from "@crvouga/emulates-service"
 import { createFleet } from "./src/in-process.js"
 
 const deferred = () => {
@@ -190,6 +190,6 @@ test("writer starvation times out explicitly without poisoning later controls", 
     ).status,
   ).toBe(409)
   await response.body?.cancel()
-  expect((await fleet.export()).format).toBe("mockingbird.in-process/v1")
+  expect((await fleet.export()).format).toBe("emulates.in-process/v1")
   await fleet.dispose()
 })

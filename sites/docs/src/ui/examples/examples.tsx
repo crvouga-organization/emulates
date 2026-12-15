@@ -1,4 +1,4 @@
-import { PageHeader } from "@crvouga/mockingbird-ui/react"
+import { PageHeader } from "@crvouga/emulates-ui/react"
 import { Card, Chip, Link } from "@heroui/react"
 import type { AppExample } from "../../lib/appExamples.ts"
 import { CodeFrame } from "../code.tsx"
@@ -46,7 +46,7 @@ export function ExamplesIndex({
     <>
       <PageHeader
         title="Examples"
-        description="Small, real full-stack apps that compose Mockingbird's emulators the way you would in production — client, server, database, and every “vendor” call in one process, with no real network. Each one is a working app you can run locally, not a snippet."
+        description="Small, real full-stack apps that compose emulates’ emulators the way you would in production — client, server, database, and every “vendor” call in one process, with no real network. Each one is a working app you can run locally, not a snippet."
       />
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,21rem),1fr))] gap-4">
         {examples.map((example) => (

@@ -2,13 +2,13 @@ import { readFile, writeFile } from "node:fs/promises"
 import { createRequire } from "node:module"
 import { dirname, join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
-import type { MockingbirdConfig } from "@crvouga/mockingbird-adapter-node"
-import type { InstalledParity, ParityDivergence } from "@crvouga/mockingbird-parity"
+import type { EmulatesConfig } from "@crvouga/emulates-adapter-node"
+import type { InstalledParity, ParityDivergence } from "@crvouga/emulates-parity"
 
 type InstalledManifest = {
   name?: string
   version?: string
-  mockingbird?: { parityTier?: string }
+  emulates?: { parityTier?: string }
 }
 
 async function serviceManifest(location: string, name: string): Promise<InstalledManifest> {
@@ -57,7 +57,7 @@ function parityIssue(
 
 export async function runFleetParity(
   values: Record<string, unknown>,
-  config: MockingbirdConfig,
+  config: EmulatesConfig,
   projectRoot: string,
 ): Promise<number> {
   const selected = values.service
@@ -79,7 +79,7 @@ export async function runFleetParity(
     (typeof rawSeed !== "string" || !/^-?\d+$/.test(rawSeed) || (seed | 0) !== seed)
   )
     throw new Error("--seed must be a signed 32-bit integer")
-  const packageName = `@crvouga/mockingbird-service-${service}`
+  const packageName = `@crvouga/emulates-service-${service}`
   const require = createRequire(resolve(projectRoot, "package.json"))
   let entry: string
   try {
@@ -88,7 +88,7 @@ export async function runFleetParity(
     throw new Error(`install ${packageName} in the consumer project`)
   }
   const manifest = await serviceManifest(entry, packageName)
-  const tier = manifest.mockingbird?.parityTier
+  const tier = manifest.emulates?.parityTier
   let parityEntry: string | undefined
   if (tier === "hot" || tier === "warm") {
     try {

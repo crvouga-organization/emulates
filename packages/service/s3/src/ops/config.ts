@@ -170,7 +170,7 @@ export const configHandlers: Handlers = {
         "content-type": "text/event-stream",
         "cache-control": "no-cache",
         "x-accel-buffering": "no",
-        "x-mockingbird-s3-unrouted": "streamed",
+        "x-emulates-s3-unrouted": "streamed",
       },
     })
   },

@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: Polar AccessLink API v3 (Mockingbird subset)
+  title: Polar AccessLink API v3 (emulates subset)
   description: 'Stateful emulator subset of the Polar AccessLink v3 API: OAuth 2.0 authorization code (consent
     redirect and token exchange), user registration and the non-transactional exercise endpoints.
     Hand-authored from the AccessLink reference (https://www.polar.com/accesslink-api/) and the
@@ -10,7 +10,7 @@ info:
 
     '
   version: '3'
-  x-mockingbird-upstream:
+  x-emulates-upstream:
     note: Wire shapes from the AccessLink v3 reference; fields the reference does not pin down
       (error bodies, the unregistered-user status, the refresh_token grant error) are documented
       best guesses in the README, not oracle-verified.
@@ -25,7 +25,7 @@ paths:
       description: 'The consent page (flow.polar.com/oauth2/authorization). Redirects to redirect_uri with a one-time
         code and the state, or with error=access_denied when consent is denied.'
       security: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -80,7 +80,7 @@ paths:
         there is no refresh grant.'
       security:
       - basicAuth: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -109,7 +109,7 @@ paths:
       operationId: RegisterUser
       description: Register the token's user with the client. 200 with the user profile, 409 when the user (or the
         member-id) is already registered.
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -168,7 +168,7 @@ paths:
       operationId: ListExercises
       description: 'Exercises the registered user uploaded after registration and within the last 30 days,
         as a JSON array (empty when there are none).'
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -221,7 +221,7 @@ paths:
       operationId: GetExercise
       description: One exercise by its hashed id; 404 when unknown, not the token user's, or outside the visible
         window.
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -337,7 +337,7 @@ components:
       properties:
         access_token:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: token
         token_type:
           type: string
@@ -370,7 +370,7 @@ components:
           properties:
             timestamp:
               type: string
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: timestamp
             status:
               type: integer
@@ -401,7 +401,7 @@ components:
           type: string
         registration-date:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         first-name:
           type: string
@@ -434,7 +434,7 @@ components:
       properties:
         id:
           type: string
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: exercise
             identity: true
         upload_time:

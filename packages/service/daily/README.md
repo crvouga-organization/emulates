@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-daily
+# emulates/daily
 
-> **Daily emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/daily).
+> **Daily emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/daily).
 
 Stateful emulator of the **Daily.co** REST API for test suites: rooms (create, get, update,
 delete, presence, eject), meeting tokens (mint and validate), meetings (list and get),
@@ -11,18 +11,18 @@ transcript written to the stack's S3. Every EMR
 booking creates a room and a token; today a broken Daily integration is silent because booking
 swallows the error. Against the emulator it is observable and assertable.
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/daily/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/daily/SUPPORT.md)
 - The contract (`openapi.yaml`) is trimmed from Daily's documented REST API to the calls our
   backend and EMR make, with the fields they send.
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-daily
+npm install -D emulates
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-daily serve`, `createServer` from `./server` (Node), or `createRuntime` with
+`npx emulates-daily serve`, `createServer` from `./server` (Node), or `createRuntime` with
 any Fetch server.
 
 ## Usage
@@ -39,7 +39,7 @@ Point the apps at the emulator (the G-D1 seams):
 | member-app | `EXPO_PUBLIC_DAILY_BASE_URL` | the same value as `--room-url-base` |
 
 ```bash
-npx mockingbird-daily serve --port 8800 \
+npx emulates-daily serve --port 8800 \
   --room-url-base https://acme-mock.daily.test/ \
   --domain-id "$DAILY_API_DOMAIN_ID" \
   --webhook-url http://127.0.0.1:4000/v1/webhooks/daily \
@@ -48,7 +48,7 @@ npx mockingbird-daily serve --port 8800 \
 ```
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-daily/server"
+import { createServer } from "emulates/daily/server"
 
 // Test setup: the emulator, its webhook receiver and the S3 bucket transcripts land in.
 const server = await createServer({
@@ -88,11 +88,11 @@ await server.close()
 
 ### Browser call-object stand-in
 
-Import `createCallObject` from `@crvouga/mockingbird-service-daily/browser` and
+Import `createCallObject` from `emulates/daily/browser` and
 inject it as the application's Daily factory:
 
 ```ts
-import { createCallObject } from "@crvouga/mockingbird-service-daily/browser"
+import { createCallObject } from "emulates/daily/browser"
 
 // Supply a room URL and meeting token created by the emulator REST API.
 async function previewCall(roomUrl: string, token: string) {
@@ -239,7 +239,7 @@ Fault presets (`POST /__admin/faults {"preset": "<name>", "count"?: n}`): `room_
 
 ### Namespaces
 
-`x-mockingbird-namespace`, a `/__admin/ns/<name>` prefix on the base URL, or by API key:
+`x-emulates-namespace`, a `/__admin/ns/<name>` prefix on the base URL, or by API key:
 `PUT /__admin/credentials {"credentials": {"<DAILY_API_KEY>": "<namespace>"}}`.
 
 ### Deliberately not modelled
@@ -271,7 +271,7 @@ Fault presets (`POST /__admin/faults {"preset": "<name>", "count"?: n}`): `room_
 | `document`, `operationIds`, `supportedOperationIds` | values | The vendored OpenAPI contract and its operation ids. |
 | `createServer`, `serveTarget`, `DEFAULT_PORT` (`./server`) | Node | Serve over `node:http`; the `serve` CLI target; port 8800. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).
 
 For a one-shot join failure, `POST /__admin/call-fault {type}` accepts `ejected`,
 `exp-token`, `no-room`, `exp-room`, `nbf-room`, or `room-full`. The next browser join

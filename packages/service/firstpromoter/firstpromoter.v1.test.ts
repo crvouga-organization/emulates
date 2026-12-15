@@ -213,8 +213,8 @@ describe("v1 promoters (best guess, not oracle-verified)", () => {
     const created = await create("email=ada@example.test")
     const before = await state()
     const unsupported = {
-      message: "Mockingbird: v1 promoter option paypal_email is not modelled",
-      code: "mockingbird_unsupported",
+      message: "emulates: v1 promoter option paypal_email is not modelled",
+      code: "emulates_unsupported",
     }
     expect(
       await json("/v1/promoters/create?email=b@example.test&paypal_email=x@y.z", "POST", 501),
@@ -285,14 +285,14 @@ describe("POST /v1/track/signup (best guess, not oracle-verified)", () => {
     await create("email=ada@example.test&ref_id=ada7")
     const before = await state()
     expect(await json("/v1/track/signup?uid=u1&ref_id=ada7", "POST", 501)).toEqual({
-      message: "Mockingbird: v1 signup tracking without email is not modelled",
-      code: "mockingbird_unsupported",
+      message: "emulates: v1 signup tracking without email is not modelled",
+      code: "emulates_unsupported",
     })
     expect(
       await json("/v1/track/signup?email=x@example.test&ref_id=ada7&sub_id=s", "POST", 501),
     ).toEqual({
-      message: "Mockingbird: v1 signup option sub_id is not modelled",
-      code: "mockingbird_unsupported",
+      message: "emulates: v1 signup option sub_id is not modelled",
+      code: "emulates_unsupported",
     })
     expect(await state()).toBe(before)
   })
@@ -398,8 +398,8 @@ describe("GET /v1/reports/campaigns (best guess, not oracle-verified)", () => {
     ).toEqual({ message: "Day grouping is limited to 90 days", code: "invalid_params" })
     expect(await json("/v1/reports/campaigns?selected_fields[]=monthly_churn", "GET", 501)).toEqual(
       {
-        message: "Mockingbird: v1 report field monthly_churn is not modelled",
-        code: "mockingbird_unsupported",
+        message: "emulates: v1 report field monthly_churn is not modelled",
+        code: "emulates_unsupported",
       },
     )
   })
@@ -413,8 +413,8 @@ describe("POST /v1/promoters/iframe_login (emulator limitation)", () => {
     const response = await send(`/v1/promoters/iframe_login?id=${created.id}`, "POST")
     expect(response.status).toBe(501)
     expect(await response.json()).toEqual({
-      message: "Mockingbird: V1IframeLogin is not implemented",
-      code: "mockingbird_unsupported",
+      message: "emulates: V1IframeLogin is not implemented",
+      code: "emulates_unsupported",
     })
     expect(await state()).toBe(before)
   })

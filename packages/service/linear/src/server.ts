@@ -5,7 +5,7 @@ import {
   providerServeOptions,
   providerServeValues,
   type ServeTarget,
-} from "@crvouga/mockingbird-adapter-node"
+} from "@crvouga/emulates-adapter-node"
 import { createRuntime, type LinearRuntime, type LinearRuntimeOptions } from "./runtime.js"
 export const DEFAULT_PORT = 8907
 export type LinearServerOptions = LinearRuntimeOptions & { port?: number; host?: string }
@@ -29,5 +29,5 @@ export const serveTarget: ServeTarget = {
       ...(common.adminControls !== undefined ? { adminControls: common.adminControls } : {}),
       ...(common.onLog ? { onLog: common.onLog } : {}),
     }),
-  banner: () => ["Native Mockingbird namespaces and /__admin controls"],
+  banner: () => ["Native emulates namespaces and /__admin controls"],
 }

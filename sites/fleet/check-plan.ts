@@ -7,9 +7,16 @@ if (!token || !account) throw new Error("Require CLOUDFLARE_API_TOKEN and CLOUDF
 const { IDENTITY_PUBLIC_KEY } = process.env
 let limits: Limits | undefined
 try {
-  await preflight(token, account, fetch, console.log, (values) => {
-    limits = values
-  })
+  await preflight(
+    token,
+    account,
+    fetch,
+    console.log,
+    (values) => {
+      limits = values
+    },
+    process.env.ALLOW_FIRST_DEPLOY === "1",
+  )
   console.log("CLOUDFLARE_CHECK=passed")
 } catch (error) {
   console.error(`CLOUDFLARE_CHECK=${error instanceof SetupError ? error.step : "unknown"}`)

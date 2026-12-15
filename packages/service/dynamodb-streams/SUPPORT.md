@@ -1,4 +1,4 @@
-# Amazon DynamoDB Streams (Mockingbird subset) — operation support
+# Amazon DynamoDB Streams (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

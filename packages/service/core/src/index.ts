@@ -1,5 +1,5 @@
-export type { MountedAPI } from "@crvouga/mockingbird-core"
-export { requestBaseUrl } from "@crvouga/mockingbird-core"
+export type { MountedAPI } from "@crvouga/emulates-core"
+export { requestBaseUrl } from "@crvouga/emulates-core"
 export type { AdminBrand, AdminBrandSource } from "./admin-ui.js"
 export { awsMd5 } from "./aws-md5.js"
 export type { AwsInput, AwsOperation, AwsProtocolOptions } from "./aws-protocol.js"
@@ -154,11 +154,11 @@ export {
   createRuntime,
   DEFAULT_NAMESPACE,
   DroppedConnectionError,
+  EMULATES_HEADER,
   FAULT_HEADER,
   faultEffect,
   faultEffects,
   forwardRequestContext,
-  MOCKINGBIRD_HEADER,
   markMutationAccepted,
   SNAPSHOT_HEADER,
 } from "./runtime.js"

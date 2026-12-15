@@ -1,29 +1,29 @@
-# @crvouga/mockingbird-runtime
+# emulates/runtime
 
-> Local emulators. Real API contracts. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on, written in isomorphic TypeScript.
+> Local emulators. Real API contracts. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on, written in isomorphic TypeScript.
 
-The runtime every Mockingbird emulator service is built on: the router, the `/__admin` API and
+The runtime every emulates emulator service is built on: the router, the `/__admin` API and
 page, snapshots, faults, the clock, and the HTTP and OpenAPI helpers. Each
-`@crvouga/mockingbird-service-*` package depends on it at the same version, so an application
+`emulates/*` package depends on it at the same version, so an application
 that installs or bundles several emulators carries one copy of it, not one per service. The
 admin page's browser client (`dist/admin-ui.js`) is loaded only on the first `/__admin/ui`
 request.
 
 Emulators install it automatically. Preview applications can also import the supported system
-harness from `@crvouga/mockingbird-runtime/ui`.
+harness from `emulates/runtime/ui`.
 
 ## Install
 
 ```sh
-npm install -D @crvouga/mockingbird-runtime
+npm install -D emulates
 ```
 
-Install the runtime as a regular dependency (`npm install @crvouga/mockingbird-runtime`) in a package that implements an emulator. Applications using emulators only in tests can use dev dependencies.
+Install the runtime as a regular dependency (`npm install emulates`) in a package that implements an emulator. Applications using emulators only in tests can use dev dependencies.
 
 ## Usage
 
 ```ts
-import { createRuntime } from "@crvouga/mockingbird-service-sqs"
+import { createRuntime } from "emulates/sqs"
 
 const sqs = createRuntime()
 const response = await sqs.fetch(new Request("http://sqs.local/__admin/health"))
@@ -31,11 +31,11 @@ const response = await sqs.fetch(new Request("http://sqs.local/__admin/health"))
 
 ## Author a custom HTTP service
 
-Use `@crvouga/mockingbird-runtime/authoring` in an application workspace or an independently
+Use `emulates/runtime/authoring` in an application workspace or an independently
 published package. The example below runs directly against Fetch.
 
 ```ts
-import { defineHttpService } from "@crvouga/mockingbird-runtime/authoring"
+import { defineHttpService } from "emulates/runtime/authoring"
 
 const { createRuntime, serveTarget } = defineHttpService({
   name: "rates",
@@ -56,14 +56,14 @@ console.log(await response.json()) // { cents: 125 }
 Export `createRuntime` from your package entry and `serveTarget` from its `./server` entry.
 Both can be re-exports from the same module. The runtime adds the standard admin API, namespaces,
 clock, faults, request journal, reset and snapshots. The default port is ephemeral. For a stateful
-service, use the [working job queue](https://github.com/crvouga/mockingbird/blob/main/packages/runtime/examples/jobs.ts)
-and the [authoring and fleet guide](https://github.com/crvouga/mockingbird/blob/main/docs/AUTHORING_A_SERVICE.md#custom-http-services-in-your-own-project).
+service, use the [working job queue](https://github.com/crvouga-organization/emulates/blob/main/packages/runtime/examples/jobs.ts)
+and the [authoring and fleet guide](https://github.com/crvouga-organization/emulates/blob/main/docs/AUTHORING_A_SERVICE.md#custom-http-services-in-your-own-project).
 
 ## API
 
 - The supported `/authoring` entry exports `defineHttpService`, `Collection`, `IdSequence`, `bodyIssues`, `defineOperations`, and `jsonResponse`. Its factory and target types can also be used in package declarations.
 - `RUNTIME_SUBPATHS`: the subpaths this package exports (`core`, `service`, `sqlite`, …), each
-  re-exporting the Mockingbird helper of that name.
+  re-exporting the emulates helper of that name.
 
 The `ui` entry is a supported public preview API: `mountSystemHarness`, `SystemHarness`,
 `SystemSurface`, `CSS_RESET` and `scopeReset`. The `preview/*` entries below are also supported. Other helper subpaths are internal to emulator
@@ -76,7 +76,7 @@ To leave the admin page's client out of a single-file application bundle, mark i
 ## Canonical preview package and compatibility
 
 Worker hosting, the MessagePort bridge, artifact loading and the Node HTTP adapter are implemented
-once in [`@crvouga/mockingbird-preview`](../adapters/preview/README.md). The existing runtime
+once in [`emulates/preview`](../adapters/preview/README.md). The existing runtime
 `preview/*` exports remain supported compatibility adapters; they delegate to that package and
 preserve their public signatures, first generation `1`, promise-shaped `ready`, explicit cookie
 headers and error messages. New consumers can use the canonical package directly for URL policies,
@@ -90,7 +90,7 @@ hash as a canonical packed-byte hash; generate a new manifest when migrating.
 ## System harness for application previews
 
 ```ts
-import { mountSystemHarness, type SystemSurface } from "@crvouga/mockingbird-runtime/ui"
+import { mountSystemHarness, type SystemSurface } from "emulates/runtime/ui"
 
 const surfaces: SystemSurface[] = [{
   id: "app",
@@ -131,8 +131,8 @@ These supported subpaths ship in this package; no unpublished adapter is require
 | `/preview/harness` | `startPreviewHarness` | Node-only HTTP endpoint backed by the same bridge Fetch function. |
 
 ```ts
-import { createPreviewHost } from "@crvouga/mockingbird-runtime/preview/host"
-import { createPreviewClient } from "@crvouga/mockingbird-runtime/preview/bridge"
+import { createPreviewHost } from "emulates/runtime/preview/host"
+import { createPreviewClient } from "emulates/runtime/preview/bridge"
 
 const host = createPreviewHost(() => ({
   fetch: request => new Response(new URL(request.url).pathname),

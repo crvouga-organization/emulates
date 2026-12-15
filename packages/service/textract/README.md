@@ -1,13 +1,13 @@
-# @crvouga/mockingbird-service-textract
+# emulates/textract
 
-> **Amazon Textract emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/textract).
+> **Amazon Textract emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/textract).
 
 Stateful Amazon Textract emulator for the official SDK v3 client. It models synchronous and asynchronous document analysis, connected block graphs, stable pagination, idempotency, and completion notifications.
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-textract
+npm install -D emulates
 ```
 
 ESM only. Node 22+ or Bun 1.2+.
@@ -16,7 +16,7 @@ ESM only. Node 22+ or Bun 1.2+.
 
 ```ts
 import { AnalyzeDocumentCommand, TextractClient } from "@aws-sdk/client-textract"
-import { createServer } from "@crvouga/mockingbird-service-textract/server"
+import { createServer } from "emulates/textract/server"
 
 // Test setup: start the emulator with a seeded document and point the SDK's endpoint at it.
 const server = await createServer({
@@ -63,7 +63,7 @@ Terminal jobs with a NotificationChannel publish an SNS-compatible Textract stat
 
 - `TextractAPI`, `TextractAPIOptions`, `TextractNotification`: handler and notification contract.
 - `TextractBlock`, `TextractCorpus`, `TextractJob`, `TextractJobStatus`: fixtures and durable state.
-- `createRuntime`, `TextractRuntime`, `TextractRuntimeOptions`: full Mockingbird runtime and webhook hub.
+- `createRuntime`, `TextractRuntime`, `TextractRuntimeOptions`: full emulates runtime and webhook hub.
 - `TEXTRACT_NAMESPACE`, `TEXTRACT_PRESETS`, `accessKeyCredential`: constants and fault controls.
 - `document`, `operationIds`, `supportedOperationIds`: generated OpenAPI metadata.
 - `createServer`, `TextractServerOptions`, `DEFAULT_PORT`, `serveTarget` from `./server`: Node HTTP adapter and CLI integration.

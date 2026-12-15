@@ -21,7 +21,7 @@ export type Target = { url: string; fetch: Fetcher }
 
 const ACCOUNT = "AC00000000000000000000000000000000"
 const nsHeaders = (namespace: string): Record<string, string> =>
-  namespace === "default" ? {} : { "x-mockingbird-namespace": namespace }
+  namespace === "default" ? {} : { "x-emulates-namespace": namespace }
 
 const ok = async (response: Response | Promise<Response>) => {
   const r = await response

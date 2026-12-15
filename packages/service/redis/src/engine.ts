@@ -674,13 +674,13 @@ export class Redis {
     const point =
       typeof handle === "object" && handle !== null ? this.snapshots.get(handle) : undefined
     if (!point) throw new Error("invalid Redis checkpoint")
-    return { format: "mockingbird.redis/v1", data: encodePortable(point) }
+    return { format: "emulates.redis/v1", data: encodePortable(point) }
   }
   importSnapshot(document: unknown): object {
     if (
       !document ||
       typeof document !== "object" ||
-      (document as { format?: unknown }).format !== "mockingbird.redis/v1"
+      (document as { format?: unknown }).format !== "emulates.redis/v1"
     )
       throw new Error("invalid Redis archive")
     const point = decodePortable((document as { data?: unknown }).data) as NonNullable<
@@ -1686,7 +1686,7 @@ export class Redis {
           "# Server",
           `redis_version:${VERSION}`,
           "redis_mode:standalone",
-          "os:mockingbird",
+          "os:emulates",
           "arch_bits:64",
           `tcp_port:${session.localPort ?? 6379}`,
           `uptime_in_seconds:${uptime}`,
@@ -1719,7 +1719,7 @@ export class Redis {
           `maxmemory_human:${humanBytes(this.maxmemory)}`,
           `maxmemory_policy:${this.policy}`,
           `mem_fragmentation_ratio:${ratio(1)}`,
-          "mem_allocator:mockingbird",
+          "mem_allocator:emulates",
         ],
       ],
       [

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { MockingbirdProvider } from "@crvouga/mockingbird-ui/react"
+import { EmulatesProvider } from "@crvouga/emulates-ui/react"
 import { createElement } from "react"
 import { renderToString } from "react-dom/server.edge"
 import type { Notification } from "./src/index.js"
@@ -44,9 +44,9 @@ const setup = (options: Partial<DashboardOptions> = {}) => {
   for (const id of model.tabs()) model.attach(id, panel())
   const arrive = (count: number) =>
     model.arrive(Array.from({ length: count }, (_, i) => ({ id: `n${i}` }) as Notification))
-  const html = (title = "Mockingbird") =>
+  const html = (title = "emulates") =>
     renderToString(
-      createElement(MockingbirdProvider, null, createElement(Dashboard, { model, title })),
+      createElement(EmulatesProvider, null, createElement(Dashboard, { model, title })),
     )
   return { model, log, arrive, html }
 }

@@ -50,7 +50,7 @@ const ci = await highlightSource(CI_EXAMPLE, "js")
     <Section id="ci" title="Create a fleet in CI" description="This standalone example uses the same Stripe package. It creates a fleet, resets one namespace across every service and deletes the fleet when the test finishes.">
       <p class="mb-4 text-sm leading-relaxed text-muted">
         Share one fleet across parallel tests. Give each worker a distinct
-        <code>x-mockingbird-namespace</code> header on every request, including reset.
+        <code>x-emulates-namespace</code> header on every request, including reset.
         Requests without a namespace use <code>default</code>. Keep URLs and tokens out of logs.
       </p>
       <CodeFrame label="ci.mjs" html={ci} icon="file" ariaLabel="Create, reset and delete a fleet in CI" />

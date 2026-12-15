@@ -16,6 +16,7 @@ export async function preflight(
   request = fetch,
   log = console.log,
   report?: (limits: Limits) => void,
+  allowFirstDeploy = false,
 ) {
   if (!token || /\s/.test(token))
     throw new SetupError("Enter a Cloudflare API token without whitespace.")
@@ -47,22 +48,22 @@ export async function preflight(
 
   const zones = await get<Array<{ name: string; status: string; account?: { id: string } }>>(
     "zone",
-    "/zones?name=mockingbird.codes&status=active",
-    "Zone / Zone / Read for mockingbird.codes",
+    "/zones?name=emulates.dev&status=active",
+    "Zone / Zone / Read for emulates.dev",
   )
   const account =
     zones.length === 1 &&
-    zones[0]?.name === "mockingbird.codes" &&
+    zones[0]?.name === "emulates.dev" &&
     zones[0].status === "active" &&
     zones[0].account?.id
   if (!account || !/^[a-f0-9]{32}$/.test(account))
     throw new SetupError(
-      "Cannot identify one active mockingbird.codes zone. Check Zone Read and account scope.",
+      "Cannot identify one active emulates.dev zone. Check Zone Read and account scope.",
       "zone",
     )
   if (expectedAccount !== undefined && expectedAccount !== account)
     throw new SetupError("CLOUDFLARE_ACCOUNT_ID does not match the active zone.", "account")
-  log("[PASS] Active mockingbird.codes zone and account identified.")
+  log("[PASS] Active emulates.dev zone and account identified.")
   const base = `/accounts/${account}`
   const policies = await get<unknown>(
     "billing",
@@ -81,24 +82,24 @@ export async function preflight(
   type Domain = { hostname: string; service: string; enabled?: boolean }
   const domains = await get<Domain[]>(
     "worker",
-    `${base}/workers/domains?zone_name=mockingbird.codes`,
+    `${base}/workers/domains?zone_name=emulates.dev`,
     "Account / Workers Scripts / Edit",
   )
-  for (const host of ["mockingbird.codes", "www.mockingbird.codes", "fleet.mockingbird.codes"]) {
+  for (const host of ["emulates.dev", "www.emulates.dev", "fleet.emulates.dev"]) {
     const domain = domains.find((d) => d.hostname === host)
-    if (domain && domain.service !== "mockingbird")
+    if (domain && domain.service !== "emulates")
       throw new SetupError(
         `${host} belongs to another Worker. Resolve the conflict before deploying.`,
         "worker",
       )
-    if (host === "mockingbird.codes" && (!domain || domain.enabled === false))
+    if (!allowFirstDeploy && host === "emulates.dev" && (!domain || domain.enabled === false))
       throw new SetupError(
-        "Expected the existing mockingbird Worker on mockingbird.codes. Check account and Worker access.",
+        "Expected the existing emulates Worker on emulates.dev. Check account and Worker access.",
         "worker",
       )
     log(
       domain && domain.enabled !== false
-        ? `[PASS] ${host} uses mockingbird.`
+        ? `[PASS] ${host} uses emulates.`
         : `[PENDING] ${host} needs the shared Worker deployment.`,
     )
   }

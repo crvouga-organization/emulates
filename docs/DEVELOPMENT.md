@@ -1,6 +1,6 @@
-# Developing Mockingbird: setup, packages and checks
+# Developing emulates: setup, packages and checks
 
-This guide covers working on the Mockingbird repository: requirements, how the packages are layered, and the quality gates every change passes.
+This guide covers working on the emulates repository: requirements, how the packages are layered, and the quality gates every change passes.
 
 ## Requirements
 
@@ -8,7 +8,7 @@ This guide covers working on the Mockingbird repository: requirements, how the p
 - npm is required for the package-integrity gates (`bunx publint`, `bunx attw`); Bun runs the rest.
 
 ```bash
-git clone https://github.com/crvouga/mockingbird.git && cd mockingbird
+git clone https://github.com/crvouga-organization/emulates.git && cd emulates
 bun run setup   # install, build every package, create .env.local from .env.example
 bun test
 ```
@@ -17,16 +17,16 @@ That is the whole onboarding: no secrets, no accounts, nothing self-hosted. `bun
 
 ## Packages
 
-**Naming (hard rule):** every package is `@crvouga/mockingbird-<kebab-case>`; the short names below drop that prefix. `bun run check:boundaries` fails CI on any other name.
+**Naming (hard rule):** every package is `@crvouga/emulates-<kebab-case>`; the short names below drop that prefix. `bun run check:boundaries` fails CI on any other name.
 
-**Publishing (hard rule):** only emulator services (`service-<name>`), the shared `runtime` they depend on, and the [fleet](FLEETS.md) and [notifications](NOTIFICATIONS.md) tools are published. Every other package is `"private": true`. [`packages/runtime`](../packages/runtime/README.md) bundles the runtime helpers once (`core`, `service`, `sqlite`, `openapi`, `http-codec`, the admin page, …) and re-exports each as `@crvouga/mockingbird-runtime/<helper>`. A service builds with [`scripts/bundle-service.ts`](../scripts/bundle-service.ts) and lists `@crvouga/mockingbird-runtime` in `dependencies`: its imports of those helpers become imports of the runtime ([`scripts/bundle-service-runtime.ts`](../scripts/bundle-service-runtime.ts)), so emulators installed or bundled together share one runtime, and the build fails if it inlines a copy anyway. Anything else it uses is inlined (JavaScript and `.d.ts`), so the tarball needs nothing unpublished. `bun run check:boundaries` fails CI on any other public package and on a bundled service without the runtime dependency.
+**Distribution.** All workspace packages are private. Components with `emulatesEntry: true` ship together as subpaths of `emulates`. The shared runtime holds common helpers once.
 
-| Layer | Packages | Published |
+| Layer | Packages | Included in emulates |
 | --- | --- | --- |
-| Services | `service-stripe`, `service-junction`, `service-genebygene`, `service-medplum`, `service-postgres`, `service-sqlite`, and every vendor emulator in the [catalog](https://mockingbird.codes/services) | yes |
+| Services | `service-stripe`, `service-junction`, `service-genebygene`, `service-medplum`, `service-postgres`, `service-sqlite`, and every vendor emulator in the [catalog](https://emulates.dev/services) | yes |
 | Runtime | `runtime`: the helpers below marked "runtime", built once and shared by every service | yes |
 | Core | `core` (`FetchAPI`), `service` (Hono dispatch keyed by `operationId`) | runtime |
-| Storage | `sqlite` (`SqliteClient` port, migrate runner, default `@crvouga/mockingbird-service-sqlite`) | runtime |
+| Storage | `sqlite` (`SqliteClient` port, migrate runner, default `@crvouga/emulates-service-sqlite`) | runtime |
 | Contract | `openapi`, `openapi-metadata` (runtime); `openapi-arbitrary`, `openapi-codegen` | runtime / build tool |
 | Parity | `commands`, `model`, `canonicalize`, `parity` (runner) | bundled / tests |
 | Adapters | `adapter-node` (runtime, for `./server` entries), `adapter-bun` | runtime / tests only |
@@ -49,7 +49,7 @@ bun run check:storybook                      # every UI source file is in some s
 
 A new page, screen or state gets a story in the same change; `bun run check:storybook` (part of
 `bun run check`) fails on a UI file no story catalogues. The catalog is published with the docs
-site at [`/storybook/`](https://mockingbird.codes/storybook/).
+site at [`/storybook/`](https://emulates.dev/storybook/).
 
 To see a change in the whole running system instead of one story, run the lab's preview:
 
@@ -79,8 +79,8 @@ bun run health -- --no-interactive               # disable browser approval in a
 
 | Check | What it verifies |
 | --- | --- |
-| `npm` | Every public service exists on npm; `latest` resolves, metadata and tarball integrity exist, current services are not deprecated, exact internal dependency pins exist, stable release tags agree with npm, current tags have GitHub Releases, and retired packages are absent or deprecated |
-| `trusted-publisher` | Each public package trusts `crvouga/mockingbird`, `ci.yml`, an empty environment, and direct `npm publish`; missing packages and unreadable settings are distinct |
+| `npm` | The emulates package exists on npm; `latest` resolves, metadata and tarball integrity exist, current services are not deprecated, exact internal dependency pins exist, stable release tags agree with npm, current tags have GitHub Releases, and retired packages are absent or deprecated |
+| `trusted-publisher` | The emulates package trusts `crvouga-organization/emulates`, `ci.yml`, an empty environment, and direct `npm publish`; missing packages and unreadable settings are distinct |
 | `github` | Repository and Actions are enabled, main is protected, workflow files are registered and active, latest main runs succeed, schedules are not overdue, and the Actions cache stays below its 10 GiB budget |
 | `secrets` | Required workflow secrets, effective repository/organization secret names, parity workflow env mappings, scheduled parity readiness, and optional local/on-demand credentials; values are never printed or fetched from GitHub |
 | `docs` | Fresh shared hosting contract and authoritative fleet inventory, HTTPS pages and machine-readable routes, all service catalog entries, deployed `llms.txt` versus main, webhook runtime and read protection, and immutable deployed revision evidence |
@@ -107,7 +107,7 @@ active. Approve it, preferably with its temporary two-factor skip, to inspect al
 JSON, CI, and `--no-interactive` runs never prompt; publisher health stays **unknown** if npm
 requires approval. Other checks continue independently. Use `--interactive` to explicitly
 enable approval outside a terminal. To repair publisher settings after inspecting the report,
-use `bun run release:seed -- --trust-only`.
+see [Publishing identity](RELEASING.md#publishing-identity).
 
 The docs build freezes a deterministic source fingerprint into `/health.json`, independent
 of runtime files, secrets, and `.git`. Health compares it with GitHub's current main source
@@ -130,7 +130,7 @@ secrets checks and accepts the same reporting flags.
 
 Every check is a single command you can run locally. `bun run check` runs the whole turbo graph; `bun run check:full` replicates CI end-to-end (install + commitlint + check).
 
-A pull request requires **Commitlint**, **Check** (Biome format and lint), and **SQL verification**. The SQL job checks transaction histories on every PR, runs PostgreSQL multi-session differential tests when its package or shared inputs change, and runs a fixed SQLite sqllogictest sample for SQLite changes. A nightly run expands both database budgets and runs the full pinned SQLite corpus. The remaining checks are **release checks**: it runs on `main` after the merge, in the Release workflow ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)), and holds the publish rather than the merge. A failing release check, or a failing publish job, upserts a GitHub issue labelled `ci-failure` and `agent-reported`: one per check, and one per failing turbo task for Static and the shards (`@crvouga/mockingbird-ui#test`), with the command that reproduces it. Later failures comment on it, a check that breaks again reopens its issue, and it closes itself when the check passes on `main`. Those issues head the [`/resolve-issues`](#agent-commands) queue, so a red `main` is queued work, fixed forward from its issue.
+A pull request requires **Commitlint**, **Check** (Biome format and lint), and **SQL verification**. The SQL job checks transaction histories on every PR, runs PostgreSQL multi-session differential tests when its package or shared inputs change, and runs a fixed SQLite sqllogictest sample for SQLite changes. A nightly run expands both database budgets and runs the full pinned SQLite corpus. The remaining checks are **release checks**: it runs on `main` after the merge, in the Release workflow ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)), and holds the publish rather than the merge. A failing release check, or a failing publish job, upserts a GitHub issue labelled `ci-failure` and `agent-reported`: one per check, and one per failing turbo task for Static and the shards (`@crvouga/emulates-ui#test`), with the command that reproduces it. Later failures comment on it, a check that breaks again reopens its issue, and it closes itself when the check passes on `main`. Those issues head the [`/resolve-issues`](#agent-commands) queue, so a red `main` is queued work, fixed forward from its issue.
 
 The release checks run the same turbo graph as `bun run check`, spread over parallel runners ([`scripts/ci-plan.ts`](../scripts/ci-plan.ts) splits it and fails if the split drifts from the `check` script): a **Static** job (format, lint, boundaries, generated-file drift) and four **Shard** jobs, each running build, typecheck, test, pack and portability for a quarter of the packages. **Consumer smoke**, **npm names** and the **Fleet container** build run beside them. Every package is in scope on each run; turbo's content hashes replay whatever did not change. The **Release checks** job passes when all of them passed, and the publish needs it.
 
@@ -148,7 +148,7 @@ bun run check:full     # mirrors the pull-request gate and the release checks
 | --- | --- | --- |
 | Format | `bun run check:format` | [Biome](https://biomejs.dev) formatting |
 | Lint | `bun run lint` | Biome lint (types, style, complexity) |
-| Typecheck | `bun run typecheck` | `tsc` for every package. `@crvouga/mockingbird-service-conformance` proves each HTTP emulator's `createRuntime` accepts `{ sqlite?, clock?, seed?, adminKey? }` and returns the shared `MockSurface` |
+| Typecheck | `bun run typecheck` | `tsc` for every package. `@crvouga/emulates-service-conformance` proves each HTTP emulator's `createRuntime` accepts `{ sqlite?, clock?, seed?, adminKey? }` and returns the shared `MockSurface` |
 | Bundle size | `bun scripts/check-bundle-size.ts` (also in each emulator's `pack:check`) | Emulators must fit small hosts such as a Durable Object isolate. The gzipped size of the code an entry loads eagerly (its static import graph in `dist`) stays under the ceiling in [`scripts/bundle-size-budgets.json`](../scripts/bundle-size-budgets.json), and the admin page's browser client is never loaded statically. Big, rarely used assets (the admin client, server-rendered UI, large vendor logos, the FHIR definitions) sit behind a dynamic `import()` so they cost nothing until first use; `--report` lists every entry |
 | Boundaries | `bun run check:boundaries` | Intra-workspace dep graph plus the state architecture: internal deps resolve, no cycles or self-deps, imports are declared, published dependency rules hold, and providers cannot bypass or reimplement the shared Timeline history coordinator |
 | Package integrity | `bun run pack:check` | `dist` + `exports` + `files`, tarball contents, [publint](https://publint.dev), [arethetypeswrong](https://arethetypeswrong.github.io) (ESM-only consumer resolution) |
@@ -156,13 +156,13 @@ bun run check:full     # mirrors the pull-request gate and the release checks
 | Generate & OpenAPI | `bun run generate` / `bun run openapi:check` | Regenerate and verify provider contracts |
 | Test | `bun run test` | Contract, integration, unit, fuzz, and property suites (`FC_NUM_RUNS=40` in CI) |
 | Consumer docs | `bun run pack:check` | Every public package ships a README that opens with the shared epigraph from `sites/docs/src/lib/content.ts`, then `## Install`, `## Usage` (a TypeScript example) and `## API` listing every runtime export |
-| Consumer smoke | `bun run release:smoke` | Packs every public package like the release, `npm install`s the tarballs into a clean project, imports every entry point under Node, and typechecks them plus every README TypeScript example |
+| Consumer smoke | `bun run release:smoke` | Packs the emulates distribution, `npm install`s the tarballs into a clean project, imports every entry point under Node, and typechecks them plus every README TypeScript example |
 | llms.txt | `bun run check:llms` | [`llms.txt`](../llms.txt) lists every published emulator with the parity it declares (`bun run llms:sync` regenerates) |
 | README | `bun run check:readme` | [`README.md`](../README.md) is the overview, generated from `sites/docs/src/lib/content.ts` and these guides (`bun run readme:sync` regenerates). The catalog of emulators stays on the docs site. Never edit the README by hand |
-| Vendor branding | `bun run check:brands` | `sites/docs/src/data/brands.json` has a logo, color and description for every service's `mockingbird.vendor` (`bun run brands:sync` fetches them; `-- --all --links` refreshes all and checks the links). Each service build embeds its own record (logo inlined) and serves it at `/__admin/ui/brands.json`, so admin shells never fetch the docs site |
+| Vendor branding | `bun run check:brands` | `sites/docs/src/data/brands.json` has a logo, color and description for every service's `emulates.vendor` (`bun run brands:sync` fetches them; `-- --all --links` refreshes all and checks the links). Each service build embeds its own record (logo inlined) and serves it at `/__admin/ui/brands.json`, so admin shells never fetch the docs site |
 | Docs site | `bun run docs:build` (part of `build`) | [`sites/docs`](../sites/docs) renders the same sources, sends every playground sample to a fresh emulator, runs the quick start and SQL snippets, and fails on missing or stale service metadata |
 | Agent commands | `bun run check:agents` | Every `.agents/commands/*.md` is symlinked into each agent harness (`bun run agents:sync` repairs) |
-| Parity tiers | `bun run check:parity-tiers` | Every service's `mockingbird.parityTier` is `hot`, `warm` or `cold` (absent means cold) |
+| Parity tiers | `bun run check:parity-tiers` | Every service's `emulates.parityTier` is `hot`, `warm` or `cold` (absent means cold) |
 | Worktree lifecycle | `bun run check:worktree` | Every orchestrator's config (`.superset/`, `.super.engineering/`) runs the same [`scripts/worktree`](../scripts/worktree/README.md) setup, run and teardown (`bun run worktree:sync` regenerates) |
 | Scripts | `bun run check:scripts` | Every `scripts/**/*.ts` typechecks under the base tsconfig (`scripts/tsconfig.json`), and `bun test ./scripts` passes |
 | Workflows | `bun run check:workflows` | Every `.github/workflows/*.yml` passes a pinned, checksum-verified [actionlint](https://github.com/rhysd/actionlint) (its `run:` scripts through shellcheck when that is installed, as on GitHub's runners) |
@@ -250,7 +250,7 @@ repo owner runs `bun github:resolve-issues setup` once first.
 
 ### Package publishing
 
-Published services use `publishConfig.access = "public"` and `publishConfig.provenance = true` (npm Trusted Publishing / OIDC). `bun run pack:check` is the pre-publish gate that confirms each package actually packs, resolves types for an ESM-only consumer, and ships `dist`.
+See [Releasing emulates](RELEASING.md) for the weekly stable release, per-merge canaries and consumer verification.
 
 ### Docs site hosting
 
@@ -261,15 +261,15 @@ ordering example's browser dependencies are optimized before its first launch. T
 boundary, keep the dev server running, run `bun run docs:build`, then reload
 `/examples/medical-testing` and open the Example, Notifications and Emulators tabs.
 
-The [mockingbird Worker](../sites/docs/wrangler.jsonc) serves static Astro assets at
-`https://mockingbird.codes` and [hosted fleets](../sites/fleet/README.md) at
-`https://fleet.mockingbird.codes` through two SQLite Durable Object classes.
+The [emulates Worker](../sites/docs/wrangler.jsonc) serves static Astro assets at
+`https://emulates.dev` and [hosted fleets](../sites/fleet/README.md) at
+`https://fleet.emulates.dev` through two SQLite Durable Object classes.
 On every push to `main`,
 [`.github/workflows/publish.yml`](../.github/workflows/publish.yml) builds the site (`bun run docs:build`,
 including `/storybook/`) and deploys `sites/docs/dist` and `sites/fleet/dist` with Wrangler using the repository's
-`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets. `www.mockingbird.codes` is routed to
+`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets. `www.emulates.dev` is routed to
 the same Worker, and a zone-level Cloudflare Single Redirect rule (`www_to_apex`, outside this
-repository) answers it with a 301 to the same path on `https://mockingbird.codes`, so search
+repository) answers it with a 301 to the same path on `https://emulates.dev`, so search
 engines index one host.
 
 To build and preview locally, run `bun run docs:build && bun run --cwd sites/docs preview`.

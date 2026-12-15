@@ -1,5 +1,5 @@
-import { Collection, IdSequence } from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+import { Collection, IdSequence } from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 
 export const PROVIDERS = ["garmin", "polar", "whoop", "suunto", "oura", "apple", "fitbit"] as const
 export type Provider = {

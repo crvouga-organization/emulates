@@ -1,1 +1,1 @@
-export * from "@crvouga/mockingbird-sqlite"
+export * from "@crvouga/emulates-sqlite"

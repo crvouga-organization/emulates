@@ -35,6 +35,6 @@ test.skipIf(!existsSync(bundle))("the built browser bundle never evaluates a str
   const code = readFileSync(bundle, "utf8")
   expect(code.match(new RegExp(EVALUATES_A_STRING.source, "g")) ?? []).toEqual([])
   // The admin UI is mounted as code. The prebuilt copy an emulator's own page inlines as a
-  // string (the `MockingbirdAdmin` global) is not shipped a second time.
-  expect(code).not.toContain("MockingbirdAdmin")
+  // string (the `EmulatesAdmin` global) is not shipped a second time.
+  expect(code).not.toContain("EmulatesAdmin")
 })

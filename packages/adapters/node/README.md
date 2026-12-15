@@ -1,11 +1,11 @@
-# @crvouga/mockingbird-adapter-node
+# @crvouga/emulates-adapter-node
 
-> **Internal package — not published to npm.** Mockingbird publishes emulator services and the neutral fleet tool, which bundle this code. It is documented here for contributors to this repo.
+> **Internal package — not published to npm.** emulates publishes emulator services and the neutral fleet tool, which bundle this code. It is documented here for contributors to this repo.
 
-Serve any Mockingbird `FetchAPI` (a provider emulator such as `StripeAPI`, or your own) as a real HTTP
+Serve any emulates `FetchAPI` (a provider emulator such as `StripeAPI`, or your own) as a real HTTP
 server over `node:http`. Use it when the code under test needs a URL (a subprocess, a browser, an
 SDK you cannot hand a `fetch`). If you can inject `fetch`, call the emulator's `fetch` directly instead;
-on Bun, `@crvouga/mockingbird-adapter-bun` is lighter.
+on Bun, `@crvouga/emulates-adapter-bun` is lighter.
 
 ## Supported consumer entry points
 
@@ -13,17 +13,17 @@ Install the neutral fleet tool with the emulator packages the application uses, 
 a fleet. Never install this private workspace package.
 
 ```bash
-npm install -D @crvouga/mockingbird-fleet @crvouga/mockingbird-service-stripe
-npx mockingbird-fleet serve --config mockingbird.json --dashboard --ready-file ready.json
+npm install -D emulates
+npx emulates serve --config emulates.json --dashboard --ready-file ready.json
 ```
 
-Each published service's own CLI bundles this code too: `npx mockingbird-stripe serve --port 8787`
-serves that one emulator, and `npx mockingbird-stripe serve --config mockingbird.json` starts the
+Each published service's own CLI bundles this code too: `npx emulates-stripe serve --port 8787`
+serves that one emulator, and `npx emulates-stripe serve --config emulates.json` starts the
 same fleet without the dashboard.
 
 The supported management client and contributor-independent harness APIs are exported from
-`@crvouga/mockingbird-fleet` (vendor-neutral; install with the selected emulator packages).
-`@crvouga/mockingbird-service-stripe/fleet` remains a compatible entry point.
+`emulates/fleet` (vendor-neutral; install with the selected emulator packages).
+`emulates/stripe/fleet` remains a compatible entry point.
 See the [neutral package guide](../fleet/README.md) for installed-service resolution, bounded client
 responses, connection components and application archive compatibility policies. The CLI can supervise other installed services;
 see [Fleets](../../../docs/FLEETS.md).
@@ -37,10 +37,10 @@ Consumer programs should use the neutral fleet package or the service's public `
 
 ```ts
 import type { AddressInfo } from "node:net"
-import { serve } from "@crvouga/mockingbird-adapter-node"
-import type { FetchAPI } from "@crvouga/mockingbird-core"
+import { serve } from "@crvouga/emulates-adapter-node"
+import type { FetchAPI } from "@crvouga/emulates-core"
 
-// Any FetchAPI works, e.g. `new StripeAPI()` from @crvouga/mockingbird-service-stripe.
+// Any FetchAPI works, e.g. `new StripeAPI()` from emulates/stripe.
 const api: FetchAPI = {
   fetch: async (request) =>
     Response.json({ method: request.method, url: request.url, body: await request.text() }),
@@ -77,15 +77,15 @@ Behavior:
   for methods other than GET/HEAD. URL/Request construction and aborted uploads are caught.
 - Response bodies stream chunk by chunk with backpressure; repeated `Set-Cookie` values remain
   separate headers. Client disconnects cancel the response reader and release backpressure waits.
-- `MOCKINGBIRD_DROP` errors destroy the socket. Other fetch failures become structured 500
-  `mockingbird_internal` responses. Mid-stream failures close the connection after sent chunks.
+- `EMULATES_DROP` errors destroy the socket. Other fetch failures become structured 500
+  `emulates_internal` responses. Mid-stream failures close the connection after sent chunks.
 - Fleet controls track open response bodies, not just the time until headers. Configure larger,
   bounded body limits directly on `serve` for large archive imports. JSON control handlers still
   parse a bounded complete document; this is not an unbounded streaming JSON parser.
 
 ## Related
 
-- `@crvouga/mockingbird-core`: the `FetchAPI` contract.
-- `@crvouga/mockingbird-adapter-bun`: the same adapter for `Bun.serve`.
+- `@crvouga/emulates-core`: the `FetchAPI` contract.
+- `@crvouga/emulates-adapter-bun`: the same adapter for `Bun.serve`.
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).

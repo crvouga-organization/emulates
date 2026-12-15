@@ -1,7 +1,7 @@
 import { sha256Hex } from "./sha256.js"
 
 export type FleetArchive = {
-  format: "mockingbird.fleet/v1"
+  format: "emulates.fleet/v1"
   createdAt: string
   sourceId: string
   /** Application-owned non-secret tags, independent of participant codecs. */
@@ -104,7 +104,7 @@ export function validateArchive(value: unknown): FleetArchive {
   const doc = value as FleetArchive
   const { sha256, ...content } = doc
   if (
-    doc.format !== "mockingbird.fleet/v1" ||
+    doc.format !== "emulates.fleet/v1" ||
     typeof doc.sourceId !== "string" ||
     typeof doc.createdAt !== "string" ||
     !doc.namespaces ||
@@ -234,7 +234,7 @@ export function diffArchives(
       const normalize = (state: unknown): unknown => {
         if (state && typeof state === "object") {
           const obj = state as Record<string, unknown>
-          if (obj.format === "mockingbird.postgres/v1" && obj.inventory) {
+          if (obj.format === "emulates.postgres/v1" && obj.inventory) {
             if (options.values)
               throw new Error(
                 "raw PostgreSQL row diff is unsupported; use bounded namespace inspection",
@@ -272,5 +272,5 @@ export function diffArchives(
       walk(ns, service, "/state", normalize(x?.state), normalize(y?.state))
     }
   }
-  return { format: "mockingbird.fleet-diff/v1", total, truncated: total > changes.length, changes }
+  return { format: "emulates.fleet-diff/v1", total, truncated: total > changes.length, changes }
 }

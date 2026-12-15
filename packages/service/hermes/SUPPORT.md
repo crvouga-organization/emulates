@@ -1,4 +1,4 @@
-# Hermes Agent peer runs (Mockingbird) — operation support
+# Hermes Agent peer runs (emulates) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

@@ -1,5 +1,5 @@
-import { createRuntime as plane } from "@crvouga/mockingbird-service-plane"
-import { createRuntime as resend } from "@crvouga/mockingbird-service-resend"
+import { createRuntime as plane } from "@crvouga/emulates-service-plane"
+import { createRuntime as resend } from "@crvouga/emulates-service-resend"
 import type { Meta, StoryObj } from "@storybook/html-vite"
 import { composeAdminRoutes } from "../../../../../packages/admin-ui/src/compose.js"
 import type { Emulator } from "../../../src/story.js"

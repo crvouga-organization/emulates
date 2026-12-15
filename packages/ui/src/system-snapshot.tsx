@@ -11,7 +11,7 @@ import type { SystemSection, SystemSnapshot } from "./system-types.js"
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 const defaultName = (now: Date) =>
-  `mockingbird-state-${now.toISOString().slice(0, 19).replace(/[:T]/g, "-")}.json`
+  `emulates-state-${now.toISOString().slice(0, 19).replace(/[:T]/g, "-")}.json`
 
 type Busy = "save" | "load" | "reset"
 type Confirm = { kind: "load"; file: File } | { kind: "reset" }

@@ -1,1 +1,1 @@
-export * from "@crvouga/mockingbird-adapter-node"
+export * from "@crvouga/emulates-adapter-node"

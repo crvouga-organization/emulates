@@ -214,7 +214,7 @@ export function CoverageLegend() {
     [
       "CLI",
       <>
-        Ships a <Code>{"mockingbird-<name> serve"}</Code> binary.
+        Ships a <Code>{"emulates-<name> serve"}</Code> binary.
       </>,
     ],
   ] as const

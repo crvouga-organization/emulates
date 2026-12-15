@@ -1,5 +1,5 @@
-import { Collection } from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+import { Collection } from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { RunControls } from "./controls.js"
 import { RunEvents } from "./events.js"
 import { canonicalFingerprintInput, sha256 } from "./fingerprint.js"

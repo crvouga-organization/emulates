@@ -1,17 +1,17 @@
-# @crvouga/mockingbird-service-garmin-health
+# emulates/garmin-health
 
-> **Garmin Health emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/garmin-health).
+> **Garmin Health emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/garmin-health).
 
 WIP Garmin Connect Developer Program Health API emulator for the scheduled-sync flow: OAuth 2.0 with PKCE, the user id, backfill requests (once per type and window), push and ping webhooks delivered to your app, and deregistration, over synthetic data. Garmin's endpoint specification is behind the approved-developer portal, so every wire detail is the contract a real consumer sends and parses (issue #545), not vendor-verified. See [Evidence and best guesses](#evidence-and-best-guesses).
 
 ## Install
 
-`bun add @crvouga/mockingbird-service-garmin-health`
+`bun add emulates`
 
 ## Usage
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-garmin-health/server"
+import { createServer } from "emulates/garmin-health/server"
 
 // Test setup: a local Garmin. One origin serves the API, token and consent routes, so it replaces
 // https://apis.garmin.com, https://diauth.garmin.com and https://connect.garmin.com in the app. The
@@ -37,7 +37,7 @@ console.log(me.userId, backfill.status)
 await server.close()
 ```
 
-Run `mockingbird-garmin-health serve --port 12131 --webhook-base-url http://localhost:8000/api/v1/garmin/webhooks`. Garmin publishes no public JS SDK and the consumer uses raw HTTP: point its API origin, token URL and authorize URL (three settings) at the emulator origin. A browser reaches the consent page over HTTP, so use the served emulator rather than in-process `fetch` for that step. Without `--webhook-base-url` nothing is delivered until `PUT /__admin/webhook-base-url` sets one.
+Run `emulates-garmin-health serve --port 12131 --webhook-base-url http://localhost:8000/api/v1/garmin/webhooks`. Garmin publishes no public JS SDK and the consumer uses raw HTTP: point its API origin, token URL and authorize URL (three settings) at the emulator origin. A browser reaches the consent page over HTTP, so use the served emulator rather than in-process `fetch` for that step. Without `--webhook-base-url` nothing is delivered until `PUT /__admin/webhook-base-url` sets one.
 
 ## Routes
 
@@ -80,7 +80,7 @@ Seed with `createRuntime`/`createServer` options (`users`, `clients`, `grants`, 
 | `POST /users/:userId/permissions` `{ permissions: { "<name>": boolean } }` | Merge the user's permissions and `POST <baseUrl>/permissions` with `{ "userPermissionsChange": [ { "userId", "permissions" } ] }`. |
 | `POST /users/:userId/expire-token` `{ revokeRefresh? }` | Expire the user's access tokens now without moving the clock; `revokeRefresh` also retires the refresh tokens. |
 
-`POST /clock {"advance": "2h"}` moves the namespace clock: access tokens older than `expires_in` then answer 401, codes older than 10 minutes are refused. Standard `/__admin/health`, `/state` (collections `users`, `clients`, `grants`, `codes`, `summaries`, `backfills`, `notifications`, `callbacks`, `settings`), `/reset`, `/requests`, Timeline checkpoints and faults are available. The header `x-mockingbird-namespace`, `/__admin/ns/<name>` paths and credential mappings (bearer token) isolate users, summaries, tokens and backfill history per namespace. Journals contain metadata, never summaries or tokens.
+`POST /clock {"advance": "2h"}` moves the namespace clock: access tokens older than `expires_in` then answer 401, codes older than 10 minutes are refused. Standard `/__admin/health`, `/state` (collections `users`, `clients`, `grants`, `codes`, `summaries`, `backfills`, `notifications`, `callbacks`, `settings`), `/reset`, `/requests`, Timeline checkpoints and faults are available. The header `x-emulates-namespace`, `/__admin/ns/<name>` paths and credential mappings (bearer token) isolate users, summaries, tokens and backfill history per namespace. Journals contain metadata, never summaries or tokens.
 
 Presets (`POST /__admin/faults {"preset": "<name>", "count": n}`): `unauthorized` (Health API 401), `conflict` (backfill 409), `rate_limited` (429 with `Retry-After: 1`), `server_error` (500), `refresh_rejected` (token endpoint 400 `invalid_grant`), `connection_drop` (backfill drops the socket), and the webhook modes `duplicate`, `webhook_drop` and `webhook_reorder` (the next delivery is sent twice, never, or swapped with the one after it). Preset bodies are scripted fixtures.
 

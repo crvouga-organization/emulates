@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Junction API (Mockingbird subset)
+  title: Junction API (emulates subset)
   description: |
     Stateful emulator subset of the Junction (Vital) API.
     Docs: https://docs.junction.com/
@@ -44,7 +44,7 @@ info:
     Sleep summary: https://docs.junction.com/api-reference/data/sleep/get-summary
     Steps timeseries: https://docs.junction.com/api-reference/data/timeseries/steps
   version: "0.4.758"
-  x-mockingbird-upstream:
+  x-emulates-upstream:
     docs: https://docs.junction.com/
     note: Hand-authored subset from Junction public OpenAPI snippets in the docs.
 servers:
@@ -52,7 +52,7 @@ servers:
 security:
   - apiKeyAuth: []
 # Runtime admin controls are separate from the vendor-facing paths below.
-x-mockingbird-admin:
+x-emulates-admin:
   /__admin/faults:
     post:
       description: Arm a namespace-local delivery fault. The shared preset response lists HTTP rules, so webhook-only presets return an empty rules array.
@@ -130,7 +130,7 @@ paths:
   /v2/user:
     post:
       operationId: create_user_v2_user_post
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -162,7 +162,7 @@ paths:
                 $ref: "#/components/schemas/HTTPValidationError"
     get:
       operationId: get_teams_users_v2_user_get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -201,7 +201,7 @@ paths:
   /v2/user/undo_delete:
     post:
       operationId: undo_user_delete_v2_user_undo_delete_post
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -243,12 +243,12 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: user
             missing: "00000000-0000-4000-8000-000000000000"
     get:
       operationId: get_user_v2_user__user_id__get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -274,7 +274,7 @@ paths:
                 $ref: "#/components/schemas/HTTPValidationError"
     delete:
       operationId: delete_user_v2_user__user_id__delete
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -294,7 +294,7 @@ paths:
                 $ref: "#/components/schemas/HTTPValidationError"
     patch:
       operationId: patch_user_v2_user__user_id__patch
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -342,7 +342,7 @@ paths:
           minLength: 1
     get:
       operationId: get_user_by_client_user_id_v2_user_resolve__client_user_id__get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -376,12 +376,12 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: user
             missing: "00000000-0000-4000-8000-000000000000"
     patch:
       operationId: patch_user_info_v2_user__user_id__info_patch
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -419,12 +419,12 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: user
             missing: "00000000-0000-4000-8000-000000000000"
     get:
       operationId: get_latest_user_info_user_v2_user__user_id__info_latest_get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -451,7 +451,7 @@ paths:
   /v3/lab_test:
     get:
       operationId: get_paginated_lab_tests_for_team_v3_lab_test_get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -466,7 +466,7 @@ paths:
   /v3/lab_test/estimate_order_set_pricing:
     post:
       operationId: estimate_order_set_pricing_v3_lab_test_estimate_order_set_pricing_post
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -502,7 +502,7 @@ paths:
   /v3/lab_test/lab_account:
     get:
       operationId: get_team_lab_accounts_v3_lab_test_lab_account_get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -540,7 +540,7 @@ paths:
   /v3/lab_tests:
     get:
       operationId: get_lab_tests_for_team_v3_lab_tests_get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -669,12 +669,12 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: lab_test
             missing: "00000000-0000-4000-8000-000000000000"
     get:
       operationId: get_lab_test_for_team_v3_lab_tests__lab_test_id__get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -695,7 +695,7 @@ paths:
   /v3/lab_tests/labs:
     get:
       operationId: get_labs_v3_lab_tests_labs_get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -712,7 +712,7 @@ paths:
   /v3/lab_tests/markers:
     get:
       operationId: get_markers_v3_lab_tests_markers_get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -793,7 +793,7 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: lab_test
             missing: "00000000-0000-4000-8000-000000000000"
       - name: page
@@ -818,7 +818,7 @@ paths:
           type: string
     get:
       operationId: get_markers_for_lab_test_v3_lab_tests__lab_test_id__markers_get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -839,7 +839,7 @@ paths:
   /v3/lab_tests/list_order_set_markers:
     post:
       operationId: list_order_set_markers_v3_lab_tests_list_order_set_markers_post
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -872,7 +872,7 @@ paths:
   /v3/order:
     post:
       operationId: create_order_v3_order_post
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -914,7 +914,7 @@ paths:
   /v3/order/area/info:
     get:
       operationId: get_area_info_v3_order_area_info_get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -966,7 +966,7 @@ paths:
   /v3/order/psc/info:
     get:
       operationId: get_psc_info_v3_order_psc_info_get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -1021,7 +1021,7 @@ paths:
   /v3/order/phlebotomy/appointment/availability:
     post:
       operationId: get_phlebotomy_appointment_availability_v3_order_phlebotomy_appointment_availability_post
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -1071,7 +1071,7 @@ paths:
   /v3/order/phlebotomy/appointment/cancellation-reasons:
     get:
       operationId: get_phlebotomy_appointment_cancellation_reason_v3_order_phlebotomy_appointment_cancellation_reasons_get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -1088,7 +1088,7 @@ paths:
   /v3/order/psc/appointment/availability:
     post:
       operationId: get_psc_appointment_availability_v3_order_psc_appointment_availability_post
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -1157,7 +1157,7 @@ paths:
   /v3/order/psc/appointment/cancellation-reasons:
     get:
       operationId: get_psc_appointment_cancellation_reason_v3_order_psc_appointment_cancellation_reasons_get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -1179,12 +1179,12 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: order
             missing: "00000000-0000-4000-8000-000000000000"
     get:
       operationId: get_phlebotomy_appointment_v3_order__order_id__phlebotomy_appointment_get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -1219,12 +1219,12 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: order
             missing: "00000000-0000-4000-8000-000000000000"
     post:
       operationId: book_phlebotomy_appointment_v3_order__order_id__phlebotomy_appointment_book_post
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -1271,12 +1271,12 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: order
             missing: "00000000-0000-4000-8000-000000000000"
     patch:
       operationId: reschedule_phlebotomy_appointment_v3_order__order_id__phlebotomy_appointment_reschedule_patch
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -1323,12 +1323,12 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: order
             missing: "00000000-0000-4000-8000-000000000000"
     patch:
       operationId: cancel_phlebotomy_appointment_v3_order__order_id__phlebotomy_appointment_cancel_patch
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -1375,12 +1375,12 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: order
             missing: "00000000-0000-4000-8000-000000000000"
     get:
       operationId: get_psc_appointment_v3_order__order_id__psc_appointment_get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -1415,12 +1415,12 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: order
             missing: "00000000-0000-4000-8000-000000000000"
     post:
       operationId: book_psc_appointment_v3_order__order_id__psc_appointment_book_post
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -1473,12 +1473,12 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: order
             missing: "00000000-0000-4000-8000-000000000000"
     patch:
       operationId: reschedule_psc_appointment_v3_order__order_id__psc_appointment_reschedule_patch
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -1525,12 +1525,12 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: order
             missing: "00000000-0000-4000-8000-000000000000"
     patch:
       operationId: cancel_psc_appointment_v3_order__order_id__psc_appointment_cancel_patch
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -1577,12 +1577,12 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: order
             missing: "00000000-0000-4000-8000-000000000000"
     get:
       operationId: get_order_v3_order__order_id__get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -1608,12 +1608,12 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: order
             missing: "00000000-0000-4000-8000-000000000000"
     post:
       operationId: cancel_order_v3_order__order_id__cancel_post
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -1646,12 +1646,12 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: order
             missing: "00000000-0000-4000-8000-000000000000"
     post:
       operationId: simulate_order_v3_order__order_id__test_post
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -1765,12 +1765,12 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: order
             missing: "00000000-0000-4000-8000-000000000000"
     get:
       operationId: get_result_raw_v3_order__order_id__result_get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -1799,12 +1799,12 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: order
             missing: "00000000-0000-4000-8000-000000000000"
     get:
       operationId: get_result_metadata_v3_order__order_id__result_metadata_get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -1830,12 +1830,12 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: order
             missing: "00000000-0000-4000-8000-000000000000"
     get:
       operationId: get_result_pdf_v3_order__order_id__result_pdf_get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -1865,12 +1865,12 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: order
             missing: "00000000-0000-4000-8000-000000000000"
     get:
       operationId: get_order_requisition_pdf_v3_order__order_id__requisition_pdf_get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -1895,7 +1895,7 @@ paths:
   /v3/orders:
     get:
       operationId: get_orders_v3_orders_get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -1907,7 +1907,7 @@ paths:
           schema:
             type: string
             format: uuid
-            x-mockingbird-resource-ref:
+            x-emulates-resource-ref:
               type: user
               missing: "00000000-0000-4000-8000-000000000000"
         - name: order_ids
@@ -1988,12 +1988,12 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: order_transaction
             missing: "00000000-0000-4000-8000-000000000000"
     get:
       operationId: get_order_transaction_v3_order_transaction__transaction_id__get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -2020,12 +2020,12 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: order_transaction
             missing: "00000000-0000-4000-8000-000000000000"
     get:
       operationId: get_order_transaction_result_v3_order_transaction__transaction_id__result_get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -2047,7 +2047,7 @@ paths:
   /v2/link/token:
     post:
       operationId: generate_link_token_v2_link_token_post
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -2080,7 +2080,7 @@ paths:
   /v2/providers:
     get:
       operationId: get_providers_v2_providers_get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -2102,12 +2102,12 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: user
             missing: "00000000-0000-4000-8000-000000000000"
     get:
       operationId: get_connected_providers_v2_user_providers__user_id__get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -2133,12 +2133,12 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: user
             missing: "00000000-0000-4000-8000-000000000000"
     post:
       operationId: refresh_user_id_v2_user_refresh__user_id__post
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -2170,7 +2170,7 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: user
             missing: "00000000-0000-4000-8000-000000000000"
       - name: provider
@@ -2180,7 +2180,7 @@ paths:
           type: string
     delete:
       operationId: deregister_provider_v2_user__user_id___provider__delete
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -2212,12 +2212,12 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: user
             missing: "00000000-0000-4000-8000-000000000000"
     get:
       operationId: get_activity_summary_v2_summary_activity__user_id__get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -2265,12 +2265,12 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: user
             missing: "00000000-0000-4000-8000-000000000000"
     get:
       operationId: get_sleep_summary_v2_summary_sleep__user_id__get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -2318,12 +2318,12 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: user
             missing: "00000000-0000-4000-8000-000000000000"
     get:
       operationId: get_sleep_raw_v2_summary_sleep__user_id__raw_get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -2371,12 +2371,12 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: user
             missing: "00000000-0000-4000-8000-000000000000"
     get:
       operationId: get_sleep_cycle_v2_summary_sleep_cycle__user_id__get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -2424,12 +2424,12 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: user
             missing: "00000000-0000-4000-8000-000000000000"
     get:
       operationId: get_body_summary_v2_summary_body__user_id__get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -2477,12 +2477,12 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: user
             missing: "00000000-0000-4000-8000-000000000000"
     get:
       operationId: get_body_raw_v2_summary_body__user_id__raw_get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -2530,12 +2530,12 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: user
             missing: "00000000-0000-4000-8000-000000000000"
     get:
       operationId: get_meal_summary_v2_summary_meal__user_id__get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -2583,7 +2583,7 @@ paths:
         schema:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: user
             missing: "00000000-0000-4000-8000-000000000000"
       - name: resource
@@ -2594,7 +2594,7 @@ paths:
           examples: [steps, distance, calories_active, body_weight, body_fat, heartrate, hrv, glucose]
     get:
       operationId: get_grouped_timeseries_v2_timeseries__user_id___resource__grouped_get
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -2677,7 +2677,7 @@ components:
       properties:
         link_token:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: token
         link_web_url:
           type: string
@@ -2881,22 +2881,22 @@ components:
         user_id:
           type: string
           format: uuid
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: user
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         team_id:
           type: string
           format: uuid
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: account
         client_user_id:
           type: string
         created_on:
           type: string
           format: date-time
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         connected_sources:
           type: array
@@ -2913,7 +2913,7 @@ components:
             updated_at:
               type: string
               format: date-time
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: timestamp
         fallback_birth_date:
           type: ["object", "null"]
@@ -2925,7 +2925,7 @@ components:
             updated_at:
               type: string
               format: date-time
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: timestamp
         ingestion_start:
           type: ["string", "null"]
@@ -2967,12 +2967,12 @@ components:
             user_id:
               type: string
               format: uuid
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: id
             created_on:
               type: string
               format: date-time
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: timestamp
     UserSuccessResponse:
       type: object
@@ -3039,7 +3039,7 @@ components:
       properties:
         id:
           type: integer
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         slug:
           type: string
@@ -3067,7 +3067,7 @@ components:
       properties:
         id:
           type: integer
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         name:
           type: string
@@ -3119,16 +3119,16 @@ components:
         id:
           type: string
           format: uuid
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: lab_test
             identity: true
         slug:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: token
         name:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: token
         sample_type:
           $ref: "#/components/schemas/LabTestSampleType"
@@ -3261,7 +3261,7 @@ components:
         id:
           type: string
           format: uuid
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: lab_account
             identity: true
         lab:
@@ -3458,7 +3458,7 @@ components:
       properties:
         id:
           type: integer
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         name:
           type: string
@@ -3476,7 +3476,7 @@ components:
           properties:
             id:
               type: integer
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: id
             name:
               type: string
@@ -3492,7 +3492,7 @@ components:
       properties:
         id:
           type: integer
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         name:
           type: string
@@ -3533,7 +3533,7 @@ components:
         order_set_id:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: order_transaction
             missing: "00000000-0000-4000-8000-000000000000"
         provider_id:
@@ -3615,24 +3615,24 @@ components:
       properties:
         booking_key:
           type: ["string", "null"]
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: booking_key
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: token
         start:
           type: string
           format: date-time
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         end:
           type: string
           format: date-time
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         expires_at:
           type: ["string", "null"]
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         price:
           type: number
@@ -3672,7 +3672,7 @@ components:
         booking_key:
           type: string
           minLength: 1
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: booking_key
     AppointmentRescheduleRequest:
       type: object
@@ -3681,7 +3681,7 @@ components:
         booking_key:
           type: string
           minLength: 1
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: booking_key
     PscAppointmentBookingRequest:
       type: object
@@ -3690,7 +3690,7 @@ components:
         booking_key:
           type: string
           minLength: 1
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: booking_key
         site_code:
           type: string
@@ -3720,7 +3720,7 @@ components:
         created_at:
           type: string
           format: date-time
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         status:
           $ref: "#/components/schemas/AppointmentEventStatus"
@@ -3748,20 +3748,20 @@ components:
         id:
           type: string
           format: uuid
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: appointment
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         user_id:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: user
         order_id:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: order
         address:
           $ref: "#/components/schemas/UsAddress"
@@ -3772,14 +3772,14 @@ components:
             - type: string
               format: date-time
             - type: "null"
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         end_at:
           anyOf:
             - type: string
               format: date-time
             - type: "null"
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         iana_timezone:
           type: ["string", "null"]
@@ -3791,11 +3791,11 @@ components:
           $ref: "#/components/schemas/AppointmentStatus"
         provider_id:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         external_id:
           type: ["string", "null"]
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         can_reschedule:
           type: boolean
@@ -3808,7 +3808,7 @@ components:
             - type: "null"
         order_transaction_id:
           type: ["string", "null"]
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: order_transaction
         appointment_notes:
           type: ["string", "null"]
@@ -3822,7 +3822,7 @@ components:
       properties:
         id:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         name:
           type: string
@@ -4052,12 +4052,12 @@ components:
       properties:
         id:
           type: integer
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: opaque
         created_at:
           type: string
           format: date-time
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         status:
           $ref: "#/components/schemas/OrderStatus"
@@ -4110,7 +4110,7 @@ components:
         id:
           type: string
           format: uuid
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         outbound_tracking_number:
           type: ["string", "null"]
@@ -4133,7 +4133,7 @@ components:
         id:
           type: string
           format: uuid
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         shipment:
           anyOf:
@@ -4142,17 +4142,17 @@ components:
           # Sandbox assigns shipment asynchronously after testkit order creation
           # while the mock models it as null until parity catches the race —
           # treat null vs object as equivalent (same class as sample_id).
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: opaque
         created_at:
           type: string
           format: date-time
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         updated_at:
           type: string
           format: date-time
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
     ClientFacingWalkInOrder:
       type: object
@@ -4161,7 +4161,7 @@ components:
         id:
           type: string
           format: uuid
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         appointment_id:
           anyOf:
@@ -4171,12 +4171,12 @@ components:
         created_at:
           type: string
           format: date-time
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         updated_at:
           type: string
           format: date-time
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
     ClientFacingTestKitOrderDetails:
       type: object
@@ -4292,17 +4292,17 @@ components:
             - type: string
               format: date-time
             - type: "null"
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         created_at:
           type: string
           format: date-time
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         updated_at:
           type: string
           format: date-time
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
     ClientFacingOrderTransaction:
       type: object
@@ -4311,10 +4311,10 @@ components:
         id:
           type: string
           format: uuid
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: order_transaction
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         status:
           $ref: "#/components/schemas/OrderTransactionStatus"
@@ -4357,15 +4357,15 @@ components:
         id:
           type: string
           format: uuid
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: order_transaction
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         team_id:
           type: string
           format: uuid
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: account
         status:
           $ref: "#/components/schemas/OrderTransactionStatus"
@@ -4404,15 +4404,15 @@ components:
         id:
           type: string
           format: uuid
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: order
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         team_id:
           type: string
           format: uuid
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: account
         patient_details:
           anyOf:
@@ -4432,7 +4432,7 @@ components:
             - type: "null"
           # Sandbox may assign sample_id after requisition while the mock still
           # has null until /test — treat null vs string as equivalent.
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: opaque
         notes:
           anyOf:
@@ -4445,12 +4445,12 @@ components:
         created_at:
           type: string
           format: date-time
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         updated_at:
           type: string
           format: date-time
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         events:
           type: array
@@ -4462,7 +4462,7 @@ components:
             - type: "null"
           # Sandbox cancel races: walk-in cancel responses sometimes keep
           # high-level status as `received` while last_event is already cancelled.
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: opaque
         last_event:
           $ref: "#/components/schemas/ClientFacingOrderEvent"
@@ -4479,7 +4479,7 @@ components:
           anyOf:
             - type: string
             - type: "null"
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: url
         priority:
           type: boolean
@@ -4561,7 +4561,7 @@ components:
           items:
             type: string
             format: uuid
-            x-mockingbird-resource-ref:
+            x-emulates-resource-ref:
               type: lab_test
               missing: "00000000-0000-4000-8000-000000000000"
     CreateOrderRequest:
@@ -4571,7 +4571,7 @@ components:
         user_id:
           type: string
           format: uuid
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: user
             missing: "00000000-0000-4000-8000-000000000000"
         patient_details:
@@ -4652,7 +4652,7 @@ components:
             - type: string
               format: date-time
             - type: "null"
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         notes:
           type: ["string", "null"]
@@ -4755,11 +4755,11 @@ components:
       properties:
         age:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: token
         dob:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: token
         "clia_#":
           anyOf:
@@ -4767,39 +4767,39 @@ components:
             - type: "null"
         patient:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: token
         provider:
           anyOf:
             - type: string
             - type: "null"
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: token
         laboratory:
           anyOf:
             - type: string
             - type: "null"
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: token
         date_reported:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         date_collected:
           anyOf:
             - type: string
             - type: "null"
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         specimen_number:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         date_received:
           anyOf:
             - type: string
             - type: "null"
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         status:
           type: string
@@ -4812,13 +4812,13 @@ components:
           anyOf:
             - type: string
             - type: "null"
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         account_id:
           anyOf:
             - type: string
             - type: "null"
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
     LabResultsRaw:
       type: object
@@ -4833,7 +4833,7 @@ components:
                 $ref: "#/components/schemas/BiomarkerResult"
             - type: object
               additionalProperties: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: opaque
         missing_results:
           anyOf:
@@ -4841,7 +4841,7 @@ components:
               items:
                 $ref: "#/components/schemas/MissingBiomarkerResult"
             - type: "null"
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: opaque
         sample_information:
           anyOf:
@@ -4849,7 +4849,7 @@ components:
               additionalProperties:
                 $ref: "#/components/schemas/SampleData"
             - type: "null"
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: opaque
         order_transaction:
           anyOf:

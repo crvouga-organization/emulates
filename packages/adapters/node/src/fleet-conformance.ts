@@ -3,7 +3,7 @@ import { spawn } from "node:child_process"
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type { MockingbirdConfig } from "./cli.js"
+import type { EmulatesConfig } from "./cli.js"
 import { validateArchive } from "./fleet-archive.js"
 import { type ConnectionManifest, FleetClient } from "./fleet-client.js"
 import type { EndpointManifest } from "./fleet-manifest.js"
@@ -17,7 +17,7 @@ export type FleetSubject = {
 /** Launches a caller-selected installed service CLI without a shell or private workspace imports. */
 export async function launchFleet(
   command: readonly string[],
-  config: MockingbirdConfig,
+  config: EmulatesConfig,
   options: { cwd?: string; timeoutMs?: number } = {},
 ): Promise<FleetSubject> {
   if (!command.length) throw new Error("installed fleet CLI command required")
@@ -95,7 +95,7 @@ export async function launchFleet(
     }
     if (!manifest) throw new Error("fleet subprocess readiness deadline exceeded")
     const connections = JSON.parse(await readFile(connectionFile, "utf8")) as ConnectionManifest
-    const key = config.adminKey ?? process.env.MOCKINGBIRD_ADMIN_KEY
+    const key = config.adminKey ?? process.env.EMULATES_ADMIN_KEY
     return {
       manifest,
       connections,

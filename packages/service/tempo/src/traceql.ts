@@ -24,7 +24,7 @@ export class TraceQLError extends Error {
   }
 }
 
-export const UNSUPPORTED_NOTE = "(Mockingbird emulates a TraceQL subset)"
+export const UNSUPPORTED_NOTE = "(emulates emulates a TraceQL subset)"
 
 const parseError = (message: string, line: number, column: number): TraceQLError =>
   new TraceQLError(

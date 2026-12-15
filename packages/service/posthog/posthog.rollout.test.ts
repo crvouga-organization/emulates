@@ -236,7 +236,7 @@ test("CLI preloads bundled state and file snapshots through the shared importer"
   const common = { adminKey: undefined, seed: undefined, onLog: undefined }
   const legacy = setup(await serveTarget.create({ "import-flags": "dev" }, common))
   expect(Object.keys((await legacy.evaluate("u")).body.flags)).toHaveLength(3)
-  const dir = mkdtempSync(join(tmpdir(), "mockingbird-posthog-"))
+  const dir = mkdtempSync(join(tmpdir(), "emulates-posthog-"))
   const file = join(dir, "flags.json")
   try {
     writeFileSync(

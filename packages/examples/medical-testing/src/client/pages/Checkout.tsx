@@ -1,4 +1,4 @@
-import { EmptyState, PageHeader } from "@crvouga/mockingbird-ui/react"
+import { EmptyState, PageHeader } from "@crvouga/emulates-ui/react"
 import { ShoppingCart } from "@gravity-ui/icons"
 import { Button, Card } from "@heroui/react"
 import { useState } from "react"

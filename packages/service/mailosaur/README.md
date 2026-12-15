@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-mailosaur
+# emulates/mailosaur
 
-> **Mailosaur emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/mailosaur).
+> **Mailosaur emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/mailosaur).
 
 Stateful emulator of the **Mailosaur** email/SMS testing API for test suites, plus an HTTP ingest so
 anything that "sends" mail (the Resend emulator's `--forward-to-inbox`, the Twilio emulator, Cognito
@@ -8,18 +8,18 @@ hooks, a test) drops it into one inbox. The unmodified `mailosaur` SDK reads it:
 returns within ~20 ms of a message arriving instead of long-polling Mailosaur for up to 120 s,
 and `html.codes` / `text.codes` / `html.links` are parsed the way Mailosaur parses them.
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/mailosaur/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/mailosaur/SUPPORT.md)
 - The vendor publishes no OpenAPI spec: `openapi.yaml` is hand-authored from `mailosaur@11.1.0`
   (the requests it sends and the fields its models read) and our consumer's client.
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-mailosaur
+npm install -D emulates
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-mailosaur serve`, `createServer` from `./server` (Node), or `createRuntime` with
+`npx emulates-mailosaur serve`, `createServer` from `./server` (Node), or `createRuntime` with
 any Fetch server.
 
 ## Usage
@@ -33,7 +33,7 @@ therefore also acts as an HTTP `CONNECT` proxy that tunnels **every** target int
 to the network). The SDK honours `HTTPS_PROXY`, reading it once, when a client is constructed:
 
 ```bash
-npx mockingbird-mailosaur serve --port 8793 --tls-port 8794 --tls-cert-out /tmp/mailosaur-mock.pem
+npx emulates-mailosaur serve --port 8793 --tls-port 8794 --tls-cert-out /tmp/mailosaur-mock.pem
 # in the process that constructs the SDK client:
 HTTPS_PROXY=http://127.0.0.1:8794 NODE_EXTRA_CA_CERTS=/tmp/mailosaur-mock.pem
 ```
@@ -48,7 +48,7 @@ emulator too. If the emulator can bind 443, `--tls-port 443` and `new MailosaurC
 ```ts
 import tls from "node:tls"
 import MailosaurClient from "mailosaur"
-import { createServer } from "@crvouga/mockingbird-service-mailosaur/server"
+import { createServer } from "emulates/mailosaur/server"
 
 // Test setup: the emulator over TLS, its certificate trusted (or NODE_EXTRA_CA_CERTS),
 // and the proxy variable set while the application's client is constructed.
@@ -78,7 +78,7 @@ await inbox.close()
 The inbox can also be read without the SDK, through the admin routes:
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-mailosaur/server"
+import { createServer } from "emulates/mailosaur/server"
 
 const inbox = await createServer()
 const response = await fetch(`${inbox.url}/__admin/ingest`, {
@@ -135,8 +135,8 @@ Fault presets (`POST /__admin/faults {"preset": "<name>", "count"?: n}`; `GET /_
 
 The SDK cannot add headers, so a namespace can be chosen by API key:
 `PUT /__admin/credentials {"credentials": {"<MAILOSAUR_API_KEY>": "<namespace>"}}`. Also
-`x-mockingbird-namespace` or a `/__admin/ns/<name>` prefix for raw HTTP callers. Ingest into a namespace
-with `x-mockingbird-namespace` (the Resend emulator forwards with its own namespace name).
+`x-emulates-namespace` or a `/__admin/ns/<name>` prefix for raw HTTP callers. Ingest into a namespace
+with `x-emulates-namespace` (the Resend emulator forwards with its own namespace name).
 
 ### Deliberately not modelled
 
@@ -166,4 +166,4 @@ with `x-mockingbird-namespace` (the Resend emulator forwards with its own namesp
 | `createServer`, `serveTarget`, `DEFAULT_PORT` (`./server`) | Node | Serve over `node:http`, plus `tls: true` for the HTTPS + CONNECT door (`tlsUrl`, `proxyUrl`, `cert`); the `serve` CLI target (`--tls-port`, `--tls-cert`, `--tls-key`, `--tls-cert-out`, `--poll-delay`); port 8793. |
 | `selfSignedCertificate`, `CERTIFICATE_HOSTS` (`./server`) | Node | Generate the in-memory certificate the door presents, and the hosts it names. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).

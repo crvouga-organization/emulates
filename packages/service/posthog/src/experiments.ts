@@ -1,4 +1,4 @@
-import { jsonRes, type OperationContext } from "@crvouga/mockingbird-service"
+import { jsonRes, type OperationContext } from "@crvouga/emulates-service"
 import { fromFilters, restView } from "./flags.js"
 import type { ExperimentRecord, PostHogState } from "./state.js"
 
@@ -129,7 +129,7 @@ export const experimentOperations = (
         .map((row) => row.value)
       const page = (at: number) => {
         const url = new URL(context.url)
-        const namespace = context.request.headers.get("x-mockingbird-namespace")
+        const namespace = context.request.headers.get("x-emulates-namespace")
         url.pathname = `${namespace ? `${adminPrefix}/ns/${encodeURIComponent(namespace)}` : ""}${context.url.pathname.replace(/\/$/, "")}/`
         url.searchParams.set("limit", String(limit))
         url.searchParams.set("offset", String(at))

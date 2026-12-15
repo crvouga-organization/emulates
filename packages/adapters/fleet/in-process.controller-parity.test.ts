@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { Collection, createRuntime } from "@crvouga/mockingbird-service"
+import { Collection, createRuntime } from "@crvouga/emulates-service"
 import { startFleet } from "../node/src/fleet.js"
 import { FleetClient } from "../node/src/fleet-client.js"
 import { createFleet } from "./src/in-process.js"
@@ -87,7 +87,7 @@ test("unchanged FleetClient exercises Node-compatible basic control responses an
       vendor.map((fetch) =>
         fetch("/rows", {
           method: "POST",
-          headers: { "x-mockingbird-namespace": "tenant" },
+          headers: { "x-emulates-namespace": "tenant" },
           body: "saved",
         }).then((response) => response.text()),
       ),
@@ -106,7 +106,7 @@ test("unchanged FleetClient exercises Node-compatible basic control responses an
     expect(
       await Promise.all(
         vendor.map((fetch) =>
-          fetch("/rows", { headers: { "x-mockingbird-namespace": "tenant" } }).then((response) =>
+          fetch("/rows", { headers: { "x-emulates-namespace": "tenant" } }).then((response) =>
             response.json(),
           ),
         ),
@@ -133,7 +133,7 @@ test("unchanged FleetClient exercises Node-compatible basic control responses an
     expect(
       await Promise.all(
         vendor.map((fetch) =>
-          fetch("/rows", { headers: { "x-mockingbird-namespace": "tenant" } }).then((response) =>
+          fetch("/rows", { headers: { "x-emulates-namespace": "tenant" } }).then((response) =>
             response.json(),
           ),
         ),

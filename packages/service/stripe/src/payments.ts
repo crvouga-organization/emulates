@@ -1,4 +1,4 @@
-import { opaqueToken } from "@crvouga/mockingbird-service"
+import { opaqueToken } from "@crvouga/emulates-service"
 import { cardError, invalidRequest, resourceMissing, stateError } from "./errors.js"
 import { type RequestScope, requireLiveCustomer } from "./internal.js"
 import { assertMinimumCharge } from "./minimum-charge.js"

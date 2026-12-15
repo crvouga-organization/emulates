@@ -14,7 +14,7 @@ async function stack() {
     const response = await payments.fetch(
       new Request(`https://api.stripe.com/v1/payment_intents${id ? `/${id}` : ""}`, {
         method: id ? "GET" : "POST",
-        headers: { Authorization: "Bearer sk_test_mockingbird" },
+        headers: { Authorization: "Bearer sk_test_emulates" },
         body: id
           ? null
           : new URLSearchParams({

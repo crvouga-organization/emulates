@@ -22,7 +22,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 /**
  * Accept an already-parsed JSON/YAML value and return it typed as an {@link OpenAPIDocument}.
- * Performs the structural checks Mockingbird relies on (see {@link validateOpenAPIDocument}) and
+ * Performs the structural checks emulates relies on (see {@link validateOpenAPIDocument}) and
  * throws {@link OpenAPIDocumentError} listing every problem.
  */
 export const parseOpenAPIDocument = (value: unknown): OpenAPIDocument => {
@@ -68,11 +68,23 @@ const walkRefs = (
     walkRefs(document, child, `${at}/${key}`, issues, seen)
 }
 
-const templateParams = (path: string) =>
-  [...path.matchAll(/\{([^}]+)\}/g)].map((m) => m[1] as string)
+// Scan once, including when a malformed template ends in unclosed braces.
+function* placeholders(path: string) {
+  let cursor = 0
+  while (cursor < path.length) {
+    const start = path.indexOf("{", cursor)
+    if (start < 0) return
+    const close = path.indexOf("}", start + 1)
+    if (close < 0) return
+    cursor = close + 1
+    if (close > start + 1) yield { start, end: cursor, name: path.slice(start + 1, close) }
+  }
+}
+
+const templateParams = (path: string) => Array.from(placeholders(path), ({ name }) => name)
 
 /**
- * Mockingbird's document rules:
+ * emulates’ document rules:
  * - every operation has a unique `operationId`
  * - every `$ref` resolves
  * - every `{param}` in a path template has a matching required path parameter
@@ -178,12 +190,17 @@ export const findOperation = (
 export const pathTemplateParameters = templateParams
 
 /** Substitute `{name}` placeholders. Values are percent-encoded as path segments. */
-export const expandPathTemplate = (template: string, values: Record<string, string>): string =>
-  template.replace(/\{([^}]+)\}/g, (_, name: string) => {
+export const expandPathTemplate = (template: string, values: Record<string, string>): string => {
+  let result = ""
+  let cursor = 0
+  for (const { start, end, name } of placeholders(template)) {
     const value = values[name]
     if (value === undefined) throw new RangeError(`missing path parameter ${name}`)
-    return encodeURIComponent(value)
-  })
+    result += template.slice(cursor, start) + encodeURIComponent(value)
+    cursor = end
+  }
+  return result + template.slice(cursor)
+}
 
 /** The response object matching an HTTP status: exact match, then `2XX`-style range, then `default`. */
 export const responseForStatus = (

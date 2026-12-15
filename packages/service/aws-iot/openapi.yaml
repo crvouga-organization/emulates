@@ -1,13 +1,13 @@
 openapi: 3.1.0
 info:
-  title: AWS IoT Core data plane (Mockingbird subset)
+  title: AWS IoT Core data plane (emulates subset)
   description: |
     The HTTP side of the AWS IoT Core data plane the consumer calls: IoTDataPlane `Publish`,
     signed with Signature Version 4 (signing name `iotdata`). Hand-authored from the service
     model (`POST /topics/{topic}`, restJson1) and the API reference. The MQTT message broker
     that the same endpoint serves is not HTTP and is documented in the README.
   version: "2015-05-28"
-  x-mockingbird-upstream:
+  x-emulates-upstream:
     note: >-
       Hand-authored from the IoTDataPlane service model
       (https://github.com/aws/api-models-aws/blob/main/models/iot-data-plane/service/2015-05-28/iot-data-plane-2015-05-28.json)
@@ -21,7 +21,7 @@ paths:
     post:
       operationId: Publish
       summary: Publish an MQTT message over HTTPS
-      x-mockingbird:
+      x-emulates:
         supported: true
         path:
           parameter: topic
@@ -156,7 +156,7 @@ components:
           examples: [OK]
         traceId:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
     ErrorBody:
       type: object
@@ -167,5 +167,5 @@ components:
           examples: [Forbidden]
         traceId:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id

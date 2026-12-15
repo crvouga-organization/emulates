@@ -32,7 +32,7 @@ for (const mode of ["inline", "file"] as const) {
         },
       }),
     )
-    const packageDir = join(directory, "node_modules/@crvouga/mockingbird-service-cognito")
+    const packageDir = join(directory, "node_modules/@crvouga/emulates-service-cognito")
     await mkdir(packageDir, { recursive: true })
     await writeFile(
       join(packageDir, "package.json"),
@@ -76,7 +76,7 @@ for (const mode of ["inline", "file"] as const) {
         },
         body: JSON.stringify({
           AuthFlow: "USER_PASSWORD_AUTH",
-          ClientId: "mockingbird-client",
+          ClientId: "emulates-client",
           AuthParameters: { USERNAME: "cli@example.test", PASSWORD: "Synthetic1" },
         }),
       })

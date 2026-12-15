@@ -1,4 +1,4 @@
-import type { AdminFetch, MembersConfig } from "@crvouga/mockingbird-admin-ui/browser"
+import type { AdminFetch, MembersConfig } from "@crvouga/emulates-admin-ui/browser"
 import type { Meta, StoryObj } from "@storybook/html-vite"
 import { userEvent, within } from "storybook/test"
 import { choose, members, shows } from "./admin.js"

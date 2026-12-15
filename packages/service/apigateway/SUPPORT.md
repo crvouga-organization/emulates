@@ -1,4 +1,4 @@
-# Amazon API Gateway REST API (Mockingbird subset) — operation support
+# Amazon API Gateway REST API (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

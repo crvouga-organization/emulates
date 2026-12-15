@@ -1,4 +1,4 @@
-import { PageHeader } from "@crvouga/mockingbird-ui/react"
+import { PageHeader } from "@crvouga/emulates-ui/react"
 import { Link } from "@heroui/react"
 import type { ReactNode } from "react"
 import { GuideIndexLink, type GuideLink } from "./guide.tsx"
@@ -11,7 +11,7 @@ export function DocsIndexHeader() {
       title="Documentation"
       description={
         <>
-          Guides for using, testing and contributing to Mockingbird emulators. New here? Start with{" "}
+          Guides for using, testing and contributing to emulates emulators. New here? Start with{" "}
           <Link href="/docs/getting-started" className="text-sm">
             getting started
           </Link>

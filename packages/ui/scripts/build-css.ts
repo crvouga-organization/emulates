@@ -1,9 +1,9 @@
 /**
- * Compile src/stylesheet.css (Tailwind CSS v4 + HeroUI v3 + the Mockingbird theme, scanning
- * every Mockingbird surface for the utilities it uses) into:
+ * Compile src/stylesheet.css (Tailwind CSS v4 + HeroUI v3 + the emulates theme, scanning
+ * every emulates surface for the utilities it uses) into:
  *
- *   dist/styles.css   `@crvouga/mockingbird-ui/styles.css`, for bundlers and <link>
- *   dist/styles.js    `MOCKINGBIRD_CSS` from `@crvouga/mockingbird-ui/styles`, for inlining
+ *   dist/styles.css   `@crvouga/emulates-ui/styles.css`, for bundlers and <link>
+ *   dist/styles.js    `EMULATES_CSS` from `@crvouga/emulates-ui/styles`, for inlining
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { createRequire } from "node:module"
@@ -33,7 +33,7 @@ const stylesheet =
 await writeFile(out, stylesheet)
 await writeFile(
   join(dist, "styles.js"),
-  `/** Compiled by scripts/build-css.ts from src/stylesheet.css. */\nexport const MOCKINGBIRD_CSS = ${JSON.stringify(stylesheet)}\n`,
+  `/** Compiled by scripts/build-css.ts from src/stylesheet.css. */\nexport const EMULATES_CSS = ${JSON.stringify(stylesheet)}\n`,
 )
-await writeFile(join(dist, "styles.d.ts"), "export declare const MOCKINGBIRD_CSS: string\n")
+await writeFile(join(dist, "styles.d.ts"), "export declare const EMULATES_CSS: string\n")
 console.log(`ui: compiled styles.css (${Math.round(stylesheet.length / 1024)} KiB)`)

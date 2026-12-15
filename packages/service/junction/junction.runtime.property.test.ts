@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { createHmac } from "node:crypto"
-import { fcParameters } from "@crvouga/mockingbird-testing"
+import { fcParameters } from "@crvouga/emulates-testing"
 import fc from "fast-check"
 import { Webhook } from "svix"
 import { defaultCorpus } from "./src/corpus.js"
@@ -54,7 +54,7 @@ const call = async (
 }
 
 const createUser = async (runtime: JunctionRuntime, namespace?: string) => {
-  const headers = namespace ? { "x-mockingbird-namespace": namespace } : {}
+  const headers = namespace ? { "x-emulates-namespace": namespace } : {}
   const res = await call(runtime, "POST", "/v2/user", {
     body: { client_user_id: `client-${Math.random().toString(36).slice(2)}` },
     headers,
@@ -137,16 +137,16 @@ describe("service contract", () => {
     const runtime = createRuntime()
     const a = await createUser(runtime, "worker-a")
     const inB = await call(runtime, "GET", `/v2/user/${a}`, {
-      headers: { "x-mockingbird-namespace": "worker-b" },
+      headers: { "x-emulates-namespace": "worker-b" },
     })
     expect(inB.status).toBe(404)
     const inA = await call(runtime, "GET", `/v2/user/${a}`, {
-      headers: { "x-mockingbird-namespace": "worker-a" },
+      headers: { "x-emulates-namespace": "worker-a" },
     })
     expect(inA.status).toBe(200)
     await admin(runtime, "POST", "/reset?namespace=worker-a")
     const afterReset = await call(runtime, "GET", `/v2/user/${a}`, {
-      headers: { "x-mockingbird-namespace": "worker-a" },
+      headers: { "x-emulates-namespace": "worker-a" },
     })
     expect(afterReset.status).toBe(404)
   })
@@ -220,13 +220,13 @@ describe("A7 error shapes and faults", () => {
     const runtime = createRuntime()
     const added = await call(runtime, "POST", "/__admin/faults/presets/sandbox_user_quota", {
       body: { count: 1 },
-      headers: { "x-mockingbird-namespace": "worker-a" },
+      headers: { "x-emulates-namespace": "worker-a" },
     })
     expect(added.status).toBe(201)
     const create = (namespace: string) =>
       call(runtime, "POST", "/v2/user", {
         body: { client_user_id: "c" },
-        headers: { "x-mockingbird-namespace": namespace },
+        headers: { "x-emulates-namespace": namespace },
       })
     // worker-b is untouched; worker-a takes the one injected failure, then recovers.
     expect((await create("worker-b")).status).toBe(200)
@@ -524,7 +524,7 @@ describe("A8 order control", () => {
 })
 
 describe("A10 webhooks", () => {
-  const secret = `whsec_${Buffer.from("mockingbird-test-secret-32-bytes!").toString("base64")}`
+  const secret = `whsec_${Buffer.from("emulates-test-secret-32-bytes!").toString("base64")}`
 
   /** Svix's documented algorithm, independently: HMAC-SHA256 over "id.timestamp.body". */
   const svixOracle = (id: string, timestamp: string, body: string) =>
@@ -799,7 +799,7 @@ test.each(["duplicate", "reorder", "drop"] as const)(
     })
     const signatures: Record<string, string>[] = []
     const { orderId } = await createOrder(runtime)
-    const other = { "x-mockingbird-namespace": "other" }
+    const other = { "x-emulates-namespace": "other" }
     const otherUser = await createUser(runtime, "other")
     const otherOrder = await call(runtime, "POST", "/v3/order", {
       body: orderBody(otherUser, "CA"),
@@ -897,7 +897,7 @@ test("a pinned phlebotomy slot uses the real booking flow and is scoped to its o
   const start = "2030-01-01T15:10:00Z"
   const missing = await pin(start)
   expect(missing.status).toBe(404)
-  expect(missing.body.error).toMatchObject({ type: "mockingbird_admin" })
+  expect(missing.body.error).toMatchObject({ type: "emulates_admin" })
   for (const invalid of ["2030-01-01T15:10:00", "2030-02-30T15:10:00Z"]) {
     const response = await pin(invalid)
     expect(response.status).toBe(400)

@@ -1,10 +1,10 @@
 /**
  * Acceptance criteria from the new-service request (#976), each through a real client:
  * `pg` where it can express the behavior, raw protocol frames (test/raw.ts) where it cannot.
- * The upstream is @crvouga/mockingbird-service-postgres's wire server.
+ * The upstream is @crvouga/emulates-service-postgres's wire server.
  */
 import { afterEach, describe, expect, test } from "bun:test"
-import { type PostgresServer, serve } from "@crvouga/mockingbird-service-postgres/wire"
+import { type PostgresServer, serve } from "@crvouga/emulates-service-postgres/wire"
 import pg from "pg"
 import { type PgBouncerOptions, type PgBouncerProxy, startPgBouncerEmulator } from "./src/proxy.ts"
 import {

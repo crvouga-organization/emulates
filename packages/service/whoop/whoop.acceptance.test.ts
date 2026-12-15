@@ -155,7 +155,7 @@ test("namespace reset preserves other state and journals do not expose bodies", 
     runtime.fetch(
       new Request(`${base}/__admin/${path}`, {
         method: "POST",
-        headers: { "x-mockingbird-namespace": ns, "content-type": "application/json" },
+        headers: { "x-emulates-namespace": ns, "content-type": "application/json" },
         body: JSON.stringify(body),
       }),
     )
@@ -448,7 +448,7 @@ test("a browser connect flow runs end to end over served HTTP with namespaces is
   try {
     const other = await fetch(
       `${server.url}/oauth/oauth2/auth?${new URLSearchParams({ response_type: "code", client_id: "mock_client", redirect_uri: REDIRECT, state: STATE })}`,
-      { redirect: "manual", headers: { "x-mockingbird-namespace": "b" } },
+      { redirect: "manual", headers: { "x-emulates-namespace": "b" } },
     )
     expect(other.status).toBe(302)
     expect(other.headers.get("location")).toStartWith(`${REDIRECT}?code=`)
@@ -534,14 +534,14 @@ test("profile/basic honors a forced 429 and isolates namespaces", async () => {
   await runtime.fetch(
     new Request(`${base}/__admin/state/records`, {
       method: "POST",
-      headers: { "x-mockingbird-namespace": "a", "content-type": "application/json" },
+      headers: { "x-emulates-namespace": "a", "content-type": "application/json" },
       body: JSON.stringify({ id: "p", value: profileRecord("u1", 5) }),
     }),
   )
   const inNamespace = (ns: string) =>
     runtime.fetch(
       new Request(`${base}/developer/v2/user/profile/basic`, {
-        headers: { authorization: "Bearer t1", "x-mockingbird-namespace": ns },
+        headers: { authorization: "Bearer t1", "x-emulates-namespace": ns },
       }),
     )
   expect((await inNamespace("a")).status).toBe(200)

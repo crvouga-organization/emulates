@@ -1,6 +1,6 @@
-/*! Adapted from vercel-labs/emulate (Apache-2.0), modified for Mockingbird. See port.json, LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
-import { Collection as Records, bootSqlite } from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+/*! Adapted from vercel-labs/emulate (Apache-2.0), modified for emulates. See port.json, LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
+import { Collection as Records, bootSqlite } from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 
 export interface Entity {
   id: number

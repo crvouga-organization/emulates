@@ -1,7 +1,7 @@
 import {
   type LegacyPreviewArtifact,
   loadPreviewArtifact as loadArtifact,
-} from "@crvouga/mockingbird-preview"
+} from "@crvouga/emulates-preview"
 import type { WebFetch } from "./types.js"
 export type PreviewArtifact = LegacyPreviewArtifact
 export const loadPreviewArtifact = (artifact: PreviewArtifact, fetcher: WebFetch = fetch) =>

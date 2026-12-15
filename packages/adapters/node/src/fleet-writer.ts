@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { mkdir, open, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { dirname } from "node:path"
-import { signV4 } from "@crvouga/mockingbird-service"
+import { signV4 } from "@crvouga/emulates-service"
 import {
   type ArchiveRepository,
   boundedRepositoryText,
@@ -98,7 +98,7 @@ export function filesystemConditionalStore<T>(
 }
 export function s3ConditionalStore<T>(
   options: S3RepositoryOptions,
-  key = `${options.prefix ?? "mockingbird-backups/"}writer.json`,
+  key = `${options.prefix ?? "emulates-backups/"}writer.json`,
 ): ConditionalStore<T> {
   const request = async (method: string, value?: T, revision?: string) => {
     const url = new URL(options.endpoint)

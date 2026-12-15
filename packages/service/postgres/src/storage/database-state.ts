@@ -1,7 +1,7 @@
 import { createUsageStatistics, type ColumnStatistics, type UsageStatistics } from "../schema/statistics.ts";
 import { databaseCatalogContext } from "../runtime/database-context.ts";
 import type { CollationDefinition } from "../types/collation.ts";
-import { ForkMap } from "@crvouga/mockingbird-core";
+import { ForkMap } from "@crvouga/emulates-core";
 import type { CreateTriggerStmt, Expr, SelectStmt, Statement } from "../ast/nodes.ts";
 import { pgError } from "../errors/error.ts";
 import type { Clock } from "../runtime/clock.ts";

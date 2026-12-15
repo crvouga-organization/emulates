@@ -1,9 +1,9 @@
 {
-  "name": "@crvouga/mockingbird-admin-ui",
+  "name": "@crvouga/emulates-admin-ui",
   "version": "0.0.0-development",
   "private": true,
   "type": "module",
-  "description": "The self-contained React and HeroUI admin client shared by every emulator, on Mockingbird's design system.",
+  "description": "The self-contained React and HeroUI admin client shared by every emulator, on emulates's design system.",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -22,7 +22,7 @@
       "default": "./dist/document.js"
     }
   },
-  "mockingbird": {
+  "emulates": {
     "runtime": "portable",
     "layer": "ui"
   },
@@ -33,7 +33,7 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@crvouga/mockingbird-ui": "workspace:*",
+    "@crvouga/emulates-ui": "workspace:*",
     "@gravity-ui/icons": "2.23.1",
     "@heroui/react": "3.2.7",
     "@heroui/styles": "3.2.7",

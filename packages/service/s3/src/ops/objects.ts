@@ -5,7 +5,7 @@
  * reads, `x-amz-checksum-*` verification and `x-amz-checksum-mode`, `response-*` overrides.
  */
 
-import { faultEffect } from "@crvouga/mockingbird-service"
+import { faultEffect } from "@crvouga/emulates-service"
 import {
   type ChecksumAlgorithm,
   checksum,
@@ -459,7 +459,7 @@ const read = async (ctx: Ctx): Promise<Response> => {
   if (faultEffect(ctx.request, "truncate_stream") !== undefined) {
     const half = all.slice(0, Math.floor(all.length / 2))
     headers.set("content-length", String(half.length))
-    headers.set("x-mockingbird-truncated", "true")
+    headers.set("x-emulates-truncated", "true")
     return new Response(half, { status: 200, headers })
   }
   return new Response(spec ? all.slice(start, start + length) : all, { status, headers })

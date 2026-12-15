@@ -1,4 +1,4 @@
-/*! Adapted from vercel-labs/emulate (Apache-2.0), modified for Mockingbird. See port.json, LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
+/*! Adapted from vercel-labs/emulate (Apache-2.0), modified for emulates. See port.json, LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
 import { randomUUID } from "../core/crypto.js";
 import type { Context } from "../core/index.js";
 import type { ContentfulStatusCode } from "../core/index.js";

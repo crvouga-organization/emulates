@@ -24,7 +24,7 @@ const SERVICES = ["twilio", "oauth", "postgres", "redis", "sqlite"]
 
 const WORKER = `
 import { DurableObject } from "cloudflare:workers"
-import { createDurableFleet, routeToFleet } from "@crvouga/mockingbird-fleet/cloudflare"
+import { createDurableFleet, routeToFleet } from "@crvouga/emulates-fleet/cloudflare"
 import { services } from "./services.ts"
 class Host extends DurableObject {
   fleet = createDurableFleet(this.ctx, { services, idleMs: 60_000, persistence: { delayMs: 20 } })
@@ -91,8 +91,8 @@ beforeAll(async () => {
     target: "es2022",
     external: ["cloudflare:workers"],
     alias: {
-      "@crvouga/mockingbird-fleet/cloudflare": join(import.meta.dir, "src/cloudflare.ts"),
-      "@crvouga/mockingbird-fleet/in-process": join(import.meta.dir, "src/in-process.ts"),
+      "@crvouga/emulates-fleet/cloudflare": join(import.meta.dir, "src/cloudflare.ts"),
+      "@crvouga/emulates-fleet/in-process": join(import.meta.dir, "src/in-process.ts"),
     },
     outdir: join(work, "out"),
     write: false,
@@ -118,8 +118,8 @@ const call = async (service: string | undefined, path: string, init: RequestInit
   const response = await fetch(origin + path, {
     ...init,
     headers: {
-      "x-mockingbird-key": KEY,
-      ...(service ? { "x-mockingbird-service": service } : {}),
+      "x-emulates-key": KEY,
+      ...(service ? { "x-emulates-service": service } : {}),
       ...(init.body ? { "content-type": "application/json" } : {}),
       ...(init.headers as Record<string, string>),
     },
@@ -148,7 +148,7 @@ const saved = () => new Promise((resolve) => setTimeout(resolve, 600))
 /** Enough of a Postgres client to open a session and run queries. */
 const postgres = async () => {
   const socket = new WebSocket(origin.replace("http", "ws"), {
-    headers: { "x-mockingbird-service": "postgres", "x-mockingbird-key": KEY },
+    headers: { "x-emulates-service": "postgres", "x-emulates-key": KEY },
   } as unknown as string[])
   socket.binaryType = "arraybuffer"
   let received = ""
@@ -242,7 +242,7 @@ describe("a fleet in Durable Objects", () => {
     for (const service of SERVICES.filter((name) => name !== "oauth")) {
       const route = await routeToFleet(
         new Request(origin, {
-          headers: { "x-mockingbird-service": service, "x-mockingbird-key": KEY },
+          headers: { "x-emulates-service": service, "x-emulates-key": KEY },
         }),
         { services: SERVICES },
       )
@@ -262,10 +262,8 @@ describe("a fleet in Durable Objects", () => {
   })
 
   test("one key cannot see another's state, and a key is required", async () => {
-    expect(await list({ "x-mockingbird-key": "another-key-0123456789" })).toEqual([])
-    expect((await call("twilio", "/", { headers: { "x-mockingbird-key": "short" } })).status).toBe(
-      401,
-    )
+    expect(await list({ "x-emulates-key": "another-key-0123456789" })).toEqual([])
+    expect((await call("twilio", "/", { headers: { "x-emulates-key": "short" } })).status).toBe(401)
     expect((await call("nothing", "/")).status).toBe(404)
     expect((await call(undefined, "/")).status).toBe(400)
   })
@@ -319,7 +317,7 @@ const fakeStorage = () => {
       state.alarm = undefined
     },
     async deleteAll() {
-      database.run("DROP TABLE IF EXISTS mockingbird_fleet")
+      database.run("DROP TABLE IF EXISTS emulates_fleet")
     },
   }
   return { storage, state, ctx: { storage, waitUntil: () => {} } }
@@ -349,14 +347,14 @@ test("an unused object deletes itself; one in use does not", async () => {
       services: {
         twilio: httpEmulator({
           version: "test",
-          load: () => import("@crvouga/mockingbird-service-twilio"),
+          load: () => import("@crvouga/emulates-service-twilio"),
         }),
       },
     })
     const ask = async () => {
       const response = await host.fetch(
         new Request("http://host/__admin/health", {
-          headers: { "x-mockingbird-service": "twilio" },
+          headers: { "x-emulates-service": "twilio" },
         }),
       )
       await response.body?.cancel()
@@ -380,7 +378,7 @@ test("an unused object deletes itself; one in use does not", async () => {
 })
 
 test("a slow answer is a 504 that holds nothing up, and a dropped connection a 502", async () => {
-  const { createRuntime } = await import("@crvouga/mockingbird-service-twilio")
+  const { createRuntime } = await import("@crvouga/emulates-service-twilio")
   let answer: (request: Request) => Promise<Response> = () => new Promise(() => {})
   const host = createDurableFleet(fakeStorage().ctx, {
     answerMs: 10,
@@ -401,7 +399,7 @@ test("a slow answer is a 504 that holds nothing up, and a dropped connection a 5
   })
   const ask = async (headers: Record<string, string>, path = "/", method = "GET") =>
     (await host.fetch(new Request(`http://host${path}`, { method, headers }))).status
-  const twilio = { "x-mockingbird-service": "twilio" }
+  const twilio = { "x-emulates-service": "twilio" }
   let cancelled = false
   let aborted = false
   answer = async (request) => {
@@ -436,7 +434,7 @@ test("a route hides the key, the proxy and itself from the emulator", async () =
       headers: {
         "x-emulator": "stripe",
         "x-emulator-key": KEY,
-        "x-mockingbird-origin": "http://localhost:4010",
+        "x-emulates-origin": "http://localhost:4010",
         "cf-connecting-ip": "203.0.113.1",
         "x-forwarded-for": "203.0.113.1",
         authorization: "Bearer sk_test",
@@ -450,7 +448,7 @@ test("a route hides the key, the proxy and itself from the emulator", async () =
   expect(Object.fromEntries(route.request.headers)).toEqual({
     authorization: "Bearer sk_test",
     host: "localhost:4010",
-    "x-mockingbird-service": "stripe",
+    "x-emulates-service": "stripe",
   })
   const perKey = await routeToFleet(
     new Request("https://emulators.example.com/__admin/fleet", {
@@ -463,19 +461,19 @@ test("a route hides the key, the proxy and itself from the emulator", async () =
 })
 
 test("the catalog lists what a project depends on, and names what is missing", async () => {
-  const project = await mkdtemp(join(tmpdir(), "mockingbird-catalog-"))
+  const project = await mkdtemp(join(tmpdir(), "emulates-catalog-"))
   try {
     await writeFile(
       join(project, "package.json"),
-      JSON.stringify({ dependencies: { "@crvouga/mockingbird-service-stripe": "1.0.0" } }),
+      JSON.stringify({ dependencies: { "@crvouga/emulates-service-stripe": "1.0.0" } }),
     )
     expect(() => fleetCatalog({ projectRoot: project })).toThrow("stripe is not installed")
     expect(() => fleetCatalog({ projectRoot: project, services: ["s3"] })).toThrow(
       "is not a dependency",
     )
     const module = fleetCatalog({ projectRoot: import.meta.dir })
-    expect(module).toContain(`import("@crvouga/mockingbird-service-twilio")`)
-    expect(module).toContain(`await import("@crvouga/mockingbird-service-postgres/transport")`)
+    expect(module).toContain(`import("@crvouga/emulates-service-twilio")`)
+    expect(module).toContain(`await import("@crvouga/emulates-service-postgres/transport")`)
   } finally {
     await rm(project, { recursive: true, force: true })
   }
@@ -491,14 +489,14 @@ test("SQLite rechunks legacy blobs, updates only changed parts and rejects gaps"
   small.write("one", data)
   storage.sql.exec("CREATE TABLE updates (part INTEGER)")
   storage.sql.exec(
-    "CREATE TRIGGER changed AFTER UPDATE ON mockingbird_fleet BEGIN INSERT INTO updates VALUES(new.part); END",
+    "CREATE TRIGGER changed AFTER UPDATE ON emulates_fleet BEGIN INSERT INTO updates VALUES(new.part); END",
   )
   data[3] = 88
   small.write("one", data)
   small.write("one", data)
   expect([...storage.sql.exec("SELECT part FROM updates")]).toEqual([{ part: 1 }])
   expect(new TextDecoder().decode(legacy.read("one"))).toBe("abcXef")
-  storage.sql.exec("DELETE FROM mockingbird_fleet WHERE part=1")
+  storage.sql.exec("DELETE FROM emulates_fleet WHERE part=1")
   expect(() => small.read("one")).toThrow("Missing SQLite state chunk")
   small.write("one", data.subarray(0, 1))
   expect(new TextDecoder().decode(small.read("one"))).toBe("a")

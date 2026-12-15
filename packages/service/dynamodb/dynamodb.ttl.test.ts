@@ -6,7 +6,7 @@ import {
   PutCommand,
   TransactGetCommand,
 } from "@aws-sdk/lib-dynamodb"
-import { createClock } from "@crvouga/mockingbird-service"
+import { createClock } from "@crvouga/emulates-service"
 import { createServer } from "./src/server.js"
 
 describe("DynamoDB TTL on multi-item reads", () => {

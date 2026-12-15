@@ -9,14 +9,14 @@ const send = (namespace = "default") =>
     method: "POST",
     headers: {
       "content-type": "application/x-www-form-urlencoded",
-      "x-mockingbird-namespace": namespace,
+      "x-emulates-namespace": namespace,
     },
     body: new URLSearchParams(payload),
   })
 const admin = (namespace: string, mode: string) =>
   new Request("http://mock/__admin/upstream", {
     method: "PUT",
-    headers: { "content-type": "application/json", "x-mockingbird-namespace": namespace },
+    headers: { "content-type": "application/json", "x-emulates-namespace": namespace },
     body: JSON.stringify({ mode }),
   })
 
@@ -46,7 +46,7 @@ test("forward sends retain a marked outbox without mutating business state or le
   )
   expect(requests[0]?.redirect).toBe("manual")
   expect(requests[0]?.headers.get("authorization")).toBe("forward-secret-fixture")
-  expect(requests[0]?.headers.has("x-mockingbird-namespace")).toBe(false)
+  expect(requests[0]?.headers.has("x-emulates-namespace")).toBe(false)
   expect(runtime.instance().state.outbox.list()).toHaveLength(1)
   expect(runtime.instance().state.outbox.list()[0]).toMatchObject({
     upstream: true,

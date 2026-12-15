@@ -1,6 +1,6 @@
-import { createRedactor, loadCredentials } from "@crvouga/mockingbird-credentials"
-import { type JsonValue, listOperations } from "@crvouga/mockingbird-openapi"
-import type { ParityOptions } from "@crvouga/mockingbird-parity"
+import { createRedactor, loadCredentials } from "@crvouga/emulates-credentials"
+import { type JsonValue, listOperations } from "@crvouga/emulates-openapi"
+import type { ParityOptions } from "@crvouga/emulates-parity"
 import { DEFAULT_API_KEY, DEFAULT_VOICES, document, ElevenLabsAPI } from "./index.js"
 
 export const elevenLabsCredentialFields = { ELEVENLABS_API_KEY: "ELEVENLABS_API_KEY" }
@@ -15,8 +15,8 @@ export async function elevenLabsParityOptions(
   )
   const baseUrl = (env.ELEVENLABS_API_URL || "https://api.elevenlabs.io").replace(/\/$/, "")
   const voice = env.ELEVENLABS_VOICE_ID || (DEFAULT_VOICES[0]?.voice_id as string)
-  const MISSING_VOICE = "mockingbird-parity-missing-voice"
-  const LINE = "Mockingbird parity."
+  const MISSING_VOICE = "emulates-parity-missing-voice"
+  const LINE = "emulates parity."
 
   // Requests no characters are billed for: the body fails validation, or the voice is unknown.
   const unbilled: JsonValue[] = [{}, { text: 5 }, { text: LINE, model_id: 7 }, { text: LINE }]
@@ -24,7 +24,7 @@ export async function elevenLabsParityOptions(
   const billed: JsonValue[] = [
     { text: LINE },
     { text: "" },
-    { text: LINE, model_id: "mockingbird-parity-missing-model" },
+    { text: LINE, model_id: "emulates-parity-missing-model" },
   ]
 
   const spec = structuredClone(document)
@@ -40,7 +40,7 @@ export async function elevenLabsParityOptions(
     }
     // With the voice pinned to one that does not exist, the operation has no side effect.
     if (!includeUnsafe) {
-      operation.operation["x-mockingbird"] = {
+      operation.operation["x-emulates"] = {
         supported: true,
         parity: { enabled: true, safe: true },
       }
@@ -54,7 +54,7 @@ export async function elevenLabsParityOptions(
         }
       }
       if (parameter.name === "output_format") {
-        parameter.schema = { type: "string", enum: ["mp3_44100_128", "pcm_44100", "mockingbird"] }
+        parameter.schema = { type: "string", enum: ["mp3_44100_128", "pcm_44100", "emulates"] }
       }
     }
   }
@@ -67,7 +67,7 @@ export async function elevenLabsParityOptions(
     only: ["ConvertTextToSpeech"],
     invalidProbability: 0,
     ...(env.FC_NUM_RUNS ? {} : { numRuns: 3 }),
-    ...(env.MOCKINGBIRD_MAX_COMMANDS ? {} : { maxCommands: 6 }),
+    ...(env.EMULATES_MAX_COMMANDS ? {} : { maxCommands: 6 }),
     real: {
       baseUrl,
       allowedHosts: [new URL(baseUrl).host],

@@ -6,12 +6,12 @@
  * Pass `{ random: "os" }` / `{ now: "system" }` for SQLite-like entropy and wall clock.
  * Zero WASM, native bindings, or filesystem.
  *
- * Advanced / internal helpers live under `@crvouga/mockingbird-service-sqlite/unstable` and are
+ * Advanced / internal helpers live under `@crvouga/emulates-service-sqlite/unstable` and are
  * exempt from semver.
  *
  * @example
  * ```ts
- * import { Database } from "@crvouga/mockingbird-service-sqlite";
+ * import { Database } from "@crvouga/emulates-service-sqlite";
  *
  * const db = new Database();
  * db.exec("CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT)");
@@ -50,7 +50,7 @@ export {
   readDurableJournal,
   unpackDurableRecord,
   withDurability,
-} from "@crvouga/mockingbird-core";
+} from "@crvouga/emulates-core";
 export { type BufferedDurableDatabaseOptions, openBufferedDurableDatabase } from "./api/buffered.ts";
 export {
   Database,

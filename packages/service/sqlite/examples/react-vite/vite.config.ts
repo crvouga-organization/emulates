@@ -5,17 +5,17 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
-// The shared design system (@crvouga/mockingbird-ui), read from the repo source like the library.
+// The shared design system (@crvouga/emulates-ui), read from the repo source like the library.
 const ui = path.resolve(dir, "../../../../ui");
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
-      "@crvouga/mockingbird-service-sqlite": path.resolve(dir, "../../src/index.ts"),
-      "@crvouga/mockingbird-ui/react/client": path.join(ui, "src/react/client.tsx"),
-      "@crvouga/mockingbird-ui/react": path.join(ui, "src/react/index.ts"),
-      "@crvouga/mockingbird-ui/theme.css": path.join(ui, "src/theme.css"),
+      "@crvouga/emulates-service-sqlite": path.resolve(dir, "../../src/index.ts"),
+      "@crvouga/emulates-ui/react/client": path.join(ui, "src/react/client.tsx"),
+      "@crvouga/emulates-ui/react": path.join(ui, "src/react/index.ts"),
+      "@crvouga/emulates-ui/theme.css": path.join(ui, "src/theme.css"),
     },
     // The shared components import React and HeroUI too: resolve them all from this example, so
     // the page has one copy of each.

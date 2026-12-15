@@ -6,7 +6,7 @@ import {
   type ServiceRuntime,
   createRuntime as serviceRuntime,
   sigV4AccessKeyId,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 import { document } from "./generated/openapi.js"
 import { ECS_NAMESPACE, ECSAPI, type ECSAPIOptions } from "./index.js"
 

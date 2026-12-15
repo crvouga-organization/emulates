@@ -164,7 +164,7 @@ describe("POST /auth/changepassword", () => {
 
 // ------------------------------------------------------------------ Google sign-in
 
-const GOOGLE_CLIENT_ID = "1234-mockingbird.apps.googleusercontent.com"
+const GOOGLE_CLIENT_ID = "1234-emulates.apps.googleusercontent.com"
 const GOOGLE_CERTS = "https://www.googleapis.com/oauth2/v3/certs"
 
 /** A stand-in for Google's signing key: the emulator fetches its JWKS through `externalFetch`. */

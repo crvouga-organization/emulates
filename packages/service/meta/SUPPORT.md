@@ -1,4 +1,4 @@
-# Meta Marketing and Conversions APIs (Mockingbird subset) — operation support
+# Meta Marketing and Conversions APIs (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

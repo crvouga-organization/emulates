@@ -1,4 +1,4 @@
-/*! Adapted from vercel-labs/emulate (Apache-2.0), modified to exercise Mockingbird native services. See LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
+/*! Adapted from vercel-labs/emulate (Apache-2.0), modified to exercise emulates native services. See LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
 import { describe, it, expect, beforeEach } from "vitest";
 import { createHash } from "node:crypto";
 import { Hono } from "../core.js";
@@ -964,7 +964,7 @@ describe("AWS plugin - Inspector", () => {
     const res = await app.request(`${base}/_inspector`);
     expect(res.status).toBe(200);
     const html = await res.text();
-    expect(html).toContain("Mockingbird"); // The shared page header: "Mockingbird / AWS".
+    expect(html).toContain("emulates"); // The shared page header: "emulates / AWS".
     expect(html).toContain("Inspector");
     expect(html).toContain("emulate-default");
   });

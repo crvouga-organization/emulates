@@ -1,33 +1,33 @@
-// Based on `mockingbird-fleet catalog`. Review each addition for egress, timers and
+// Based on `emulates-fleet catalog`. Review each addition for egress, timers and
 // bounded resource use before enabling it on the anonymous host.
-import { httpEmulator } from "@crvouga/mockingbird-fleet/in-process"
+import { httpEmulator } from "@crvouga/emulates-fleet/in-process"
 
 /** Every emulator, its code loaded on first use. */
 export const services = {
   airtable: httpEmulator({
     version: "0.0.0-development",
-    load: () => import("@crvouga/mockingbird-service-airtable"),
+    load: () => import("@crvouga/emulates-service-airtable"),
   }),
   "expo-push": httpEmulator({
     version: "0.0.0-development",
-    load: () => import("@crvouga/mockingbird-service-expo-push"),
+    load: () => import("@crvouga/emulates-service-expo-push"),
   }),
   resend: httpEmulator({
     version: "0.0.0-development",
-    load: () => import("@crvouga/mockingbird-service-resend"),
+    load: () => import("@crvouga/emulates-service-resend"),
   }),
   slack: httpEmulator({
     version: "0.0.0-development",
-    load: () => import("@crvouga/mockingbird-service-slack"),
+    load: () => import("@crvouga/emulates-service-slack"),
   }),
   stripe: httpEmulator({
     options: { requestId: () => `req_${crypto.randomUUID().replaceAll("-", "")}` },
     version: "0.0.0-development",
-    load: () => import("@crvouga/mockingbird-service-stripe"),
+    load: () => import("@crvouga/emulates-service-stripe"),
   }),
   turnstile: httpEmulator({
     version: "0.0.0-development",
-    load: () => import("@crvouga/mockingbird-service-turnstile"),
+    load: () => import("@crvouga/emulates-service-turnstile"),
   }),
 }
 

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { Collection, createRuntime } from "@crvouga/mockingbird-service"
+import { Collection, createRuntime } from "@crvouga/emulates-service"
 import type { ServeTarget } from "./src/cli.js"
 import { startFleet } from "./src/fleet.js"
 import {
@@ -38,7 +38,7 @@ const load = async () => fixture
 
 test("application tags survive codec migration and require explicit immutable application migration (#458)", async () => {
   const archive = sealArchive({
-    format: "mockingbird.fleet/v1",
+    format: "emulates.fleet/v1",
     createdAt: new Date(0).toISOString(),
     sourceId: "fixture",
     compatibility: { schema: "one" },

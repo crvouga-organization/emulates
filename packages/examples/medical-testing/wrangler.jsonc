@@ -1,5 +1,5 @@
 {
-  "name": "mockingbird-lab-preview",
+  "name": "emulates-lab-preview",
   "compatibility_date": "2026-11-13",
   // The package's preview Worker plus the dev proxy: /__dev/* and /__preview/* (live CI status,
   // pushed into this Worker's configuration by CI); everything else is a static file. Stateless.

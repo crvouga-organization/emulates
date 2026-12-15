@@ -4,24 +4,24 @@ The notifications harness shows every SMS, WhatsApp message, email, push and cha
 
 <!-- search: notifications harness sms text message email inbox push fcm lock screen notification shade twilio resend ses sns customer.io mailosaur slack chat channel whatsapp block kit webhook tabs one-time code otp verify e2e playwright screenshot outbox messages app webmail -->
 
-The recommended way to run it is with a [fleet](FLEETS.md). One flag starts it and puts it next to every emulator's admin UI, on one page with an **Emulators** tab and a **Notifications** tab. `@crvouga/mockingbird-fleet` brings the harness with it, so there is nothing more to install:
+The recommended way to run it is with a [fleet](FLEETS.md). One flag starts it and puts it next to every emulator's admin UI, on one page with an **Emulators** tab and a **Notifications** tab. `emulates/fleet` brings the harness with it, so there is nothing more to install:
 
 ```sh
-npx mockingbird-fleet serve --config mockingbird.json --dashboard       # dashboard: http://127.0.0.1:8790
+npx emulates serve --config emulates.json --dashboard       # dashboard: http://127.0.0.1:8790
 ```
 
 To watch a fleet that is already running, or emulators you started yourself, run the harness on its own:
 
 ```sh
-npm install -D @crvouga/mockingbird-notifications
-npx mockingbird-notifications serve --manifest ready.json               # http://127.0.0.1:8790
+npm install -D emulates
+npx emulates-notifications serve --manifest ready.json               # http://127.0.0.1:8790
 ```
 
-The harness only reads. It sends `GET` requests to each emulator's admin routes and never changes emulator state, so it can watch any fleet, any [namespace](admin-controls/NAMESPACES.md), while your tests run. (The Emulators tab is each emulator's own admin UI, which does change state when you use it.) It is one package, `@crvouga/mockingbird-notifications`, with a CLI, a Node server, an in-process harness, a browser UI you can mount in your own page, and an HTTP client for tests.
+The harness only reads. It sends `GET` requests to each emulator's admin routes and never changes emulator state, so it can watch any fleet, any [namespace](admin-controls/NAMESPACES.md), while your tests run. (The Emulators tab is each emulator's own admin UI, which does change state when you use it.) It is one package, `emulates/notifications`, with a CLI, a Node server, an in-process harness, a browser UI you can mount in your own page, and an HTTP client for tests.
 
 ## Try it
 
-The [lab ordering example](https://mockingbird.codes/examples/medical-testing) mounts the harness as its **Notifications** tab. Place an order and the payment receipt, the results-ready text and the push alert arrive on the devices, with nothing running outside the browser tab.
+The [lab ordering example](https://emulates.dev/examples/medical-testing) mounts the harness as its **Notifications** tab. Place an order and the payment receipt, the results-ready text and the push alert arrive on the devices, with nothing running outside the browser tab.
 
 ## Channels
 

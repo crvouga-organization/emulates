@@ -7,14 +7,14 @@
  * Replay a failure with the seed fast-check prints: `FC_SEED=<seed> bun test namespace-rollback`.
  */
 import { describe, expect, test } from "bun:test"
-import { Database } from "@crvouga/mockingbird-service-sqlite"
+import { Database } from "@crvouga/emulates-service-sqlite"
 import {
   migrateCore,
   type SqliteClient,
   type SqliteStatement,
   type SqliteValue,
-} from "@crvouga/mockingbird-sqlite"
-import { fcParameters } from "@crvouga/mockingbird-testing"
+} from "@crvouga/emulates-sqlite"
+import { fcParameters } from "@crvouga/emulates-testing"
 import fc from "fast-check"
 import { Collection } from "./src/collection.js"
 import { snapshotNamespace, withNamespaceRollback } from "./src/snapshot.js"

@@ -1,4 +1,4 @@
-import type { FetchAPI } from "@crvouga/mockingbird-core"
+import type { FetchAPI } from "@crvouga/emulates-core"
 import {
   type APIOptions,
   annotateResponse,
@@ -11,8 +11,8 @@ import {
   jsonRes,
   type OperationContext,
   type Service,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import type { Hono } from "hono"
 import { decodePostHogBody, tokenFromBody } from "./body.js"
 import { experimentOperations } from "./experiments.js"
@@ -33,8 +33,8 @@ import { document, type SupportedOperationId } from "./generated/openapi.js"
 import { validateFilters } from "./release-conditions.js"
 import { type CapturedEvent, PostHogState, type Settings } from "./state.js"
 
-export type { FetchAPI } from "@crvouga/mockingbird-core"
-export type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+export type { FetchAPI } from "@crvouga/emulates-core"
+export type { SqliteClient } from "@crvouga/emulates-sqlite"
 export { decodePostHogBody, tokenFromBody } from "./body.js"
 export { ACME_FLAG_STATE } from "./flag-state-fixture.js"
 export type {
@@ -272,9 +272,9 @@ export class PostHogAPI implements FetchAPI {
         this.state.update({ recordings: this.state.current().recordings + 1 })
         return jsonRes(200, { status: 1 })
       },
-      GetRecorderScript: () => script("/* mockingbird: session recording is not modelled */\n"),
+      GetRecorderScript: () => script("/* emulates: session recording is not modelled */\n"),
       GetVersionedRecorderScript: () =>
-        script("/* mockingbird: session recording is not modelled */\n"),
+        script("/* emulates: session recording is not modelled */\n"),
       ListSurveys: (context) =>
         typeof context.query.token === "string" && context.query.token
           ? jsonRes(200, { surveys: [] })
@@ -524,7 +524,7 @@ export class PostHogAPI implements FetchAPI {
       )
     const page = (at: number) => {
       const url = new URL(context.url)
-      const namespace = context.request.headers.get("x-mockingbird-namespace")
+      const namespace = context.request.headers.get("x-emulates-namespace")
       url.pathname = `${(namespace ? `${this.adminPrefix}/ns/${encodeURIComponent(namespace)}` : "") + url.pathname}/`
       url.searchParams.set("limit", String(limit))
       if (at > 0) url.searchParams.set("offset", String(at))

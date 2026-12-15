@@ -17,7 +17,7 @@ import {
   PageHeader,
   StatusChip,
   ThemeSwitch,
-} from "@crvouga/mockingbird-ui/react"
+} from "@crvouga/emulates-ui/react"
 import { Plus } from "@gravity-ui/icons"
 import { Button, Card, Input, Label, Table, Tabs, TextField } from "@heroui/react"
 
@@ -163,7 +163,7 @@ export function SignIn() {
       product="Google"
       title="Sign in"
       description="to continue to Acme Notes"
-      notice="A Mockingbird emulator: no real account is used."
+      notice="A emulates emulator: no real account is used."
     >
       <form method="post" action="/o/oauth2/v2/auth" className="flex flex-col gap-4">
         <TextField name="email" type="email" isRequired>

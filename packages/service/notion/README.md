@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-notion
+# emulates/notion
 
-> **Notion emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/notion).
+> **Notion emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/notion).
 
 WIP Notion **2022-06-28** database search, OAuth token exchange, database-parent page creation and
 block-children reads.
@@ -9,14 +9,14 @@ This is the legacy database API, not the newer data-source API.
 ## Install
 
 ```sh
-bun add @crvouga/mockingbird-service-notion
+bun add emulates
 ```
 
 ## Usage
 
 ```ts
 import { Client } from "@notionhq/client"
-import { createRuntime } from "@crvouga/mockingbird-service-notion"
+import { createRuntime } from "emulates/notion"
 
 // The app's own Notion client. Only its fetch changes: requests reach the
 // emulator in this process instead of api.notion.com.
@@ -32,7 +32,7 @@ if (database?.object === "database") console.log(database.properties)
 ```
 
 The example uses `@notionhq/client@2.2.15`, the SDK line for this API version. Run
-`mockingbird-notion serve --port 12127` and inject `http://localhost:12127` as the
+`emulates-notion serve --port 12127` and inject `http://localhost:12127` as the
 consumer's API origin (the SDK's `baseUrl`). Keep `/v1` in raw request paths. No universal vendor
 environment variable exists for this origin override. The reported integration uses raw fetch.
 

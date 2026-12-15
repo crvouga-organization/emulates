@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Shopify Admin GraphQL API (Mockingbird subset)
+  title: Shopify Admin GraphQL API (emulates subset)
   description: |
     Stateful emulator of the Shopify Admin GraphQL surface a fulfilment backend calls: orderCreate,
     draftOrderCreate + draftOrderComplete, order(id) and orderByIdentifier with requiresShipping,
@@ -13,12 +13,12 @@ info:
     Shopify's schema (with Shopify's own type, field, enum and input names), so selection sets,
     aliases, variables and validation errors behave like the real API.
   version: "2026-10"
-  x-mockingbird-upstream:
+  x-emulates-upstream:
     note: >-
       Hand-authored from Shopify's Admin GraphQL reference (https://shopify.dev/docs/api/admin-graphql)
-      and the surfaces named in crvouga/mockingbird#763 and crvouga/mockingbird#933.
+      and the surfaces named in crvouga/emulates#763 and crvouga/emulates#933.
 servers:
-  - url: https://mockingbird-test.myshopify.com
+  - url: https://emulates-test.myshopify.com
 paths:
   /admin/oauth/access_token:
     post:
@@ -29,7 +29,7 @@ paths:
         `X-Shopify-Access-Token` until `expires_in` elapses. Errors are OAuth
         `{error, error_description}`.
       security: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         reason: >-
           Best guess from Shopify's client credentials grant docs (not live-verified): 400
@@ -84,7 +84,7 @@ paths:
             enum: ["2026-01", "2026-04", "2026-07", "2026-10", unstable]
       security:
         - accessToken: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         reason: >-
           Parity walks create orders and webhooks in the store. Custom IDs, ORDER id definitions

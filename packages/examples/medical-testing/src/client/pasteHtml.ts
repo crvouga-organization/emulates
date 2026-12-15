@@ -27,7 +27,7 @@ let pasteSequence = 0
 /** Scope a full document's CSS so it applies only inside one light-DOM host. */
 export const scopeEmbeddedCss = (
   css: string,
-  scopeSelector = '[data-mockingbird-paste="test"]',
+  scopeSelector = '[data-emulates-paste="test"]',
 ): string => {
   let out = ""
   let cursor = 0
@@ -131,8 +131,8 @@ export const pasteHtml = (
   for (const style of parsed.querySelectorAll("style")) style.remove()
 
   const pasteId = `p${++pasteSequence}`
-  const scopeSelector = `[data-mockingbird-paste="${pasteId}"]`
-  host.dataset.mockingbirdPaste = pasteId
+  const scopeSelector = `[data-emulates-paste="${pasteId}"]`
+  host.dataset.emulatesPaste = pasteId
   host.replaceChildren()
   const style = owner.createElement("style")
   style.textContent = scopeEmbeddedCss(css, scopeSelector)
@@ -146,7 +146,7 @@ export const pasteHtml = (
   return () => {
     detach()
     host.replaceChildren()
-    delete host.dataset.mockingbirdPaste
+    delete host.dataset.emulatesPaste
   }
 }
 

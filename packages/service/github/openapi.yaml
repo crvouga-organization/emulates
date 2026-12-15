@@ -1,10 +1,10 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "GitHub REST subset (Mockingbird)",
+    "title": "GitHub REST subset (emulates)",
     "version": "2026-03-10",
     "description": "Synthetic GitHub REST subset with fixture-scoped credential policy, conditional reads and deterministic quota observations; no Git transport or real account authorization.",
-    "x-mockingbird-upstream": {
+    "x-emulates-upstream": {
       "url": "https://github.com/github/rest-api-description/blob/c6721f32a17a71397ae46be21be90d7f1a173b6e/descriptions/api.github.com/api.github.com.2026-03-10.json",
       "note": "Source-pinned REST subset. See API_EVIDENCE.md for bounded live comparisons and remaining limitations."
     }
@@ -19,7 +19,7 @@
       "get": {
         "operationId": "repos/get",
         "summary": "Get a seeded repository",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -176,7 +176,7 @@
       "delete": {
         "operationId": "DELETE /repos/:owner/:repo",
         "summary": "DELETE /repos/:owner/:repo",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -211,7 +211,7 @@
       "patch": {
         "operationId": "PATCH /repos/:owner/:repo",
         "summary": "PATCH /repos/:owner/:repo",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -248,7 +248,7 @@
       "get": {
         "operationId": "git/get-ref",
         "summary": "Get a reference",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -472,7 +472,7 @@
       "get": {
         "operationId": "git/list-matching-refs",
         "summary": "List matching references",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -700,7 +700,7 @@
       "post": {
         "operationId": "git/create-ref",
         "summary": "Create a reference",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -987,7 +987,7 @@
       "patch": {
         "operationId": "git/update-ref",
         "summary": "Update a reference",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -1283,7 +1283,7 @@
       "delete": {
         "operationId": "DELETE /repos/:owner/:repo/git/refs/:ref{.+}",
         "summary": "DELETE /repos/:owner/:repo/git/refs/:ref{.+}",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "path": {
             "parameter": "ref"
@@ -1331,7 +1331,7 @@
       "get": {
         "operationId": "pulls/list",
         "summary": "List pull requests",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -1621,7 +1621,7 @@
       "post": {
         "operationId": "pulls/create",
         "summary": "Create a pull request",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -1911,13 +1911,13 @@
                   },
                   "issue": {
                     "type": "integer",
-                    "x-mockingbird-unsupported": {
+                    "x-emulates-unsupported": {
                       "reason": "Issue conversion is not implemented"
                     }
                   },
                   "head_repo": {
                     "type": "string",
-                    "x-mockingbird-unsupported": {
+                    "x-emulates-unsupported": {
                       "reason": "Cross-repository heads are not implemented"
                     }
                   }
@@ -1932,7 +1932,7 @@
       "get": {
         "operationId": "pulls/get",
         "summary": "Get a pull request",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -2151,7 +2151,7 @@
       "patch": {
         "operationId": "pulls/update",
         "summary": "Update a pull request",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -2454,7 +2454,7 @@
       "get": {
         "operationId": "GET /orgs/:org/actions/secrets/:secret_name",
         "summary": "GET /orgs/:org/actions/secrets/:secret_name",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2489,7 +2489,7 @@
       "put": {
         "operationId": "PUT /orgs/:org/actions/secrets/:secret_name",
         "summary": "PUT /orgs/:org/actions/secrets/:secret_name",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2524,7 +2524,7 @@
       "delete": {
         "operationId": "DELETE /orgs/:org/actions/secrets/:secret_name",
         "summary": "DELETE /orgs/:org/actions/secrets/:secret_name",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2561,7 +2561,7 @@
       "get": {
         "operationId": "GET /orgs/:org/hooks/:hook_id",
         "summary": "GET /orgs/:org/hooks/:hook_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2596,7 +2596,7 @@
       "delete": {
         "operationId": "DELETE /orgs/:org/hooks/:hook_id",
         "summary": "DELETE /orgs/:org/hooks/:hook_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2631,7 +2631,7 @@
       "patch": {
         "operationId": "PATCH /orgs/:org/hooks/:hook_id",
         "summary": "PATCH /orgs/:org/hooks/:hook_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2668,7 +2668,7 @@
       "get": {
         "operationId": "GET /orgs/:org/members/:username",
         "summary": "GET /orgs/:org/members/:username",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2703,7 +2703,7 @@
       "delete": {
         "operationId": "DELETE /orgs/:org/members/:username",
         "summary": "DELETE /orgs/:org/members/:username",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2740,7 +2740,7 @@
       "get": {
         "operationId": "GET /orgs/:org/teams/:team_slug",
         "summary": "GET /orgs/:org/teams/:team_slug",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2775,7 +2775,7 @@
       "delete": {
         "operationId": "DELETE /orgs/:org/teams/:team_slug",
         "summary": "DELETE /orgs/:org/teams/:team_slug",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2810,7 +2810,7 @@
       "patch": {
         "operationId": "PATCH /orgs/:org/teams/:team_slug",
         "summary": "PATCH /orgs/:org/teams/:team_slug",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2847,7 +2847,7 @@
       "get": {
         "operationId": "GET /orgs/:org/teams/:team_slug/memberships/:username",
         "summary": "GET /orgs/:org/teams/:team_slug/memberships/:username",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2890,7 +2890,7 @@
       "put": {
         "operationId": "PUT /orgs/:org/teams/:team_slug/memberships/:username",
         "summary": "PUT /orgs/:org/teams/:team_slug/memberships/:username",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2933,7 +2933,7 @@
       "delete": {
         "operationId": "DELETE /orgs/:org/teams/:team_slug/memberships/:username",
         "summary": "DELETE /orgs/:org/teams/:team_slug/memberships/:username",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2978,7 +2978,7 @@
       "put": {
         "operationId": "PUT /orgs/:org/teams/:team_slug/repos/:owner/:repo",
         "summary": "PUT /orgs/:org/teams/:team_slug/repos/:owner/:repo",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3029,7 +3029,7 @@
       "delete": {
         "operationId": "DELETE /orgs/:org/teams/:team_slug/repos/:owner/:repo",
         "summary": "DELETE /orgs/:org/teams/:team_slug/repos/:owner/:repo",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3082,7 +3082,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/actions/artifacts/:artifact_id",
         "summary": "GET /repos/:owner/:repo/actions/artifacts/:artifact_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3125,7 +3125,7 @@
       "delete": {
         "operationId": "DELETE /repos/:owner/:repo/actions/artifacts/:artifact_id",
         "summary": "DELETE /repos/:owner/:repo/actions/artifacts/:artifact_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3170,7 +3170,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/actions/runs/:run_id",
         "summary": "GET /repos/:owner/:repo/actions/runs/:run_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3213,7 +3213,7 @@
       "delete": {
         "operationId": "DELETE /repos/:owner/:repo/actions/runs/:run_id",
         "summary": "DELETE /repos/:owner/:repo/actions/runs/:run_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3258,7 +3258,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/actions/secrets/:secret_name",
         "summary": "GET /repos/:owner/:repo/actions/secrets/:secret_name",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3301,7 +3301,7 @@
       "put": {
         "operationId": "PUT /repos/:owner/:repo/actions/secrets/:secret_name",
         "summary": "PUT /repos/:owner/:repo/actions/secrets/:secret_name",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3344,7 +3344,7 @@
       "delete": {
         "operationId": "DELETE /repos/:owner/:repo/actions/secrets/:secret_name",
         "summary": "DELETE /repos/:owner/:repo/actions/secrets/:secret_name",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3389,7 +3389,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/branches/:branch{.+}/protection",
         "summary": "GET /repos/:owner/:repo/branches/:branch{.+}/protection",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3432,7 +3432,7 @@
       "put": {
         "operationId": "PUT /repos/:owner/:repo/branches/:branch{.+}/protection",
         "summary": "PUT /repos/:owner/:repo/branches/:branch{.+}/protection",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3475,7 +3475,7 @@
       "delete": {
         "operationId": "DELETE /repos/:owner/:repo/branches/:branch{.+}/protection",
         "summary": "DELETE /repos/:owner/:repo/branches/:branch{.+}/protection",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3520,7 +3520,7 @@
       "put": {
         "operationId": "PUT /repos/:owner/:repo/collaborators/:username",
         "summary": "PUT /repos/:owner/:repo/collaborators/:username",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3563,7 +3563,7 @@
       "delete": {
         "operationId": "DELETE /repos/:owner/:repo/collaborators/:username",
         "summary": "DELETE /repos/:owner/:repo/collaborators/:username",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3608,7 +3608,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/comments/:comment_id",
         "summary": "GET /repos/:owner/:repo/comments/:comment_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3651,7 +3651,7 @@
       "delete": {
         "operationId": "DELETE /repos/:owner/:repo/comments/:comment_id",
         "summary": "DELETE /repos/:owner/:repo/comments/:comment_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3694,7 +3694,7 @@
       "patch": {
         "operationId": "PATCH /repos/:owner/:repo/comments/:comment_id",
         "summary": "PATCH /repos/:owner/:repo/comments/:comment_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3739,7 +3739,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/contents/:path{.+}",
         "summary": "GET /repos/:owner/:repo/contents/:path{.+}",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "path": {
             "parameter": "path"
@@ -3785,7 +3785,7 @@
       "put": {
         "operationId": "PUT /repos/:owner/:repo/contents/:path{.+}",
         "summary": "PUT /repos/:owner/:repo/contents/:path{.+}",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "path": {
             "parameter": "path"
@@ -3831,7 +3831,7 @@
       "delete": {
         "operationId": "DELETE /repos/:owner/:repo/contents/:path{.+}",
         "summary": "DELETE /repos/:owner/:repo/contents/:path{.+}",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "path": {
             "parameter": "path"
@@ -3879,7 +3879,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/hooks/:hook_id",
         "summary": "GET /repos/:owner/:repo/hooks/:hook_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3922,7 +3922,7 @@
       "delete": {
         "operationId": "DELETE /repos/:owner/:repo/hooks/:hook_id",
         "summary": "DELETE /repos/:owner/:repo/hooks/:hook_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3965,7 +3965,7 @@
       "patch": {
         "operationId": "PATCH /repos/:owner/:repo/hooks/:hook_id",
         "summary": "PATCH /repos/:owner/:repo/hooks/:hook_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -4010,7 +4010,7 @@
       "post": {
         "operationId": "POST /repos/:owner/:repo/issues/:issue_number/assignees",
         "summary": "POST /repos/:owner/:repo/issues/:issue_number/assignees",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -4053,7 +4053,7 @@
       "delete": {
         "operationId": "DELETE /repos/:owner/:repo/issues/:issue_number/assignees",
         "summary": "DELETE /repos/:owner/:repo/issues/:issue_number/assignees",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -4098,7 +4098,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/issues/:issue_number/labels",
         "summary": "GET /repos/:owner/:repo/issues/:issue_number/labels",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -4141,7 +4141,7 @@
       "put": {
         "operationId": "PUT /repos/:owner/:repo/issues/:issue_number/labels",
         "summary": "PUT /repos/:owner/:repo/issues/:issue_number/labels",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -4184,7 +4184,7 @@
       "post": {
         "operationId": "POST /repos/:owner/:repo/issues/:issue_number/labels",
         "summary": "POST /repos/:owner/:repo/issues/:issue_number/labels",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -4227,7 +4227,7 @@
       "delete": {
         "operationId": "DELETE /repos/:owner/:repo/issues/:issue_number/labels",
         "summary": "DELETE /repos/:owner/:repo/issues/:issue_number/labels",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -4272,7 +4272,7 @@
       "delete": {
         "operationId": "DELETE /repos/:owner/:repo/issues/:issue_number/labels/:name",
         "summary": "DELETE /repos/:owner/:repo/issues/:issue_number/labels/:name",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -4325,7 +4325,7 @@
       "put": {
         "operationId": "PUT /repos/:owner/:repo/issues/:issue_number/lock",
         "summary": "PUT /repos/:owner/:repo/issues/:issue_number/lock",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -4368,7 +4368,7 @@
       "delete": {
         "operationId": "DELETE /repos/:owner/:repo/issues/:issue_number/lock",
         "summary": "DELETE /repos/:owner/:repo/issues/:issue_number/lock",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -4413,7 +4413,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/issues/comments/:comment_id",
         "summary": "GET /repos/:owner/:repo/issues/comments/:comment_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -4456,7 +4456,7 @@
       "delete": {
         "operationId": "DELETE /repos/:owner/:repo/issues/comments/:comment_id",
         "summary": "DELETE /repos/:owner/:repo/issues/comments/:comment_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -4499,7 +4499,7 @@
       "patch": {
         "operationId": "PATCH /repos/:owner/:repo/issues/comments/:comment_id",
         "summary": "PATCH /repos/:owner/:repo/issues/comments/:comment_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -4544,7 +4544,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/labels/:name",
         "summary": "GET /repos/:owner/:repo/labels/:name",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -4587,7 +4587,7 @@
       "delete": {
         "operationId": "DELETE /repos/:owner/:repo/labels/:name",
         "summary": "DELETE /repos/:owner/:repo/labels/:name",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -4630,7 +4630,7 @@
       "patch": {
         "operationId": "PATCH /repos/:owner/:repo/labels/:name",
         "summary": "PATCH /repos/:owner/:repo/labels/:name",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -4675,7 +4675,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/milestones/:milestone_number",
         "summary": "GET /repos/:owner/:repo/milestones/:milestone_number",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -4718,7 +4718,7 @@
       "delete": {
         "operationId": "DELETE /repos/:owner/:repo/milestones/:milestone_number",
         "summary": "DELETE /repos/:owner/:repo/milestones/:milestone_number",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -4761,7 +4761,7 @@
       "patch": {
         "operationId": "PATCH /repos/:owner/:repo/milestones/:milestone_number",
         "summary": "PATCH /repos/:owner/:repo/milestones/:milestone_number",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -4806,7 +4806,7 @@
       "post": {
         "operationId": "POST /repos/:owner/:repo/pulls/:pull_number/requested_reviewers",
         "summary": "POST /repos/:owner/:repo/pulls/:pull_number/requested_reviewers",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -4849,7 +4849,7 @@
       "delete": {
         "operationId": "DELETE /repos/:owner/:repo/pulls/:pull_number/requested_reviewers",
         "summary": "DELETE /repos/:owner/:repo/pulls/:pull_number/requested_reviewers",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -4894,7 +4894,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/pulls/comments/:comment_id",
         "summary": "GET /repos/:owner/:repo/pulls/comments/:comment_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -4937,7 +4937,7 @@
       "delete": {
         "operationId": "DELETE /repos/:owner/:repo/pulls/comments/:comment_id",
         "summary": "DELETE /repos/:owner/:repo/pulls/comments/:comment_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -4980,7 +4980,7 @@
       "patch": {
         "operationId": "PATCH /repos/:owner/:repo/pulls/comments/:comment_id",
         "summary": "PATCH /repos/:owner/:repo/pulls/comments/:comment_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -5025,7 +5025,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/releases/:release_id",
         "summary": "GET /repos/:owner/:repo/releases/:release_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -5068,7 +5068,7 @@
       "delete": {
         "operationId": "DELETE /repos/:owner/:repo/releases/:release_id",
         "summary": "DELETE /repos/:owner/:repo/releases/:release_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -5111,7 +5111,7 @@
       "patch": {
         "operationId": "PATCH /repos/:owner/:repo/releases/:release_id",
         "summary": "PATCH /repos/:owner/:repo/releases/:release_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -5156,7 +5156,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/releases/assets/:asset_id",
         "summary": "GET /repos/:owner/:repo/releases/assets/:asset_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -5199,7 +5199,7 @@
       "delete": {
         "operationId": "DELETE /repos/:owner/:repo/releases/assets/:asset_id",
         "summary": "DELETE /repos/:owner/:repo/releases/assets/:asset_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -5242,7 +5242,7 @@
       "patch": {
         "operationId": "PATCH /repos/:owner/:repo/releases/assets/:asset_id",
         "summary": "PATCH /repos/:owner/:repo/releases/assets/:asset_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -5287,7 +5287,7 @@
       "get": {
         "operationId": "GET /:owner/:repo/raw/:ref/:path{.+}",
         "summary": "GET /:owner/:repo/raw/:ref/:path{.+}",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "path": {
             "parameter": "path"
@@ -5343,7 +5343,7 @@
       "get": {
         "operationId": "GET /app",
         "summary": "GET /app",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -5363,7 +5363,7 @@
       "get": {
         "operationId": "GET /app/installations",
         "summary": "GET /app/installations",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -5383,7 +5383,7 @@
       "get": {
         "operationId": "GET /app/installations/:installation_id",
         "summary": "GET /app/installations/:installation_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -5412,7 +5412,7 @@
       "get": {
         "operationId": "GET /emojis",
         "summary": "GET /emojis",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -5432,7 +5432,7 @@
       "get": {
         "operationId": "GET /login/oauth/authorize",
         "summary": "GET /login/oauth/authorize",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -5452,7 +5452,7 @@
       "get": {
         "operationId": "GET /meta",
         "summary": "GET /meta",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -5472,7 +5472,7 @@
       "get": {
         "operationId": "GET /octocat",
         "summary": "GET /octocat",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -5492,7 +5492,7 @@
       "get": {
         "operationId": "GET /organizations",
         "summary": "GET /organizations",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -5512,7 +5512,7 @@
       "get": {
         "operationId": "GET /orgs/:org",
         "summary": "GET /orgs/:org",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -5539,7 +5539,7 @@
       "patch": {
         "operationId": "PATCH /orgs/:org",
         "summary": "PATCH /orgs/:org",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -5568,7 +5568,7 @@
       "get": {
         "operationId": "GET /orgs/:org/actions/secrets",
         "summary": "GET /orgs/:org/actions/secrets",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -5597,7 +5597,7 @@
       "get": {
         "operationId": "GET /orgs/:org/hooks",
         "summary": "GET /orgs/:org/hooks",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -5624,7 +5624,7 @@
       "post": {
         "operationId": "POST /orgs/:org/hooks",
         "summary": "POST /orgs/:org/hooks",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -5653,7 +5653,7 @@
       "get": {
         "operationId": "GET /orgs/:org/installation",
         "summary": "GET /orgs/:org/installation",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -5682,7 +5682,7 @@
       "get": {
         "operationId": "GET /orgs/:org/members",
         "summary": "GET /orgs/:org/members",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -5711,7 +5711,7 @@
       "get": {
         "operationId": "GET /orgs/:org/memberships/:username",
         "summary": "GET /orgs/:org/memberships/:username",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -5746,7 +5746,7 @@
       "put": {
         "operationId": "PUT /orgs/:org/memberships/:username",
         "summary": "PUT /orgs/:org/memberships/:username",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -5783,7 +5783,7 @@
       "get": {
         "operationId": "GET /orgs/:org/teams",
         "summary": "GET /orgs/:org/teams",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -5810,7 +5810,7 @@
       "post": {
         "operationId": "POST /orgs/:org/teams",
         "summary": "POST /orgs/:org/teams",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -5839,7 +5839,7 @@
       "get": {
         "operationId": "GET /orgs/:org/teams/:team_slug/members",
         "summary": "GET /orgs/:org/teams/:team_slug/members",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -5876,7 +5876,7 @@
       "get": {
         "operationId": "GET /orgs/:org/teams/:team_slug/repos",
         "summary": "GET /orgs/:org/teams/:team_slug/repos",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -5913,7 +5913,7 @@
       "get": {
         "operationId": "GET /rate_limit",
         "summary": "GET /rate_limit",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -6068,7 +6068,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/actions/artifacts",
         "summary": "GET /repos/:owner/:repo/actions/artifacts",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -6105,7 +6105,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/actions/jobs/:job_id",
         "summary": "GET /repos/:owner/:repo/actions/jobs/:job_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -6150,7 +6150,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/actions/jobs/:job_id/logs",
         "summary": "GET /repos/:owner/:repo/actions/jobs/:job_id/logs",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -6195,7 +6195,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/actions/runs",
         "summary": "GET /repos/:owner/:repo/actions/runs",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -6232,7 +6232,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/actions/runs/:run_id/artifacts",
         "summary": "GET /repos/:owner/:repo/actions/runs/:run_id/artifacts",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -6277,7 +6277,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/actions/runs/:run_id/jobs",
         "summary": "GET /repos/:owner/:repo/actions/runs/:run_id/jobs",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -6322,7 +6322,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/actions/runs/:run_id/logs",
         "summary": "GET /repos/:owner/:repo/actions/runs/:run_id/logs",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -6367,7 +6367,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/actions/secrets",
         "summary": "GET /repos/:owner/:repo/actions/secrets",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -6404,7 +6404,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/actions/workflows",
         "summary": "GET /repos/:owner/:repo/actions/workflows",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -6441,7 +6441,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/actions/workflows/:workflow_id",
         "summary": "GET /repos/:owner/:repo/actions/workflows/:workflow_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -6486,7 +6486,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/actions/workflows/:workflow_id/runs",
         "summary": "GET /repos/:owner/:repo/actions/workflows/:workflow_id/runs",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -6531,7 +6531,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/branches",
         "summary": "GET /repos/:owner/:repo/branches",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -6568,7 +6568,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/branches/:branch{.+}",
         "summary": "GET /repos/:owner/:repo/branches/:branch{.+}",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "path": {
             "parameter": "branch"
@@ -6616,7 +6616,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/branches/:branch{.+}/protection/enforce_admins",
         "summary": "GET /repos/:owner/:repo/branches/:branch{.+}/protection/enforce_admins",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -6661,7 +6661,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/branches/:branch{.+}/protection/required_pull_request_reviews",
         "summary": "GET /repos/:owner/:repo/branches/:branch{.+}/protection/required_pull_request_reviews",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -6704,7 +6704,7 @@
       "patch": {
         "operationId": "PATCH /repos/:owner/:repo/branches/:branch{.+}/protection/required_pull_request_reviews",
         "summary": "PATCH /repos/:owner/:repo/branches/:branch{.+}/protection/required_pull_request_reviews",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -6749,7 +6749,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/branches/:branch{.+}/protection/required_status_checks",
         "summary": "GET /repos/:owner/:repo/branches/:branch{.+}/protection/required_status_checks",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -6792,7 +6792,7 @@
       "patch": {
         "operationId": "PATCH /repos/:owner/:repo/branches/:branch{.+}/protection/required_status_checks",
         "summary": "PATCH /repos/:owner/:repo/branches/:branch{.+}/protection/required_status_checks",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -6837,7 +6837,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/check-runs/:check_run_id",
         "summary": "GET /repos/:owner/:repo/check-runs/:check_run_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -6880,7 +6880,7 @@
       "patch": {
         "operationId": "PATCH /repos/:owner/:repo/check-runs/:check_run_id",
         "summary": "PATCH /repos/:owner/:repo/check-runs/:check_run_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -6925,7 +6925,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/check-runs/:check_run_id/annotations",
         "summary": "GET /repos/:owner/:repo/check-runs/:check_run_id/annotations",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -6970,7 +6970,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/check-suites/:check_suite_id",
         "summary": "GET /repos/:owner/:repo/check-suites/:check_suite_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -7015,7 +7015,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/check-suites/:check_suite_id/check-runs",
         "summary": "GET /repos/:owner/:repo/check-suites/:check_suite_id/check-runs",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -7060,7 +7060,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/collaborators",
         "summary": "GET /repos/:owner/:repo/collaborators",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -7097,7 +7097,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/collaborators/:username/permission",
         "summary": "GET /repos/:owner/:repo/collaborators/:username/permission",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -7142,7 +7142,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/comments",
         "summary": "GET /repos/:owner/:repo/comments",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -7179,7 +7179,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/commits",
         "summary": "GET /repos/:owner/:repo/commits",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -7216,7 +7216,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/commits/:commit_sha/comments",
         "summary": "GET /repos/:owner/:repo/commits/:commit_sha/comments",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -7259,7 +7259,7 @@
       "post": {
         "operationId": "POST /repos/:owner/:repo/commits/:commit_sha/comments",
         "summary": "POST /repos/:owner/:repo/commits/:commit_sha/comments",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -7304,7 +7304,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/commits/:ref{.+}",
         "summary": "GET /repos/:owner/:repo/commits/:ref{.+}",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "path": {
             "parameter": "ref"
@@ -7352,7 +7352,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/commits/:ref{.+}/check-runs",
         "summary": "GET /repos/:owner/:repo/commits/:ref{.+}/check-runs",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -7397,7 +7397,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/commits/:ref{.+}/check-suites",
         "summary": "GET /repos/:owner/:repo/commits/:ref{.+}/check-suites",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -7442,7 +7442,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/compare/:basehead{.+}",
         "summary": "GET /repos/:owner/:repo/compare/:basehead{.+}",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "path": {
             "parameter": "basehead"
@@ -7490,7 +7490,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/contents",
         "summary": "GET /repos/:owner/:repo/contents",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -7527,7 +7527,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/contents/",
         "summary": "GET /repos/:owner/:repo/contents/",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -7564,7 +7564,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/contributors",
         "summary": "GET /repos/:owner/:repo/contributors",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -7601,7 +7601,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/forks",
         "summary": "GET /repos/:owner/:repo/forks",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -7636,7 +7636,7 @@
       "post": {
         "operationId": "POST /repos/:owner/:repo/forks",
         "summary": "POST /repos/:owner/:repo/forks",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -7673,7 +7673,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/git/blobs/:file_sha",
         "summary": "GET /repos/:owner/:repo/git/blobs/:file_sha",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -7718,7 +7718,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/git/commits/:commit_sha",
         "summary": "GET /repos/:owner/:repo/git/commits/:commit_sha",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -7763,7 +7763,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/git/tags/:tag_sha",
         "summary": "GET /repos/:owner/:repo/git/tags/:tag_sha",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -7808,7 +7808,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/git/trees/:tree_sha",
         "summary": "GET /repos/:owner/:repo/git/trees/:tree_sha",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -7853,7 +7853,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/hooks",
         "summary": "GET /repos/:owner/:repo/hooks",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -7888,7 +7888,7 @@
       "post": {
         "operationId": "POST /repos/:owner/:repo/hooks",
         "summary": "POST /repos/:owner/:repo/hooks",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -7925,7 +7925,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/hooks/:hook_id/deliveries",
         "summary": "GET /repos/:owner/:repo/hooks/:hook_id/deliveries",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -7970,7 +7970,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/hooks/:hook_id/deliveries/:delivery_id",
         "summary": "GET /repos/:owner/:repo/hooks/:hook_id/deliveries/:delivery_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -8023,7 +8023,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/installation",
         "summary": "GET /repos/:owner/:repo/installation",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -8060,7 +8060,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/issues",
         "summary": "GET /repos/:owner/:repo/issues",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -8318,7 +8318,7 @@
       "post": {
         "operationId": "POST /repos/:owner/:repo/issues",
         "summary": "POST /repos/:owner/:repo/issues",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -8475,7 +8475,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/issues/:issue_number",
         "summary": "GET /repos/:owner/:repo/issues/:issue_number",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -8652,7 +8652,7 @@
       "patch": {
         "operationId": "PATCH /repos/:owner/:repo/issues/:issue_number",
         "summary": "PATCH /repos/:owner/:repo/issues/:issue_number",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -8793,7 +8793,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/issues/:issue_number/comments",
         "summary": "GET /repos/:owner/:repo/issues/:issue_number/comments",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -8836,7 +8836,7 @@
       "post": {
         "operationId": "POST /repos/:owner/:repo/issues/:issue_number/comments",
         "summary": "POST /repos/:owner/:repo/issues/:issue_number/comments",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -8881,7 +8881,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/issues/:issue_number/events",
         "summary": "GET /repos/:owner/:repo/issues/:issue_number/events",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -8926,7 +8926,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/issues/:issue_number/timeline",
         "summary": "GET /repos/:owner/:repo/issues/:issue_number/timeline",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -8971,7 +8971,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/issues/comments",
         "summary": "GET /repos/:owner/:repo/issues/comments",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -9008,7 +9008,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/labels",
         "summary": "GET /repos/:owner/:repo/labels",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -9043,7 +9043,7 @@
       "post": {
         "operationId": "POST /repos/:owner/:repo/labels",
         "summary": "POST /repos/:owner/:repo/labels",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -9080,7 +9080,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/languages",
         "summary": "GET /repos/:owner/:repo/languages",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -9117,7 +9117,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/milestones",
         "summary": "GET /repos/:owner/:repo/milestones",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -9152,7 +9152,7 @@
       "post": {
         "operationId": "POST /repos/:owner/:repo/milestones",
         "summary": "POST /repos/:owner/:repo/milestones",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -9189,7 +9189,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/milestones/:milestone_number/labels",
         "summary": "GET /repos/:owner/:repo/milestones/:milestone_number/labels",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -9234,7 +9234,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/pulls/:pull_number/comments",
         "summary": "GET /repos/:owner/:repo/pulls/:pull_number/comments",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -9277,7 +9277,7 @@
       "post": {
         "operationId": "POST /repos/:owner/:repo/pulls/:pull_number/comments",
         "summary": "POST /repos/:owner/:repo/pulls/:pull_number/comments",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -9322,7 +9322,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/pulls/:pull_number/commits",
         "summary": "GET /repos/:owner/:repo/pulls/:pull_number/commits",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -9367,7 +9367,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/pulls/:pull_number/files",
         "summary": "GET /repos/:owner/:repo/pulls/:pull_number/files",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -9412,7 +9412,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/pulls/:pull_number/reviews",
         "summary": "GET /repos/:owner/:repo/pulls/:pull_number/reviews",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -9455,7 +9455,7 @@
       "post": {
         "operationId": "POST /repos/:owner/:repo/pulls/:pull_number/reviews",
         "summary": "POST /repos/:owner/:repo/pulls/:pull_number/reviews",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -9500,7 +9500,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/pulls/:pull_number/reviews/:review_id",
         "summary": "GET /repos/:owner/:repo/pulls/:pull_number/reviews/:review_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -9551,7 +9551,7 @@
       "put": {
         "operationId": "PUT /repos/:owner/:repo/pulls/:pull_number/reviews/:review_id",
         "summary": "PUT /repos/:owner/:repo/pulls/:pull_number/reviews/:review_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -9604,7 +9604,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/pulls/:pull_number/reviews/:review_id/comments",
         "summary": "GET /repos/:owner/:repo/pulls/:pull_number/reviews/:review_id/comments",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -9657,7 +9657,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/pulls/comments",
         "summary": "GET /repos/:owner/:repo/pulls/comments",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -9694,7 +9694,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/readme",
         "summary": "GET /repos/:owner/:repo/readme",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -9731,7 +9731,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/releases",
         "summary": "GET /repos/:owner/:repo/releases",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -9766,7 +9766,7 @@
       "post": {
         "operationId": "POST /repos/:owner/:repo/releases",
         "summary": "POST /repos/:owner/:repo/releases",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -9803,7 +9803,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/releases/:release_id/assets",
         "summary": "GET /repos/:owner/:repo/releases/:release_id/assets",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -9846,7 +9846,7 @@
       "post": {
         "operationId": "POST /repos/:owner/:repo/releases/:release_id/assets",
         "summary": "POST /repos/:owner/:repo/releases/:release_id/assets",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -9891,7 +9891,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/releases/latest",
         "summary": "GET /repos/:owner/:repo/releases/latest",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -9928,7 +9928,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/releases/tags/:tag",
         "summary": "GET /repos/:owner/:repo/releases/tags/:tag",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -9973,7 +9973,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/tags",
         "summary": "GET /repos/:owner/:repo/tags",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -10010,7 +10010,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/topics",
         "summary": "GET /repos/:owner/:repo/topics",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -10045,7 +10045,7 @@
       "put": {
         "operationId": "PUT /repos/:owner/:repo/topics",
         "summary": "PUT /repos/:owner/:repo/topics",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -10082,7 +10082,7 @@
       "get": {
         "operationId": "GET /repositories/:id",
         "summary": "GET /repositories/:id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -10111,7 +10111,7 @@
       "get": {
         "operationId": "GET /search/code",
         "summary": "GET /search/code",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -10131,7 +10131,7 @@
       "get": {
         "operationId": "GET /search/commits",
         "summary": "GET /search/commits",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -10151,7 +10151,7 @@
       "get": {
         "operationId": "GET /search/issues",
         "summary": "GET /search/issues",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -10348,7 +10348,7 @@
       "get": {
         "operationId": "GET /search/labels",
         "summary": "GET /search/labels",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -10368,7 +10368,7 @@
       "get": {
         "operationId": "GET /search/repositories",
         "summary": "GET /search/repositories",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -10388,7 +10388,7 @@
       "get": {
         "operationId": "GET /search/topics",
         "summary": "GET /search/topics",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -10408,7 +10408,7 @@
       "get": {
         "operationId": "GET /search/users",
         "summary": "GET /search/users",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -10428,7 +10428,7 @@
       "get": {
         "operationId": "GET /settings/applications",
         "summary": "GET /settings/applications",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -10448,7 +10448,7 @@
       "get": {
         "operationId": "GET /settings/connections/applications/:client_id",
         "summary": "GET /settings/connections/applications/:client_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -10477,7 +10477,7 @@
       "get": {
         "operationId": "GET /teams/:team_id",
         "summary": "GET /teams/:team_id",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -10506,7 +10506,7 @@
       "get": {
         "operationId": "GET /teams/:team_id/members",
         "summary": "GET /teams/:team_id/members",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -10535,7 +10535,7 @@
       "get": {
         "operationId": "GET /user",
         "summary": "GET /user",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -10553,7 +10553,7 @@
       "patch": {
         "operationId": "PATCH /user",
         "summary": "PATCH /user",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -10573,7 +10573,7 @@
       "get": {
         "operationId": "GET /user/emails",
         "summary": "GET /user/emails",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -10593,7 +10593,7 @@
       "get": {
         "operationId": "GET /user/orgs",
         "summary": "GET /user/orgs",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -10613,7 +10613,7 @@
       "get": {
         "operationId": "GET /user/repos",
         "summary": "GET /user/repos",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -10631,7 +10631,7 @@
       "post": {
         "operationId": "POST /user/repos",
         "summary": "POST /user/repos",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -10651,7 +10651,7 @@
       "get": {
         "operationId": "GET /users",
         "summary": "GET /users",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -10671,7 +10671,7 @@
       "get": {
         "operationId": "GET /users/:username",
         "summary": "GET /users/:username",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -10700,7 +10700,7 @@
       "get": {
         "operationId": "GET /users/:username/followers",
         "summary": "GET /users/:username/followers",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -10729,7 +10729,7 @@
       "get": {
         "operationId": "GET /users/:username/following",
         "summary": "GET /users/:username/following",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -10758,7 +10758,7 @@
       "get": {
         "operationId": "GET /users/:username/hovercard",
         "summary": "GET /users/:username/hovercard",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -10787,7 +10787,7 @@
       "get": {
         "operationId": "GET /users/:username/installation",
         "summary": "GET /users/:username/installation",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -10816,7 +10816,7 @@
       "get": {
         "operationId": "GET /users/:username/orgs",
         "summary": "GET /users/:username/orgs",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -10845,7 +10845,7 @@
       "get": {
         "operationId": "GET /users/:username/repos",
         "summary": "GET /users/:username/repos",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -10874,7 +10874,7 @@
       "get": {
         "operationId": "GET /versions",
         "summary": "GET /versions",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -10894,7 +10894,7 @@
       "get": {
         "operationId": "GET /zen",
         "summary": "GET /zen",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -10914,7 +10914,7 @@
       "patch": {
         "operationId": "PATCH /repos/:owner/:repo/check-suites/preferences",
         "summary": "PATCH /repos/:owner/:repo/check-suites/preferences",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -10951,7 +10951,7 @@
       "post": {
         "operationId": "POST /app/installations/:installation_id/access_tokens",
         "summary": "POST /app/installations/:installation_id/access_tokens",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -10980,7 +10980,7 @@
       "post": {
         "operationId": "POST /login/oauth/access_token",
         "summary": "POST /login/oauth/access_token",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -11000,7 +11000,7 @@
       "post": {
         "operationId": "POST /login/oauth/callback",
         "summary": "POST /login/oauth/callback",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -11020,7 +11020,7 @@
       "post": {
         "operationId": "POST /orgs/:org/hooks/:hook_id/pings",
         "summary": "POST /orgs/:org/hooks/:hook_id/pings",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -11057,7 +11057,7 @@
       "post": {
         "operationId": "POST /orgs/:org/repos",
         "summary": "POST /orgs/:org/repos",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -11086,7 +11086,7 @@
       "post": {
         "operationId": "POST /repos/:owner/:repo/actions/runs/:run_id/cancel",
         "summary": "POST /repos/:owner/:repo/actions/runs/:run_id/cancel",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -11131,7 +11131,7 @@
       "post": {
         "operationId": "POST /repos/:owner/:repo/actions/runs/:run_id/rerun",
         "summary": "POST /repos/:owner/:repo/actions/runs/:run_id/rerun",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -11176,7 +11176,7 @@
       "post": {
         "operationId": "POST /repos/:owner/:repo/actions/workflows/:workflow_id/dispatches",
         "summary": "POST /repos/:owner/:repo/actions/workflows/:workflow_id/dispatches",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -11221,7 +11221,7 @@
       "post": {
         "operationId": "POST /repos/:owner/:repo/check-runs",
         "summary": "POST /repos/:owner/:repo/check-runs",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -11258,7 +11258,7 @@
       "post": {
         "operationId": "POST /repos/:owner/:repo/check-runs/:check_run_id/rerequest",
         "summary": "POST /repos/:owner/:repo/check-runs/:check_run_id/rerequest",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -11303,7 +11303,7 @@
       "post": {
         "operationId": "POST /repos/:owner/:repo/check-suites",
         "summary": "POST /repos/:owner/:repo/check-suites",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -11340,7 +11340,7 @@
       "post": {
         "operationId": "POST /repos/:owner/:repo/check-suites/:check_suite_id/rerequest",
         "summary": "POST /repos/:owner/:repo/check-suites/:check_suite_id/rerequest",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -11385,7 +11385,7 @@
       "post": {
         "operationId": "POST /repos/:owner/:repo/git/blobs",
         "summary": "POST /repos/:owner/:repo/git/blobs",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -11422,7 +11422,7 @@
       "post": {
         "operationId": "POST /repos/:owner/:repo/git/commits",
         "summary": "POST /repos/:owner/:repo/git/commits",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -11459,7 +11459,7 @@
       "post": {
         "operationId": "POST /repos/:owner/:repo/git/tags",
         "summary": "POST /repos/:owner/:repo/git/tags",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -11496,7 +11496,7 @@
       "post": {
         "operationId": "POST /repos/:owner/:repo/git/trees",
         "summary": "POST /repos/:owner/:repo/git/trees",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -11533,7 +11533,7 @@
       "post": {
         "operationId": "POST /repos/:owner/:repo/hooks/:hook_id/pings",
         "summary": "POST /repos/:owner/:repo/hooks/:hook_id/pings",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -11578,7 +11578,7 @@
       "post": {
         "operationId": "POST /repos/:owner/:repo/hooks/:hook_id/tests",
         "summary": "POST /repos/:owner/:repo/hooks/:hook_id/tests",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -11623,7 +11623,7 @@
       "post": {
         "operationId": "POST /repos/:owner/:repo/pulls/:pull_number/reviews/:review_id/events",
         "summary": "POST /repos/:owner/:repo/pulls/:pull_number/reviews/:review_id/events",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -11676,7 +11676,7 @@
       "post": {
         "operationId": "POST /repos/:owner/:repo/releases/generate-notes",
         "summary": "POST /repos/:owner/:repo/releases/generate-notes",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -11713,7 +11713,7 @@
       "post": {
         "operationId": "POST /repos/:owner/:repo/transfer",
         "summary": "POST /repos/:owner/:repo/transfer",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -11750,7 +11750,7 @@
       "post": {
         "operationId": "POST /settings/connections/applications/:client_id/revoke",
         "summary": "POST /settings/connections/applications/:client_id/revoke",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -11779,7 +11779,7 @@
       "put": {
         "operationId": "PUT /repos/:owner/:repo/actions/workflows/:workflow_id/disable",
         "summary": "PUT /repos/:owner/:repo/actions/workflows/:workflow_id/disable",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -11824,7 +11824,7 @@
       "put": {
         "operationId": "PUT /repos/:owner/:repo/actions/workflows/:workflow_id/enable",
         "summary": "PUT /repos/:owner/:repo/actions/workflows/:workflow_id/enable",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -11869,7 +11869,7 @@
       "put": {
         "operationId": "PUT /repos/:owner/:repo/pulls/:pull_number/merge",
         "summary": "PUT /repos/:owner/:repo/pulls/:pull_number/merge",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -11912,7 +11912,7 @@
       "get": {
         "operationId": "GET /repos/:owner/:repo/pulls/:pull_number/merge",
         "summary": "Check if a pull request has been merged",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -11960,7 +11960,7 @@
       "put": {
         "operationId": "PUT /repos/:owner/:repo/pulls/:pull_number/reviews/:review_id/dismissals",
         "summary": "PUT /repos/:owner/:repo/pulls/:pull_number/reviews/:review_id/dismissals",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -12013,7 +12013,7 @@
       "put": {
         "operationId": "PUT /repos/:owner/:repo/pulls/:pull_number/update-branch",
         "summary": "PUT /repos/:owner/:repo/pulls/:pull_number/update-branch",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -12058,7 +12058,7 @@
       "post": {
         "operationId": "POST /graphql",
         "summary": "POST /graphql",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -12078,7 +12078,7 @@
       "post": {
         "operationId": "POST /repos/:owner/:repo/actions/runs/:run_id/rerun-failed-jobs",
         "summary": "POST /repos/:owner/:repo/actions/runs/:run_id/rerun-failed-jobs",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -12123,7 +12123,7 @@
       "get": {
         "operationId": "GET /:owner/:repo/releases/download/:tag/:name",
         "summary": "GET /:owner/:repo/releases/download/:tag/:name",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -12197,7 +12197,7 @@
           },
           "node_id": {
             "type": "string",
-            "x-mockingbird-resource": {
+            "x-emulates-resource": {
               "type": "repository",
               "identity": true
             }
@@ -12315,7 +12315,7 @@
           },
           "code": {
             "type": "string",
-            "const": "mockingbird_unsupported"
+            "const": "emulates_unsupported"
           }
         }
       },
@@ -12577,14 +12577,14 @@
           "created_at": {
             "type": "string",
             "format": "date-time",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "timestamp"
             }
           },
           "updated_at": {
             "type": "string",
             "format": "date-time",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "timestamp"
             }
           },
@@ -12594,7 +12594,7 @@
               "null"
             ],
             "format": "date-time",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "timestamp"
             }
           },
@@ -12627,7 +12627,7 @@
                   "null"
                 ],
                 "format": "date-time",
-                "x-mockingbird-volatile": {
+                "x-emulates-volatile": {
                   "kind": "timestamp"
                 }
               }

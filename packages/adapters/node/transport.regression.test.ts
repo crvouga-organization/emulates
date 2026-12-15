@@ -142,3 +142,20 @@ process.once('SIGTERM', () => { server.closeAllConnections(); server.close(() =>
     await rm(dir, { recursive: true, force: true })
   }
 })
+
+test("handler failures keep internal error details out of responses", async () => {
+  const server = await listen({
+    fetch: async () => {
+      throw new Error("private handler details")
+    },
+  })
+  try {
+    const response = await fetch(server.url)
+    expect(response.status).toBe(500)
+    expect(await response.json()).toEqual({
+      error: { type: "emulates_internal", message: "Internal server error" },
+    })
+  } finally {
+    await server.close()
+  }
+})

@@ -15,7 +15,7 @@ test("rate limit before streaming, isolated keys, clock recovery and structured 
           "x-api-key": key,
           "anthropic-version": "2023-06-01",
           "anthropic-beta": "tools",
-          "x-mockingbird-namespace": ns,
+          "x-emulates-namespace": ns,
           "content-type": "application/json",
         },
         body: JSON.stringify({

@@ -4,10 +4,10 @@ import { parseArgs } from "node:util"
 import type { ServiceInput } from "./discovery.js"
 import { createServer, DEFAULT_PORT } from "./server.js"
 
-const HELP = `mockingbird-notifications — see every SMS, email and push your app sends through Mockingbird
+const HELP = `emulates-notifications — see every SMS, email and push your app sends through emulates
 
 Usage:
-  mockingbird-notifications serve [options]
+  emulates-notifications serve [options]
 
 Where the emulators are (pick one or combine):
   --fleet <url>        Running fleet controller adminBase, e.g. http://127.0.0.1:9000/__admin/fleet
@@ -20,7 +20,7 @@ Options:
   --namespace <name>   Namespace to watch in the background (repeatable; default "default",
                        or every fleet namespace with --fleet)
   --poll <ms>          Background poll interval (default 750; 0 reads only on demand)
-  --admin-key-env <V>  Environment variable holding the admin key (default MOCKINGBIRD_ADMIN_KEY)
+  --admin-key-env <V>  Environment variable holding the admin key (default EMULATES_ADMIN_KEY)
   --tab <name>         Tab the page opens on: notifications (default) or emulators
   --no-emulators       Serve the notifications UI alone, without the Emulators tab
   --ready-json         Print {"url": …} as one JSON line once listening
@@ -57,7 +57,7 @@ const main = async (argv: string[]): Promise<number> => {
     services[entry.slice(0, eq)] = entry.slice(eq + 1)
   }
   if (!values.fleet && !values.manifest && Object.keys(services).length === 0) {
-    process.stderr.write("mockingbird-notifications: pass --fleet, --manifest or --service\n\n")
+    process.stderr.write("emulates-notifications: pass --fleet, --manifest or --service\n\n")
     process.stderr.write(HELP)
     return 2
   }
@@ -69,7 +69,7 @@ const main = async (argv: string[]): Promise<number> => {
     throw new Error("--poll: expected milliseconds")
   if (values.tab !== undefined && values.tab !== "emulators" && values.tab !== "notifications")
     throw new Error("--tab: expected emulators or notifications")
-  const adminKey = process.env[values["admin-key-env"] ?? "MOCKINGBIRD_ADMIN_KEY"]
+  const adminKey = process.env[values["admin-key-env"] ?? "EMULATES_ADMIN_KEY"]
   const server = await createServer({
     port,
     ...(values.host ? { host: values.host } : {}),
@@ -99,7 +99,7 @@ main(process.argv.slice(2)).then(
   },
   (error: unknown) => {
     process.stderr.write(
-      `mockingbird-notifications: ${error instanceof Error ? error.message : String(error)}\n`,
+      `emulates-notifications: ${error instanceof Error ? error.message : String(error)}\n`,
     )
     process.exitCode = 1
   },

@@ -65,7 +65,7 @@ export function formatPreviewAssetProblems(
   return problems
     .map((problem) =>
       problem.kind === "too-large"
-        ? `${problem.path} is ${mib(problem.bytes)}, over the ${mib(limits.maxFileBytes)} per-file limit (split it: mockingbird-preview check --split)`
+        ? `${problem.path} is ${mib(problem.bytes)}, over the ${mib(limits.maxFileBytes)} per-file limit (split it: emulates-preview check --split)`
         : problem.kind === "too-many"
           ? `${problem.files} files, over the ${limits.maxFiles} files per deployment limit`
           : `${problem.path} is not a regular file (symlinks and special files are refused)`,

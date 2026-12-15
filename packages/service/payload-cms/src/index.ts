@@ -1,5 +1,5 @@
-import type { FetchAPI } from "@crvouga/mockingbird-core"
-import { decodeFormPairs } from "@crvouga/mockingbird-http-codec"
+import type { FetchAPI } from "@crvouga/emulates-core"
+import { decodeFormPairs } from "@crvouga/emulates-http-codec"
 import {
   type APIOptions,
   annotateResponse,
@@ -13,8 +13,8 @@ import {
   jsonRes,
   type OperationContext,
   type Service,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import type { Hono } from "hono"
 import { document, type SupportedOperationId } from "./generated/openapi.js"
 import {
@@ -25,8 +25,8 @@ import {
   type Seed,
 } from "./state.js"
 
-export type { FetchAPI } from "@crvouga/mockingbird-core"
-export type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+export type { FetchAPI } from "@crvouga/emulates-core"
+export type { SqliteClient } from "@crvouga/emulates-sqlite"
 export type { OperationId, SupportedOperationId } from "./generated/openapi.js"
 export { document, operationIds, supportedOperationIds } from "./generated/openapi.js"
 export type { CollectionRecord, PayloadDoc, Seed } from "./state.js"

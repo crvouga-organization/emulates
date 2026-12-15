@@ -10,7 +10,7 @@ import {
 } from "./src/parts-build.js"
 import { formatPartSizes, type PreviewLoadManifest } from "./src/parts-load.js"
 
-const root = mkdtempSync(join(tmpdir(), "mockingbird-preview-shared-deps-"))
+const root = mkdtempSync(join(tmpdir(), "emulates-preview-shared-deps-"))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 
 /** Two app servers over an ES module dependency and a CommonJS one, each with module state. */

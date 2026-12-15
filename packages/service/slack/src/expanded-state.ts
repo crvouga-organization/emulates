@@ -2,8 +2,8 @@ import {
   formatSlackView,
   getSlackStore,
   type ProviderExpansion,
-} from "@crvouga/mockingbird-http-provider"
-import { Collection } from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-http-provider"
+import { Collection } from "@crvouga/emulates-service"
 import type { SlackMessage, SlackState } from "./state.js"
 
 export function syncToExpanded(state: SlackState, expansion: ProviderExpansion): void {

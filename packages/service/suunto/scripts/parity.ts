@@ -1,4 +1,4 @@
-import { CredentialError, loadCredentials } from "@crvouga/mockingbird-credentials"
+import { CredentialError, loadCredentials } from "@crvouga/emulates-credentials"
 
 // Live parity: Suunto needs an approved API Zone subscription key and an access token for a
 // Suunto App account with synced watch data. Reads only; the OAuth flow needs a browser.

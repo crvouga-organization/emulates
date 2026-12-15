@@ -18,7 +18,7 @@ import {
 } from "./src/parts-load.js"
 import { acceptPreviewFrame } from "./src/worker-connect.js"
 
-const root = mkdtempSync(join(tmpdir(), "mockingbird-preview-parts-"))
+const root = mkdtempSync(join(tmpdir(), "emulates-preview-parts-"))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 
 /** The three-app example: each app in its own directory, plus a module both share. */
@@ -307,14 +307,14 @@ describe("#841 iframe apps share the bridge", () => {
     // A message from anything but the parent is ignored.
     for (const listener of listeners)
       listener({
-        data: { type: "mockingbird-preview-connect", app: "evil" },
+        data: { type: "emulates-preview-connect", app: "evil" },
         ports: [new MessageChannel().port2],
         source: {},
         origin: "https://preview.example",
       } as unknown as MessageEvent)
     for (const listener of [...listeners])
       listener({
-        data: { type: "mockingbird-preview-connect", app: "partner", path: "/partner/orders" },
+        data: { type: "emulates-preview-connect", app: "partner", path: "/partner/orders" },
         ports: [channel.port2],
         source: parent,
         origin: "https://preview.example",

@@ -12,8 +12,8 @@
  * ever target the beta environment. The mock is seeded with the live definitions of the forms
  * the walk asks for, so form bodies compare like for like.
  */
-import { CredentialError, createRedactor, loadCredentials } from "@crvouga/mockingbird-credentials"
-import { parity } from "@crvouga/mockingbird-parity"
+import { CredentialError, createRedactor, loadCredentials } from "@crvouga/emulates-credentials"
+import { parity } from "@crvouga/emulates-parity"
 import { CareTalkAPI, document, type FullFormDto } from "../src/index.js"
 
 let credentials: Awaited<ReturnType<typeof loadCredentials>>

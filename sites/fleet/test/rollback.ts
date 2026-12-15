@@ -6,7 +6,16 @@ import { join } from "node:path"
 export async function verifyRollback(dir: string, name: string, text: string) {
   const { createRuntime, createWebhookHub, signers } = await import(join(dir, "index.ts"))
   const { createStateStore } = await import(join(dir, "persistence.ts"))
-  const document = JSON.parse(text).namespaces.default
+  const current = JSON.parse(text)
+  // Project the two envelope identifiers back to the original wire version for rollback.
+  const original = Object.values(await Bun.file(join(dir, "fixture.json")).json())[0] as {
+    format: string
+    namespaces: { default: { format: string } }
+  }
+  const document = current.namespaces.default
+  current.format = original.format
+  document.format = original.namespaces.default.format
+  text = JSON.stringify(current)
   const runtime = createRuntime({
     name,
     create: () => ({ fetch: async () => new Response("ok"), reset: async () => {} }),

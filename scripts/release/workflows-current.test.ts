@@ -4,14 +4,14 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { $ } from "bun"
 
-test("a stale workflow skips prerequisites and leaves no matrix for the shards", () => {
+test("a stale workflow skips the npm publish", () => {
   const workflow = readFileSync(join(import.meta.dir, "../../.github/workflows/ci.yml"), "utf8")
   expect(workflow).toContain("steps.workflows.outputs.current")
   expect(workflow).toContain("run: bash scripts/release/workflows-current.sh")
   expect(workflow).toContain(
     "needs: checks\n    if: github.ref == 'refs/heads/main' && needs.checks.outputs.current == 'true'",
   )
-  expect(workflow).toContain("needs.release.outputs.matrix != ''")
+  expect(workflow).toContain("npm publish")
 })
 
 test("defer the whole release only when main supersedes its workflows", async () => {

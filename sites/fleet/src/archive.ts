@@ -88,7 +88,7 @@ export type FreezeOutcome =
   | { deepSlept: true; evicted?: false; retryAt?: undefined }
 
 type V2Header = {
-  format: "mockingbird.fleet-archive/v2"
+  format: "emulates.fleet-archive/v2"
   admin: string
   usedAt: number
   usage: FleetState
@@ -149,7 +149,7 @@ export class Archive {
 
   async permit(action: "archive" | "activate", state?: FleetState) {
     return this.env.BUDGET.getByName(this.shardOf(state)).fetch(
-      new Request(`https://fleet.mockingbird.codes/${action}`),
+      new Request(`https://fleet.emulates.dev/${action}`),
     )
   }
 
@@ -209,7 +209,7 @@ export class Archive {
     if (
       !header ||
       typeof header !== "object" ||
-      header.format !== "mockingbird.fleet-archive/v2" ||
+      header.format !== "emulates.fleet-archive/v2" ||
       typeof header.admin !== "string" ||
       (header.admin !== "" && !/^[a-f0-9]{64}$/.test(header.admin)) ||
       !Number.isSafeInteger(header.usedAt) ||
@@ -351,7 +351,7 @@ export class Archive {
     delete cleanUsage.r2Bytes
     const headerBytes = utf8.encode(
       JSON.stringify({
-        format: "mockingbird.fleet-archive/v2",
+        format: "emulates.fleet-archive/v2",
         admin: adminBytes ? toHex(adminBytes) : "",
         usedAt,
         usage: cleanUsage,
@@ -414,7 +414,7 @@ export class Archive {
       delete state.backing
       state.cold = digest
       this.save(state)
-      this.storage.sql.exec("DROP TABLE mockingbird_fleet")
+      this.storage.sql.exec("DROP TABLE emulates_fleet")
     })
   }
 

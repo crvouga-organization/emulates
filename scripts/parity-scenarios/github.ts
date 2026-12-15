@@ -72,7 +72,7 @@ export const githubScenarios: Scenario[] = [
     async run(client) {
       await client.call(
         "repository",
-        "/repos/mockingbird-parity-no-such-owner/mockingbird-parity-no-such-repository",
+        "/repos/emulates-parity-no-such-owner/emulates-parity-no-such-repository",
         { auth: "none" },
         undefined,
         [404],

@@ -3,7 +3,7 @@ import { type Token, tokenize } from "../lexer/tokenize.ts";
 import { parse } from "../parser/index.ts";
 import { Database } from "./database.ts";
 
-declare const MOCKINGBIRD_POSTGRES_VERSION: string | undefined;
+declare const EMULATES_POSTGRES_VERSION: string | undefined;
 
 export interface SchemaReportOptions {
   /** Hard upper bounds are 4 MiB, 10,000 statements and 1,000 diagnostics. */
@@ -26,7 +26,7 @@ export interface SchemaDiagnostic {
 
 export interface SchemaReport {
   /** Identifies the local implementation; this is not a live PostgreSQL compatibility assertion. */
-  engine: "mockingbird-postgres";
+  engine: "emulates-postgres";
   version: string;
   statements: number;
   accepted: number;
@@ -51,8 +51,8 @@ export function analyzeSchema(sql: string, options: SchemaReportOptions = {}): S
   const statementLimit = bounded(options.maxStatements, 1000, 10000);
   const diagnosticLimit = bounded(options.maxDiagnostics, 100, 1000);
   const report: SchemaReport = {
-    engine: "mockingbird-postgres",
-    version: typeof MOCKINGBIRD_POSTGRES_VERSION === "string" ? MOCKINGBIRD_POSTGRES_VERSION : "source-tree",
+    engine: "emulates-postgres",
+    version: typeof EMULATES_POSTGRES_VERSION === "string" ? EMULATES_POSTGRES_VERSION : "source-tree",
     statements: 0,
     accepted: 0,
     compatible: null,

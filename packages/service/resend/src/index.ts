@@ -1,4 +1,4 @@
-import type { FetchAPI } from "@crvouga/mockingbird-core"
+import type { FetchAPI } from "@crvouga/emulates-core"
 import {
   ProviderExpansion,
   type ProviderOptions,
@@ -6,7 +6,7 @@ import {
   resendPlugin,
   seedResend,
   selectOperations,
-} from "@crvouga/mockingbird-http-provider"
+} from "@crvouga/emulates-http-provider"
 import {
   type APIOptions,
   annotateResponse,
@@ -25,8 +25,8 @@ import {
   requestFingerprint,
   type Service,
   toBase64,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { Hono } from "hono"
 import { syncFromExpanded, syncToExpanded } from "./expanded-state.js"
 import { document } from "./generated/openapi.js"
@@ -38,8 +38,8 @@ import {
   type SentEmail,
 } from "./state.js"
 
-export type { FetchAPI } from "@crvouga/mockingbird-core"
-export type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+export type { FetchAPI } from "@crvouga/emulates-core"
+export type { SqliteClient } from "@crvouga/emulates-sqlite"
 export type { OperationId, SupportedOperationId } from "./generated/openapi.js"
 export { document, operationIds, supportedOperationIds } from "./generated/openapi.js"
 export type { ReceivedAttachmentRecord, ReceivedEmail, SentEmail } from "./state.js"

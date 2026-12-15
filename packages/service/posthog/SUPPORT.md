@@ -1,4 +1,4 @@
-# PostHog feature flags, capture and management API (Mockingbird subset) — operation support
+# PostHog feature flags, capture and management API (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

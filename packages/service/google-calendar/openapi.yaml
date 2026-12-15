@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Google Calendar v3 + Google OAuth (Mockingbird subset)
+  title: Google Calendar v3 + Google OAuth (emulates subset)
   description: 'Stateful emulator subset of the Google Calendar API v3 (calendarList.list, calendars.insert,
     events list/get/insert/update/delete/watch, channels.stop) and Google OAuth 2.0 (token, revoke, OpenID
     userinfo), as `googleapis` / `@googleapis/calendar` and google-auth-library call them. Trimmed from
@@ -8,7 +8,7 @@ info:
 
     '
   version: v3
-  x-mockingbird-upstream:
+  x-emulates-upstream:
     note: 'Shapes from https://www.googleapis.com/discovery/v1/apis/calendar/v3/rest and https://developers.google.com/identity/protocols/oauth2;
       consumer (the EMR backend): services/google-calendar-service.ts, business/authorize/authorize.business.ts,
       routers/v1/webhooks/controller.ts.'
@@ -23,7 +23,7 @@ paths:
       description: 'OAuth 2.0 token endpoint (oauth2.googleapis.com/token): authorization_code and refresh_token
         grants, form-encoded as google-auth-library sends them.'
       security: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -58,7 +58,7 @@ paths:
       operationId: OAuthRevoke
       description: Revoke an access or refresh token (oauth2.googleapis.com/revoke?token=).
       security: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -88,7 +88,7 @@ paths:
     get:
       operationId: UserInfo
       description: OpenID userinfo for the token's user (www.googleapis.com/oauth2/v3/userinfo).
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -110,7 +110,7 @@ paths:
     get:
       operationId: CalendarListList
       description: The user's calendar list.
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -165,7 +165,7 @@ paths:
     post:
       operationId: CalendarsInsert
       description: Create a secondary calendar.
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -223,7 +223,7 @@ paths:
       operationId: EventsList
       description: 'Events in a calendar: full lists with timeMin/timeMax/q/orderBy, pagination via pageToken,
         incremental sync via syncToken (410 fullSyncRequired when it is no longer valid).'
-      x-mockingbird:
+      x-emulates:
         supported: true
         reason: "Bounded DAILY/WEEKLY expansion, zoned times, attendee and tag filters, and timeRangeEmpty — best guess, not oracle-verified."
         parity:
@@ -352,7 +352,7 @@ paths:
     post:
       operationId: EventsInsert
       description: Create an event.
-      x-mockingbird:
+      x-emulates:
         supported: true
         reason: "Time and address validation, guest permissions and scripted Meet — best guess, not oracle-verified."
         parity:
@@ -415,13 +415,13 @@ paths:
       required: true
       schema:
         type: string
-        x-mockingbird-resource-ref:
+        x-emulates-resource-ref:
           type: event
           missing: 0000000000000000000000mock
     get:
       operationId: EventsGet
       description: One event.
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -466,7 +466,7 @@ paths:
     put:
       operationId: EventsUpdate
       description: Replace an event.
-      x-mockingbird:
+      x-emulates:
         supported: true
         reason: "Time and address validation, guest permissions, If-Match and scripted Meet — best guess, not oracle-verified."
         parity:
@@ -524,7 +524,7 @@ paths:
     patch:
       operationId: EventsPatch
       description: Update supplied fields only. Arrays replace, null clears optional fields.
-      x-mockingbird:
+      x-emulates:
         supported: true
         reason: "Field clearing, If-Match and scripted Meet — best guess, not oracle-verified."
         parity:
@@ -582,7 +582,7 @@ paths:
     delete:
       operationId: EventsDelete
       description: Delete an event (it stays visible as cancelled to incremental sync).
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -633,7 +633,7 @@ paths:
       operationId: EventsWatch
       description: Open a push-notification channel on a calendar's events. A `sync` notification follows
         immediately, then `exists` on every change.
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -685,7 +685,7 @@ paths:
     post:
       operationId: ChannelsStop
       description: Stop a push-notification channel.
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -774,13 +774,13 @@ components:
       properties:
         access_token:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: token
         expires_in:
           type: integer
         refresh_token:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: token
         scope:
           type: string
@@ -790,7 +790,7 @@ components:
           - Bearer
         id_token:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: token
     OAuthError:
       type: object
@@ -891,14 +891,14 @@ components:
           - calendar#calendar
         etag:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: opaque
         id:
           type: string
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: calendar
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         summary:
           type: string
@@ -920,11 +920,11 @@ components:
           - calendar#calendarListEntry
         etag:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: opaque
         id:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         summary:
           type: string
@@ -948,11 +948,11 @@ components:
           - calendar#calendarList
         etag:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: opaque
         nextSyncToken:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: token
         items:
           type: array
@@ -1039,24 +1039,24 @@ components:
           - calendar#event
         etag:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: opaque
         id:
           type: string
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: event
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         status:
           type: string
         htmlLink:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: url
         created: &id003
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         updated: *id003
         summary:
@@ -1081,7 +1081,7 @@ components:
         end: *id004
         iCalUID:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         sequence:
           type: integer
@@ -1103,7 +1103,7 @@ components:
           - calendar#events
         etag:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: opaque
         summary:
           type: string
@@ -1116,11 +1116,11 @@ components:
           type: array
         nextPageToken:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: token
         nextSyncToken:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: token
         items:
           type: array
@@ -1169,25 +1169,25 @@ components:
           - api#channel
         id:
           type: string
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: channel
             identity: true
         resourceId:
           type: string
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: channel_resource
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         resourceUri:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: url
         token:
           type: string
         expiration:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
     StopRequest:
       type: object
@@ -1197,11 +1197,11 @@ components:
       properties:
         id:
           type: string
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: channel
             missing: missing-channel
         resourceId:
           type: string
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: channel_resource
             missing: missing-resource

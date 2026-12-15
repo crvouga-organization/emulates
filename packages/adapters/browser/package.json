@@ -1,5 +1,5 @@
 {
-  "name": "@crvouga/mockingbird-adapter-browser",
+  "name": "@crvouga/emulates-adapter-browser",
   "version": "0.0.0-development",
   "description": "Browser runtime compatibility for whole-system previews: Node libraries, virtual files, Bun and Deno Fetch servers.",
   "license": "MIT",
@@ -46,7 +46,7 @@
       "default": "./dist/child-process-unsupported.js"
     }
   },
-  "mockingbird": {
+  "emulates": {
     "runtime": "portable",
     "layer": "adapter",
     "entries": {
@@ -84,11 +84,11 @@
     "next": "15.5.28",
     "react": "19.2.0",
     "react-dom": "19.2.0",
-    "@crvouga/mockingbird-preview": "workspace:*",
-    "@crvouga/mockingbird-service-fcm": "workspace:*",
-    "@crvouga/mockingbird-service-postgres": "workspace:*",
-    "@crvouga/mockingbird-service-redis": "workspace:*",
-    "@crvouga/mockingbird-ui": "workspace:*",
+    "@crvouga/emulates-preview": "workspace:*",
+    "@crvouga/emulates-service-fcm": "workspace:*",
+    "@crvouga/emulates-service-postgres": "workspace:*",
+    "@crvouga/emulates-service-redis": "workspace:*",
+    "@crvouga/emulates-ui": "workspace:*",
     "typescript": "5.9.3"
   },
   "peerDependencies": {
@@ -104,14 +104,12 @@
     "README.md",
     "TRANSPORT.md"
   ],
-  "publishConfig": {
-    "access": "public",
-    "provenance": true
-  },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/crvouga-organization/mockingbird.git",
+    "url": "git+https://github.com/crvouga-organization/emulates.git",
     "directory": "packages/adapters/browser"
   },
-  "homepage": "https://github.com/crvouga-organization/mockingbird/tree/main/packages/adapters/browser#readme"
+  "homepage": "https://github.com/crvouga-organization/emulates/tree/main/packages/adapters/browser#readme",
+  "private": true,
+  "emulatesEntry": true
 }

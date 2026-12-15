@@ -1,5 +1,5 @@
 /**
- * Generates the repo README.md: the overview of Mockingbird. The catalog of emulators, including
+ * Generates the repo README.md: the overview of emulates. The catalog of emulators, including
  * each service's parity, lives on the docs site and in llms.txt. Every word comes from the
  * shared copy (sites/docs/src/lib/content.ts), the published packages' license, and the guides
  * in docs/. Edit those, never README.md.
@@ -109,11 +109,11 @@ const body = [
   "</div>",
   "",
   ...(RISK_DISCLAIMER.enabled ? [`> ⚠️ ${RISK_DISCLAIMER.text}`, ""] : []),
-  `${DEFINITION.replace(/^Mockingbird is /, "**Mockingbird** is ")} No Docker, no network, no vendor account.`,
+  `${DEFINITION.replace(/^emulates is /, "**emulates** is ")} No Docker, no network, no vendor account.`,
   "",
   PITCH,
   "",
-  `Each emulator is its own npm package. The catalog, with each emulator's install command, usage example, supported operations and gaps, is on the [docs site](${catalog}).`,
+  `Install one package and import only the services you use. Find examples, supported operations and gaps on the [docs site](${catalog}).`,
   "",
   "## Quick start",
   "",
@@ -186,7 +186,7 @@ const body = [
   ]),
   `Every package is self-contained ESM with TypeScript types. Every emulator is isomorphic and runs in Node >= 22, Bun >= 1.2, browsers, and Workers. Browse every emulator, with a live playground, on the [docs site](${catalog}).`,
   "",
-  "## Why Mockingbird",
+  "## Why emulates",
   "",
   ...FEATURES.map((f) => `- **${f.title}.** ${f.body}`),
   "",
@@ -269,7 +269,7 @@ const body = [
   "## Contributing",
   "",
   "```bash",
-  `git clone https://github.com/${REPO}.git && cd mockingbird`,
+  `git clone https://github.com/${REPO}.git && cd emulates`,
   "bun run setup   # install, build every package, create .env.local",
   "bun test",
   "```",

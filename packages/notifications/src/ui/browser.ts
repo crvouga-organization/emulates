@@ -5,7 +5,7 @@
  * Notifications tabs; otherwise the notifications UI alone, in the same shell. The page already
  * carries the stylesheets (`page.ts`).
  */
-import { THEME_STORAGE_KEY } from "@crvouga/mockingbird-ui/react"
+import { THEME_STORAGE_KEY } from "@crvouga/emulates-ui/react"
 import { type AdminInfo, mountHarnessPage } from "./mount.js"
 
 type AdminGlobal = { mount(host: HTMLElement, config: unknown): unknown }
@@ -28,19 +28,19 @@ const mountAdmin = (panel: HTMLElement, config: unknown) =>
     frame.style.cssText = "color-scheme:light dark"
     const root = document.createElement("main")
     root.id = "admin-root"
-    root.setAttribute("data-mockingbird-admin", "")
+    root.setAttribute("data-emulates-admin", "")
     root.style.cssText = "display:block"
     frame.attachShadow({ mode: "open" }).append(root)
     panel.append(frame)
     const script = document.createElement("script")
     script.src = new URL("admin/ui.js", location.href).href
     script.onload = () => {
-      const admin = (globalThis as { MockingbirdAdmin?: AdminGlobal }).MockingbirdAdmin
+      const admin = (globalThis as { EmulatesAdmin?: AdminGlobal }).EmulatesAdmin
       if (!admin) return reject(new Error("The admin UI did not load."))
       const dispose = admin.mount(root, config)
       resolve(() => {
         if (typeof dispose === "function") dispose()
-        else document.dispatchEvent(new Event("mockingbird:unmount"))
+        else document.dispatchEvent(new Event("emulates:unmount"))
         frame.remove()
       })
     }
@@ -48,7 +48,7 @@ const mountAdmin = (panel: HTMLElement, config: unknown) =>
     document.head.append(script)
   })
 
-/** The light or dark choice made with the theme switch on any Mockingbird page of this origin. */
+/** The light or dark choice made with the theme switch on any emulates page of this origin. */
 const applyStoredTheme = () => {
   try {
     const theme = localStorage.getItem(THEME_STORAGE_KEY)

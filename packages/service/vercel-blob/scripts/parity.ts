@@ -1,6 +1,6 @@
-import { CredentialError, createRedactor, loadCredentials } from "@crvouga/mockingbird-credentials"
-import type { OperationObject } from "@crvouga/mockingbird-openapi"
-import { parity } from "@crvouga/mockingbird-parity"
+import { CredentialError, createRedactor, loadCredentials } from "@crvouga/emulates-credentials"
+import type { OperationObject } from "@crvouga/emulates-openapi"
+import { parity } from "@crvouga/emulates-parity"
 import { document, VercelBlobAPI } from "../src/index.js"
 
 let credentials: Awaited<ReturnType<typeof loadCredentials>>

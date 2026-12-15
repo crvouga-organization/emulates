@@ -1,4 +1,4 @@
-# Amazon Security Token Service (Mockingbird subset) — operation support
+# Amazon Security Token Service (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

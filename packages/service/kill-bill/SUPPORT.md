@@ -1,4 +1,4 @@
-# Kill Bill Billing API (Mockingbird subset) — operation support
+# Kill Bill Billing API (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

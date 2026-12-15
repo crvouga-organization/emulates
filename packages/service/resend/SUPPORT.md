@@ -1,4 +1,4 @@
-# Resend API (Mockingbird subset) — operation support
+# Resend API (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

@@ -9,8 +9,8 @@ A fault makes the emulator fail on purpose: answer `503`, drop the connection, c
 | Carrier | How |
 | --- | --- |
 | Admin API | `POST /__admin/faults` · `GET /__admin/faults` · `PUT /__admin/faults` · `DELETE /__admin/faults` · `GET /__admin/faults/<id>` · `DELETE /__admin/faults/<id>` · `GET /__admin/faults/presets` · `POST /__admin/faults/presets/<name>` |
-| Request header | `x-mockingbird-fault: <fault>` |
-| Response header | `x-mockingbird-fault: <rule id>` on a response a rule answered or shaped |
+| Request header | `x-emulates-fault: <fault>` |
+| Response header | `x-emulates-fault: <rule id>` on a response a rule answered or shaped |
 | At boot | `adminControls.faults` · `--fault <fault>` |
 | In process | `runtime.faults` · `runtime.applyPreset()` |
 | Admin page | **Faults** at `/__admin/ui#faults` |
@@ -56,7 +56,7 @@ Or by name, with a preset every emulator has:
 curl -X POST localhost:8787/__admin/faults -d '{"preset": "rate_limited", "count": 1}'
 ```
 
-Or for one request, in a header: `x-mockingbird-fault: 503`.
+Or for one request, in a header: `x-emulates-fault: 503`.
 
 ## The fault rule
 
@@ -94,7 +94,7 @@ curl -X POST localhost:8787/__admin/faults -d '{
 - Values compare strictly: `3` does not equal `"3"`. `"*"` matches any value that is present, so a string field cannot be matched against a literal `"*"`.
 - A request whose body is missing, is not JSON, or is a JSON array or scalar never matches. A rule without `requestBody` is unaffected and never reads the body.
 - Not `body`, which is the response the rule injects. A rule can combine both to answer matching requests with a fixed body, such as `{"requestBody": {"patient_details.zip": "00000"}, "status": 200, "body": {"slots": []}}`.
-- `seen` counts only requests whose body matched. A rule in an `x-mockingbird-fault` header cannot use `requestBody`: that request is already chosen.
+- `seen` counts only requests whose body matched. A rule in an `x-emulates-fault` header cannot use `requestBody`: that request is already chosen.
 
 ### When
 
@@ -112,7 +112,7 @@ curl -X POST localhost:8787/__admin/faults -d '{
 | Field | Type | Does |
 | --- | --- | --- |
 | `status` | integer `200`–`599` | Answer with this status instead of reaching the emulator |
-| `body` | any | The response body, as JSON. A string is sent as it is. Default `{"detail": "Injected by Mockingbird"}` |
+| `body` | any | The response body, as JSON. A string is sent as it is. Default `{"detail": "Injected by emulates"}` |
 | `headers` | object of strings | Response headers |
 | `delay` | duration | Hold the response back this long |
 | `jitter` | duration | Add a seeded `0`–`jitter` to the delay |
@@ -304,7 +304,7 @@ An emulator adds presets with its vendor's own error bodies and failure modes, a
 
 ## Request header
 
-`x-mockingbird-fault` faults one request. It is never stored, and when it answers the request no stored rule is consulted or used up.
+`x-emulates-fault` faults one request. It is never stored, and when it answers the request no stored rule is consulted or used up.
 
 | Value | Means |
 | --- | --- |
@@ -315,8 +315,8 @@ An emulator adds presets with its vendor's own error bodies and failure modes, a
 | `{"status": 503, "body": {"error": "down"}}` | A rule as JSON |
 
 ```bash
-curl -X POST localhost:8787/v1/charges -H 'x-mockingbird-fault: status=503; delay=2s' \
-  -H 'authorization: Bearer sk_test_mockingbird'
+curl -X POST localhost:8787/v1/charges -H 'x-emulates-fault: status=503; delay=2s' \
+  -H 'authorization: Bearer sk_test_emulates'
 ```
 
 It says what happens to its own request and nothing else: a field that chooses requests (`operationId`, `count`, `rate`, …) is refused with `400`, and a preset's own are ignored.
@@ -333,8 +333,8 @@ It says what happens to its own request and nothing else: a field that chooses r
 ```
 
 ```bash
-npx mockingbird-stripe serve --fault rate_limited
-npx mockingbird-stripe serve --fault 'status=503; delay=2s'
+npx emulates-stripe serve --fault rate_limited
+npx emulates-stripe serve --fault 'status=503; delay=2s'
 ```
 
 Each namespace boots with its own copy of these rules, with its own counters. [Reset](RESET.md) returns to them.
@@ -347,7 +347,7 @@ runtime.faults.list("worker-3")           // rules that can hit a namespace, wit
 runtime.faults.remove("down")
 runtime.faults.clear("worker-3")
 runtime.applyPreset("rate_limited", "worker-3", { count: 1 })
-runtime.headers({ fault: { status: 503 } }) // { "x-mockingbird-fault": "{\"status\":503}" }
+runtime.headers({ fault: { status: 503 } }) // { "x-emulates-fault": "{\"status\":503}" }
 ```
 
 A rule added in process without a `namespace` faults every namespace.

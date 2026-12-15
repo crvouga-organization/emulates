@@ -31,14 +31,14 @@ export function credentialProblem(
 function headers(service: Scenario["service"], key: string, spec: RequestSpec): Headers {
   const result = new Headers({
     accept: "application/json",
-    "user-agent": "mockingbird-business-parity",
+    "user-agent": "emulates-business-parity",
   })
   if (service === "stripe") result.set("Stripe-Version", STRIPE_VERSION)
   if (service === "paddle") result.set("Paddle-Version", "1")
   if (service === "github") result.set("X-GitHub-Api-Version", GITHUB_VERSION)
   if (spec.ifNoneMatch) result.set("if-none-match", spec.ifNoneMatch)
   // This sentinel is intentionally invalid, not an invented credential.
-  const token = spec.auth === "invalid" ? "mockingbird-intentionally-invalid" : key
+  const token = spec.auth === "invalid" ? "emulates-intentionally-invalid" : key
   if (spec.auth === "malformed") result.set("authorization", "malformed")
   else if (spec.auth === "basic") result.set("authorization", `Basic ${btoa(`${token}:`)}`)
   else if (spec.auth !== "none" && token) result.set("authorization", `Bearer ${token}`)
@@ -110,9 +110,9 @@ export async function mockTarget(scenario: Scenario): Promise<Target> {
   })
   const key =
     scenario.service === "stripe"
-      ? "sk_test_mockingbird_scenario"
+      ? "sk_test_emulates_scenario"
       : scenario.service === "paddle"
-        ? "pdl_sdbx_apikey_mockingbird_scenario"
+        ? "pdl_sdbx_apikey_emulates_scenario"
         : ""
   return {
     async request(path, spec) {

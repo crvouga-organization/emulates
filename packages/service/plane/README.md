@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-plane
+# emulates/plane
 
-> **Plane emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/plane).
+> **Plane emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/plane).
 
 Stateful emulator of the **Plane** REST API (v1) for test suites, covering what our bug-report
 dedup and resolution jobs call on one project: work items (Plane's cursor-paginated list, get,
@@ -8,18 +8,18 @@ create, patch), comments, links, states and labels, with Plane's rate limit and 
 Projects are provisioned on first use with Plane's default workflow (Backlog, Todo, In
 Progress, Done, Cancelled), so no setup is needed.
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/plane/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/plane/SUPPORT.md)
 - The contract (`openapi.yaml`) is hand-authored from Plane's API reference and the consumer's
   zod schemas (`plane-response.ts`).
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-plane
+npm install -D emulates
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-plane serve`, `createServer` from `./server` (Node), or `createRuntime` with
+`npx emulates-plane serve`, `createServer` from `./server` (Node), or `createRuntime` with
 any Fetch server.
 
 ## Usage
@@ -30,7 +30,7 @@ env-driven). Point it at the emulator; `PLANE_ACCESS_TOKEN`, `PLANE_WORKSPACE_SL
 validates).
 
 ```bash
-npx mockingbird-plane serve --port 8821 --rate-limit 60
+npx emulates-plane serve --port 8821 --rate-limit 60
 ```
 
 In a test, the application's Plane SDK (`@makeplane/plane-node-sdk`) takes the emulator's URL as
@@ -38,7 +38,7 @@ its `baseUrl`:
 
 ```ts
 import { PlaneClient } from "@makeplane/plane-node-sdk"
-import { createServer } from "@crvouga/mockingbird-service-plane/server"
+import { createServer } from "emulates/plane/server"
 
 // Test setup: a local Plane.
 const server = await createServer()
@@ -113,7 +113,7 @@ never retried.
 
 ### Namespaces
 
-`x-mockingbird-namespace`, a `/__admin/ns/<name>` prefix on the base URL, or by API key:
+`x-emulates-namespace`, a `/__admin/ns/<name>` prefix on the base URL, or by API key:
 `PUT /__admin/credentials {"credentials": {"<PLANE_ACCESS_TOKEN>": "<namespace>"}}`.
 
 ### Wiki and installation fixtures
@@ -199,7 +199,7 @@ operation with a 503 fault. The journal retains neither Basic nor bearer values.
 | `document`, `operationIds`, `supportedOperationIds` | values | The OpenAPI contract and its operation ids. |
 | `createServer`, `serveTarget`, `DEFAULT_PORT` (`./server`) | Node | Serve over `node:http`; the `serve` CLI target (`--api-key`, `--rate-limit`); port 8821. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).
 
 ### External identities and attachments
 

@@ -40,7 +40,7 @@ export function projectNode(services: number): JsonLdNode {
     "@type": "SoftwareSourceCode",
     "@id": PROJECT_ID,
     name: IDENTITY.name,
-    description: `${DEFINITION} ${services} emulators, each its own npm package.`,
+    description: `${DEFINITION} ${services} emulators, in one npm package.`,
     url: absolute("/"),
     codeRepository: IDENTITY.home,
     programmingLanguage: "TypeScript",

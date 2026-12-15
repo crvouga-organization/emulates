@@ -43,8 +43,8 @@ export function createNodeSignals(runtime: LiveKitRuntime, options: NodeSignalOp
       }
       const signal = get(
         url,
-        typeof request.headers["x-mockingbird-namespace"] === "string"
-          ? request.headers["x-mockingbird-namespace"]
+        typeof request.headers["x-emulates-namespace"] === "string"
+          ? request.headers["x-emulates-namespace"]
           : undefined,
       )
       const validation = await signal.validate(url)
@@ -98,7 +98,7 @@ export function createNodeSignals(runtime: LiveKitRuntime, options: NodeSignalOp
     },
     validate(request: Request) {
       const url = new URL(request.url)
-      return get(url, request.headers.get("x-mockingbird-namespace") ?? undefined).validate(url)
+      return get(url, request.headers.get("x-emulates-namespace") ?? undefined).validate(url)
     },
     async close() {
       attached?.off("upgrade", upgrade)

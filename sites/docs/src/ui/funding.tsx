@@ -63,7 +63,7 @@ const money = (n?: number) => (n === undefined ? "Unreported" : `$${(n / 100).to
 const stamp = (ms: number) => `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC`
 
 async function read() {
-  const res = await fetch("https://fleet.mockingbird.codes/v1/transparency", {
+  const res = await fetch("https://fleet.emulates.dev/v1/transparency", {
     credentials: "omit",
     referrerPolicy: "no-referrer",
     redirect: "error",
@@ -78,7 +78,7 @@ export function Funding() {
   const [data, set] = useState<Snapshot | null>()
   const refresh = useCallback(() => read().then(set, () => set(null)), [])
   useEffect(() => {
-    if (location.hostname === "mockingbird.codes" && window === window.top) void refresh()
+    if (location.hostname === "emulates.dev" && window === window.top) void refresh()
   }, [refresh])
   const v = data?.verified
   const reserve = v?.reserve

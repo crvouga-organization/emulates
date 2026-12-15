@@ -113,15 +113,15 @@ export const replay = async (target: ReplayTarget): Promise<ReplayOutcome[]> => 
   for (const call of PROBE_CALLS) {
     const headers = new Headers({
       accept: "application/json",
-      "x-mockingbird-namespace": target.namespace,
-      "x-mockingbird-delay": `${call.latencyMs}ms`,
+      "x-emulates-namespace": target.namespace,
+      "x-emulates-delay": `${call.latencyMs}ms`,
     })
     if (call.run !== currentRun) {
       currentRun = call.run
-      headers.set("x-mockingbird-time", runStart(call.run))
-      headers.set("x-mockingbird-virtual-time", "true")
+      headers.set("x-emulates-time", runStart(call.run))
+      headers.set("x-emulates-virtual-time", "true")
     }
-    if (call.waitBeforeMs > 0) headers.set("x-mockingbird-advance", `${call.waitBeforeMs}ms`)
+    if (call.waitBeforeMs > 0) headers.set("x-emulates-advance", `${call.waitBeforeMs}ms`)
     if (call.vendorHeader) headers.set("x-vendor-id", "10001")
     let body: string | undefined
     if (call.path === "/auth/token") {

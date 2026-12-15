@@ -12,7 +12,7 @@ bun run check   # every CI gate, no secrets
 ```
 
 Secrets are used by the workflows below, running on GitHub with the repo's own
-Actions secrets. Anyone with **write access** to `crvouga/mockingbird` can use them without
+Actions secrets. Anyone with **write access** to `crvouga/emulates` can use them without
 seeing a value (GitHub never returns a secret's value, to anyone):
 
 | Workflow | Secrets it reads | How to run it |
@@ -27,15 +27,15 @@ The [gateway stack](../infra/tcp/README.md) uses the GitHub Actions secret
 `DIGITALOCEAN_TOKEN` for [DigitalOcean API access](https://cloud.digitalocean.com/account/api/tokens).
 Grant Droplet read/create/delete, tag read/create, firewall read/create/update/delete
 and their required dependent scopes. The existing `CLOUDFLARE_API_TOKEN` also needs
-Zone / DNS / Edit for mockingbird.codes. The stack checks DNS write access before
+Zone / DNS / Edit for emulates.dev. The stack checks DNS write access before
 creating a paid machine. No provider credentials are copied to the machine.
 
 ## Cloudflare setup
 
-The existing [mockingbird Worker](https://dash.cloudflare.com/?to=/:account/workers/services/view/mockingbird/production)
+The existing [emulates Worker](https://dash.cloudflare.com/?to=/:account/workers/services/view/emulates/production)
 serves the docs and the fleet API. Its Fleet and Budget Durable Objects ship with it.
 The wizard needs Bun, a terminal and `gh auth login` with access to
-[repository secrets](https://github.com/crvouga-organization/mockingbird/settings/secrets/actions).
+[repository secrets](https://github.com/crvouga-organization/emulates/settings/secrets/actions).
 
 ```sh
 bun run cloudflare:setup --links    # dashboard links and required permissions
@@ -51,7 +51,7 @@ bun run cloudflare:setup --rotate   # explicitly replace the saved token
    If rotating, [create a custom token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/).
    Scope **Workers Scripts Edit**, **Workers R2 Storage Edit** (archive provisioning)
    and **Billing Read** to the hosting account and
-   **Zone Read** to `mockingbird.codes`. The wizard discovers the account via the active zone.
+   **Zone Read** to `emulates.dev`. The wizard discovers the account via the active zone.
 2. Check [Billing](https://dash.cloudflare.com/?to=/:account/billing) for two enabled
    [spending limits](https://developers.cloudflare.com/billing/manage/spend-management/),
    one for Workers and one for Durable Objects. Cloudflare alone sets the amounts for the
@@ -66,15 +66,15 @@ bun run cloudflare:setup --rotate   # explicitly replace the saved token
    An account ID repair leaves the token untouched. A fingerprint in the shared Git
    directory avoids repeating an identical update from this checkout.
 4. Once the shared workflow is on main, manually run
-   [Hosted fleet health](https://github.com/crvouga-organization/mockingbird/actions/workflows/hosted-fleet.yml)
+   [Hosted fleet health](https://github.com/crvouga-organization/emulates/actions/workflows/hosted-fleet.yml)
    on main to check stored credentials without deploying. Scheduled runs only check public
-   health. Review [Deploy docs](https://github.com/crvouga-organization/mockingbird/actions/workflows/publish.yml)
+   health. Review [Deploy docs](https://github.com/crvouga-organization/emulates/actions/workflows/publish.yml)
    for the live SDK and browser tests before revoking a replaced token.
 
 ## Live parity
 
 Each service's `scripts/parity.ts` loads its sandbox credentials from the environment through
-[`@crvouga/mockingbird-credentials`](../packages/auth/credentials). The env var names start
+[`@crvouga/emulates-credentials`](../packages/auth/credentials). The env var names start
 with the service's name (`STRIPE_SECRET_KEY`, `JUNCTION_API_KEY`), and the GitHub Actions secret
 has the same name.
 
@@ -212,50 +212,7 @@ bun github:resolve-issues setup
 
 ## Releasing
 
-The emulator services (`@crvouga/mockingbird-service-*`, the only published packages) are released
-automatically on every green push to `main` (see [RELEASING.md](RELEASING.md)) and publish with
-**npm Trusted Publishing (OIDC)**, which needs no stored credential.
-
-OIDC can only publish to packages that already exist on npm and trust this repo. For brand-new
-packages, `bun run release:seed` (`-- --dry-run` to preview) runs `npm login` if
-  needed, builds `origin/main` in a kept worktree and runs `release:publish --local` there:
-  it publishes with your npm login, pushes the tags and GitHub Releases, attaches the Trusted
-  Publishers and deprecates every package no longer published. Bulk publisher changes are spaced
-  at npm's recommended interval; any unresolved package makes the seed fail with its exact name,
-  and a rerun resumes safely. CI never receives or falls back to a long-lived npm token. A
-  scheduled run every six hours retries interrupted OIDC releases.
-
-For existing packages rejected by CI with `ENEEDAUTH`, run
-`bun run release:seed -- --trust-only`. This repairs and verifies their Trusted Publisher
-settings using your interactive npm login, without a build or a new package publication.
-
-```bash
-bun run release:plan                       # what the next release would publish
-bun run release:publish -- --dry-run
-```
-
-### Trusted Publisher settings
-
-Set by the local seed after the first publish. Manual equivalent, per package at
-`https://www.npmjs.com/package/<name>/access`:
-
-- Organization/user: `crvouga`
-- Repository: `mockingbird`
-- Workflow filename: `ci.yml`
-- Environment: (empty)
-- Allowed actions: npm publish
-
-`bun run health -- trusted-publisher` checks every public workspace package, including one
-that has not been published yet. It lists packages that still need configuration with links
-to `/access`. The separate `npm` check also verifies retirement of former packages. A publisher
-that can only stage, or that is pinned to an environment, is included: the Release
-workflow calls `npm publish` and sets no environment. It uses the `npm login` session
-and reports unreadable settings as unknown. Add `--interactive` to open npm's security-key
-prompt, which `npm login` itself does not complete. If
-that page offers to skip two-factor for a few minutes, turn it on so one approval
-covers every package.
-
-Docs: https://docs.npmjs.com/trusted-publishers
+The [release workflow](RELEASING.md) publishes the single `emulates` package via npm Trusted Publishing. Grant GitHub Actions permission to publish from `crvouga-organization/emulates`, workflow `ci.yml`, with no environment. No npm secret is needed.
 
 ## Build cache
 

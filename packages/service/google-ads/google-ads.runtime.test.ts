@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { createClock } from "@crvouga/mockingbird-service"
+import { createClock } from "@crvouga/emulates-service"
 import { present, record } from "./src/errors.js"
 import {
   createRuntime,
@@ -31,7 +31,7 @@ const consumer = (r: Runtime, ns?: string) =>
     r.fetch(
       ns
         ? new Request(req, {
-            headers: { ...Object.fromEntries(req.headers), "x-mockingbird-namespace": ns },
+            headers: { ...Object.fromEntries(req.headers), "x-emulates-namespace": ns },
           })
         : req,
     ),
@@ -41,9 +41,9 @@ const admin = (r: Runtime, path: string, method = "GET", body?: unknown, ns?: st
     new Request(`http://mock.local/__admin${path}`, {
       method,
       headers: {
-        "x-mockingbird-admin-key": DEFAULT_ADMIN_KEY,
+        "x-emulates-admin-key": DEFAULT_ADMIN_KEY,
         "content-type": "application/json",
-        ...(ns ? { "x-mockingbird-namespace": ns } : {}),
+        ...(ns ? { "x-emulates-namespace": ns } : {}),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     }),
@@ -457,7 +457,7 @@ test("faults, settings and seeded data are scoped to the calling namespace and r
     await json(
       await r.fetch(
         new Request("http://mock.local/__admin/ns/suite-a/__admin/settings", {
-          headers: { "x-mockingbird-admin-key": DEFAULT_ADMIN_KEY },
+          headers: { "x-emulates-admin-key": DEFAULT_ADMIN_KEY },
         }),
       ),
     ),
@@ -480,7 +480,7 @@ test("served over HTTP, the ported wire flow sends events, reads every page, pre
             await fetch(`${server.url}/__admin${path}`, {
               method,
               headers: {
-                "x-mockingbird-admin-key": DEFAULT_ADMIN_KEY,
+                "x-emulates-admin-key": DEFAULT_ADMIN_KEY,
                 "content-type": "application/json",
               },
               ...(body === undefined ? {} : { body: JSON.stringify(body) }),

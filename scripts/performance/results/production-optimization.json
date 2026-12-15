@@ -1009,14 +1009,14 @@
     "beforeCacheFix": {
       "summary": [
         "**Top 10:** `checkUnique` 9.6%, `datumKey` 8.7%, `uniqueKeyOf` 7.7%, `makeEvalScope` 6.8%, `set` 5.9%, `map` 4.4%, `set` 3.5%, `uniqueKeyOf` 3.4%, `set` 3.3%, `insert` 3.2%",
-        "| 0.9% | 145.8ms | 19.2% | 2.90s | `ensureIndexStores` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/packages/service/postgres/src/indexes/maintain.ts:18` |"
+        "| 0.9% | 145.8ms | 19.2% | 2.90s | `ensureIndexStores` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/packages/service/postgres/src/indexes/maintain.ts:18` |"
       ],
       "note": "Includes fixture setup, validation and a three-second sampled worker loop; percentages and iteration counts are diagnostic, not standalone latency measurements."
     },
     "afterCacheFix": {
       "summary": [
         "**Top 10:** `Map` 27.2%, `slice` 5.7%, `map` 5.5%, `makeEvalScope` 2.6%, `cloneForDml` 2.6%, `datumKey` 2.3%, `find` 2.1%, `uniqueKeyOf` 2.0%, `Set` 1.7%, `BigInt` 1.4%",
-        "| 0.1% | 6.7ms | 0.1% | 6.7ms | `ensureIndexStores` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/packages/service/postgres/src/indexes/maintain.ts:33` |"
+        "| 0.1% | 6.7ms | 0.1% | 6.7ms | `ensureIndexStores` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/packages/service/postgres/src/indexes/maintain.ts:33` |"
       ],
       "note": "Includes fixture setup, validation and a three-second sampled worker loop; percentages and iteration counts are diagnostic, not standalone latency measurements."
     }
@@ -1028,11 +1028,11 @@
       "runId": "1792829355419-0.6207400612586985",
       "results": [
         {
-          "name": "mockingbird/insert/1000",
+          "name": "emulates/insert/1000",
           "totalMs": 6.000000000000014
         },
         {
-          "name": "mockingbird/lookup/1000",
+          "name": "emulates/lookup/1000",
           "medianMs": 0.001,
           "p95Ms": 0.0014,
           "samples": 9
@@ -1048,11 +1048,11 @@
           "samples": 9
         },
         {
-          "name": "mockingbird/insert/10000",
+          "name": "emulates/insert/10000",
           "totalMs": 9.999999999999886
         },
         {
-          "name": "mockingbird/lookup/10000",
+          "name": "emulates/lookup/10000",
           "medianMs": 0.0008,
           "p95Ms": 0.0016,
           "samples": 9
@@ -1189,11 +1189,11 @@
       "runId": "1792829359934-0.46827184842454894",
       "results": [
         {
-          "name": "mockingbird/insert/1000",
+          "name": "emulates/insert/1000",
           "totalMs": 4
         },
         {
-          "name": "mockingbird/lookup/1000",
+          "name": "emulates/lookup/1000",
           "medianMs": 0.001,
           "p95Ms": 0.002,
           "samples": 9
@@ -1209,11 +1209,11 @@
           "samples": 9
         },
         {
-          "name": "mockingbird/insert/10000",
+          "name": "emulates/insert/10000",
           "totalMs": 9
         },
         {
-          "name": "mockingbird/lookup/10000",
+          "name": "emulates/lookup/10000",
           "medianMs": 0.0008,
           "p95Ms": 0.001,
           "samples": 9

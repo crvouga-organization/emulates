@@ -9,7 +9,7 @@ import {
   runPreviewCli,
 } from "./src/cli-main.js"
 
-const root = mkdtempSync(join(tmpdir(), "mockingbird-preview-cli-"))
+const root = mkdtempSync(join(tmpdir(), "emulates-preview-cli-"))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 
 /** A stand-in for wrangler: records its arguments, the secrets file and its mode. */
@@ -41,7 +41,7 @@ const io = () => {
 const record = join(root, "record.json")
 const wrangler = `${process.execPath} ${fakeWrangler}`
 
-describe("mockingbird-preview status", () => {
+describe("emulates-preview status", () => {
   test("writes PREVIEW_BUILD to a 0600 temp file, runs wrangler secret bulk, then deletes it", async () => {
     process.env.FAKE_WRANGLER_OUT = record
     const { out, io: sink } = io()
@@ -190,7 +190,7 @@ describe("mockingbird-preview status", () => {
   })
 })
 
-describe("mockingbird-preview stamp", () => {
+describe("emulates-preview stamp", () => {
   test("stamps version.json from build.json", async () => {
     const outdir = join(root, "dist")
     mkdirSync(outdir, { recursive: true })
@@ -241,12 +241,12 @@ describe("mockingbird-preview stamp", () => {
     ]) {
       const { err, io: sink } = io()
       expect(await runPreviewCli(argv, sink)).toBe(1)
-      expect(err[0]).toStartWith("mockingbird-preview: ")
+      expect(err[0]).toStartWith("emulates-preview: ")
     }
   })
 })
 
-describe("mockingbird-preview wrangler-config", () => {
+describe("emulates-preview wrangler-config", () => {
   test("prints a wrangler config for the generic preview Worker", async () => {
     const { out, io: sink } = io()
     expect(

@@ -1,4 +1,4 @@
-# Amazon Data Firehose (Mockingbird subset) — operation support
+# Amazon Data Firehose (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

@@ -159,7 +159,7 @@ export function NotificationsDemo() {
           <p className="flex flex-wrap items-center gap-2">
             With a fleet it is one flag:{" "}
             <code className="font-mono text-[11.5px] text-foreground">
-              mockingbird-fleet serve --config mockingbird.json --dashboard
+              emulates-fleet serve --config emulates.json --dashboard
             </code>
             <Link href="/docs/notifications" className="gap-1.5 text-xs whitespace-nowrap">
               Notifications guide <Icon name="arrow-right" className="size-3.5" />

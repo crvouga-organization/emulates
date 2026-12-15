@@ -4,10 +4,10 @@ import {
   ProviderAPI,
   type ProviderOptions,
   seedMongoatlas,
-} from "@crvouga/mockingbird-http-provider"
+} from "@crvouga/emulates-http-provider"
 import { document, operationIds, supportedOperationIds } from "./generated/openapi.js"
 
-export type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+export type { SqliteClient } from "@crvouga/emulates-sqlite"
 export const MONGOATLAS_NAMESPACE = "mongoatlas"
 export type MongoAtlasAPIOptions = ProviderOptions & { fixtures?: MongoAtlasSeedConfig }
 export class MongoAtlasAPI extends ProviderAPI {

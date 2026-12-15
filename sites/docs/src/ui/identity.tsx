@@ -1,4 +1,4 @@
-import { CodeBlock, Logo, MOCKINGBIRD, PageHeader, StatusChip } from "@crvouga/mockingbird-ui/react"
+import { CodeBlock, EMULATES, Logo, PageHeader, StatusChip } from "@crvouga/emulates-ui/react"
 import { Card } from "@heroui/react"
 import { ButtonLink, FactChip, FeaturedChip, Section, TextLink } from "./primitives.tsx"
 
@@ -16,7 +16,7 @@ const SWATCHES = [
 
 /**
  * The design system page: the mark, the theme's tokens (live, so they follow the theme switch),
- * type, and the components every Mockingbird surface shares.
+ * type, and the components every emulates surface shares.
  */
 export function Identity() {
   return (
@@ -24,14 +24,14 @@ export function Identity() {
       <PageHeader
         eyebrow="Developer documentation / Design system"
         title="Technical by design."
-        description="Clear interfaces for exploring APIs, inspecting state, and understanding emulator coverage. Every Mockingbird surface (this site, the admin, the example apps and the pages emulators serve) is React and HeroUI on one theme."
+        description="Clear interfaces for exploring APIs, inspecting state, and understanding emulator coverage. Every emulates surface (this site, the admin, the example apps and the pages emulators serve) is React and HeroUI on one theme."
       />
       <Card>
         <Card.Content className="flex flex-row items-center gap-5 p-2 sm:p-4">
           <Logo size={64} />
           <div className="min-w-0">
-            <h2 className="text-2xl font-semibold tracking-tight">{MOCKINGBIRD.name}</h2>
-            <p className="mt-1 text-muted">{MOCKINGBIRD.tagline}</p>
+            <h2 className="text-2xl font-semibold tracking-tight">{EMULATES.name}</h2>
+            <p className="mt-1 text-muted">{EMULATES.tagline}</p>
             <TextLink href="/docs/design" arrow className="mt-3">
               Read the design guide
             </TextLink>
@@ -71,7 +71,7 @@ export function Identity() {
       >
         <Card>
           <Card.Content className="gap-4">
-            <p className="text-3xl font-semibold tracking-tight">{MOCKINGBIRD.tagline}</p>
+            <p className="text-3xl font-semibold tracking-tight">{EMULATES.tagline}</p>
             <p className="text-muted">
               System sans-serif for headings and interface text. System monospace for code, routes,
               and technical labels.

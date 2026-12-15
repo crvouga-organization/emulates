@@ -6,7 +6,7 @@ import {
   type RequestLog,
   type ServiceRuntime,
   createRuntime as serviceRuntime,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 import { document } from "./generated/openapi.js"
 import { TAVILY_NAMESPACE, TavilyAPI, type TavilyAPIOptions } from "./index.js"
 

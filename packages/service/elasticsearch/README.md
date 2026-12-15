@@ -1,13 +1,13 @@
-# @crvouga/mockingbird-service-elasticsearch
+# emulates/elasticsearch
 
-> **Amazon Elasticsearch Service emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/elasticsearch).
+> **Amazon Elasticsearch Service emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/elasticsearch).
 
 Transport scaffold for Amazon Elasticsearch Service. ESM; Node 22+ or Bun 1.2+.
 
 ## Usage
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-elasticsearch/server"
+import { createServer } from "emulates/elasticsearch/server"
 
 // Test setup: start the emulator.
 const server = await createServer()
@@ -42,7 +42,7 @@ No vendor operations are implemented. Requests fail explicitly with `UnknownOper
 ## Install
 
 ```sh
-bun add @crvouga/mockingbird-service-elasticsearch
+bun add emulates
 ```
 
 ## API

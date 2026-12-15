@@ -145,7 +145,7 @@
   },
   "mailosaur": {
     "repoSources": ["packages/service/mailosaur/README.md"],
-    "text": "A Mailosaur inbox is a virtual SMTP server with its own domain, such as `abcd1234.mailosaur.net`, and the SDK's `messages.get` waits up to 10 seconds by default for a matching message to arrive. The emulator has no SMTP listener: mail arrives through an HTTP ingest route or another Mockingbird emulator's forward, and `messages.get` returns about 20 ms after it lands, with codes and links parsed. Inbox (server) ids are not checked against an account, and previews, spam analysis, TOTP devices and attachment downloads are not modelled.",
+    "text": "A Mailosaur inbox is a virtual SMTP server with its own domain, such as `abcd1234.mailosaur.net`, and the SDK's `messages.get` waits up to 10 seconds by default for a matching message to arrive. The emulator has no SMTP listener: mail arrives through an HTTP ingest route or another emulates emulator's forward, and `messages.get` returns about 20 ms after it lands, with codes and links parsed. Inbox (server) ids are not checked against an account, and previews, spam analysis, TOTP devices and attachment downloads are not modelled.",
     "vendorSources": [
       "https://mailosaur.com/docs/email-testing/sending-to-mailosaur",
       "https://mailosaur.com/docs/email-testing/nodejs"

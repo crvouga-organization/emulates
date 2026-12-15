@@ -60,7 +60,7 @@ test("deployment extensions reject explicitly without state changes", async () =
   ] as const) {
     const response = await request(path, method === "POST" ? {} : undefined, method)
     expect(response.status).toBe(501)
-    expect(await response.json()).toMatchObject({ detail: { code: "mockingbird_unsupported" } })
+    expect(await response.json()).toMatchObject({ detail: { code: "emulates_unsupported" } })
   }
   expect(runtime.instance().state.users.list()).toEqual(before)
   expect(runtime.instance().state.connections.list()).toEqual([])

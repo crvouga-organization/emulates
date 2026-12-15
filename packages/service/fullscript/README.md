@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-fullscript
+# emulates/fullscript
 
-> **Fullscript emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/fullscript).
+> **Fullscript emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/fullscript).
 
 Stateful emulator of the **Fullscript** lab-ordering API for test suites: per-practitioner OAuth
 (consent redirect, `authorization_code` and rotating `refresh_token` grants, revoke), the
@@ -9,7 +9,7 @@ result PDFs, and `Fullscript-Signature` webhooks with the challenge acknowledgem
 implements. Lab orders move forward only, through exactly Fullscript's states, when a test says
 so.
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/fullscript/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/fullscript/SUPPORT.md)
 - The contract (`openapi.yaml`) is hand-authored from the EMR consumer
   (`fullscript-api-client.ts`, `fullscript-event-model.ts`, `fullscript-webhook-signature.ts`,
   `routers/v1/fullscript/webhook-controller.ts`, `fullscript-result-storage.ts`).
@@ -17,11 +17,11 @@ so.
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-fullscript
+npm install -D emulates
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-fullscript serve`, `createServer` from `./server` (Node), or `createRuntime`
+`npx emulates-fullscript serve`, `createServer` from `./server` (Node), or `createRuntime`
 with any Fetch server.
 
 ## Usage
@@ -35,13 +35,13 @@ over https from allowlisted hosts (by default `fullscript.com`, `fullscript.io` 
 set `--results-base-url`.
 
 ```bash
-npx mockingbird-fullscript serve --port 8819 \
+npx emulates-fullscript serve --port 8819 \
   --webhook-url http://127.0.0.1:4000/v1/fullscript/webhooks \
   --webhook-secret "$FULLSCRIPT_WEBHOOK_SECRET" --webhook-challenge "$FULLSCRIPT_WEBHOOK_CHALLENGE_KEY"
 ```
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-fullscript/server"
+import { createServer } from "emulates/fullscript/server"
 
 // Test setup: the emulator, a lab order moved to results, and the code an OAuth redirect delivers.
 const server = await createServer({
@@ -134,7 +134,7 @@ Fault presets (`POST /__admin/faults {"preset": "<name>", "count"?: n}`): `token
 ### Namespaces
 
 A `/__admin/ns/<name>/` suffix on `FULLSCRIPT_API_URL` (our client resolves relative `api/…` paths, so
-the prefix survives, and PDF URLs keep it), `x-mockingbird-namespace`, or by OAuth client for
+the prefix survives, and PDF URLs keep it), `x-emulates-namespace`, or by OAuth client for
 API calls (`PUT /__admin/credentials {"credentials": {"<FULLSCRIPT_CLIENT_ID>": "<ns>"}}`;
 tokens carry the client they were issued to). Token requests carry the client only in their
 body, so they need the prefix or the header.
@@ -165,4 +165,4 @@ body, so they need the prefix or the header.
 | `document`, `operationIds`, `supportedOperationIds` | values | The OpenAPI contract and its operation ids. |
 | `createServer`, `serveTarget`, `DEFAULT_PORT` (`./server`) | Node | Serve over `node:http`; the `serve` CLI target (`--webhook-url`, `--webhook-secret`, `--webhook-challenge`, `--client`, `--results-base-url`); port 8819. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).

@@ -392,11 +392,11 @@ describe("credit notes", () => {
       expect(response.status).toBe(400)
       const error = response.body.error as Record<string, unknown>
       expect(error.type).toBe("invalid_request_error")
-      expect(error.code).toBe("mockingbird_unsupported")
+      expect(error.code).toBe("emulates_unsupported")
       expect(String(error.message)).toContain("credit notes are not modelled")
     }
     const error = await expectStripeError(h.stripe.creditNotes.list())
     expect(error.statusCode).toBe(400)
-    expect(error.code).toBe("mockingbird_unsupported")
+    expect(error.code).toBe("emulates_unsupported")
   })
 })

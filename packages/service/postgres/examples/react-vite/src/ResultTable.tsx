@@ -1,6 +1,6 @@
 // biome-ignore-all lint/suspicious/noArrayIndexKey: SQL result grids are positional
-import type { JsValue, ResultSet } from "@crvouga/mockingbird-service-postgres";
-import { StatusChip } from "@crvouga/mockingbird-ui/react";
+import type { JsValue, ResultSet } from "@crvouga/emulates-service-postgres";
+import { StatusChip } from "@crvouga/emulates-ui/react";
 import { Card, Table } from "@heroui/react";
 
 function formatValue(value: JsValue | undefined): { text: string; kind: "null" | "bytea" | "value" } {

@@ -39,6 +39,6 @@ test("a page served at two addresses names one of them canonical", () => {
 
 test("/docs/why defers to /why, the page the header and footer link", () => {
   const docsWhy = pages.find((p) => p.path === "/docs/why")
-  expect(docsWhy?.canonical).toBe("https://mockingbird.codes/why")
-  expect(docsWhy?.ogUrl).toBe("https://mockingbird.codes/why")
+  expect(docsWhy?.canonical).toBe("https://emulates.dev/why")
+  expect(docsWhy?.ogUrl).toBe("https://emulates.dev/why")
 })

@@ -1,4 +1,4 @@
-# Optimal DX partner API (Mockingbird subset) — operation support
+# Optimal DX partner API (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

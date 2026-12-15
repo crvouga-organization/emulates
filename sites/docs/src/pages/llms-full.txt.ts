@@ -1,11 +1,11 @@
-import catalog from "virtual:mockingbird/catalog"
+import catalog from "virtual:emulates/catalog"
 import type { APIRoute } from "astro"
 import { DEFINITION, FLEET } from "../lib/content.ts"
 import { FIRST_TEST } from "../lib/quick-start.ts"
 
 export const GET: APIRoute = () => {
   const parts = [
-    "# Mockingbird",
+    "# emulates",
     "",
     `> ${DEFINITION}`,
     "",
@@ -21,7 +21,7 @@ export const GET: APIRoute = () => {
     FIRST_TEST.code,
     "```",
     "",
-    `Run it with \`${FIRST_TEST.run}\`. Every HTTP emulator works the same way with its own SDK. Guide: https://mockingbird.codes/docs/getting-started`,
+    `Run it with \`${FIRST_TEST.run}\`. Every HTTP emulator works the same way with its own SDK. Guide: https://emulates.dev/docs/getting-started`,
     "",
     "## Several emulators: a fleet",
     "",
@@ -41,7 +41,7 @@ export const GET: APIRoute = () => {
     FLEET.serve,
     "```",
     "",
-    "Point each SDK's base URL at `services.<name>.url` from `ready.json`, then open the dashboard: the Emulators tab is every emulator's admin UI, the Notifications tab is every message the app sent. A service is named by its package suffix. Each README below also covers running that emulator alone or in-process. Guide: https://mockingbird.codes/docs/fleets",
+    "Point each SDK's base URL at `services.<name>.url` from `ready.json`, then open the dashboard: the Emulators tab is every emulator's admin UI, the Notifications tab is every message the app sent. A service is named by its package suffix. Each README below also covers running that emulator alone or in-process. Guide: https://emulates.dev/docs/fleets",
     "",
   ]
   for (const service of catalog.services) {

@@ -1,4 +1,4 @@
-# Healthie GraphQL API (Mockingbird subset) — operation support
+# Healthie GraphQL API (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

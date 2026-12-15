@@ -5,12 +5,12 @@
  * packages/ui/README.md, "Pages served as strings"), which `src/browser.ts` imports lazily
  * through `#ui/server`, so React never loads on the API's path.
  */
-import { CenteredCard } from "@crvouga/mockingbird-ui/react"
-import { renderPage } from "@crvouga/mockingbird-ui/react/server"
-import { MOCKINGBIRD_CSS } from "@crvouga/mockingbird-ui/styles"
+import { CenteredCard } from "@crvouga/emulates-ui/react"
+import { renderPage } from "@crvouga/emulates-ui/react/server"
+import { EMULATES_CSS } from "@crvouga/emulates-ui/styles"
 
 const PRODUCT = "Stripe"
-const NOTICE = "A Mockingbird emulator: no real account is used."
+const NOTICE = "A emulates emulator: no real account is used."
 
 /** A hosted-page link whose session the emulator does not know, and why. */
 export function notFoundPage(message: string): string {
@@ -20,6 +20,6 @@ export function notFoundPage(message: string): string {
         {message}
       </p>
     </CenteredCard>,
-    { title: `Not found · ${PRODUCT}`, css: MOCKINGBIRD_CSS, rememberTheme: true },
+    { title: `Not found · ${PRODUCT}`, css: EMULATES_CSS, rememberTheme: true },
   )
 }

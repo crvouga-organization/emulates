@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
-import { type JsonValue, listOperations } from "@crvouga/mockingbird-openapi"
-import { ParityError, parity } from "@crvouga/mockingbird-parity"
-import { fcParameters } from "@crvouga/mockingbird-testing"
+import { type JsonValue, listOperations } from "@crvouga/emulates-openapi"
+import { ParityError, parity } from "@crvouga/emulates-parity"
+import { fcParameters } from "@crvouga/emulates-testing"
 import fc from "fast-check"
 import {
   DEFAULT_API_KEY,
@@ -25,7 +25,7 @@ const narrowed = (bodies: JsonValue[], voices: string[], formats: string[]) => {
   const spec = structuredClone(document)
   for (const operation of listOperations(spec)) {
     if (operation.operationId === "StreamTextToSpeech") {
-      operation.operation["x-mockingbird"] = {
+      operation.operation["x-emulates"] = {
         supported: true,
         parity: { enabled: true, safe: false },
       }

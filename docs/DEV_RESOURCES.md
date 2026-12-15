@@ -48,10 +48,10 @@ flowchart LR
 
 | Piece | Package | Job |
 | --- | --- | --- |
-| Forward mode | every emulator (`@crvouga/mockingbird-service-*`) | `createRuntime({ upstream })` gives the emulator a transport; `PUT /__admin/upstream {"mode":"forward"}` sends its requests there instead of answering them. The [journal](admin-controls/JOURNAL_AND_STATE.md) still records each one, marked `upstream`. |
-| Dev resources client | `@crvouga/mockingbird-preview` (`createDevResources`) | Builds each emulator's transport to the proxy on the page's own origin, remembers the chosen modes, and gives the System screen its service controls. It never holds a credential. |
-| Dev proxy | `@crvouga/mockingbird-preview/dev-proxy` (`createDevProxy`, `devProxyWorker`) | A Fetch handler that maps `/<service>/<path>` to that service's resource, checks every credential against the allow-list, attaches them, and relays the response. Runs on Cloudflare Workers, Bun, Node or Deno. |
-| System screen | `@crvouga/mockingbird-ui` (`mountSystemHarness`) | Lists the apps (their order and which ones the switcher visits) and the services, each with **Emulated \| Dev** and, when Dev is unavailable, why. |
+| Forward mode | every emulator (`emulates/*`) | `createRuntime({ upstream })` gives the emulator a transport; `PUT /__admin/upstream {"mode":"forward"}` sends its requests there instead of answering them. The [journal](admin-controls/JOURNAL_AND_STATE.md) still records each one, marked `upstream`. |
+| Dev resources client | `emulates/preview` (`createDevResources`) | Builds each emulator's transport to the proxy on the page's own origin, remembers the chosen modes, and gives the System screen its service controls. It never holds a credential. |
+| Dev proxy | `emulates/preview/dev-proxy` (`createDevProxy`, `devProxyWorker`) | A Fetch handler that maps `/<service>/<path>` to that service's resource, checks every credential against the allow-list, attaches them, and relays the response. Runs on Cloudflare Workers, Bun, Node or Deno. |
+| System screen | `emulates/ui` (`mountSystemHarness`) | Lists the apps (their order and which ones the switcher visits) and the services, each with **Emulated \| Dev** and, when Dev is unavailable, why. |
 
 One request with Stripe on **Dev**:
 
@@ -101,7 +101,7 @@ The proxy is the only place a credential exists, and it is deny-by-default at ev
    Cloudflare Access in front of them; the app needs no change.
 6. **Allow-listed hosts only.** Each provider maps paths to its own hosts. An unknown service is
    `404`, a path the provider does not relay is `501`. It is not an open proxy.
-7. **Nothing leaks back.** The browser's `Authorization`, cookies, `x-mockingbird-*`, `Origin`,
+7. **Nothing leaks back.** The browser's `Authorization`, cookies, `x-emulates-*`, `Origin`,
    `Referer` and forwarding headers are stripped on the way out; `Set-Cookie` on the way back.
    Credential values are redacted from text and JSON responses. The manifest
    (`GET /__dev/`) says which values are missing or blocked, never what they are.
@@ -128,7 +128,7 @@ emulated, and the System screen says why. A provider is a small object; see the
 Run the example Worker locally with credentials in a gitignored `.dev.vars`:
 
 ```bash
-bunx turbo run preview:build --filter=@crvouga/mockingbird-example-medical-testing
+bunx turbo run preview:build --filter=@crvouga/emulates-example-medical-testing
 cd packages/examples/medical-testing
 printf 'STRIPE_SECRET_KEY=sk_test_…\n' > .dev.vars
 bunx wrangler dev
@@ -142,9 +142,9 @@ In the System screen, switch a service to **Dev** to route its requests to the c
    screen:
 
    ```ts
-   import { createDevResources } from "@crvouga/mockingbird-preview"
-   import { createRuntime as createStripe } from "@crvouga/mockingbird-service-stripe"
-   import { mountSystemHarness } from "@crvouga/mockingbird-ui"
+   import { createDevResources } from "emulates/preview"
+   import { createRuntime as createStripe } from "emulates/stripe"
+   import { mountSystemHarness } from "emulates/ui"
 
    const dev = createDevResources({ proxyUrl: "/__dev" })
    const stripe = createStripe({ upstream: dev.upstream("stripe") })
@@ -159,7 +159,7 @@ In the System screen, switch a service to **Dev** to route its requests to the c
 2. **Serve the proxy** next to your preview, with its allow-list. On Cloudflare Workers:
 
    ```ts
-   import { devProviders, devProxyWorker, NON_PROD_PATTERNS } from "@crvouga/mockingbird-preview/dev-proxy"
+   import { devProviders, devProxyWorker, NON_PROD_PATTERNS } from "emulates/preview/dev-proxy"
 
    type Env = Record<string, string | undefined> & { ASSETS: { fetch(r: Request): Promise<Response> } }
    const proxy = devProxyWorker({

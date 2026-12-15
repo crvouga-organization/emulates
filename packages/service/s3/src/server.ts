@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { type Listening, type ServeTarget, serve } from "@crvouga/mockingbird-adapter-node"
+import { type Listening, type ServeTarget, serve } from "@crvouga/emulates-adapter-node"
 import { S3_MAX_UPLOAD_BYTES } from "./index.js"
 import { createRuntime, type S3Runtime, type S3RuntimeOptions } from "./runtime.js"
 export const DEFAULT_PORT = 8812

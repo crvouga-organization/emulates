@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Healthie GraphQL API (Mockingbird subset)
+  title: Healthie GraphQL API (emulates subset)
   description: |
     Stateful emulator of the legacy Healthie GraphQL surface our backend still calls: signIn, users,
     user, currentUser, updateUser (profile, password, multipart avatar, avatar removal),
@@ -13,7 +13,7 @@ info:
     executed with the reference `graphql` implementation against a hand-authored subset of
     Healthie's schema, so selection sets, aliases, variables and errors behave like the real API.
   version: "1"
-  x-mockingbird-upstream:
+  x-emulates-upstream:
     note: Models the GraphQL selections exercised by the integration tests.
 servers:
   - url: https://staging-api.gethealthie.com
@@ -26,7 +26,7 @@ paths:
         GraphQL multipart request (`operations` + `map` + file parts) for `Upload` variables.
         `Authorization: Bearer|Basic <api key>` (or the bare key) selects the viewer; no header
         is anonymous (only `signIn` works); an unknown key answers `API Key is Invalid`.
-      x-mockingbird:
+      x-emulates:
         supported: true
         reason: >-
           A hand-written subset of Healthie's GraphQL schema; README lists every root field that is
@@ -78,7 +78,7 @@ paths:
     get:
       operationId: DownloadFile
       description: The bytes behind `document.expiring_url` / `user.avatar_url` (S3 in production).
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true

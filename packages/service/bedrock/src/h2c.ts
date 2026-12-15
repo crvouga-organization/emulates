@@ -24,7 +24,7 @@ import {
 } from "node:http2"
 import { type AddressInfo, connect, createServer as createNetServer, type Socket } from "node:net"
 import type { Readable } from "node:stream"
-import type { FetchAPI } from "@crvouga/mockingbird-core"
+import type { FetchAPI } from "@crvouga/emulates-core"
 
 export type H2cListenOptions = {
   /** Default `0`: the OS picks a free port. */
@@ -102,12 +102,12 @@ const toWebBody = (stream: Readable): ReadableStream<Uint8Array> => {
   })
 }
 
-const isDrop = (error: unknown) => (error as { code?: string } | null)?.code === "MOCKINGBIRD_DROP"
+const isDrop = (error: unknown) => (error as { code?: string } | null)?.code === "EMULATES_DROP"
 
 const internalError = (error: unknown) =>
   JSON.stringify({
     error: {
-      type: "mockingbird_internal",
+      type: "emulates_internal",
       message: error instanceof Error ? error.message : String(error),
     },
   })

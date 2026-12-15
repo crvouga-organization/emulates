@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-firehose
+# emulates/firehose
 
-> **Amazon Data Firehose emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/firehose).
+> **Amazon Data Firehose emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/firehose).
 
 Stateful local emulator of Amazon Data Firehose. ESM; Node 22+ or Bun 1.2+.
 
@@ -12,7 +12,7 @@ import {
   FirehoseClient,
   PutRecordCommand,
 } from "@aws-sdk/client-firehose"
-import { createServer } from "@crvouga/mockingbird-service-firehose/server"
+import { createServer } from "emulates/firehose/server"
 
 // Test setup: the Firehose client your application already uses, pointed at the emulator.
 const server = await createServer()
@@ -49,7 +49,7 @@ No LocalStack run is recorded for this integration. The parity command is a boun
 ## Install
 
 ```sh
-bun add @crvouga/mockingbird-service-firehose
+bun add emulates
 ```
 
 ## API

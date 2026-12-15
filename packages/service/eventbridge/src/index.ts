@@ -4,8 +4,8 @@ import {
   bootSqlite,
   Collection,
   IdSequence,
-} from "@crvouga/mockingbird-service"
-import { clearNamespace } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import { clearNamespace } from "@crvouga/emulates-sqlite"
 
 export { document, operationIds, supportedOperationIds } from "./generated/openapi.js"
 export type { EventBridgeRuntime, EventBridgeRuntimeOptions } from "./runtime.js"

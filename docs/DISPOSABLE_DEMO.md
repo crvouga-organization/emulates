@@ -8,18 +8,18 @@ For a single-user browser demo, initialize the emulators in the browser and seed
 
 ## Keep the demo reproducible
 
-1. Choose the operations you need from the [service catalog](https://mockingbird.codes/services). Check support before swapping in a new client.
+1. Choose the operations you need from the [service catalog](https://emulates.dev/services). Check support before swapping in a new client.
 2. Put the emulator packages in the demo’s runtime dependencies. Initialize them once per intended session and inject them into the application’s data access layer.
 3. Seed the same small dataset each time. Add a reset action that recreates only that session’s data.
 4. Test with two sessions. Change a record in one, verify the other is unchanged, then restart and confirm the demo returns to its initial state.
 
 In-memory data can disappear on reload, restart or process eviction. Distinct app instances do not share it. Use persistent infrastructure when the app must retain user data or coordinate writes across instances.
 
-[PostgreSQL API and limitations](https://github.com/crvouga-organization/mockingbird/blob/main/packages/service/postgres/README.md) · [Redis](https://mockingbird.codes/services/redis) · [S3](https://mockingbird.codes/services/s3)
+[PostgreSQL API and limitations](https://github.com/crvouga-organization/emulates/blob/main/packages/service/postgres/README.md) · [Redis](https://emulates.dev/services/redis) · [S3](https://emulates.dev/services/s3)
 
 ## Bundle the example
 
-The [checkout starter](https://github.com/crvouga-organization/mockingbird/tree/main/scripts/awareness/examples)
+The [checkout starter](https://github.com/crvouga-organization/emulates/tree/main/scripts/awareness/examples)
 includes the UI, PostgreSQL, Redis, payment API and receipt inbox in one Bun bundle.
 It uses a shared synthetic order per process. Anyone viewing the same instance can reset it.
 

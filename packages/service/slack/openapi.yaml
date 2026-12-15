@@ -1,10 +1,10 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Slack incoming webhooks and Web API (Mockingbird subset)",
+    "title": "Slack incoming webhooks and Web API (emulates subset)",
     "description": "Stateful emulator subset of Slack: incoming webhooks (`POST /services/T/B/X`) and the Web API\nmethods our apps call. Every message lands in an outbox a suite can assert on. Hand-authored\nfrom Slack's documented wire shapes and the consumers (backend `postSlackWebhook`, EMR\n`slack-web-api.ts`, request-intake `SlackClient`, release-conductor).\n",
     "version": "1",
-    "x-mockingbird-upstream": {
+    "x-emulates-upstream": {
       "note": "Hand-authored from https://api.slack.com/methods and https://api.slack.com/messaging/webhooks (Slack publishes no maintained OpenAPI for these methods)."
     }
   },
@@ -56,7 +56,7 @@
         "operationId": "PostIncomingWebhook",
         "summary": "Incoming webhook: post a message to the hook's channel",
         "description": "Answers `200 ok` (text/plain). Bad payloads get Slack's plain-text error codes (`invalid_payload`, `no_text`, `invalid_blocks`); an unregistered hook is `404 no_service` once any hook is registered. Also accepts form bodies with a `payload=<json>` field.",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -230,7 +230,7 @@
       "post": {
         "operationId": "ChatPostMessage",
         "summary": "chat.postMessage: post a message (or a thread reply) to a channel",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -263,7 +263,7 @@
                   "thread_ts": {
                     "type": "string",
                     "maxLength": 24,
-                    "x-mockingbird-resource-ref": {
+                    "x-emulates-resource-ref": {
                       "type": "message",
                       "missing": "1000000000.000000"
                     }
@@ -328,7 +328,7 @@
                   "thread_ts": {
                     "type": "string",
                     "maxLength": 24,
-                    "x-mockingbird-resource-ref": {
+                    "x-emulates-resource-ref": {
                       "type": "message",
                       "missing": "1000000000.000000"
                     }
@@ -402,7 +402,7 @@
       "post": {
         "operationId": "ChatUpdate",
         "summary": "chat.update: edit a message the bot posted",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -426,7 +426,7 @@
                   "ts": {
                     "type": "string",
                     "maxLength": 24,
-                    "x-mockingbird-resource-ref": {
+                    "x-emulates-resource-ref": {
                       "type": "message",
                       "missing": "1000000000.000000"
                     }
@@ -455,7 +455,7 @@
                   "ts": {
                     "type": "string",
                     "maxLength": 24,
-                    "x-mockingbird-resource-ref": {
+                    "x-emulates-resource-ref": {
                       "type": "message",
                       "missing": "1000000000.000000"
                     }
@@ -565,7 +565,7 @@
       "post": {
         "operationId": "ChatPostEphemeral",
         "summary": "chat.postEphemeral: a message only one user sees",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -589,7 +589,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 20,
-                    "x-mockingbird-resource-ref": {
+                    "x-emulates-resource-ref": {
                       "type": "user",
                       "missing": "U00MISSING"
                     }
@@ -619,7 +619,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 20,
-                    "x-mockingbird-resource-ref": {
+                    "x-emulates-resource-ref": {
                       "type": "user",
                       "missing": "U00MISSING"
                     }
@@ -668,7 +668,7 @@
                   "thread_ts": {
                     "type": "string",
                     "maxLength": 24,
-                    "x-mockingbird-resource-ref": {
+                    "x-emulates-resource-ref": {
                       "type": "message",
                       "missing": "1000000000.000000"
                     }
@@ -737,7 +737,7 @@
       "get": {
         "operationId": "ChatGetPermalinkGet",
         "summary": "chat.getPermalink (query arguments)",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -763,7 +763,7 @@
             "schema": {
               "type": "string",
               "maxLength": 24,
-              "x-mockingbird-resource-ref": {
+              "x-emulates-resource-ref": {
                 "type": "message",
                 "missing": "1000000000.000000"
               }
@@ -823,7 +823,7 @@
       "post": {
         "operationId": "ChatGetPermalink",
         "summary": "chat.getPermalink: the permalink of a message",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -846,7 +846,7 @@
                   "message_ts": {
                     "type": "string",
                     "maxLength": 24,
-                    "x-mockingbird-resource-ref": {
+                    "x-emulates-resource-ref": {
                       "type": "message",
                       "missing": "1000000000.000000"
                     }
@@ -871,7 +871,7 @@
                   "message_ts": {
                     "type": "string",
                     "maxLength": 24,
-                    "x-mockingbird-resource-ref": {
+                    "x-emulates-resource-ref": {
                       "type": "message",
                       "missing": "1000000000.000000"
                     }
@@ -940,7 +940,7 @@
       "post": {
         "operationId": "ReactionsAdd",
         "summary": "reactions.add: react to a message",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -963,7 +963,7 @@
                   "timestamp": {
                     "type": "string",
                     "maxLength": 24,
-                    "x-mockingbird-resource-ref": {
+                    "x-emulates-resource-ref": {
                       "type": "message",
                       "missing": "1000000000.000000"
                     }
@@ -999,7 +999,7 @@
                   "timestamp": {
                     "type": "string",
                     "maxLength": 24,
-                    "x-mockingbird-resource-ref": {
+                    "x-emulates-resource-ref": {
                       "type": "message",
                       "missing": "1000000000.000000"
                     }
@@ -1079,7 +1079,7 @@
       "post": {
         "operationId": "ReactionsRemove",
         "summary": "reactions.remove: take a reaction back",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -1102,7 +1102,7 @@
                   "timestamp": {
                     "type": "string",
                     "maxLength": 24,
-                    "x-mockingbird-resource-ref": {
+                    "x-emulates-resource-ref": {
                       "type": "message",
                       "missing": "1000000000.000000"
                     }
@@ -1136,7 +1136,7 @@
                   "timestamp": {
                     "type": "string",
                     "maxLength": 24,
-                    "x-mockingbird-resource-ref": {
+                    "x-emulates-resource-ref": {
                       "type": "message",
                       "missing": "1000000000.000000"
                     }
@@ -1214,7 +1214,7 @@
       "get": {
         "operationId": "ReactionsGetGet",
         "summary": "reactions.get (query arguments)",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -1240,7 +1240,7 @@
             "schema": {
               "type": "string",
               "maxLength": 24,
-              "x-mockingbird-resource-ref": {
+              "x-emulates-resource-ref": {
                 "type": "message",
                 "missing": "1000000000.000000"
               }
@@ -1312,7 +1312,7 @@
       "post": {
         "operationId": "ReactionsGet",
         "summary": "reactions.get: a message and its reactions",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -1335,7 +1335,7 @@
                   "timestamp": {
                     "type": "string",
                     "maxLength": 24,
-                    "x-mockingbird-resource-ref": {
+                    "x-emulates-resource-ref": {
                       "type": "message",
                       "missing": "1000000000.000000"
                     }
@@ -1367,7 +1367,7 @@
                   "timestamp": {
                     "type": "string",
                     "maxLength": 24,
-                    "x-mockingbird-resource-ref": {
+                    "x-emulates-resource-ref": {
                       "type": "message",
                       "missing": "1000000000.000000"
                     }
@@ -1439,7 +1439,7 @@
       "get": {
         "operationId": "AuthTestGet",
         "summary": "auth.test (GET)",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -1500,7 +1500,7 @@
       "post": {
         "operationId": "AuthTest",
         "summary": "auth.test: who the token belongs to",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -1579,7 +1579,7 @@
       "post": {
         "operationId": "ConversationsJoin",
         "summary": "conversations.join: the bot joins a public channel",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -1678,7 +1678,7 @@
       "get": {
         "operationId": "UsersInfoGet",
         "summary": "users.info (query arguments)",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -1694,7 +1694,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 20,
-              "x-mockingbird-resource-ref": {
+              "x-emulates-resource-ref": {
                 "type": "user",
                 "missing": "U00MISSING"
               }
@@ -1754,7 +1754,7 @@
       "post": {
         "operationId": "UsersInfo",
         "summary": "users.info: a user's profile",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -1772,7 +1772,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 20,
-                    "x-mockingbird-resource-ref": {
+                    "x-emulates-resource-ref": {
                       "type": "user",
                       "missing": "U00MISSING"
                     }
@@ -1791,7 +1791,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 20,
-                    "x-mockingbird-resource-ref": {
+                    "x-emulates-resource-ref": {
                       "type": "user",
                       "missing": "U00MISSING"
                     }
@@ -1859,7 +1859,7 @@
       "get": {
         "operationId": "UsersLookupByEmailGet",
         "summary": "users.lookupByEmail (query arguments)",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -1931,7 +1931,7 @@
       "post": {
         "operationId": "UsersLookupByEmail",
         "summary": "users.lookupByEmail: find a user by email",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -2028,7 +2028,7 @@
       "get": {
         "operationId": "FilesInfoGet",
         "summary": "files.info (query arguments)",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -2044,7 +2044,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 20,
-              "x-mockingbird-resource-ref": {
+              "x-emulates-resource-ref": {
                 "type": "file",
                 "missing": "F00MISSING"
               }
@@ -2104,7 +2104,7 @@
       "post": {
         "operationId": "FilesInfo",
         "summary": "files.info: a file's metadata and private download URL",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -2122,7 +2122,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 20,
-                    "x-mockingbird-resource-ref": {
+                    "x-emulates-resource-ref": {
                       "type": "file",
                       "missing": "F00MISSING"
                     }
@@ -2141,7 +2141,7 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 20,
-                    "x-mockingbird-resource-ref": {
+                    "x-emulates-resource-ref": {
                       "type": "file",
                       "missing": "F00MISSING"
                     }
@@ -2209,7 +2209,7 @@
       "post": {
         "operationId": "ViewsOpen",
         "summary": "views.open: open a modal for a trigger",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -2360,7 +2360,7 @@
         "operationId": "AppsConnectionsOpen",
         "summary": "apps.connections.open: mint a one-use Socket Mode WebSocket URL",
         "description": "App-level token (`xapp-`) in the `Authorization` header. A missing token is `not_authed`,\na bot or user token is `not_allowed_token_type`, and a malformed, unknown, or revoked\napp token is `invalid_auth` or `token_revoked`. Logical errors are HTTP 200. The `url`\nis a `ws://` or `wss://` URL on this server (`/link/?ticket=…&app_id=…`).\n",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -2439,7 +2439,7 @@
       "get": {
         "operationId": "GET /",
         "summary": "GET /",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2459,7 +2459,7 @@
       "get": {
         "operationId": "GET /api/files.list",
         "summary": "GET /api/files.list",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2477,7 +2477,7 @@
       "post": {
         "operationId": "POST /api/files.list",
         "summary": "POST /api/files.list",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2497,7 +2497,7 @@
       "get": {
         "operationId": "GET /api/pins.list",
         "summary": "GET /api/pins.list",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2515,7 +2515,7 @@
       "post": {
         "operationId": "POST /api/pins.list",
         "summary": "POST /api/pins.list",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2535,7 +2535,7 @@
       "get": {
         "operationId": "GET /api/users.getPresence",
         "summary": "GET /api/users.getPresence",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2553,7 +2553,7 @@
       "post": {
         "operationId": "POST /api/users.getPresence",
         "summary": "POST /api/users.getPresence",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2573,7 +2573,7 @@
       "get": {
         "operationId": "GET /api/users.profile.get",
         "summary": "GET /api/users.profile.get",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2591,7 +2591,7 @@
       "post": {
         "operationId": "POST /api/users.profile.get",
         "summary": "POST /api/users.profile.get",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2611,7 +2611,7 @@
       "get": {
         "operationId": "GET /files-pri/:fileId/:filename",
         "summary": "GET /files-pri/:fileId/:filename",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2648,7 +2648,7 @@
       "get": {
         "operationId": "GET /oauth/v2/authorize",
         "summary": "GET /oauth/v2/authorize",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2668,7 +2668,7 @@
       "post": {
         "operationId": "POST /api/bookmarks.add",
         "summary": "POST /api/bookmarks.add",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2688,7 +2688,7 @@
       "post": {
         "operationId": "POST /api/bookmarks.edit",
         "summary": "POST /api/bookmarks.edit",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2708,7 +2708,7 @@
       "post": {
         "operationId": "POST /api/bookmarks.list",
         "summary": "POST /api/bookmarks.list",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2728,7 +2728,7 @@
       "post": {
         "operationId": "POST /api/bookmarks.remove",
         "summary": "POST /api/bookmarks.remove",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2748,7 +2748,7 @@
       "post": {
         "operationId": "POST /api/bots.info",
         "summary": "POST /api/bots.info",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2768,7 +2768,7 @@
       "post": {
         "operationId": "POST /api/chat.delete",
         "summary": "POST /api/chat.delete",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2788,7 +2788,7 @@
       "post": {
         "operationId": "POST /api/chat.deleteScheduledMessage",
         "summary": "POST /api/chat.deleteScheduledMessage",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2808,7 +2808,7 @@
       "post": {
         "operationId": "POST /api/chat.meMessage",
         "summary": "POST /api/chat.meMessage",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2828,7 +2828,7 @@
       "post": {
         "operationId": "POST /api/chat.scheduleMessage",
         "summary": "POST /api/chat.scheduleMessage",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2848,7 +2848,7 @@
       "post": {
         "operationId": "POST /api/chat.scheduledMessages.list",
         "summary": "POST /api/chat.scheduledMessages.list",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2868,7 +2868,7 @@
       "post": {
         "operationId": "POST /api/conversations.archive",
         "summary": "POST /api/conversations.archive",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2888,7 +2888,7 @@
       "post": {
         "operationId": "POST /api/conversations.close",
         "summary": "POST /api/conversations.close",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2908,7 +2908,7 @@
       "post": {
         "operationId": "POST /api/conversations.create",
         "summary": "POST /api/conversations.create",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2928,7 +2928,7 @@
       "post": {
         "operationId": "POST /api/conversations.history",
         "summary": "POST /api/conversations.history",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2947,7 +2947,7 @@
       "get": {
         "operationId": "GET /api/conversations.history",
         "summary": "GET /api/conversations.history",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3011,7 +3011,7 @@
       "post": {
         "operationId": "POST /api/conversations.info",
         "summary": "POST /api/conversations.info",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3029,7 +3029,7 @@
       "get": {
         "operationId": "GET /api/conversations.info",
         "summary": "GET /api/conversations.info",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3058,7 +3058,7 @@
       "post": {
         "operationId": "POST /api/conversations.invite",
         "summary": "POST /api/conversations.invite",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3078,7 +3078,7 @@
       "post": {
         "operationId": "POST /api/conversations.kick",
         "summary": "POST /api/conversations.kick",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3098,7 +3098,7 @@
       "post": {
         "operationId": "POST /api/conversations.leave",
         "summary": "POST /api/conversations.leave",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3118,7 +3118,7 @@
       "post": {
         "operationId": "POST /api/conversations.list",
         "summary": "POST /api/conversations.list",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3138,7 +3138,7 @@
       "post": {
         "operationId": "POST /api/conversations.mark",
         "summary": "POST /api/conversations.mark",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3158,7 +3158,7 @@
       "post": {
         "operationId": "POST /api/conversations.members",
         "summary": "POST /api/conversations.members",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3176,7 +3176,7 @@
       "get": {
         "operationId": "GET /api/conversations.members",
         "summary": "GET /api/conversations.members",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3219,7 +3219,7 @@
       "post": {
         "operationId": "POST /api/conversations.open",
         "summary": "POST /api/conversations.open",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3239,7 +3239,7 @@
       "post": {
         "operationId": "POST /api/conversations.rename",
         "summary": "POST /api/conversations.rename",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3259,7 +3259,7 @@
       "post": {
         "operationId": "POST /api/conversations.replies",
         "summary": "POST /api/conversations.replies",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3278,7 +3278,7 @@
       "get": {
         "operationId": "GET /api/conversations.replies",
         "summary": "GET /api/conversations.replies",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3349,7 +3349,7 @@
       "post": {
         "operationId": "POST /api/conversations.setPurpose",
         "summary": "POST /api/conversations.setPurpose",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3369,7 +3369,7 @@
       "post": {
         "operationId": "POST /api/conversations.setTopic",
         "summary": "POST /api/conversations.setTopic",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3389,7 +3389,7 @@
       "post": {
         "operationId": "POST /api/conversations.unarchive",
         "summary": "POST /api/conversations.unarchive",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3409,7 +3409,7 @@
       "post": {
         "operationId": "POST /api/files.completeUploadExternal",
         "summary": "POST /api/files.completeUploadExternal",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3429,7 +3429,7 @@
       "post": {
         "operationId": "POST /api/files.delete",
         "summary": "POST /api/files.delete",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3449,7 +3449,7 @@
       "post": {
         "operationId": "POST /api/files.getUploadURLExternal",
         "summary": "POST /api/files.getUploadURLExternal",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3469,7 +3469,7 @@
       "post": {
         "operationId": "POST /api/oauth.v2.access",
         "summary": "POST /api/oauth.v2.access",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3489,7 +3489,7 @@
       "post": {
         "operationId": "POST /api/pins.add",
         "summary": "POST /api/pins.add",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3509,7 +3509,7 @@
       "post": {
         "operationId": "POST /api/pins.remove",
         "summary": "POST /api/pins.remove",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3529,7 +3529,7 @@
       "post": {
         "operationId": "POST /api/team.info",
         "summary": "POST /api/team.info",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3549,7 +3549,7 @@
       "post": {
         "operationId": "POST /api/users.list",
         "summary": "POST /api/users.list",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3567,7 +3567,7 @@
       "get": {
         "operationId": "GET /api/users.list",
         "summary": "GET /api/users.list",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3603,7 +3603,7 @@
       "post": {
         "operationId": "POST /api/users.profile.set",
         "summary": "POST /api/users.profile.set",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3623,7 +3623,7 @@
       "post": {
         "operationId": "POST /api/users.setPresence",
         "summary": "POST /api/users.setPresence",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3643,7 +3643,7 @@
       "post": {
         "operationId": "POST /api/views.generateTriggerId",
         "summary": "POST /api/views.generateTriggerId",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3663,7 +3663,7 @@
       "post": {
         "operationId": "POST /api/views.publish",
         "summary": "POST /api/views.publish",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3683,7 +3683,7 @@
       "post": {
         "operationId": "POST /api/views.push",
         "summary": "POST /api/views.push",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3703,7 +3703,7 @@
       "post": {
         "operationId": "POST /api/views.update",
         "summary": "POST /api/views.update",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3723,7 +3723,7 @@
       "post": {
         "operationId": "POST /oauth/v2/authorize/callback",
         "summary": "POST /oauth/v2/authorize/callback",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3743,7 +3743,7 @@
       "post": {
         "operationId": "POST /upload/v1/:fileId",
         "summary": "POST /upload/v1/:fileId",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3868,13 +3868,13 @@
           },
           "ts": {
             "type": "string",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "id"
             }
           },
           "thread_ts": {
             "type": "string",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "id"
             }
           },
@@ -3892,7 +3892,7 @@
               },
               "ts": {
                 "type": "string",
-                "x-mockingbird-volatile": {
+                "x-emulates-volatile": {
                   "kind": "id"
                 }
               }
@@ -3933,11 +3933,11 @@
               },
               "ts": {
                 "type": "string",
-                "x-mockingbird-resource": {
+                "x-emulates-resource": {
                   "type": "message",
                   "identity": true
                 },
-                "x-mockingbird-volatile": {
+                "x-emulates-volatile": {
                   "kind": "id"
                 }
               },
@@ -3985,7 +3985,7 @@
               },
               "ts": {
                 "type": "string",
-                "x-mockingbird-volatile": {
+                "x-emulates-volatile": {
                   "kind": "id"
                 }
               },
@@ -4009,7 +4009,7 @@
             "properties": {
               "message_ts": {
                 "type": "string",
-                "x-mockingbird-volatile": {
+                "x-emulates-volatile": {
                   "kind": "id"
                 }
               }
@@ -4030,7 +4030,7 @@
               },
               "permalink": {
                 "type": "string",
-                "x-mockingbird-volatile": {
+                "x-emulates-volatile": {
                   "kind": "url"
                 }
               }
@@ -4125,7 +4125,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "x-mockingbird-resource": {
+            "x-emulates-resource": {
               "type": "user",
               "identity": true
             }
@@ -4187,7 +4187,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "x-mockingbird-resource": {
+            "x-emulates-resource": {
               "type": "file",
               "identity": true
             }
@@ -4249,7 +4249,7 @@
                 "properties": {
                   "id": {
                     "type": "string",
-                    "x-mockingbird-volatile": {
+                    "x-emulates-volatile": {
                       "kind": "id"
                     }
                   },
@@ -4264,7 +4264,7 @@
                   },
                   "hash": {
                     "type": "string",
-                    "x-mockingbird-volatile": {
+                    "x-emulates-volatile": {
                       "kind": "opaque"
                     }
                   },
@@ -4306,7 +4306,7 @@
               "url": {
                 "type": "string",
                 "description": "One-use Socket Mode WebSocket URL (`ticket` query parameter).",
-                "x-mockingbird-volatile": {
+                "x-emulates-volatile": {
                   "kind": "url"
                 }
               }

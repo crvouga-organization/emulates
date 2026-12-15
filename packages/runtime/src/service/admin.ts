@@ -1,1 +1,1 @@
-export * from "@crvouga/mockingbird-service/admin"
+export * from "@crvouga/emulates-service/admin"

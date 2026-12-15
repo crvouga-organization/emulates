@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test"
-import { createServer as customerio } from "@crvouga/mockingbird-service-customerio/server"
-import { createServer as fcm } from "@crvouga/mockingbird-service-fcm/server"
-import { createServer as mailosaur } from "@crvouga/mockingbird-service-mailosaur/server"
-import { createServer as resend } from "@crvouga/mockingbird-service-resend/server"
-import { createServer as ses } from "@crvouga/mockingbird-service-ses/server"
-import { createServer as slack } from "@crvouga/mockingbird-service-slack/server"
-import { createServer as sns } from "@crvouga/mockingbird-service-sns/server"
-import { createServer as twilio } from "@crvouga/mockingbird-service-twilio/server"
+import { createServer as customerio } from "@crvouga/emulates-service-customerio/server"
+import { createServer as fcm } from "@crvouga/emulates-service-fcm/server"
+import { createServer as mailosaur } from "@crvouga/emulates-service-mailosaur/server"
+import { createServer as resend } from "@crvouga/emulates-service-resend/server"
+import { createServer as ses } from "@crvouga/emulates-service-ses/server"
+import { createServer as slack } from "@crvouga/emulates-service-slack/server"
+import { createServer as sns } from "@crvouga/emulates-service-sns/server"
+import { createServer as twilio } from "@crvouga/emulates-service-twilio/server"
 import { createNotificationHarness, type NotificationHarness, parseMime } from "./src/index.js"
 import * as send from "./test/send.js"
 
@@ -102,23 +102,23 @@ describe("each emulator shows up as the recipient would see it", () => {
     expect(posted).toMatchObject({
       service: "slack",
       source: "slack",
-      from: { name: "Mockingbird Bot", address: "U0MOCKBOT" },
+      from: { name: "emulates Bot", address: "U0MOCKBOT" },
       status: null,
       sms: null,
       email: null,
       push: null,
       chat: {
         text: "Deploy *finished* for <@U0MOCKBOT> in <#C0GENERAL>",
-        workspace: "Mockingbird",
+        workspace: "emulates",
         method: "chat.postMessage",
         blocks: [{ type: "section" }],
         threadTs: null,
         ephemeral: false,
         edited: false,
-        names: { U0MOCKBOT: "mockingbird", C0GENERAL: "general" },
+        names: { U0MOCKBOT: "emulates", C0GENERAL: "general" },
       },
     })
-    expect(posted?.preview).toBe("Deploy *finished* for @mockingbird in #general")
+    expect(posted?.preview).toBe("Deploy *finished* for @emulates in #general")
     const [hooked] = await harness.list({ channel: "chat", to: "/services/T000/B000/XXXX" })
     expect(hooked).toMatchObject({
       from: { name: "Incoming Webhook", address: "incoming-webhook" },
@@ -420,7 +420,7 @@ test("parseMime decodes folded headers, encoded words and quoted-printable", () 
 })
 
 test("in-process runtimes and aliases identified from the health route", async () => {
-  const { createRuntime } = await import("@crvouga/mockingbird-service-fcm")
+  const { createRuntime } = await import("@crvouga/emulates-service-fcm")
   const runtime = createRuntime()
   const local = createNotificationHarness({
     services: { phone: runtime, mail: servers.resend?.url ?? "" },
@@ -460,7 +460,7 @@ describe("Cognito verification codes", () => {
     })
   /** `name` other than `cognito` is an alias the harness identifies from the health route. */
   const setup = async (name = "cognito") => {
-    const { createRuntime } = await import("@crvouga/mockingbird-service-cognito")
+    const { createRuntime } = await import("@crvouga/emulates-service-cognito")
     const pool = createRuntime({ poolId: "us-east-1_x", clientId: "client" })
     const harness = createNotificationHarness({ services: { [name]: pool }, pollIntervalMs: 0 })
     const codes = async (username: string) =>

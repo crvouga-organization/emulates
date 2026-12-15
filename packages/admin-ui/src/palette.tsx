@@ -1,4 +1,4 @@
-import { EmptyState } from "@crvouga/mockingbird-ui/react"
+import { EmptyState } from "@crvouga/emulates-ui/react"
 import { Autocomplete, Kbd, ListBox, Modal, SearchField } from "@heroui/react"
 import type { ReactNode } from "react"
 import { useEffect, useMemo, useRef, useState } from "react"

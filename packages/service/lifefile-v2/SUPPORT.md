@@ -1,4 +1,4 @@
-# LifeFile API v2, vendored for Mockingbird — operation support
+# LifeFile API v2, vendored for emulates — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

@@ -259,7 +259,7 @@ test("forever fleets deep-sleep in R2 with zero DO tables, wake past 1 year, fai
 
   const customer = await send(`${fleet.urls.stripe}/v1/customers`, {
     method: "POST",
-    headers: { authorization: "Bearer sk_test_mockingbird" },
+    headers: { authorization: "Bearer sk_test_emulates" },
     body: new URLSearchParams({ email: "forever@example.com" }),
   })
   expect(customer.status).toBe(200)
@@ -319,7 +319,7 @@ test("forever fleets deep-sleep in R2 with zero DO tables, wake past 1 year, fai
 
   // Read-only wakes on Stripe and Resend return intact data with 0 SQLite tables.
   const gotCus = await send(`${fleet.urls.stripe}/v1/customers/${cusId}`, {
-    headers: { authorization: "Bearer sk_test_mockingbird" },
+    headers: { authorization: "Bearer sk_test_emulates" },
   })
   expect(gotCus.status).toBe(200)
   expect(((await gotCus.json()) as { email: string }).email).toBe("forever@example.com")
@@ -344,7 +344,7 @@ test("forever fleets deep-sleep in R2 with zero DO tables, wake past 1 year, fai
   expect(
     (
       await send(`${fleet.urls.stripe}/v1/customers/${cusId}`, {
-        headers: { authorization: "Bearer sk_test_mockingbird" },
+        headers: { authorization: "Bearer sk_test_emulates" },
       })
     ).status,
   ).toBe(503)
@@ -353,7 +353,7 @@ test("forever fleets deep-sleep in R2 with zero DO tables, wake past 1 year, fai
   expect(
     (
       await send(`${fleet.urls.stripe}/v1/customers/${cusId}`, {
-        headers: { authorization: "Bearer sk_test_mockingbird" },
+        headers: { authorization: "Bearer sk_test_emulates" },
       })
     ).status,
   ).toBe(200)
@@ -361,7 +361,7 @@ test("forever fleets deep-sleep in R2 with zero DO tables, wake past 1 year, fai
   // Mutate Stripe -> promotes both Stripe & Resend cleanly into SQLite.
   const second = await send(`${fleet.urls.stripe}/v1/customers`, {
     method: "POST",
-    headers: { authorization: "Bearer sk_test_mockingbird" },
+    headers: { authorization: "Bearer sk_test_emulates" },
     body: new URLSearchParams({ email: "second@example.com" }),
   })
   expect(second.status).toBe(200)
@@ -392,7 +392,7 @@ test("forever fleets deep-sleep in R2 with zero DO tables, wake past 1 year, fai
   expect(
     (
       await send(`${fleet.urls.stripe}/v1/customers/${cusId}`, {
-        headers: { authorization: "Bearer sk_test_mockingbird" },
+        headers: { authorization: "Bearer sk_test_emulates" },
       })
     ).status,
   ).toBe(404)
@@ -406,14 +406,14 @@ test("legacy fleet/v1 archives thaw seamlessly and upgrade to fleet/v2 on re-fre
 
   const res = await send(`${fleet.urls.stripe}/v1/customers`, {
     method: "POST",
-    headers: { authorization: "Bearer sk_test_mockingbird" },
+    headers: { authorization: "Bearer sk_test_emulates" },
     body: new URLSearchParams({ email: "v1@example.com" }),
   })
   expect(res.status).toBe(200)
 
   // Extract raw SQLite bytes and simulate a legacy v1 cold eviction.
   const [blobRow] = await storage.exec(
-    "SELECT bytes FROM mockingbird_fleet WHERE name='default/stripe' ORDER BY part",
+    "SELECT bytes FROM emulates_fleet WHERE name='default/stripe' ORDER BY part",
   )
   if (!blobRow) throw Error("Missing blob")
   const raw = new Uint8Array(blobRow.bytes as ArrayBuffer)
@@ -426,13 +426,13 @@ test("legacy fleet/v1 archives thaw seamlessly and upgrade to fleet/v2 on re-fre
   const doId = meta.idFromName(scope.name).toString()
   const v1Key = `fleet/v1/${doId}`
   await bucket.put(v1Key, gzipSync(raw))
-  await storage.exec("DROP TABLE mockingbird_fleet")
+  await storage.exec("DROP TABLE emulates_fleet")
   await storage.exec("UPDATE fleet SET usage=?", JSON.stringify(usage))
   await mf.unsafeEvictDurableObject("fleet", "Fleet", scope)
 
   // Read from v1 cold archive works cleanly.
   const list = await send(`${fleet.urls.stripe}/v1/customers`, {
-    headers: { authorization: "Bearer sk_test_mockingbird" },
+    headers: { authorization: "Bearer sk_test_emulates" },
   })
   expect(list.status).toBe(200)
   expect(((await list.json()) as { data: { email: string }[] }).data[0]?.email).toBe(
@@ -444,7 +444,7 @@ test("legacy fleet/v1 archives thaw seamlessly and upgrade to fleet/v2 on re-fre
     (
       await send(`${fleet.urls.stripe}/v1/customers`, {
         method: "POST",
-        headers: { authorization: "Bearer sk_test_mockingbird" },
+        headers: { authorization: "Bearer sk_test_emulates" },
         body: new URLSearchParams({ email: "upgraded@example.com" }),
       })
     ).status,
@@ -508,7 +508,7 @@ test("warm HTTP reads defer SQLite writes, while /healthz caches and unsigned mi
       headers: {
         "x-test-tcp": "1",
         "x-test-source": "198.51.100.99",
-        "x-mockingbird-fleet": guess,
+        "x-emulates-fleet": guess,
       },
     })
     expect(((await r.json()) as { status: number }).status).toBe(404)
@@ -517,7 +517,7 @@ test("warm HTTP reads defer SQLite writes, while /healthz caches and unsigned mi
     headers: {
       "x-test-tcp": "1",
       "x-test-source": "198.51.100.99",
-      "x-mockingbird-fleet": createHash("sha256").update("bad-tcp-9").digest("hex"),
+      "x-emulates-fleet": createHash("sha256").update("bad-tcp-9").digest("hex"),
     },
   })
   expect(((await throttled.json()) as { status: number }).status).toBe(429)
@@ -540,7 +540,7 @@ test("existing 45-day grants upgrade to deep sleep in forever mode, and vendor 4
   // Materialize existing 45-day fleet with data.
   const cusRes = await send(`${adUrls.stripe}/v1/customers`, {
     method: "POST",
-    headers: { authorization: "Bearer sk_test_mockingbird" },
+    headers: { authorization: "Bearer sk_test_emulates" },
     body: new URLSearchParams({ email: "ad-upgrade@example.com" }),
   })
   expect(cusRes.status).toBe(200)
@@ -552,7 +552,7 @@ test("existing 45-day grants upgrade to deep sleep in forever mode, and vendor 4
   await mf.unsafeEvictDurableObject("fleet", "Fleet", adScope)
   currentNow += 60 * DAY
   const listAd = await send(`${adUrls.stripe}/v1/customers`, {
-    headers: { authorization: "Bearer sk_test_mockingbird" },
+    headers: { authorization: "Bearer sk_test_emulates" },
   })
   expect(listAd.status).toBe(200)
   expect(((await listAd.json()) as { data: { email: string }[] }).data[0]?.email).toBe(
@@ -577,14 +577,14 @@ test("existing 45-day grants upgrade to deep sleep in forever mode, and vendor 4
   expect(leg.id).toMatch(/^[a-f0-9]{32}$/)
   for (let i = 0; i < 20; i++) {
     const missingCus = await unsignedSend(`${leg.urls.stripe}/v1/customers/cus_does_not_exist`, {
-      headers: { authorization: "Bearer sk_test_mockingbird", "x-test-source": "198.51.100.77" },
+      headers: { authorization: "Bearer sk_test_emulates", "x-test-source": "198.51.100.77" },
     })
     expect(missingCus.status).toBe(404)
   }
   expect(
     (
       await unsignedSend(`${leg.urls.stripe}/v1/customers`, {
-        headers: { authorization: "Bearer sk_test_mockingbird", "x-test-source": "198.51.100.77" },
+        headers: { authorization: "Bearer sk_test_emulates", "x-test-source": "198.51.100.77" },
       })
     ).status,
   ).toBe(200)
@@ -595,7 +595,7 @@ test("existing 45-day grants upgrade to deep sleep in forever mode, and vendor 4
   for (let i = 0; i < 16; i++) {
     const fakeId = createHash("md5").update(`missing-http-${i}`).digest("hex")
     const r = await send(`${api}/f/${fakeId}/stripe/v1/customers`, {
-      headers: { authorization: "Bearer sk_test_mockingbird", "x-test-source": missSource },
+      headers: { authorization: "Bearer sk_test_emulates", "x-test-source": missSource },
     })
     expect(r.status).toBe(404)
   }
@@ -603,7 +603,7 @@ test("existing 45-day grants upgrade to deep sleep in forever mode, and vendor 4
   expect(
     (
       await send(`${api}/f/${fake17}/stripe/v1/customers`, {
-        headers: { authorization: "Bearer sk_test_mockingbird", "x-test-source": missSource },
+        headers: { authorization: "Bearer sk_test_emulates", "x-test-source": missSource },
       })
     ).status,
   ).toBe(429)
@@ -663,7 +663,7 @@ test("shard /charge, /r2-archive, and /tcp with x-include-second fail atomically
     (
       await send(`${fleet.urls.stripe}/v1/customers`, {
         method: "POST",
-        headers: { authorization: "Bearer sk_test_mockingbird" },
+        headers: { authorization: "Bearer sk_test_emulates" },
         body: new URLSearchParams({ email: "kept-hot@example.com" }),
       })
     ).status,
@@ -679,7 +679,7 @@ test("shard /charge, /r2-archive, and /tcp with x-include-second fail atomically
   const fStorage = await mf.unsafeGetDurableObjectStorage("fleet", "Fleet", fScope)
   expect(await fStorage.exec("SELECT name FROM sqlite_master WHERE name='fleet'")).toHaveLength(1)
   const kept = await send(`${fleet.urls.stripe}/v1/customers`, {
-    headers: { authorization: "Bearer sk_test_mockingbird" },
+    headers: { authorization: "Bearer sk_test_emulates" },
   })
   expect(((await kept.json()) as { data: { email: string }[] }).data[0]?.email).toBe(
     "kept-hot@example.com",
@@ -702,7 +702,7 @@ test("deep-sleep partial and full reset, crash-safe DELETE, warm 32-read/120-min
     (
       await send(`${fleet.urls.stripe}/v1/customers`, {
         method: "POST",
-        headers: { authorization: "Bearer sk_test_mockingbird", [namespace]: "one" },
+        headers: { authorization: "Bearer sk_test_emulates", [namespace]: "one" },
         body: new URLSearchParams({ email: "one@example.com" }),
       })
     ).status,
@@ -742,7 +742,7 @@ test("deep-sleep partial and full reset, crash-safe DELETE, warm 32-read/120-min
       (
         await (
           await send(`${fleet.urls.stripe}/v1/customers`, {
-            headers: { authorization: "Bearer sk_test_mockingbird", [namespace]: "one" },
+            headers: { authorization: "Bearer sk_test_emulates", [namespace]: "one" },
           })
         ).json()
       ).data as unknown[]
@@ -778,7 +778,7 @@ test("deep-sleep partial and full reset, crash-safe DELETE, warm 32-read/120-min
     (
       await send(`${crashFleet.urls.stripe}/v1/customers`, {
         method: "POST",
-        headers: { authorization: "Bearer sk_test_mockingbird" },
+        headers: { authorization: "Bearer sk_test_emulates" },
         body: new URLSearchParams({ email: "crash@example.com" }),
       })
     ).status,
@@ -800,7 +800,7 @@ test("deep-sleep partial and full reset, crash-safe DELETE, warm 32-read/120-min
   expect(
     (
       await send(`${crashFleet.urls.stripe}/v1/customers`, {
-        headers: { authorization: "Bearer sk_test_mockingbird" },
+        headers: { authorization: "Bearer sk_test_emulates" },
       })
     ).status,
   ).toBe(404)
@@ -934,7 +934,7 @@ test("Postgres journal coalescing, multi-connection peer.idle, and deep-sleep re
     async sync() {},
     async setAlarm() {},
     async deleteAll() {
-      db.run("DROP TABLE IF EXISTS mockingbird_fleet")
+      db.run("DROP TABLE IF EXISTS emulates_fleet")
       db.run("DROP TABLE IF EXISTS fleet")
     },
     async deleteAlarm() {},
@@ -1120,7 +1120,7 @@ test("Postgres journal coalescing, multi-connection peer.idle, and deep-sleep re
   reader.close()
   coldServer.close()
   expect(
-    db.query("SELECT name FROM sqlite_master WHERE name IN ('fleet','mockingbird_fleet')").all(),
+    db.query("SELECT name FROM sqlite_master WHERE name IN ('fleet','emulates_fleet')").all(),
   ).toHaveLength(2)
   expect(documents(storage as never).read("default/stripe")).toEqual(siblingBytes)
 
@@ -1164,7 +1164,7 @@ test("85% R2 soft reserve protects existing forever fleets while guiding new wor
     (
       await send(`${existing.urls.stripe}/v1/customers`, {
         method: "POST",
-        headers: { authorization: "Bearer sk_test_mockingbird" },
+        headers: { authorization: "Bearer sk_test_emulates" },
         body: new URLSearchParams({ email: "existing-side-project@example.com" }),
       })
     ).status,
@@ -1205,7 +1205,7 @@ test("85% R2 soft reserve protects existing forever fleets while guiding new wor
   const blocked = await create(send)
   const attempt = await send(`${blocked.urls.stripe}/v1/customers`, {
     method: "POST",
-    headers: { authorization: "Bearer sk_test_mockingbird" },
+    headers: { authorization: "Bearer sk_test_emulates" },
   })
   expect(attempt.status).toBe(507)
   expect(await attempt.text()).toContain("?ephemeral=1")
@@ -1218,7 +1218,7 @@ test("85% R2 soft reserve protects existing forever fleets while guiding new wor
     (
       await send(`${eph.urls.stripe}/v1/customers`, {
         method: "POST",
-        headers: { authorization: "Bearer sk_test_mockingbird" },
+        headers: { authorization: "Bearer sk_test_emulates" },
         body: new URLSearchParams({ email: "eph@example.com" }),
       })
     ).status,
@@ -1228,7 +1228,7 @@ test("85% R2 soft reserve protects existing forever fleets while guiding new wor
     (
       await send(`${existing.urls.stripe}/v1/customers`, {
         method: "POST",
-        headers: { authorization: "Bearer sk_test_mockingbird" },
+        headers: { authorization: "Bearer sk_test_emulates" },
         body: new URLSearchParams({ email: "kept-growing@example.com" }),
       })
     ).status,
@@ -1237,7 +1237,7 @@ test("85% R2 soft reserve protects existing forever fleets while guiding new wor
   expect((await triggerAlarm(scope.name)).ok).toBe(true)
   await mf.unsafeEvictDurableObject("fleet", "Fleet", scope)
   const woke = await send(`${existing.urls.stripe}/v1/customers`, {
-    headers: { authorization: "Bearer sk_test_mockingbird" },
+    headers: { authorization: "Bearer sk_test_emulates" },
   })
   expect(woke.status).toBe(200)
   expect(((await woke.json()) as { data: unknown[] }).data).toHaveLength(2)

@@ -7,7 +7,7 @@ import { EventEmitter } from "node:events"
 import { createServer as createHttpServer, type Server as HttpServer } from "node:http"
 import { type AddressInfo, connect as connectSocket } from "node:net"
 import { PassThrough } from "node:stream"
-import { bootSqlite } from "@crvouga/mockingbird-service"
+import { bootSqlite } from "@crvouga/emulates-service"
 import {
   Broker,
   type BrokerPolicy,

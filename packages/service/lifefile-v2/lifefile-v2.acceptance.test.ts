@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { createClock } from "@crvouga/mockingbird-service"
+import { createClock } from "@crvouga/emulates-service"
 import liveErrors from "./corpus/live-errors.json" with { type: "json" }
 import statusesCorpus from "./corpus/statuses.json" with { type: "json" }
 import { createRuntime, PRODUCTION_STATUSES, SANDBOX_STATUSES } from "./src/index.js"

@@ -5,8 +5,8 @@
  * then the operation handler. Any `S3Error` thrown on the way becomes MinIO's XML error (or, for HEAD,
  * the `x-minio-error-*` headers with no body).
  */
-import { type APIOptions, bootSqlite } from "@crvouga/mockingbird-service"
-import { clearNamespace } from "@crvouga/mockingbird-sqlite"
+import { type APIOptions, bootSqlite } from "@crvouga/emulates-service"
+import { clearNamespace } from "@crvouga/emulates-sqlite"
 import {
   type AuthType,
   authenticate,
@@ -94,7 +94,7 @@ const safeDecode = (value: string) => {
  * request ids), `bare` (an unrouted OPTIONS: no common headers at all) or `streamed` (a body
  * written straight to the connection, e.g. S3 Select: request ids only). Stripped by `finish`.
  */
-const UNROUTED = "x-mockingbird-s3-unrouted"
+const UNROUTED = "x-emulates-s3-unrouted"
 
 /** MinIO's `errorResponseHandler`, for a request no route matches. */
 const unroutedResponse = (method: string, path: string, region: string) => {

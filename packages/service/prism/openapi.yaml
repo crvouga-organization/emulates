@@ -1,11 +1,11 @@
 openapi: 3.1.0
 info:
-  title: Prism Labs body-scan API (Mockingbird subset)
+  title: Prism Labs body-scan API (emulates subset)
   description: 'Stateful emulator subset of the Prism Labs API (`Accept: application/json;v=1`): subject upsert,
     scans, the presigned capture upload, per-stage processing states, and the READY-scan results (body
     composition, measurements, health report, asset URLs).'
   version: '1'
-  x-mockingbird-upstream:
+  x-emulates-upstream:
     docs: https://www.prismlabs.tech/developers
 servers:
 - url: https://sandbox-api.hosted.prismlabs.tech
@@ -16,7 +16,7 @@ paths:
     post:
       operationId: UpsertUser
       description: Create or update the scan subject identified by `token`.
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -56,7 +56,7 @@ paths:
     post:
       operationId: CreateScan
       description: Start a scan for a subject.
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -96,7 +96,7 @@ paths:
     get:
       operationId: GetScan
       description: A scan's status and weight.
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -127,7 +127,7 @@ paths:
         required: true
         schema:
           type: string
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: scan
             missing: 00000000-0000-4000-8000-000000000000
       - &id003
@@ -143,7 +143,7 @@ paths:
     post:
       operationId: CreateUploadUrl
       description: A presigned PUT URL for the capture video (15 minutes).
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -174,7 +174,7 @@ paths:
     get:
       operationId: GetScanAssets
       description: Per-stage processing states.
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -199,7 +199,7 @@ paths:
     get:
       operationId: GetBodyfat
       description: Body composition (READY scans).
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -224,7 +224,7 @@ paths:
     get:
       operationId: GetMeasurements
       description: Circumferences and indices (READY scans).
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -250,7 +250,7 @@ paths:
     get:
       operationId: GetHealthReport
       description: Health report incl. metabolic age (READY scans).
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -275,7 +275,7 @@ paths:
     get:
       operationId: GetAssetUrls
       description: Signed URLs for the scan's 3D assets (READY scans).
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -302,7 +302,7 @@ paths:
       description: The presigned upload target (what the capture page PUTs the video to). Moves the scan
         to PROCESSING.
       security: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -350,7 +350,7 @@ paths:
       operationId: GetAsset
       description: A signed 3D asset (tiny placeholder bytes).
       security: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -480,11 +480,11 @@ components:
       properties:
         id:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         token:
           type: string
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: user
             identity: true
         sex:
@@ -503,7 +503,7 @@ components:
           type: object
         createdAt: &id004
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         updatedAt: *id004
     ScanBody:
@@ -520,9 +520,9 @@ components:
           examples:
           - user-token-1
           - user-token-2
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: user
-            missing: mockingbird-missing-user
+            missing: emulates-missing-user
         deviceConfigName:
           type: string
           enum:
@@ -551,10 +551,10 @@ components:
       properties:
         id:
           type: string
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: scan
             identity: true
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         status:
           type: string
@@ -596,7 +596,7 @@ components:
       properties:
         url:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: url
         expirationTime: *id004
     ScanAssets:
@@ -615,7 +615,7 @@ components:
           type:
           - string
           - 'null'
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         body: *id005
         bodyUpdatedAt: *id006
@@ -686,27 +686,27 @@ components:
       properties:
         previewImage:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: url
         model:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: url
         canonicalBody:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: url
         texture:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: url
         material:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: url
         stripes:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: url
     Error:
       type: object

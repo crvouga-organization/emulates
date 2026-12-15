@@ -332,7 +332,7 @@ describe("OTLP collector auth modes", () => {
       cors: {
         allowedOrigins: [ORIGIN, "https://*.preview.example.test"],
         allowedHeaders: ["Authorization", "Content-Type", "traceparent", "tracestate"],
-        exposedHeaders: ["x-mockingbird"],
+        exposedHeaders: ["x-emulates"],
         maxAge: 600,
       },
     })
@@ -384,7 +384,7 @@ describe("OTLP collector auth modes", () => {
     expect(exported.status).toBe(200)
     expect(exported.headers.get("access-control-allow-origin")).toBe(ORIGIN)
     expect(exported.headers.get("access-control-allow-credentials")).toBe("true")
-    expect(exported.headers.get("access-control-expose-headers")).toBe("x-mockingbird")
+    expect(exported.headers.get("access-control-expose-headers")).toBe("x-emulates")
     expect(exported.headers.get("vary")).toBe("Origin")
     const foreign = await exportTraces({ origin: "https://evil.example.test" })
     expect(foreign.status).toBe(200)

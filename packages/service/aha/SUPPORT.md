@@ -1,4 +1,4 @@
-# AHA (Advanced Health Academy) partner API (Mockingbird subset) — operation support
+# AHA (Advanced Health Academy) partner API (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

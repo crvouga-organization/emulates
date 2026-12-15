@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-cloudcontrol
+# emulates/cloudcontrol
 
-> **Amazon Cloud Control API emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/cloudcontrol).
+> **Amazon Cloud Control API emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/cloudcontrol).
 
 Transport scaffold for Amazon Cloud Control API. ESM; Node 22+ or Bun 1.2+.
 
@@ -8,7 +8,7 @@ Transport scaffold for Amazon Cloud Control API. ESM; Node 22+ or Bun 1.2+.
 
 ```ts
 import { CloudControlClient, ListResourcesCommand } from "@aws-sdk/client-cloudcontrol"
-import { createServer } from "@crvouga/mockingbird-service-cloudcontrol/server"
+import { createServer } from "emulates/cloudcontrol/server"
 
 // Test setup: start the emulator and point the AWS SDK client your application uses at it.
 const emulator = await createServer()
@@ -46,7 +46,7 @@ No vendor operations are implemented. Requests fail explicitly with `UnknownOper
 ## Install
 
 ```sh
-bun add @crvouga/mockingbird-service-cloudcontrol
+bun add emulates
 ```
 
 ## API

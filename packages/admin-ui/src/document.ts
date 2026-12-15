@@ -10,7 +10,7 @@ import type { AdminConfig, MembersConfig } from "./model.js"
  */
 
 /**
- * The prebuilt browser client as a script file of its own: it defines the `MockingbirdAdmin`
+ * The prebuilt browser client as a script file of its own: it defines the `EmulatesAdmin`
  * global (`mount`, `mountMembers`) and mounts nothing. Serve it as `text/javascript`. The bundle
  * is stored escaped for inlining in a `<script>` element; this is the unescaped source.
  */
@@ -20,10 +20,10 @@ export const adminClientScript = (): string =>
 /** Embed the prebuilt browser client without a CDN or framework runtime dependency. */
 export const adminClientSource = (config: AdminConfig): string => {
   const payload = JSON.stringify(config).replace(/</g, "\\u003c")
-  return `<script>\n${ADMIN_BROWSER_BUNDLE}\nMockingbirdAdmin.mount(document.getElementById("admin-root"), ${payload});\n</script>`
+  return `<script>\n${ADMIN_BROWSER_BUNDLE}\nEmulatesAdmin.mount(document.getElementById("admin-root"), ${payload});\n</script>`
 }
 
 export const membersClientSource = (config: MembersConfig): string => {
   const payload = JSON.stringify(config).replace(/</g, "\\u003c")
-  return `<script>\n${ADMIN_BROWSER_BUNDLE}\nMockingbirdAdmin.mountMembers(document.getElementById("admin-root"), ${payload});\n</script>`
+  return `<script>\n${ADMIN_BROWSER_BUNDLE}\nEmulatesAdmin.mountMembers(document.getElementById("admin-root"), ${payload});\n</script>`
 }

@@ -1,5 +1,5 @@
-import { CredentialError, createRedactor, loadCredentials } from "@crvouga/mockingbird-credentials"
-import { parity } from "@crvouga/mockingbird-parity"
+import { CredentialError, createRedactor, loadCredentials } from "@crvouga/emulates-credentials"
+import { parity } from "@crvouga/emulates-parity"
 import { document, MosaicAPI } from "../src/index.js"
 
 const readCredentials = () =>
@@ -48,7 +48,7 @@ try {
     },
     mock: {
       baseUrl: `http://${local}`,
-      headers: () => ({ ApiKey: "mockingbird" }),
+      headers: () => ({ ApiKey: "emulates" }),
       create: () => {
         const api = new MosaicAPI()
         return { fetch: missingLookup((request) => api.fetch(request)) }

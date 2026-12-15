@@ -49,7 +49,7 @@ const surfaces = () =>
 const reset = () => {
   localStorage.removeItem(ROTATION_KEY)
   localStorage.removeItem(ORDER_KEY)
-  localStorage.removeItem("mockingbird.system-switcher.dock")
+  localStorage.removeItem("emulates.system-switcher.dock")
 }
 let stops: (() => void)[] = []
 const stopAll = () => {
@@ -330,7 +330,7 @@ const LAB = [
 ] as const
 /** What the origin's storage holds: one mode per service, shared by every "tab" below. */
 const shared = new Map<string, SystemServiceMode>()
-const CHANNEL = "mockingbird-story-dev-modes"
+const CHANNEL = "emulates-story-dev-modes"
 
 /** A tab's SystemServices: modes in shared storage, changes announced over a BroadcastChannel. */
 function tabServices(options: { lastCall?: boolean } = {}) {

@@ -1,4 +1,4 @@
-/*! Adapted from vercel-labs/emulate (Apache-2.0), modified for Mockingbird. See port.json, LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
+/*! Adapted from vercel-labs/emulate (Apache-2.0), modified for emulates. See port.json, LICENSE_EMULATE and THIRD_PARTY_NOTICES.md. */
 import { parsePagination, setLinkHeader, type RouteContext } from "../../core/index.js";
 import { generateOktaId, normalizeGroupType } from "../helpers.js";
 import {

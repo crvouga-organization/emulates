@@ -271,7 +271,7 @@ private-field divergence in a successful repository response is rejected with
 ParityError/mismatch, and the test verifies the divergent response was compared.
 Only the four mutation operations are marked parity unsafe.
 
-An independently written Mockingbird-owned Node HTTP consumer imports the compiled
+An independently written emulates-owned Node HTTP consumer imports the compiled
 server for lifecycle, while all fixture control and consumer requests use literal
 HTTP contracts. It exercises socket-loss lookup, duplicate422, same-key distinct
 creates, default-page pagination across31PRs, an intervening ref update, acceptance
@@ -303,7 +303,7 @@ It used26requests, closed its PR and deleted both owned refs, with no failures o
 uncertain writes. Read-only reconciliation again confirmed only unchanged main.
 Both local reports retain their actual outcomes independently.
 
-The checkout-only [oracle instructions](https://github.com/crvouga/mockingbird/tree/main/packages/service/github/oracle) document exact manifests,
+The checkout-only [oracle instructions](https://github.com/crvouga-organization/emulates/tree/main/packages/service/github/oracle) document exact manifests,
 ownership receipts, explicit notifications/cleanup grants, credential handling,
 request limits and conservative uncertain-write cleanup. Compared projections do
 not establish full response-schema parity, validation precedence, multi-page live

@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-google-calendar
+# emulates/google-calendar
 
-> **Google Calendar emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/google-calendar).
+> **Google Calendar emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/google-calendar).
 
 Stateful emulator of **Google Calendar v3** and **Google OAuth 2.0** for test suites, covering what
 our EMR backend calls: `calendarList.list`, `calendars.insert`, `events.list` (time windows,
@@ -10,7 +10,7 @@ update/delete`, `events.watch` with real push notifications to the channel's add
 OpenID userinfo. Practitioners connect, sync EMR appointments and receive calendar pushes
 without a Google account.
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/google-calendar/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/google-calendar/SUPPORT.md)
 - The contract (`openapi.yaml`) is trimmed from Google's Calendar v3 discovery document and
   OAuth docs to what `google-calendar-service.ts`, `authorize.business.ts` and the webhook
   controller use.
@@ -18,11 +18,11 @@ without a Google account.
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-google-calendar
+npm install -D emulates
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-google-calendar serve`, `createServer` from `./server` (Node), or
+`npx emulates-google-calendar serve`, `createServer` from `./server` (Node), or
 `createRuntime` with any Fetch server.
 
 ## Usage
@@ -35,13 +35,13 @@ posts pushes to whatever `address` the app registers (http is allowed unless
 `--require-https-webhooks`).
 
 ```bash
-npx mockingbird-google-calendar serve --port 8820 --client "$GOOGLE_CLIENT_ID:$GOOGLE_CLIENT_SECRET"
+npx emulates-google-calendar serve --port 8820 --client "$GOOGLE_CLIENT_ID:$GOOGLE_CLIENT_SECRET"
 ```
 
 ```ts
 import { auth, calendar } from "@googleapis/calendar"
 import { OAuth2Client } from "google-auth-library"
-import { createServer } from "@crvouga/mockingbird-service-google-calendar/server"
+import { createServer } from "emulates/google-calendar/server"
 
 const google = await createServer()
 
@@ -70,7 +70,7 @@ An event created "in Google's UI" (admin route) is what the app then lists and s
 ```ts
 import { auth, calendar } from "@googleapis/calendar"
 import { OAuth2Client } from "google-auth-library"
-import { createServer } from "@crvouga/mockingbird-service-google-calendar/server"
+import { createServer } from "emulates/google-calendar/server"
 
 const google = await createServer()
 
@@ -151,7 +151,7 @@ Fault presets (`POST /__admin/faults {"preset": "<name>", "count"?: n}`): `inval
 
 By account: access tokens carry their email, so
 `PUT /__admin/credentials {"credentials": {"dr.house@example.com": "<namespace>"}}` routes every
-calendar and userinfo call. `x-mockingbird-namespace` works as usual. A `/__admin/ns/<name>` prefix
+calendar and userinfo call. `x-emulates-namespace` works as usual. A `/__admin/ns/<name>` prefix
 works for the token, revoke and userinfo URLs (they are full URLs) but not for the calendar
 client: googleapis resolves paths against `rootUrl`'s origin and drops a path prefix.
 
@@ -239,4 +239,4 @@ These local fixture choices are a **best guess, not oracle-verified**.
 | `document`, `operationIds`, `supportedOperationIds` | values | The OpenAPI contract and its operation ids. |
 | `createServer`, `serveTarget`, `DEFAULT_PORT` (`./server`) | Node | Serve over `node:http`; the `serve` CLI target (`--client`, `--require-https-webhooks`); port 8820. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).

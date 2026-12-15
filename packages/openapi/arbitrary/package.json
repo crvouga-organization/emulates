@@ -1,5 +1,5 @@
 {
-  "name": "@crvouga/mockingbird-openapi-arbitrary",
+  "name": "@crvouga/emulates-openapi-arbitrary",
   "version": "0.0.0-development",
   "private": true,
   "description": "OpenAPI / JSON Schema to fast-check arbitraries: boundary-weighted valid values and single-violation invalid values.",
@@ -18,17 +18,17 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/crvouga-organization/mockingbird.git",
+    "url": "git+https://github.com/crvouga-organization/emulates.git",
     "directory": "packages/openapi/arbitrary"
   },
-  "homepage": "https://github.com/crvouga-organization/mockingbird/tree/main/packages/openapi/arbitrary#readme",
+  "homepage": "https://github.com/crvouga-organization/emulates/tree/main/packages/openapi/arbitrary#readme",
   "keywords": [
-    "mockingbird",
+    "emulates",
     "openapi",
     "json-schema",
     "fast-check"
   ],
-  "mockingbird": {
+  "emulates": {
     "runtime": "portable",
     "layer": "openapi-arbitrary"
   },
@@ -41,10 +41,10 @@
     "pack:check": "bun ../../../scripts/pack-check.ts"
   },
   "dependencies": {
-    "@crvouga/mockingbird-openapi": "workspace:*",
+    "@crvouga/emulates-openapi": "workspace:*",
     "fast-check": "4.9.0"
   },
   "devDependencies": {
-    "@crvouga/mockingbird-testing": "workspace:*"
+    "@crvouga/emulates-testing": "workspace:*"
   }
 }

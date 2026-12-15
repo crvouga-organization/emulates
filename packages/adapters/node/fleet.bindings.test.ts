@@ -4,7 +4,7 @@ import { planRestoreBindings } from "./src/fleet-bindings.js"
 
 test("restore binding plans are immutable, explicit, redacted and validate signing and secret references (#405)", async () => {
   const source = sealArchive({
-    format: "mockingbird.fleet/v1",
+    format: "emulates.fleet/v1",
     sourceId: "synthetic",
     createdAt: new Date(0).toISOString(),
     namespaces: {

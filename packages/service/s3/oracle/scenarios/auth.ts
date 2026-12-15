@@ -13,7 +13,7 @@ const FUTURE = new Date("2100-01-01T00:00:00Z")
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60 * 1000)
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex")
 const md5 = (value: string) => createHash("md5").update(value).digest("base64")
-const WRONG_SECRET = { accessKey: "mockingbird", secretKey: "not-the-secret" }
+const WRONG_SECRET = { accessKey: "emulates", secretKey: "not-the-secret" }
 const UNKNOWN_KEY = { accessKey: "nobody-here", secretKey: "whatever-secret" }
 
 /** A bucket holding `k` = `hello`. */
@@ -146,7 +146,7 @@ export const scenarios: Scenario[] = [
         ["credential no equals", (v) => v.replace("Credential=", "Credential")],
         [
           "credential too short",
-          (v) => v.replace(/Credential=[^,]+/, "Credential=mockingbird/20240101/us-east-1/s3"),
+          (v) => v.replace(/Credential=[^,]+/, "Credential=emulates/20240101/us-east-1/s3"),
         ],
         ["credential bad date", (v) => v.replace(/\/\d{8}\//, "/2024-1-1/")],
         ["credential impossible date", (v) => v.replace(/\/\d{8}\//, "/20241345/")],

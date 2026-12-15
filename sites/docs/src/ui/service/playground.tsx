@@ -1,4 +1,4 @@
-import { StatusChip } from "@crvouga/mockingbird-ui/react"
+import { StatusChip } from "@crvouga/emulates-ui/react"
 import {
   Button,
   Card,

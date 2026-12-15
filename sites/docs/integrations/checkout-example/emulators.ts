@@ -1,9 +1,9 @@
-import { DEFAULT_TOKEN, createRuntime as openai } from "@crvouga/mockingbird-service-openai"
-import { createRuntime as resend } from "@crvouga/mockingbird-service-resend"
-import { createRuntime as s3 } from "@crvouga/mockingbird-service-s3"
-import { createRuntime as slack } from "@crvouga/mockingbird-service-slack"
-import { createRuntime as stripe } from "@crvouga/mockingbird-service-stripe"
-import { createRuntime as twilio } from "@crvouga/mockingbird-service-twilio"
+import { DEFAULT_TOKEN, createRuntime as openai } from "@crvouga/emulates-service-openai"
+import { createRuntime as resend } from "@crvouga/emulates-service-resend"
+import { createRuntime as s3 } from "@crvouga/emulates-service-s3"
+import { createRuntime as slack } from "@crvouga/emulates-service-slack"
+import { createRuntime as stripe } from "@crvouga/emulates-service-stripe"
+import { createRuntime as twilio } from "@crvouga/emulates-service-twilio"
 
 /** One emulator per vendor. Each is a Fetch handler with its own state, in this process. */
 const hosts: Record<string, { fetch(request: Request): Promise<Response> }> = {
@@ -27,7 +27,7 @@ export const fetch = (url: string, init?: RequestInit): Promise<Response> => {
 
 /** Credentials the emulators accept. No vendor issued them. */
 export const keys = {
-  stripe: "sk_test_mockingbird",
+  stripe: "sk_test_emulates",
   twilio: { accountSid: "AC00000000000000000000000000000000", authToken: "fixture-token" },
   openai: DEFAULT_TOKEN,
   slack: "xoxb-fixture",

@@ -6,7 +6,7 @@ import {
   type MockControls,
   type RequestLog,
   type ServiceRuntime,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 import { document } from "./generated/openapi.js"
 import { VANTA_NAMESPACE, VantaAPI, type VantaAPIOptions } from "./index.js"
 export const VANTA_PRESETS: Record<string, FaultPreset> = {

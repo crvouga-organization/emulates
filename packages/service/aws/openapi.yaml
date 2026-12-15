@@ -15,7 +15,7 @@
       "delete": {
         "operationId": "DELETE /:bucket",
         "summary": "DELETE /:bucket",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -42,7 +42,7 @@
       "get": {
         "operationId": "GET /:bucket",
         "summary": "GET /:bucket",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -69,7 +69,7 @@
       "head": {
         "operationId": "HEAD /:bucket",
         "summary": "HEAD /:bucket",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -96,7 +96,7 @@
       "post": {
         "operationId": "POST /:bucket",
         "summary": "POST /:bucket",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -123,7 +123,7 @@
       "put": {
         "operationId": "PUT /:bucket",
         "summary": "PUT /:bucket",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -152,7 +152,7 @@
       "delete": {
         "operationId": "DELETE /:bucket/",
         "summary": "DELETE /:bucket/",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -179,7 +179,7 @@
       "get": {
         "operationId": "GET /:bucket/",
         "summary": "GET /:bucket/",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -206,7 +206,7 @@
       "head": {
         "operationId": "HEAD /:bucket/",
         "summary": "HEAD /:bucket/",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -233,7 +233,7 @@
       "post": {
         "operationId": "POST /:bucket/",
         "summary": "POST /:bucket/",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -260,7 +260,7 @@
       "put": {
         "operationId": "PUT /:bucket/",
         "summary": "PUT /:bucket/",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -289,7 +289,7 @@
       "delete": {
         "operationId": "DELETE /:bucket/:key{.+}",
         "summary": "DELETE /:bucket/:key{.+}",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "path": {
             "parameter": "key"
@@ -327,7 +327,7 @@
       "get": {
         "operationId": "GET /:bucket/:key{.+}",
         "summary": "GET /:bucket/:key{.+}",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "path": {
             "parameter": "key"
@@ -365,7 +365,7 @@
       "head": {
         "operationId": "HEAD /:bucket/:key{.+}",
         "summary": "HEAD /:bucket/:key{.+}",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "path": {
             "parameter": "key"
@@ -403,7 +403,7 @@
       "put": {
         "operationId": "PUT /:bucket/:key{.+}",
         "summary": "PUT /:bucket/:key{.+}",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "path": {
             "parameter": "key"
@@ -443,7 +443,7 @@
       "delete": {
         "operationId": "DELETE /s3/:bucket",
         "summary": "DELETE /s3/:bucket",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -470,7 +470,7 @@
       "get": {
         "operationId": "GET /s3/:bucket",
         "summary": "GET /s3/:bucket",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -497,7 +497,7 @@
       "head": {
         "operationId": "HEAD /s3/:bucket",
         "summary": "HEAD /s3/:bucket",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -524,7 +524,7 @@
       "post": {
         "operationId": "POST /s3/:bucket",
         "summary": "POST /s3/:bucket",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -551,7 +551,7 @@
       "put": {
         "operationId": "PUT /s3/:bucket",
         "summary": "PUT /s3/:bucket",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -580,7 +580,7 @@
       "delete": {
         "operationId": "DELETE /s3/:bucket/:key{.+}",
         "summary": "DELETE /s3/:bucket/:key{.+}",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "path": {
             "parameter": "key"
@@ -618,7 +618,7 @@
       "get": {
         "operationId": "GET /s3/:bucket/:key{.+}",
         "summary": "GET /s3/:bucket/:key{.+}",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "path": {
             "parameter": "key"
@@ -656,7 +656,7 @@
       "head": {
         "operationId": "HEAD /s3/:bucket/:key{.+}",
         "summary": "HEAD /s3/:bucket/:key{.+}",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "path": {
             "parameter": "key"
@@ -694,7 +694,7 @@
       "put": {
         "operationId": "PUT /s3/:bucket/:key{.+}",
         "summary": "PUT /s3/:bucket/:key{.+}",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "path": {
             "parameter": "key"
@@ -734,7 +734,7 @@
       "get": {
         "operationId": "GET /",
         "summary": "GET /",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -754,7 +754,7 @@
       "get": {
         "operationId": "GET /_inspector",
         "summary": "GET /_inspector",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -774,7 +774,7 @@
       "get": {
         "operationId": "GET /s3/",
         "summary": "GET /s3/",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -794,7 +794,7 @@
       "post": {
         "operationId": "POST /iam/",
         "summary": "POST /iam/",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -814,7 +814,7 @@
       "post": {
         "operationId": "POST /sqs/",
         "summary": "POST /sqs/",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -834,7 +834,7 @@
       "post": {
         "operationId": "POST /sts/",
         "summary": "POST /sts/",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,

@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-mosaic
+# emulates/mosaic
 
-> **Mosaic Diagnostics emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/mosaic).
+> **Mosaic Diagnostics emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/mosaic).
 
 Emulate the Mosaic Diagnostics practitioner ordering API for patient records, sales orders,
 and lab results. The [OpenAPI contract](./openapi.yaml) uses the published v1 routes with corrections
@@ -9,14 +9,14 @@ from observed test API responses. [SUPPORT.md](./SUPPORT.md) lists coverage by o
 ## Install
 
 ```sh
-npm install -D @crvouga/mockingbird-service-mosaic
-npx mockingbird-mosaic serve
+npm install -D emulates
+npx emulates-mosaic serve
 ```
 
 The CLI listens on `127.0.0.1:8931` by default. Set `MOSAIC_API_URL=http://127.0.0.1:8931`
 and set `MOSAIC_API_KEY` to any non-empty test value. Pass that value in the `ApiKey` header.
 The CLI accepts `--host`, `--port`, `--admin-key`, and `--admin-prefix`. For a local fleet,
-install this package beside `@crvouga/mockingbird-fleet` and add
+install this package beside `emulates/fleet` and add
 `"mosaic": {"port": 8931}` to the fleet's `services` object.
 
 ## Usage
@@ -25,11 +25,11 @@ Call the API with plain Fetch or a client generated from the OpenAPI contract. T
 starts a standalone server on a free port and uses its URL for the application's Fetch call.
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-mosaic/server"
+import { createServer } from "emulates/mosaic/server"
 
 const server = await createServer()
 const mosaicApiUrl = server.url
-const mosaicApiKey = "mockingbird"
+const mosaicApiKey = "emulates"
 try {
   const response = await fetch(`${mosaicApiUrl}/api/PortalTestType`, {
     headers: { ApiKey: mosaicApiKey },
@@ -98,8 +98,8 @@ checks line status for eligibility.
 Line overrides and descending order IDs are a **best guess without independent oracle verification**.
 The reports describe fractional offset-free `shippedDate` and a shipped line with `canCancel: true`
 on 2026-11-24, and descending order IDs across pages on 2026-11-19. Local live parity could
-not run without `MOSAIC_API_KEY`. [#920](https://github.com/crvouga/mockingbird/issues/920)
-[#921](https://github.com/crvouga/mockingbird/issues/921) [#922](https://github.com/crvouga/mockingbird/issues/922)
+not run without `MOSAIC_API_KEY`. [#920](https://github.com/crvouga-organization/emulates/issues/920)
+[#921](https://github.com/crvouga-organization/emulates/issues/921) [#922](https://github.com/crvouga-organization/emulates/issues/922)
 
 ### Timestamps
 
@@ -127,11 +127,11 @@ If multiple lines have that type, this address returns 409 and the storage ID se
 | `GET /__admin/faults/presets`, `POST /__admin/faults` | Register `{ "preset": "rate_limited" }` for a 429 with Retry-After, `server_error` for 500, `timeout` for a stalled connection, or `unsuccessful` for a 200 with `success: false`. Each preset defaults to one vendor request. |
 | `GET /__admin/health`, `GET /__admin/requests`, `POST /__admin/reset` | Inspect health, read the request journal, or restore namespace boot state. |
 
-Set `x-mockingbird-namespace` on vendor and admin requests, or add `/__admin/ns/<name>` to
+Set `x-emulates-namespace` on vendor and admin requests, or add `/__admin/ns/<name>` to
 the vendor base URL. You can also map an `ApiKey` to a namespace with
-`PUT /__admin/credentials` and `{ "credentials": { "mockingbird": "suite-a" } }`.
-If an admin key is configured, send it as `x-mockingbird-admin-key` on protected control routes.
-See [Admin controls](https://github.com/crvouga/mockingbird/blob/main/docs/ADMIN_CONTROLS.md) for
+`PUT /__admin/credentials` and `{ "credentials": { "emulates": "suite-a" } }`.
+If an admin key is configured, send it as `x-emulates-admin-key` on protected control routes.
+See [Admin controls](https://github.com/crvouga-organization/emulates/blob/main/docs/ADMIN_CONTROLS.md) for
 the shared state, clock, snapshot, and Timeline APIs. The emulated ordering API is polled and
 emits no webhooks.
 
@@ -185,7 +185,7 @@ emits no webhooks.
 
 Practitioner, user, group, or role management, payments and cards, kits and kit orders,
 correspondence and notifications, LabVantage, dashboards, bulk order creation, order editing,
-and review. Declared operations outside the supported surface return Mockingbird's 501 response.
+and review. Declared operations outside the supported surface return emulates’ 501 response.
 The package starts in the cold parity tier. With a vendor-issued sandbox `MOSAIC_API_KEY` in
 the checkout's gitignored `.env.local`, run `bun run parity:service -- mosaic` from the checkout
 root. The live smoke compares the patient, order, and report missing-record responses against the

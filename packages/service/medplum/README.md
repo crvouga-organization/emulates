@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-medplum
+# emulates/medplum
 
-> **Medplum emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/medplum).
+> **Medplum emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/medplum).
 
 Stateful, in-process emulator of a self-hosted [Medplum](https://www.medplum.com/) server (v5.1.37)
 for test suites. It covers:
@@ -30,13 +30,13 @@ exchanges: status, headers and body) and seeded random walks run against a self-
 v5.1.37 and the emulator, and they must agree exchange by exchange. The oracle's recording replays
 in CI.
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/medplum/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/medplum/SUPPORT.md)
 - Medplum docs: https://www.medplum.com/docs · FHIR R4: https://hl7.org/fhir/R4/
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-medplum
+npm install -D emulates
 ```
 
 ESM only. Requires Node >= 22 or Bun >= 1.2 (any runtime with WebCrypto and
@@ -50,7 +50,7 @@ ESM only. Requires Node >= 22 or Bun >= 1.2 (any runtime with WebCrypto and
 ```ts
 import { MedplumClient } from "@medplum/core"
 import type { Patient } from "@medplum/fhirtypes"
-import { DEFAULT_CLIENT_ID, DEFAULT_CLIENT_SECRET, MedplumAPI } from "@crvouga/mockingbird-service-medplum"
+import { DEFAULT_CLIENT_ID, DEFAULT_CLIENT_SECRET, MedplumAPI } from "emulates/medplum"
 
 const emulator = new MedplumAPI() // answers as http://localhost:8103/
 const medplum = new MedplumClient({
@@ -71,16 +71,16 @@ await emulator.reset() // back to the seeded state
 
 Every `MedplumAPI` seeds what a fresh self-hosted server seeds, which is the super admin
 (`admin@example.com` / `medplum_admin`) and the R4 base project. It also seeds a ready project,
-**Mockingbird** (`DEFAULT_PROJECT_ID`), with a project-admin client application
+**emulates** (`DEFAULT_PROJECT_ID`), with a project-admin client application
 (`DEFAULT_CLIENT_ID` / `DEFAULT_CLIENT_SECRET`). Pass `project: false` to seed only what the
 server does.
 
-### `mockingbird-medplum serve`
+### `emulates-medplum serve`
 
 ```bash
-npx mockingbird-medplum serve                     # http://127.0.0.1:8103
-npx mockingbird-medplum serve --port 0 --client-id 0b9e4a5c-0000-4000-8000-00000000c1d1 --client-secret local
-npx mockingbird-medplum serve --help
+npx emulates-medplum serve                     # http://127.0.0.1:8103
+npx emulates-medplum serve --port 0 --client-id 0b9e4a5c-0000-4000-8000-00000000c1d1 --client-secret local
+npx emulates-medplum serve --help
 ```
 
 | Flag | Default | Meaning |
@@ -91,9 +91,9 @@ npx mockingbird-medplum serve --help
 | `--client-id <uuid>` / `--client-secret <secret>` | `DEFAULT_CLIENT_ID` / `DEFAULT_CLIENT_SECRET` | The default project's client application |
 | `--project-id <uuid>` | `DEFAULT_PROJECT_ID` | The default project's id |
 | `--super-admin-email <email>` / `--super-admin-password <password>` | `admin@example.com` / `medplum_admin` | The seeded super admin |
-| `--admin-key <key>` | open | Require `x-mockingbird-admin-key` on `/__admin/*` |
+| `--admin-key <key>` | open | Require `x-emulates-admin-key` on `/__admin/*` |
 | `--log <pretty\|json\|off>` | `pretty` | One line per request |
-| `--config <file>` | — | Serve every service in a `mockingbird.json` (use `"medplum"` as the service name) |
+| `--config <file>` | — | Serve every service in a `emulates.json` (use `"medplum"` as the service name) |
 
 It prints the listening address and the seeded client credentials. Point `MedplumClient`
 (`baseUrl: "http://127.0.0.1:8103/"`) or your backend's Medplum base URL at it.
@@ -102,8 +102,8 @@ It prints the listening address and the seeded client credentials. Point `Medplu
 
 ```ts
 import { MedplumClient } from "@medplum/core"
-import { DEFAULT_CLIENT_ID, DEFAULT_CLIENT_SECRET } from "@crvouga/mockingbird-service-medplum"
-import { createServer } from "@crvouga/mockingbird-service-medplum/server"
+import { DEFAULT_CLIENT_ID, DEFAULT_CLIENT_SECRET } from "emulates/medplum"
+import { createServer } from "emulates/medplum/server"
 
 const server = await createServer() // any free port; the base URL is the listening address
 const medplum = new MedplumClient({ baseUrl: `${server.url}/` })
@@ -123,13 +123,13 @@ includes health, the `/__admin/*` control plane, namespaces, the clock, faults a
 journal. Hand it to `Bun.serve`, a Worker or Deno, or call it directly:
 
 ```ts
-import { createRuntime } from "@crvouga/mockingbird-service-medplum"
+import { createRuntime } from "emulates/medplum"
 
 const medplum = createRuntime({ baseUrl: "https://medplum.test/" })
 export default { fetch: (request: Request) => medplum.fetch(request) }
 ```
 
-Namespaces isolate data. A request picks one with `x-mockingbird-namespace: <name>`, with a
+Namespaces isolate data. A request picks one with `x-emulates-namespace: <name>`, with a
 `/__admin/ns/<name>/` base-URL prefix (`new MedplumClient({ baseUrl: "http://localhost:8103/__admin/ns/worker-1/" })`),
 or through its client id (`PUT /__admin/credentials {"credentials": {"<clientId>": "<namespace>"}}`).
 A client is recognized from Basic auth, from a bearer token's `client_id`, or from the
@@ -273,7 +273,7 @@ membership has diagnostics `OperationOutcomeError: Not found`.
 The server runs a Bot's deployed JavaScript, which the emulator cannot do. Pass `bots` instead:
 
 ```ts
-import { createRuntime } from "@crvouga/mockingbird-service-medplum"
+import { createRuntime } from "emulates/medplum"
 
 const medplum = createRuntime({
   project: { features: ["bots"] },
@@ -369,7 +369,7 @@ rewriting in webhook payloads are outside this emulation. A live oracle run was 
 The local oracle can be started with `startOracle({ allowUnsafeOutbound: true })` for loopback
 webhook receivers; its default outbound restrictions remain enabled otherwise. The regressions
 in `medplum.subscriptions.test.ts` and `medplum.transactions.test.ts` run unchanged against it by
-setting `MOCKINGBIRD_MEDPLUM_ORACLE_URL`.
+setting `EMULATES_MEDPLUM_ORACLE_URL`.
 
 ## Deliberately not modelled
 
@@ -391,7 +391,7 @@ emulated.
 | Export | Description |
 | --- | --- |
 | `MedplumAPI` | Class. `new MedplumAPI(options?)`; `fetch(request: Request): Promise<Response>` is the Medplum server. |
-| `createRuntime` | `(options?: MedplumRuntimeOptions) => MedplumRuntime` — the served emulator with the Mockingbird service contract. |
+| `createRuntime` | `(options?: MedplumRuntimeOptions) => MedplumRuntime` — the served emulator with the emulates service contract. |
 | `MEDPLUM_PRESETS` | The fault presets above, as `Record<string, FaultPreset>`. |
 | `MEDPLUM_NAMESPACE` | `"medplum"` — the service name and default namespace. |
 | `MedplumBotHandler` / `MedplumBotContext` | Types of the `bots` option and its context argument. |
@@ -430,7 +430,7 @@ type MedplumAPIOptions = {
   now?: () => number        // clock for meta.lastUpdated, token lifetimes; default Date.now
   namespace?: string        // storage namespace; default "medplum"
   seed?: number | string    // seeds generated ids and secrets; default the namespace
-  sqlite?: SqliteClient     // default @crvouga/mockingbird-service-sqlite
+  sqlite?: SqliteClient     // default emulates/sqlite
   superAdmin?: { email?, password?, clientId?, clientSecret? }
   project?: false | { id?, name?, clientId?, clientSecret?, clientAdmin?, features?, users?: MedplumUserFixture[] }
   resources?: Resource[]    // seeded as the system after the users; ids kept; meta.project defaults to the default project
@@ -450,19 +450,19 @@ return the same ids.
 
 ## Development
 
-For contributors to the mockingbird repo only.
+For contributors to the emulates repo only.
 
 ```bash
 bun run test                          # unit, SDK, auth, runtime, property and recorded-oracle tests
 bun run portability                   # bundle for the browser platform and run it in workerd
 bun run parity                        # boot a self-hosted Medplum and run every scenario and random walks live
 bun run oracle:record                 # refresh test/fixtures/oracle-recording.json from the oracle
-MOCKINGBIRD_MEDPLUM_ORACLE=1 bun test medplum.oracle.test.ts   # the live comparison as a test
-MOCKINGBIRD_MEDPLUM_ORACLE_URL=http://127.0.0.1:8103/ bun test medplum.oracle.test.ts
+EMULATES_MEDPLUM_ORACLE=1 bun test medplum.oracle.test.ts   # the live comparison as a test
+EMULATES_MEDPLUM_ORACLE_URL=http://127.0.0.1:8103/ bun test medplum.oracle.test.ts
 ```
 
 The oracle (`oracle/`, dev-only) is the real Medplum server built from the pinned tag
-(`MOCKINGBIRD_MEDPLUM_VERSION`, default `v5.1.37`) into `~/.cache/mockingbird/medplum-server`
+(`EMULATES_MEDPLUM_VERSION`, default `v5.1.37`) into `~/.cache/emulates/medplum-server`
 (`MEDPLUM_MOCK_CACHE_DIR`). It runs on embedded Postgres and a `redis-server` on `PATH`. The
 first boot clones and builds it, which takes several minutes. After changing a scenario, run
 `bun run oracle:record`.
@@ -471,7 +471,7 @@ first boot clones and builds it, which takes several minutes. After changing a s
 in its README. `bun run generate` regenerates the operation table and the embedded definitions,
 and `generate:check` fails when they are stale.
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird) — agent integration guide: [README](https://github.com/crvouga/mockingbird#readme) · [llms.txt](https://github.com/crvouga/mockingbird/blob/main/llms.txt) · [report an issue or request a feature](https://github.com/crvouga/mockingbird/blob/main/docs/REPORTING_ISSUES.md).
+Part of [emulates](https://github.com/crvouga-organization/emulates) — agent integration guide: [README](https://github.com/crvouga-organization/emulates#readme) · [llms.txt](https://github.com/crvouga-organization/emulates/blob/main/llms.txt) · [report an issue or request a feature](https://github.com/crvouga-organization/emulates/blob/main/docs/REPORTING_ISSUES.md).
 
 ### Fleet public ingress
 

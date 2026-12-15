@@ -1,4 +1,4 @@
-# Persona API (Mockingbird subset) — operation support
+# Persona API (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

@@ -52,7 +52,7 @@ const email = (overrides: Record<string, unknown> = {}) => ({
 })
 
 describe("the service contract", () => {
-  test("health, missing key, unknown email, x-mockingbird", async () => {
+  test("health, missing key, unknown email, x-emulates", async () => {
     const { call } = harness()
     expect((await call("/__admin/health", { key: "" })).status).toBe(200)
     const noKey = await call("/emails", { body: email(), key: "" })
@@ -64,7 +64,7 @@ describe("the service contract", () => {
       name: "not_found",
       message: "Email not found",
     })
-    expect(missing.headers.get("x-mockingbird")).toMatch(/^resend@.+; ns=default$/)
+    expect(missing.headers.get("x-emulates")).toMatch(/^resend@.+; ns=default$/)
   })
 
   test("html and text carry no per-field length cap: Resend documents only a 40MB message limit (#491)", async () => {
@@ -85,7 +85,7 @@ describe("the service contract", () => {
     expect((await call(`/emails/${sent.id}`, { key: "re_worker_a" })).status).toBe(200)
     expect((await call(`/emails/${sent.id}`, { key: "re_worker_b" })).status).toBe(404)
     expect(
-      (await call(`/emails/${sent.id}`, { headers: { "x-mockingbird-namespace": "a" } })).status,
+      (await call(`/emails/${sent.id}`, { headers: { "x-emulates-namespace": "a" } })).status,
     ).toBe(200)
     expect((await call(`/__admin/ns/a/emails/${sent.id}`)).status).toBe(200)
   })
@@ -256,12 +256,12 @@ describe("inbound and webhooks", () => {
           to: "c@d.co",
           attachments: [{ filename: "n.txt", content: btoa("note"), contentType: "text/plain" }],
         },
-        headers: { "x-mockingbird-namespace": "w1" },
+        headers: { "x-emulates-namespace": "w1" },
       })
     ).json()) as { id: string }
     const listed = (await (
       await call(`/emails/receiving/${created.id}/attachments`, {
-        headers: { "x-mockingbird-namespace": "w1" },
+        headers: { "x-emulates-namespace": "w1" },
       })
     ).json()) as { data: { download_url: string; size: number }[] }
     const url = new URL(listed.data[0]?.download_url as string)
@@ -272,7 +272,7 @@ describe("inbound and webhooks", () => {
     expect(await download.text()).toBe("note")
     expect((await call("/downloads/inbound/unknown", { key: "" })).status).toBe(404)
     const inbox = (await (
-      await call("/__admin/inbound", { headers: { "x-mockingbird-namespace": "w1" } })
+      await call("/__admin/inbound", { headers: { "x-emulates-namespace": "w1" } })
     ).json()) as { emails: { id: string }[] }
     expect(inbox.emails.map((e) => e.id)).toEqual([created.id])
   })

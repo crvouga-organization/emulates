@@ -1,7 +1,7 @@
 /**
  * What a live preview knows about its own build: the version this tab runs, the latest deployed
  * one, the build and checks of the newest commit, how it hears about them, and the pending update.
- * `@crvouga/mockingbird-preview`'s `createLivePreview()` is one source of it.
+ * `@crvouga/emulates-preview`'s `createLivePreview()` is one source of it.
  */
 export type SystemBuildState = {
   /** The version this tab runs: a commit SHA and when it was built (ISO). */

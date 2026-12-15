@@ -1,5 +1,5 @@
 ---
-name: Share a Mockingbird integration
+name: Share an emulates integration
 about: Report a working setup or request help trying one flow
 title: "[adoption] "
 ---

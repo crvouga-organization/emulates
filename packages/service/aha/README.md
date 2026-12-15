@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-aha
+# emulates/aha
 
-> **AHA emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/aha).
+> **AHA emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/aha).
 
 Stateful emulator of the **AHA (Advanced Health Academy) at-home phlebotomy** partner API for test
 suites: HMAC-signed create-order and cancel, and — its main job — the order-status webhooks AHA
@@ -8,18 +8,18 @@ posts back. The vendor has no pull API, so every downstream effect (EMR appointm
 storefront status, "blood drawn") starts with a webhook; the emulator emits one on demand, with every
 field our handler reads, so the ZIP-routed bloodwork path can finally be tested.
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/aha/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/aha/SUPPORT.md)
 - The vendor publishes no spec: the contract (`openapi.yaml`) is hand-authored from our
   consumers' zod schemas and wire shapes.
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-aha
+npm install -D emulates
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-aha serve`, `createServer` from `./server` (Node), or `createRuntime` with any
+`npx emulates-aha serve`, `createServer` from `./server` (Node), or `createRuntime` with any
 Fetch server.
 
 ## Usage
@@ -34,7 +34,7 @@ Point the app at the emulator:
 | `AHA_WEBHOOK_SECRET` | the same value as `--webhook-secret` |
 
 ```bash
-npx mockingbird-aha serve --port 8799 \
+npx emulates-aha serve --port 8799 \
   --webhook-url http://127.0.0.1:3000/bloodwork/aha-webhook \
   --webhook-secret "$AHA_WEBHOOK_SECRET" \
   --api-key "$AHA_API_KEY" --api-secret "$AHA_API_SECRET" \
@@ -43,7 +43,7 @@ npx mockingbird-aha serve --port 8799 \
 
 ```ts
 import { createHmac } from "node:crypto"
-import { createServer } from "@crvouga/mockingbird-service-aha/server"
+import { createServer } from "emulates/aha/server"
 
 // Test setup: the emulator, posting order-status webhooks to the app's handler.
 const server = await createServer({
@@ -153,7 +153,7 @@ Fault presets (`POST /__admin/faults {"preset": "<name>", "count"?: n}`): `bad_s
 
 ### Namespaces
 
-`x-mockingbird-namespace`, a `/__admin/ns/<name>` prefix on `AHA_API_URL` (the signature still covers
+`x-emulates-namespace`, a `/__admin/ns/<name>` prefix on `AHA_API_URL` (the signature still covers
 only the path after it), or by API key:
 `PUT /__admin/credentials {"credentials": {"<AHA_API_KEY>": "<namespace>"}}`.
 
@@ -163,8 +163,8 @@ only the path after it), or by API key:
 
 ```ts
 import { Client } from "ssh2"
-import { createRuntime } from "@crvouga/mockingbird-service-aha"
-import { createAhaSftpServer } from "@crvouga/mockingbird-service-aha/sftp"
+import { createRuntime } from "emulates/aha"
+import { createAhaSftpServer } from "emulates/aha/sftp"
 
 // Test setup: the SFTP endpoint, sharing order state with the HTTP emulator, and one result.
 const runtime = createRuntime()
@@ -225,4 +225,4 @@ Use `seed()` to install arbitrary binary fixtures or `publishResult(orderId, byt
 | `createServer`, `serveTarget`, `DEFAULT_PORT` (`./server`) | Node | Serve over `node:http` (autoSchedule ticks every 100 ms); the `serve` CLI target; port 8799. |
 | `createAhaSftpServer` (`./sftp`) | Node | Real SSH/SFTP endpoint with deterministic host key/filesystem, shared order state, transfer controls, and an ephemeral port. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).

@@ -6,7 +6,7 @@ type Awaitable<T> = T | Promise<T>
 /**
  * Where a fleet keeps what its emulators hold: named blobs. One per service, plus one (its name
  * starts with a dot) for the fleet's own checkpoints and clocks. `durableObjectStorage` in
- * `@crvouga/mockingbird-fleet/cloudflare` is one; a directory or a bucket works as well.
+ * `@crvouga/emulates-fleet/cloudflare` is one; a directory or a bucket works as well.
  */
 export type FleetStorage = {
   list(): Awaitable<string[]>
@@ -62,7 +62,7 @@ export class FleetStateTooLarge extends Error {
 }
 
 export type ServiceState = {
-  format: "mockingbird.service-state/v1"
+  format: "emulates.service-state/v1"
   version: string
   namespaces: Record<string, unknown>
   snapshots: Record<string, Record<string, unknown>>
@@ -77,10 +77,10 @@ const serviceFields = new Set(["format", "version", "namespaces", "snapshots", "
 // Native engines own their payloads. A v1 reader must not drop new envelope
 // fields while decoding and re-encoding a known native format.
 const nativeFields = new Map([
-  ["mockingbird.postgres/v1", ["format", "databases", "clock", "faults"]],
-  ["mockingbird.sqlite/v1", ["format", "bytes", "clock"]],
-  ["mockingbird.redis/v1", ["format", "data"]],
-  ["mockingbird.mounts/v1", ["format", "mounts"]],
+  ["emulates.postgres/v1", ["format", "databases", "clock", "faults"]],
+  ["emulates.sqlite/v1", ["format", "bytes", "clock"]],
+  ["emulates.redis/v1", ["format", "data"]],
+  ["emulates.mounts/v1", ["format", "mounts"]],
 ])
 function checkParticipant(document: unknown) {
   if (!isRecord(document) || typeof document.format !== "string") return
@@ -88,7 +88,7 @@ function checkParticipant(document: unknown) {
   if (!fields) return
   if (Object.keys(document).some((key) => !fields.includes(key)))
     throw new Error("Unknown participant fields")
-  if (document.format === "mockingbird.postgres/v1" && Array.isArray(document.databases)) {
+  if (document.format === "emulates.postgres/v1" && Array.isArray(document.databases)) {
     const seen = new Set<string>()
     for (const db of document.databases) {
       if (
@@ -101,7 +101,7 @@ function checkParticipant(document: unknown) {
       seen.add(db.name)
     }
   }
-  if (document.format === "mockingbird.mounts/v1" && isRecord(document.mounts))
+  if (document.format === "emulates.mounts/v1" && isRecord(document.mounts))
     for (const child of Object.values(document.mounts)) checkParticipant(child)
 }
 
@@ -113,8 +113,31 @@ function readService(text: string, prefix: string): ServiceState {
     return pathname === prefix || pathname.startsWith(`${prefix}/`)
   }
   const state = JSON.parse(text) as ServiceState
+  // Older v1 documents share the same namespace prefix on both envelopes.
+  // Normalize envelope metadata only. User records and the bytes hashed below stay intact.
+  const legacy =
+    typeof state?.format === "string" && /^([a-z]+)\.service-state\/v1$/.exec(state.format)?.[1]
+  if (legacy && legacy !== "emulates" && isRecord(state.namespaces) && isRecord(state.snapshots)) {
+    const upgrade = (item: unknown) => {
+      if (
+        !isRecord(item) ||
+        typeof item.format !== "string" ||
+        !item.format.startsWith(legacy + ".")
+      )
+        return
+      const next = "emulates" + item.format.slice(legacy.length)
+      if (next !== "emulates.snapshot/v1" && !nativeFields.has(next)) return
+      item.format = next
+      if (next === "emulates.mounts/v1" && isRecord(item.mounts))
+        Object.values(item.mounts).forEach(upgrade)
+    }
+    Object.values(state.namespaces).forEach(upgrade)
+    for (const group of Object.values(state.snapshots))
+      if (isRecord(group)) Object.values(group).forEach(upgrade)
+    state.format = "emulates.service-state/v1"
+  }
   if (
-    state?.format !== "mockingbird.service-state/v1" ||
+    state?.format !== "emulates.service-state/v1" ||
     Object.keys(state).some((key) => !serviceFields.has(key)) ||
     (state.version !== undefined && typeof state.version !== "string") ||
     !isRecord(state.namespaces) ||
@@ -237,7 +260,7 @@ export function createStateStore(
   const report =
     options.onError ??
     ((error: unknown, { service, phase }: { service: string; phase: string }) =>
-      console.error(`mockingbird fleet: ${phase} of ${service} failed`, error))
+      console.error(`emulates fleet: ${phase} of ${service} failed`, error))
 
   /** Learn what is saved, and put back the fleet's own state. Every request waits for it once. */
   let unreadableFleet = false
@@ -281,7 +304,7 @@ export function createStateStore(
       )
     Object.assign(snapshots, kept)
     return {
-      format: "mockingbird.service-state/v1",
+      format: "emulates.service-state/v1",
       version: options.version(name),
       namespaces,
       snapshots,
@@ -402,9 +425,9 @@ export function createStateStore(
         new Request(`http://fleet.internal${setting.path}`, {
           method: setting.method,
           headers: {
-            "x-mockingbird-namespace": setting.namespace,
+            "x-emulates-namespace": setting.namespace,
             ...(setting.contentType ? { "content-type": setting.contentType } : {}),
-            ...(adminKey ? { "x-mockingbird-admin-key": adminKey } : {}),
+            ...(adminKey ? { "x-emulates-admin-key": adminKey } : {}),
           },
           body: setting.body,
         }),

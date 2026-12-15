@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: Amazon Cognito Identity Provider (Mockingbird subset)
+  title: Amazon Cognito Identity Provider (emulates subset)
   version: "2016-04-18"
   description: Hand-trimmed AWS JSON 1.1 user-pools contract used by the AWS SDK clients.
 servers:
@@ -33,7 +33,7 @@ paths:
         Namespace rules can reject PreSignUp with UserLambdaValidationException or auto-confirm and
         verify a sign-up. UserMigration can provision an unknown user through USER_PASSWORD_AUTH
         or ForgotPassword. See the TriggerRules admin path item and package README.
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: true, safe: false, reason: "PreSignUp and UserMigration rule outcomes are a best guess from AWS docs, not oracle-verified. ID tokens carry the user's standard and custom:* attributes as claims (email_verified/phone_number_verified as booleans) and generated subs are UUID v4, from the AWS ID-token docs, not oracle-verified." }
       parameters:
@@ -71,7 +71,7 @@ paths:
     get:
       operationId: Discovery
       security: []
-      x-mockingbird: { supported: true, parity: { enabled: false, reason: Namespace-scoped local issuer metadata with configured public origin/prefix. } }
+      x-emulates: { supported: true, parity: { enabled: false, reason: Namespace-scoped local issuer metadata with configured public origin/prefix. } }
       parameters:
         - { name: poolId, in: path, required: true, schema: { type: string } }
       responses:
@@ -82,7 +82,7 @@ paths:
     get:
       operationId: Jwks
       security: []
-      x-mockingbird: { supported: true, parity: { enabled: false, reason: Namespace-scoped RS256 keys; one key signs ID tokens and another signs access tokens as in Cognito; portable snapshots retain the current pair and two prior pairs. } }
+      x-emulates: { supported: true, parity: { enabled: false, reason: Namespace-scoped RS256 keys; one key signs ID tokens and another signs access tokens as in Cognito; portable snapshots retain the current pair and two prior pairs. } }
       parameters:
         - { name: poolId, in: path, required: true, schema: { type: string } }
       responses:
@@ -105,7 +105,7 @@ paths:
         account. Managed login v2 without branding on the client answers a 400
         managed_login_branding_missing page instead of the picker.
       security: []
-      x-mockingbird: { supported: true, parity: { enabled: false, reason: "Best guess from the Cognito docs, not oracle-verified (only Classic stripping prompt before the IdP redirect is oracle-observed); browser redirect flow with an emulator-rendered account picker." } }
+      x-emulates: { supported: true, parity: { enabled: false, reason: "Best guess from the Cognito docs, not oracle-verified (only Classic stripping prompt before the IdP redirect is oracle-observed); browser redirect flow with an emulator-rendered account picker." } }
       parameters:
         - { name: response_type, in: query, required: true, schema: { type: string, enum: [code, token] } }
         - { name: client_id, in: query, required: true, schema: { type: string } }
@@ -136,7 +136,7 @@ paths:
       operationId: HostedLogin
       summary: The hosted sign-in page; the same request and answers as /oauth2/authorize (the target of /logout?redirect_uri=).
       security: []
-      x-mockingbird: { supported: true, parity: { enabled: false, reason: "Best guess from the Cognito docs, not oracle-verified; an alias of /oauth2/authorize." } }
+      x-emulates: { supported: true, parity: { enabled: false, reason: "Best guess from the Cognito docs, not oracle-verified; an alias of /oauth2/authorize." } }
       parameters:
         - { name: response_type, in: query, required: true, schema: { type: string, enum: [code, token] } }
         - { name: client_id, in: query, required: true, schema: { type: string } }
@@ -167,7 +167,7 @@ paths:
         redirect_uri; redirect_uri (with response_type) must be a callback URL and redirects to
         /login. A rejected request redirects to /error and changes nothing. Issued tokens stay valid.
       security: []
-      x-mockingbird: { supported: true, parity: { enabled: false, reason: "Best guess from the Cognito docs, not oracle-verified; the SSO cookie name and attributes are a guess." } }
+      x-emulates: { supported: true, parity: { enabled: false, reason: "Best guess from the Cognito docs, not oracle-verified; the SSO cookie name and attributes are a guess." } }
       parameters:
         - { name: client_id, in: query, required: true, schema: { type: string } }
         - { name: logout_uri, in: query, required: false, schema: { type: string } }
@@ -192,7 +192,7 @@ paths:
         expired state answers a 400 page; a provider error or failed exchange redirects to
         redirect_uri with error and the original state.
       security: []
-      x-mockingbird: { supported: true, parity: { enabled: false, reason: "Best guess from the Cognito docs, not oracle-verified; Cognito's own callback is not publicly specified." } }
+      x-emulates: { supported: true, parity: { enabled: false, reason: "Best guess from the Cognito docs, not oracle-verified; Cognito's own callback is not publicly specified." } }
       parameters:
         - { name: code, in: query, required: false, schema: { type: string } }
         - { name: state, in: query, required: true, schema: { type: string } }
@@ -208,7 +208,7 @@ paths:
       operationId: HostedIdpResponse
       summary: The account picker's form post; redirects to redirect_uri with code and state.
       security: []
-      x-mockingbird: { supported: true, parity: { enabled: false, reason: "Emulator-only stand-in for the provider callback; best guess, not oracle-verified." } }
+      x-emulates: { supported: true, parity: { enabled: false, reason: "Emulator-only stand-in for the provider callback; best guess, not oracle-verified." } }
       requestBody:
         required: true
         content:
@@ -232,7 +232,7 @@ paths:
       operationId: HostedTokenPreflight
       summary: CORS preflight; the token endpoint answers Access-Control-Allow-Origin *.
       security: []
-      x-mockingbird: { supported: true, parity: { enabled: false, reason: CORS preflight. } }
+      x-emulates: { supported: true, parity: { enabled: false, reason: CORS preflight. } }
       responses:
         "204": { description: CORS preflight. }
     post:
@@ -240,7 +240,7 @@ paths:
       summary: Token endpoint (authorization_code and refresh_token grants).
       description: https://docs.aws.amazon.com/cognito/latest/developerguide/token-endpoint.html
       security: []
-      x-mockingbird: { supported: true, parity: { enabled: false, reason: "Best guess from the Cognito docs, not oracle-verified; client_credentials is not modelled (unsupported_grant_type)." } }
+      x-emulates: { supported: true, parity: { enabled: false, reason: "Best guess from the Cognito docs, not oracle-verified; client_credentials is not modelled (unsupported_grant_type)." } }
       requestBody:
         required: true
         content:
@@ -265,9 +265,9 @@ paths:
                 type: object
                 required: [access_token, token_type, expires_in]
                 properties:
-                  access_token: { type: string, x-mockingbird-volatile: { kind: token } }
-                  id_token: { type: string, x-mockingbird-volatile: { kind: token } }
-                  refresh_token: { type: string, x-mockingbird-volatile: { kind: token } }
+                  access_token: { type: string, x-emulates-volatile: { kind: token } }
+                  id_token: { type: string, x-emulates-volatile: { kind: token } }
+                  refresh_token: { type: string, x-emulates-volatile: { kind: token } }
                   token_type: { type: string, enum: [Bearer] }
                   expires_in: { type: integer }
         "400":
@@ -287,7 +287,7 @@ paths:
       operationId: HostedError
       summary: Hosted UI error page (e.g. error=redirect_mismatch).
       security: []
-      x-mockingbird: { supported: true, parity: { enabled: false, reason: Static error page. } }
+      x-emulates: { supported: true, parity: { enabled: false, reason: Static error page. } }
       parameters:
         - { name: error, in: query, required: false, schema: { type: string } }
         - { name: client_id, in: query, required: false, schema: { type: string } }
@@ -304,11 +304,11 @@ components:
       description: AWS SigV4; fixture signatures are accepted and access-key ids select namespaces.
   pathItems:
     TriggerRules:
-      description: Mockingbird admin control at /__admin/triggers.
+      description: emulates admin control at /__admin/triggers.
       get:
         operationId: ListTriggerRules
         summary: Read the namespace's trigger rules in evaluation order.
-        x-mockingbird: { supported: true }
+        x-emulates: { supported: true }
         responses:
           '200':
             description: Current rules.
@@ -318,7 +318,7 @@ components:
       post:
         operationId: ReplaceTriggerRules
         summary: Atomically replace the namespace's trigger rules.
-        x-mockingbird: { supported: true }
+        x-emulates: { supported: true }
         requestBody:
           required: true
           content:
@@ -339,21 +339,21 @@ components:
                       type: object
                       required: [type, message]
                       properties:
-                        type: { const: mockingbird_admin }
+                        type: { const: emulates_admin }
                         message: { type: string }
       delete:
         operationId: ClearTriggerRules
         summary: Remove the namespace's trigger rules and retain its invocation journal.
-        x-mockingbird: { supported: true }
+        x-emulates: { supported: true }
         responses:
           '204':
             description: Rules cleared.
     TriggerJournal:
-      description: Mockingbird admin control at /__admin/trigger-journal.
+      description: emulates admin control at /__admin/trigger-journal.
       get:
         operationId: ListTriggerInvocations
         summary: Read trigger sources and rule decisions in invocation order.
-        x-mockingbird: { supported: true }
+        x-emulates: { supported: true }
         responses:
           '200':
             description: Invocation journal. Namespace reset empties it.

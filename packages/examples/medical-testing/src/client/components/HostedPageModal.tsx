@@ -1,4 +1,4 @@
-import { ErrorState, LoadingState } from "@crvouga/mockingbird-ui/react"
+import { ErrorState, LoadingState } from "@crvouga/emulates-ui/react"
 import { Modal } from "@heroui/react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { pasteHtml } from "../pasteHtml.js"

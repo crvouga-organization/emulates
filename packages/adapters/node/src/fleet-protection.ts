@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto"
 import { type FleetArchive, validateArchive } from "./fleet-archive.js"
 
-export type ProtectedArchive = { format: "mockingbird.jwe/v1"; jwe: string }
+export type ProtectedArchive = { format: "emulates.jwe/v1"; jwe: string }
 export type ArchiveProtector = {
   readonly policy: { format: string; activeKeyId: string }
   seal(archive: FleetArchive): Promise<ProtectedArchive>
@@ -52,7 +52,7 @@ export function archiveProtector(options: ProtectionOptions): ArchiveProtector {
       cipher.setAAD(Buffer.from(header, "ascii"))
       const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()])
       return {
-        format: "mockingbird.jwe/v1",
+        format: "emulates.jwe/v1",
         jwe: [
           header,
           "",
@@ -66,7 +66,7 @@ export function archiveProtector(options: ProtectionOptions): ArchiveProtector {
       if (
         !envelope ||
         typeof envelope !== "object" ||
-        (envelope as ProtectedArchive).format !== "mockingbird.jwe/v1" ||
+        (envelope as ProtectedArchive).format !== "emulates.jwe/v1" ||
         typeof (envelope as ProtectedArchive).jwe !== "string"
       )
         throw new Error("expected protected archive")

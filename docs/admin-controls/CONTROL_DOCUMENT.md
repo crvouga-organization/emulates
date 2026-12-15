@@ -9,7 +9,7 @@ The control document describes every admin control once, as JSON. The same docum
 | Carrier | How |
 | --- | --- |
 | Admin API | `GET /__admin/controls` · `PUT /__admin/controls` · `DELETE /__admin/controls` |
-| At boot | `adminControls` · `--admin-controls <json\|file>` · `MOCKINGBIRD_ADMIN_CONTROLS` |
+| At boot | `adminControls` · `--admin-controls <json\|file>` · `EMULATES_ADMIN_CONTROLS` |
 | In process | `runtime.controls(key?)` · `runtime.configure(document, key?)` |
 | Admin page | **Routes** can send `GET /controls`, `PUT /controls` and `DELETE /controls` |
 
@@ -29,7 +29,7 @@ There is no control-document screen. **Overview** shows the seed, clock, virtual
     { "operationId": "CreateCharge", "status": 503, "count": 2 },
     { "preset": "rate_limited", "rate": 0.1 }
   ],
-  "snapshot": { "format": "mockingbird.snapshot/v1", "records": [] }
+  "snapshot": { "format": "emulates.snapshot/v1", "records": [] }
 }
 ```
 

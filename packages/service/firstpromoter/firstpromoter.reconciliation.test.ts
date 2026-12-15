@@ -23,7 +23,7 @@ describe("FirstPromoter reconciliation over HTTP", () => {
         authorization: "Bearer fixture",
         "account-id": "fixture",
         "content-type": "application/json",
-        "x-mockingbird-namespace": namespace,
+        "x-emulates-namespace": namespace,
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })

@@ -1,5 +1,5 @@
-import { Collection, withNamespaceRollback } from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+import { Collection, withNamespaceRollback } from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import type { Resource } from "@medplum/fhirtypes"
 
 const requestQueues = new WeakMap<SqliteClient, Map<string, Promise<void>>>()
@@ -30,7 +30,7 @@ export type HistoryRow = {
 }
 
 /**
- * The mock's FHIR storage for one namespace, on the shared Mockingbird SQLite tables so the
+ * The mock's FHIR storage for one namespace, on the shared emulates SQLite tables so the
  * runtime's reset, snapshot and restore cover it. Each resource type gets its own collection
  * (like the server's per-type tables); writes move a row to the end of its type's scan order,
  * which is how Postgres's heap order behaves for a searched table without `_sort`.
@@ -138,7 +138,7 @@ export class FhirStore {
   resourceTypes(): string[] {
     const rows = this.sqlite
       .prepare(
-        "SELECT DISTINCT collection FROM mockingbird_records WHERE namespace = ? AND collection LIKE 'fhir:%'",
+        "SELECT DISTINCT collection FROM emulates_records WHERE namespace = ? AND collection LIKE 'fhir:%'",
       )
       .all<{ collection: string }>(this.namespace)
     return rows.map((row) => row.collection.slice("fhir:".length)).sort()

@@ -7,8 +7,8 @@
  * The same scenarios run against the emulator (in front of the in-memory PostgreSQL) and the
  * real pooler; their observable outcomes (values and SQLSTATEs) must match.
  */
-import { CredentialError, loadCredentials } from "@crvouga/mockingbird-credentials"
-import { serve } from "@crvouga/mockingbird-service-postgres/wire"
+import { CredentialError, loadCredentials } from "@crvouga/emulates-credentials"
+import { serve } from "@crvouga/emulates-service-postgres/wire"
 import pg from "pg"
 import { startPgBouncerEmulator } from "../src/proxy.ts"
 

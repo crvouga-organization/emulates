@@ -36,7 +36,7 @@ export const attachOAuthPage = (host: HTMLElement): (() => void) => {
   }
 }
 
-const AUTOPAY_KEY = "mockingbird.checkout.autopay"
+const AUTOPAY_KEY = "emulates.checkout.autopay"
 
 const cardBrand = (digits: string): string =>
   /^3[47]/.test(digits)

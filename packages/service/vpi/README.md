@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-vpi
+# emulates/vpi
 
-> **VPI emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/vpi).
+> **VPI emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/vpi).
 
 > [!WARNING]
 > **Our app's `VPI_API_URL` defaults to PRODUCTION** (`https://api.vpicompounding.net`, see
@@ -15,7 +15,7 @@ the provider-signature duplicate check, `saveNewPrescription`, and the three pag
 status lists our poller reads. Prescriptions move only when a test says so (an admin
 transition). VPI sends no webhooks: our backend polls page 1 (limit 5) of each list.
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/vpi/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/vpi/SUPPORT.md)
 - The vendor publishes no spec: the contract (`openapi.yaml`) is hand-derived from our client's
   zod schemas (`vpi-api.contracts.ts` plus the client-local schemas in `vpi-api.client.ts`).
   The acceptance tests parse every emulator response with a verbatim port of those schemas.
@@ -23,11 +23,11 @@ transition). VPI sends no webhooks: our backend polls page 1 (limit 5) of each l
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-vpi
+npm install -D emulates
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-vpi serve`, `createServer` from `./server` (Node), or `createRuntime` with any
+`npx emulates-vpi serve`, `createServer` from `./server` (Node), or `createRuntime` with any
 Fetch server.
 
 ## Usage
@@ -35,7 +35,7 @@ Fetch server.
 Point the app at the emulator and give it any credentials (any pair logs in unless `accounts` is set):
 
 ```bash
-npx mockingbird-vpi serve --port 8802
+npx emulates-vpi serve --port 8802
 # app env:
 #   VPI_API_URL=http://127.0.0.1:8802           (REQUIRED: the default is production)
 #   VPI_API_EMAIL=clinic@example.com  VPI_API_PASSWORD=anything
@@ -43,7 +43,7 @@ npx mockingbird-vpi serve --port 8802
 ```
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-vpi/server"
+import { createServer } from "emulates/vpi/server"
 
 // Test setup: a local VPI.
 const server = await createServer()
@@ -137,7 +137,7 @@ our zod parse fails closed).
 
 ### Namespaces
 
-`x-mockingbird-namespace`, a `/__admin/ns/<name>` prefix on `VPI_API_URL`, or by login email:
+`x-emulates-namespace`, a `/__admin/ns/<name>` prefix on `VPI_API_URL`, or by login email:
 `PUT /__admin/credentials {"credentials": {"<VPI_API_EMAIL>": "<namespace>"}}` (the JWT carries
 the email). Authentication itself lands in the default namespace (or the `/__admin/ns/` one); tokens
 verify in every namespace.
@@ -166,4 +166,4 @@ verify in every namespace.
 | `document`, `operationIds`, `supportedOperationIds` | values | The vendored OpenAPI contract and its operation ids. |
 | `createServer`, `serveTarget`, `DEFAULT_PORT` (`./server`) | Node | Serve over `node:http`; the `serve` CLI target (`--token-ttl`); port 8802. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).

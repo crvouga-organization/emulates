@@ -14,7 +14,7 @@ import { THEME_STORAGE_KEY } from "../../../../packages/ui/src/theme-preference.
 
 /**
  * The harness inside somebody else's app: a page with its own colors, type and fixed chrome, and
- * none of Mockingbird's. The switcher bar takes on the page's background, the harness's own UI
+ * none of emulates’. The switcher bar takes on the page's background, the harness's own UI
  * picks light or dark from it, and the app's `position: fixed` parts stay inside its own area
  * under the bar.
  */
@@ -24,7 +24,7 @@ export default {
     layout: "fullscreen",
     sources: ["packages/ui/src/system-harness.ts", "packages/ui/src/system-view.tsx"],
   },
-  // A visitor who never chose a theme on a Mockingbird page: nothing saved, nothing pinned.
+  // A visitor who never chose a theme on a emulates page: nothing saved, nothing pinned.
   beforeEach: () => {
     localStorage.removeItem(THEME_STORAGE_KEY)
     document.documentElement.removeAttribute("data-theme")
@@ -65,7 +65,7 @@ const page = (style: string) => () => {
 const bar = (canvas: HTMLElement) => within(canvas).findByTestId("system-switcher")
 /** The theme the harness's own UI drew itself in. */
 const themeOf = (node: HTMLElement) =>
-  node.closest<HTMLElement>("[data-mockingbird]")?.dataset.theme ?? "system"
+  node.closest<HTMLElement>("[data-emulates]")?.dataset.theme ?? "system"
 const TRANSPARENT = "rgba(0, 0, 0, 0)"
 
 /** A dark page: the bar is transparent over it and the harness's UI is dark, whatever the system says. */
@@ -106,7 +106,7 @@ export const PageChangesTheme: StoryObj = {
   },
 }
 
-/** A theme pinned on <html> (Mockingbird's own switch) wins: the bar paints that theme's background. */
+/** A theme pinned on <html> (emulates’ own switch) wins: the bar paints that theme's background. */
 export const PinnedThemeWins: StoryObj = {
   render: page("background:#fff7ed;color:#431407"),
   beforeEach: () => {

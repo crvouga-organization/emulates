@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /// <reference types="node" />
-import { runCli, serveCommand } from "@crvouga/mockingbird-adapter-node"
+import { runCli, serveCommand } from "@crvouga/emulates-adapter-node"
 import { serveTarget } from "./server.js"
 
 const code = await runCli(
   {
-    bin: "mockingbird-slack",
+    bin: "emulates-slack",
     description: "stateful Slack incoming-webhook and Web API mock with an outbox",
     commands: { serve: serveCommand(serveTarget) },
   },

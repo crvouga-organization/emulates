@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { startFleet } from "@crvouga/mockingbird-adapter-node"
+import { startFleet } from "@crvouga/emulates-adapter-node"
 import {
   type ConnectionOptions,
   DelayedError,

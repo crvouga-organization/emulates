@@ -1,4 +1,4 @@
-# Amazon Textract (Mockingbird subset) — operation support
+# Amazon Textract (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

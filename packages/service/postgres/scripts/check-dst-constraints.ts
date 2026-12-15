@@ -33,7 +33,7 @@ export async function validateConstraints(
 }
 if (import.meta.main) {
   await validateConstraints(constraints, async (issue) => {
-    const response = await fetch(`https://api.github.com/repos/crvouga/mockingbird/issues/${issue}`, {
+    const response = await fetch(`https://api.github.com/repos/crvouga/emulates/issues/${issue}`, {
       headers: { Accept: "application/vnd.github+json" },
     });
     if (!response.ok) throw new Error(`Unable to verify DST constraint issue #${issue}: HTTP ${response.status}`);

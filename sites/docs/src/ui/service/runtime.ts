@@ -1,5 +1,5 @@
 /**
- * The in-browser builds of the emulators, one lazy chunk each (`virtual:mockingbird/runtimes`).
+ * The in-browser builds of the emulators, one lazy chunk each (`virtual:emulates/runtimes`).
  * Only the browser asks for them: the server render of a playground never loads an emulator, and
  * the constant `import.meta.env.SSR` keeps the chunks out of the server bundle.
  */
@@ -9,7 +9,7 @@ type Loader = () => Promise<any>
 const loadersModule: (() => Promise<{ loaders: Record<string, Loader> }>) | null = import.meta.env
   .SSR
   ? null
-  : () => import("virtual:mockingbird/runtimes")
+  : () => import("virtual:emulates/runtimes")
 
 export async function runtimeLoader(service: string): Promise<Loader | undefined> {
   if (!loadersModule) return undefined

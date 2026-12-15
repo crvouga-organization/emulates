@@ -1,5 +1,5 @@
 # Differential verification of the Junction emulator against the real Junction sandbox:
-# `mockingbird-junction verify` replays a runner-local corpus and a stateful scenario
+# `emulates-junction verify` replays a runner-local corpus and a stateful scenario
 # (users, catalog, serviceability, orders) against both and fails on any divergence.
 #
 # Manual dispatch only: the team's Junction sandbox trial has lapsed (it answers HTTP 402
@@ -39,7 +39,7 @@ jobs:
 
       - name: Build verifier dependencies
         timeout-minutes: 10
-        run: bunx turbo run build --filter='@crvouga/mockingbird-service-junction^...' --output-logs=errors-only
+        run: bunx turbo run build --filter='@crvouga/emulates-service-junction^...' --output-logs=errors-only
 
       - name: Verify against the current sandbox using an ephemeral corpus
         timeout-minutes: 20

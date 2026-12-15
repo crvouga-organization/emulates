@@ -9,8 +9,8 @@ import {
   type ServiceRuntime,
   signers,
   type WebhookHub,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { document } from "./generated/openapi.js"
 import { basicUsername, LIFEFILE_NAMESPACE, LifeFileAPI } from "./index.js"
 import type { Settings } from "./state.js"

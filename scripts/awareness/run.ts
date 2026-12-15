@@ -8,7 +8,7 @@ import { research } from "./research.ts"
 const root = ".awareness"
 await mkdir(root, { recursive: true })
 const out = await mkdtemp(join(root, `${new Date().toISOString().slice(0, 10)}-`))
-const report = ["# Mockingbird adoption", "", new Date().toISOString(), ""]
+const report = ["# emulates adoption", "", new Date().toISOString(), ""]
 const failures: string[] = []
 async function step(name: string, action: () => Promise<string>) {
   report.push(`## ${name}`, "")

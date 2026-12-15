@@ -4,9 +4,9 @@
  * prebuilt into `dist-ui/server.js` (see packages/ui/README.md, "Pages served as strings"), which
  * the runtime imports lazily through `#ui/server`, so React never loads on the API's hot path.
  */
-import { CenteredCard, EmptyState } from "@crvouga/mockingbird-ui/react"
-import { renderPage } from "@crvouga/mockingbird-ui/react/server"
-import { MOCKINGBIRD_CSS } from "@crvouga/mockingbird-ui/styles"
+import { CenteredCard, EmptyState } from "@crvouga/emulates-ui/react"
+import { renderPage } from "@crvouga/emulates-ui/react/server"
+import { EMULATES_CSS } from "@crvouga/emulates-ui/styles"
 import { ArrowRight, CircleCheck, CircleXmark } from "@gravity-ui/icons"
 import { Button, buttonVariants } from "@heroui/react"
 import type { ReactNode } from "react"
@@ -15,10 +15,10 @@ import type { ReactNode } from "react"
 export type PairingProvider = { provider: string; name: string }
 
 const PRODUCT = "Open Wearables"
-const NOTICE = "A Mockingbird emulator: no real wearable account is accessed."
+const NOTICE = "A emulates emulator: no real wearable account is accessed."
 
 const page = (title: string, element: ReactNode): string =>
-  renderPage(element, { title: `${title} · ${PRODUCT}`, css: MOCKINGBIRD_CSS })
+  renderPage(element, { title: `${title} · ${PRODUCT}`, css: EMULATES_CSS })
 
 const pairHref = (prefix: string, userId: string, provider: string, redirectUrl: string) =>
   `${prefix}/users/${encodeURIComponent(userId)}/pair/${encodeURIComponent(provider)}${
@@ -64,7 +64,7 @@ export function pairingPage(
   )
 }
 
-/** `GET /mockingbird/oauth/:state`: allow or cancel, posted as `decision`. */
+/** `GET /emulates/oauth/:state`: allow or cancel, posted as `decision`. */
 export function consentPage(provider: string, action: string): string {
   return page(
     `Connect ${provider}`,

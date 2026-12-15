@@ -17,7 +17,7 @@ export function unsupported(message: string, param: string): never {
   throw new ChatContractError(
     `Local emulator limitation: ${message}`,
     param,
-    "mockingbird_unsupported",
+    "emulates_unsupported",
   )
 }
 export const record = (value: unknown): value is Record<string, unknown> =>

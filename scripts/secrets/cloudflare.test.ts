@@ -6,7 +6,7 @@ import { checkResult, readCheckLog, receipt, upsert, wizard } from "./cloudflare
 
 const account = "a".repeat(32)
 const values = { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: "fixture" }
-const domain = { hostname: "mockingbird.codes", service: "mockingbird" }
+const domain = { hostname: "emulates.dev", service: "emulates" }
 function api(domains = [domain], billing = 200) {
   const calls: string[] = []
   const request = async (url: string, init: RequestInit) => {
@@ -34,8 +34,15 @@ function api(domains = [domain], billing = 200) {
   }
   return {
     calls,
-    run: (expected?: string) =>
-      preflight(values.CLOUDFLARE_API_TOKEN, expected, request as typeof fetch, () => {}),
+    run: (expected?: string, initial = false) =>
+      preflight(
+        values.CLOUDFLARE_API_TOKEN,
+        expected,
+        request as typeof fetch,
+        () => {},
+        undefined,
+        initial,
+      ),
   }
 }
 test("discovers the existing account and accepts a pending fleet domain", async () => {
@@ -46,9 +53,10 @@ test("discovers the existing account and accepts a pending fleet domain", async 
 test("rejects mis-scoped accounts, missing billing permissions and competing Workers", async () => {
   await expect(api().run("wrong")).rejects.toThrow("CLOUDFLARE_ACCOUNT_ID")
   await expect(api([domain], 403).run()).rejects.toThrow(/^Cloudflare HTTP 403.*Billing \/ Read\.$/)
-  await expect(api([]).run()).rejects.toThrow("existing mockingbird")
+  expect(await api([]).run(undefined, true)).toBe(account)
+  await expect(api([]).run()).rejects.toThrow("existing emulates")
   await expect(
-    api([domain, { hostname: "fleet.mockingbird.codes", service: "other" }]).run(),
+    api([domain, { hostname: "fleet.emulates.dev", service: "other" }]).run(),
   ).rejects.toThrow("another Worker")
 })
 

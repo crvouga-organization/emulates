@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { type Listening, listen, type ServeTarget } from "@crvouga/mockingbird-adapter-node"
+import { type Listening, listen, type ServeTarget } from "@crvouga/emulates-adapter-node"
 import { createRuntime, type LifeFileV2Runtime, type LifeFileV2RuntimeOptions } from "./runtime.js"
 import type { Settings } from "./types.js"
 

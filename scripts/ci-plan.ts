@@ -55,7 +55,7 @@ const PARITY_IRRELEVANT = ["**/*.md", "**/*.test.ts", "**/tests/**", "**/test/**
 /**
  * Files outside every package that every service's live parity run reads: how a service is
  * bundled and how the runner drives it. (turbo.json's `globalDependencies` and `bun.lock` are
- * handled separately, and a service's own extras are its `mockingbird.parityInputs`.) Root config,
+ * handled separately, and a service's own extras are its `emulates.parityInputs`.) Root config,
  * workflows and docs are not here: they do not change what a mock answers, and running every hot
  * service's live parity for them is the load the tiers exist to avoid.
  */
@@ -173,7 +173,7 @@ async function changes(args: string[]): Promise<void> {
           global: parityGlobal,
           unowned: "none",
           lockfile,
-          // Parity has its own extras (`mockingbird.parityInputs`); build/test inputs are not it.
+          // Parity has its own extras (`emulates.parityInputs`); build/test inputs are not it.
           externalInputs: false,
         })
 
@@ -255,7 +255,11 @@ async function shard(spec: string | undefined, extra: string[]): Promise<never> 
 }
 
 /** Files besides the tarballs whose change can change the consumer smoke's verdict. */
-const SMOKE_INPUTS = ["scripts/release/consumer-smoke.ts", "scripts/release/lib.ts"]
+const SMOKE_INPUTS = [
+  "scripts/release/distribution.ts",
+  "scripts/release/consumer-smoke.ts",
+  "scripts/release/lib.ts",
+]
 
 /**
  * A fingerprint of everything the consumer smoke installs: each public package's manifest and the

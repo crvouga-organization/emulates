@@ -2,20 +2,20 @@
 
 Use synthetic data. Hosting is for development, demos and short tests, with no account,
 credit card or production guarantees. The same limits apply to sponsors. The public
-[hosting budget](https://mockingbird.codes/fleet/#funding) is part of the static docs.
+[hosting budget](https://emulates.dev/fleet/#funding) is part of the static docs.
 Its aggregate API reads the global Budget object at most once per warm isolate per minute
 under sequential load. It does not enumerate Fleet objects or require service admission.
 
 ## Local first
 
-Install the workspace builds of `@crvouga/mockingbird-fleet` and
-`@crvouga/mockingbird-service-postgres` in the consumer. Use the locally installed
+Install the workspace builds of `emulates/fleet` and
+`emulates/postgres` in the consumer. Use the locally installed
 binary, especially before a release with the new alias. Do not fetch an unrelated
-unscoped package. Run `npx --no-install mockingbird create postgres` once and
-`npx --no-install mockingbird start` for a loopback server on an available port.
-The launcher reports the private connections file. The original mockingbird-fleet
+unscoped package. Run `npx --no-install emulates create postgres` once and
+`npx --no-install emulates start` for a loopback server on an available port.
+The launcher reports the private connections file. The original emulates-fleet
 commands still work. Either shortcut with `--hosted` issues a fresh remote fleet and
-writes owner details to an exclusive file under .mockingbird, mode 0600. Delete it
+writes owner details to an exclusive file under .emulates, mode 0600. Delete it
 and the hosted fleet when finished. For trusted CI suites use [localFleet and localFixture](local.ts)
 in process. The latter restores a shared fixture between serialized tests, including
 failed tests. Local work incurs no hosted calls or quotas.
@@ -55,8 +55,8 @@ failed tests. Local work incurs no hosted calls or quotas.
    schema. Larger single-database images use bounded row deltas and periodic compaction.
    No arbitrary customer schema, extension, fixture or private delta is deduplicated.
    The 5,000,000-byte limit covers the fleet's combined serialized state.
-5. Publish binds the private R2 Standard bucket `mockingbird-fleet-archive`.
-   Wrangler provisions it on first deployment with Workers R2 Storage Edit.
+5. Publish keeps the existing private R2 Standard archive bucket across Worker transfers.
+   The release workflow reads the source Worker name from the pinned pre-cutover configuration. It uses that name for the first Durable Object transfer and for the existing archive and TCP resource identifiers. The active Cloudflare zone and spending limits must pass preflight first.
    FLEET_ARCHIVE_BUCKET overrides the name. Keep the bucket stable once in use.
    Set ARCHIVE_MIN_BYTES to a positive byte threshold (default 524288 for `7`,
    16384 for `45`, and 1 for `forever`). Do not configure automatic bucket expiration.
@@ -145,7 +145,7 @@ account usage blocks, monitor provider invoices and leave headroom for rounding.
   omit the mapping and supply project-only verified totals. Never assume the entire
   account supports this project.
 - Configure the [sponsored account webhook](https://docs.github.com/en/sponsors/integrating-with-github-sponsors/configuring-webhooks-for-events-in-your-sponsored-account)
-  for JSON sponsorship events at https://fleet.mockingbird.codes/v1/sponsors.
+  for JSON sponsorship events at https://fleet.emulates.dev/v1/sponsors.
   Use the matching SPONSORS_WEBHOOK_SECRET. The Worker verifies SHA-256 HMAC of
   raw bytes and checks the recipient. Creation, edits including privacy, tier changes,
   scheduled tier changes, pending cancellations and cancellations only invalidate

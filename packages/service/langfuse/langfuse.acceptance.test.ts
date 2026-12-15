@@ -30,7 +30,7 @@ test("partial ingestion, project scoping, scripted failures and reset", async ()
         headers: {
           "content-type": "application/json",
           authorization: `Basic ${btoa(`${name}:fixture`)}`,
-          "x-mockingbird-namespace": ns,
+          "x-emulates-namespace": ns,
         },
         body: JSON.stringify({ batch }),
       }),

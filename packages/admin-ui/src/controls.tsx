@@ -1,4 +1,4 @@
-import { KeyValueList, StatusChip } from "@crvouga/mockingbird-ui/react"
+import { KeyValueList, StatusChip } from "@crvouga/emulates-ui/react"
 import { ArrowDownToLine, Plus, TrashBin } from "@gravity-ui/icons"
 import { Button, Card, Form, Tabs } from "@heroui/react"
 import type { ReactNode } from "react"
@@ -919,7 +919,7 @@ export function SnapshotsView({ api, revision }: { api: Api; revision: number })
               ariaLabel="Snapshot document JSON"
               rows={5}
               monospace
-              placeholder={'{\n  "format": "mockingbird.snapshot/v1",\n  "records": []\n}'}
+              placeholder={'{\n  "format": "emulates.snapshot/v1",\n  "records": []\n}'}
               value={pasted}
               onChange={setPasted}
             />

@@ -1,4 +1,4 @@
-# VPI compounding pharmacy API (Mockingbird subset) — operation support
+# VPI compounding pharmacy API (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { fcParameters } from "@crvouga/mockingbird-testing"
+import { fcParameters } from "@crvouga/emulates-testing"
 import fc from "fast-check"
 import {
   expandPathTemplate,
@@ -129,6 +129,13 @@ test("duplicate operationIds, missing path params and dangling refs are rejected
     }),
     params,
   )
+})
+
+test("path templates preserve empty and unfinished placeholders", () => {
+  const suffix = "{".repeat(50000)
+  const path = `/{}/{id}{id}/${suffix}`
+  expect(pathTemplateParameters(path)).toEqual(["id", "id"])
+  expect(expandPathTemplate(path, { id: "/" })).toBe(`/{}/%2F%2F/${suffix}`)
 })
 
 test("expandPathTemplate substitutes every parameter and percent-encodes values", () => {

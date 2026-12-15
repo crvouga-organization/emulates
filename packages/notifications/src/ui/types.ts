@@ -1,5 +1,5 @@
 /**
- * The public types of `@crvouga/mockingbird-notifications/ui`. Framework-free on purpose: the UI is
+ * The public types of `@crvouga/emulates-notifications/ui`. Framework-free on purpose: the UI is
  * React and HeroUI inside, but an embedder only ever passes plain options and gets plain handles,
  * so its own type checker needs neither React's types nor HeroUI's.
  */
@@ -136,7 +136,7 @@ export type MountOptions = Omit<AppOptions, "fetch"> & {
   /** Any Fetch-compatible transport to the harness API. Ignored when `harness` is given. */
   fetch?: NonNullable<AppOptions["fetch"]>
   /**
-   * Add the stylesheets (Mockingbird's, and the device skins) to the host's document or shadow
+   * Add the stylesheets (emulates’, and the device skins) to the host's document or shadow
    * root. Default true. Pass false when the page already has them.
    */
   injectStyles?: boolean

@@ -1,4 +1,4 @@
-import { KeyValueList, LoadingState, StatusChip } from "@crvouga/mockingbird-ui/react"
+import { KeyValueList, LoadingState, StatusChip } from "@crvouga/emulates-ui/react"
 import { Play } from "@gravity-ui/icons"
 import { Button, Chip, Form } from "@heroui/react"
 import { useEffect, useRef, useState } from "react"

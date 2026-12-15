@@ -1,6 +1,6 @@
 /**
  * The launcher page's pure half: the relay's `PreviewLaunch` (a structural copy of
- * `@crvouga/mockingbird-preview`'s type, which this package does not depend on), its validation,
+ * `@crvouga/emulates-preview`'s type, which this package does not depend on), its validation,
  * the path matcher, friendly step labels, how often to poll, and the view model the DOM paints.
  * Time is always passed in.
  */

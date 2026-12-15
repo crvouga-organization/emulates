@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-acm
+# emulates/acm
 
-> **Amazon Certificate Manager emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/acm).
+> **Amazon Certificate Manager emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/acm).
 
 Stateful local emulator of Amazon Certificate Manager. ESM; Node 22+ or Bun 1.2+.
 
@@ -8,7 +8,7 @@ Stateful local emulator of Amazon Certificate Manager. ESM; Node 22+ or Bun 1.2+
 
 ```ts
 import { ACMClient, ListCertificatesCommand, RequestCertificateCommand } from "@aws-sdk/client-acm"
-import { createServer } from "@crvouga/mockingbird-service-acm/server"
+import { createServer } from "emulates/acm/server"
 
 // Test setup: start the emulator and point the AWS SDK client your application uses at it.
 const emulator = await createServer()
@@ -41,7 +41,7 @@ No LocalStack run is recorded for this integration. The parity command is a boun
 ## Install
 
 ```sh
-bun add @crvouga/mockingbird-service-acm
+bun add emulates
 ```
 
 ## API

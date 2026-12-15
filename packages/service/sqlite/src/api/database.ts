@@ -1,4 +1,4 @@
-import { type BufferedDurabilityObserver, type Checkpoint, Timeline } from "@crvouga/mockingbird-core";
+import { type BufferedDurabilityObserver, type Checkpoint, Timeline } from "@crvouga/emulates-core";
 import { SqliteError } from "../errors/index.ts";
 import {
   type Clock,
@@ -64,7 +64,7 @@ export interface QueryOptions {
  *
  * @example
  * ```ts
- * import { Database } from "@crvouga/mockingbird-service-sqlite";
+ * import { Database } from "@crvouga/emulates-service-sqlite";
  *
  * const db = new Database();
  * db.exec("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL)");

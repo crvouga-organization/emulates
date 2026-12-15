@@ -1,4 +1,4 @@
-import type { FetchAPI } from "@crvouga/mockingbird-core"
+import type { FetchAPI } from "@crvouga/emulates-core"
 import {
   type APIOptions,
   AT_HEADER,
@@ -19,8 +19,8 @@ import {
   responseNotes,
   type Service,
   toBase64,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import type { Hono } from "hono"
 import {
   CANCEL_STATUS,
@@ -43,8 +43,8 @@ import type {
 } from "./types.js"
 import { type PushBody, pushBody } from "./webhooks.js"
 
-export type { FetchAPI } from "@crvouga/mockingbird-core"
-export type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+export type { FetchAPI } from "@crvouga/emulates-core"
+export type { SqliteClient } from "@crvouga/emulates-sqlite"
 export type { CatalogData } from "./corpus.js"
 export {
   CATALOG_DATA,
@@ -163,7 +163,7 @@ const NOT_FOUND = () => failure(404, "Record not found")
 const ORDER_LIMIT = (limit: number) =>
   jsonRes(507, {
     error: {
-      type: "mockingbird_admin",
+      type: "emulates_admin",
       message: `this namespace already holds ${limit} orders, the most maxOrders allows; reset or delete the namespace to free them`,
     },
   })

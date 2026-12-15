@@ -1,4 +1,4 @@
-import { type BufferedDurabilityObserver, type Checkpoint, Timeline } from "@crvouga/mockingbird-core";
+import { type BufferedDurabilityObserver, type Checkpoint, Timeline } from "@crvouga/emulates-core";
 import { PostgresError, pgError } from "../errors/error.ts";
 import type { ExecEnv } from "../executor/relation.ts";
 import { executeCopyFromData, txManagerFor } from "../executor/session.ts";
@@ -90,7 +90,7 @@ function project(point: Checkpoint<Snapshot>): HistoryCheckpoint {
  *
  * @example
  * ```ts
- * import { Database } from "@crvouga/mockingbird-service-postgres";
+ * import { Database } from "@crvouga/emulates-service-postgres";
  *
  * const db = new Database();
  * db.exec("CREATE TABLE users (id serial PRIMARY KEY, name text NOT NULL)");

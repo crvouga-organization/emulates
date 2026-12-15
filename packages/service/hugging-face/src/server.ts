@@ -1,4 +1,4 @@
-import { type Listening, listen, type ServeTarget } from "@crvouga/mockingbird-adapter-node"
+import { type Listening, listen, type ServeTarget } from "@crvouga/emulates-adapter-node"
 import { createRuntime, type HuggingFaceRuntime, type HuggingFaceRuntimeOptions } from "./index.js"
 export const DEFAULT_PORT = 12233
 export type HuggingFaceServerOptions = HuggingFaceRuntimeOptions & { port?: number; host?: string }

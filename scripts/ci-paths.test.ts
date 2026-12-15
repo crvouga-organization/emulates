@@ -24,8 +24,8 @@ describe("SHARD_IRRELEVANT", () => {
       {},
     )
     expect(reads).toEqual([
-      { file: "scripts/pr-ready.ts", task: "@crvouga/mockingbird-docs#build" },
-      { file: "scripts/worktree/sync.ts", task: "@crvouga/mockingbird-docs#build" },
+      { file: "scripts/pr-ready.ts", task: "@crvouga/emulates-docs#build" },
+      { file: "scripts/worktree/sync.ts", task: "@crvouga/emulates-docs#build" },
     ])
   })
 
@@ -44,7 +44,7 @@ describe("SHARD_IRRELEVANT", () => {
   })
 
   test("the docs build, exempt as hash-only, imports nothing from scripts/", () => {
-    expect(Object.keys(HASH_ONLY_READERS)).toEqual(["@crvouga/mockingbird-docs#build"])
+    expect(Object.keys(HASH_ONLY_READERS)).toEqual(["@crvouga/emulates-docs#build"])
     const docs = join(root, "sites/docs")
     const sources: string[] = []
     const walk = (dir: string) => {

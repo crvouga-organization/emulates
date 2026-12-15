@@ -173,7 +173,7 @@ test("namespace reset, admin seeding, clock and journal redact credentials", asy
     runtime.fetch(
       new Request(`${base}${path}`, {
         ...init,
-        headers: { "x-mockingbird-namespace": namespace, ...init.headers },
+        headers: { "x-emulates-namespace": namespace, ...init.headers },
       }),
     )
   await request("/__admin/state/records", "a", {
@@ -510,7 +510,7 @@ test("a browser connect flow runs over served HTTP and a code stays in its names
     })
     const other = await fetch(`${server.url}/oauth/authorize?${query}`, {
       redirect: "manual",
-      headers: { "x-mockingbird-namespace": "b" },
+      headers: { "x-emulates-namespace": "b" },
     })
     expect(other.status).toBe(302)
     expect(other.headers.get("location")).toStartWith(`${REDIRECT}?code=`)
@@ -608,14 +608,14 @@ test("personal_info honors a forced 429 and isolates namespaces", async () => {
   await runtime.fetch(
     new Request(`${base}/__admin/state/records`, {
       method: "POST",
-      headers: { "x-mockingbird-namespace": "a", "content-type": "application/json" },
+      headers: { "x-emulates-namespace": "a", "content-type": "application/json" },
       body: JSON.stringify({ id: "p", value: personalRecord("u1", "user-1") }),
     }),
   )
   const inNamespace = (ns: string) =>
     runtime.fetch(
       new Request(`${base}/v2/usercollection/personal_info`, {
-        headers: { authorization: "Bearer t1", "x-mockingbird-namespace": ns },
+        headers: { authorization: "Bearer t1", "x-emulates-namespace": ns },
       }),
     )
   expect((await inNamespace("a")).status).toBe(200)

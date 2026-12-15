@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 cargo fmt --check
 bun check-gate.ts
-if [[ "${RELAY_CACHE_HIT:-}" != true || ! -x target/release/mockingbird-tcp ]]; then
+if [[ "${RELAY_CACHE_HIT:-}" != true || ! -x target/release/emulates-tcp ]]; then
   cargo test --locked
   cargo build --release --locked
 fi

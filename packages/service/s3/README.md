@@ -1,13 +1,13 @@
-# @crvouga/mockingbird-service-s3
+# emulates/s3
 
-> **Amazon S3 emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/s3).
+> **Amazon S3 emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/s3).
 
 Stateful S3 emulator that answers exactly as [MinIO](https://github.com/minio/minio) does, so it drops in for MinIO, Amazon S3 and other S3-compatible storage in tests. Every behavior is pinned by a differential oracle: 370 scripted scenarios (about 3,800 HTTP exchanges) were recorded against MinIO `RELEASE.2025-10-15T17-29-55Z`, and `bun test` replays each one against the emulator and requires the same status, headers and XML byte for byte.
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-s3
+npm install -D emulates
 ```
 
 ESM only. Node 22+ or Bun 1.2+.
@@ -18,7 +18,7 @@ Point the SDK endpoint at the emulator and enable path-style addressing. Fixture
 
 ```ts
 import { CreateBucketCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3"
-import { createServer } from "@crvouga/mockingbird-service-s3/server"
+import { createServer } from "emulates/s3/server"
 
 // Test setup: start the emulator and point the SDK's endpoint at it.
 const server = await createServer()
@@ -70,7 +70,7 @@ Everything MinIO's S3 router serves, with MinIO's precedence, validation order, 
 
 ### The oracle
 
-`oracle/` in the repository holds the harness, the scenarios and the recorded MinIO transcripts. `bun oracle/run.ts` replays them against a live MinIO, `--record` refreshes the transcripts; see [oracle/README.md](https://github.com/crvouga/mockingbird/tree/main/packages/service/s3/oracle).
+`oracle/` in the repository holds the harness, the scenarios and the recorded MinIO transcripts. `bun oracle/run.ts` replays them against a live MinIO, `--record` refreshes the transcripts; see [oracle/README.md](https://github.com/crvouga-organization/emulates/tree/main/packages/service/s3/oracle).
 
 ### Admin and deterministic controls
 
@@ -80,7 +80,7 @@ Everything MinIO's S3 router serves, with MinIO's precedence, validation order, 
 - Advance the shared emulator clock through `/__admin/clock` to expire a presigned URL.
 - Object writes, copies, multipart completion, and deletes publish S3-shaped notifications. Configure HTTP sinks through runtime `webhooks` options or the shared webhook admin routes; delivery attempts and retries appear under `/__admin/webhooks`.
 
-The shared runtime also provides health, reset, journal, metrics, timeline, and fault routes. Select isolated state with `x-mockingbird-namespace`, `/__admin/ns/<name>`, or a SigV4 access-key mapping.
+The shared runtime also provides health, reset, journal, metrics, timeline, and fault routes. Select isolated state with `x-emulates-namespace`, `/__admin/ns/<name>`, or a SigV4 access-key mapping.
 
 ### Deliberately not modelled
 
@@ -90,7 +90,7 @@ SSE-C and SSE-KMS encryption (MinIO needs TLS and a KMS for them), IAM users and
 
 - `S3API`, `S3APIOptions`: Fetch handler and configuration.
 - `S3Notification`, `S3Object` (`ObjectVersion`), `S3SeedObject`, `BucketRecord`, `MultipartUpload`, `MultipartPart`: notification, state, and fixture types.
-- `createRuntime`, `S3Runtime`, `S3RuntimeOptions`: full Mockingbird runtime and webhook hub.
+- `createRuntime`, `S3Runtime`, `S3RuntimeOptions`: full emulates runtime and webhook hub.
 - `S3_NAMESPACE`, `S3_PRESETS`, `accessKeyCredential`: constants and fault controls.
 - `S3_MAX_UPLOAD_BYTES`: the default request body limit (5 GiB) for `createServer`.
 - `document`, `operationIds`, `supportedOperationIds`: generated OpenAPI metadata.

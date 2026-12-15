@@ -5,7 +5,7 @@ import {
   providerServeOptions,
   providerServeValues,
   type ServeTarget,
-} from "@crvouga/mockingbird-adapter-node"
+} from "@crvouga/emulates-adapter-node"
 import { type CognitoRuntime, type CognitoRuntimeOptions, createRuntime } from "./runtime.js"
 export const DEFAULT_PORT = 8811
 export type CognitoServerOptions = CognitoRuntimeOptions & { port?: number; host?: string }

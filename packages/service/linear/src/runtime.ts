@@ -2,7 +2,7 @@ import {
   type RuntimeOptions,
   type ServiceRuntime,
   createRuntime as serviceRuntime,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 import { document, LINEAR_NAMESPACE, LinearAPI, type LinearAPIOptions } from "./index.js"
 export type LinearRuntimeOptions = Pick<
   RuntimeOptions<LinearAPI>,

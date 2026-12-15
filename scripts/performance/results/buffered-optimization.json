@@ -345,7 +345,7 @@
     {
       "engine": "sqlite",
       "version": "before",
-      "path": "/tmp/mockingbird-buffered-baseline/sqlite/index.js",
+      "path": "/tmp/emulates-buffered-baseline/sqlite/index.js",
       "sha256": "7976cfe1f6f5a42080efaaa31e49d274c2930ff40595f80fbfa941bae9c9f1db"
     },
     {
@@ -357,7 +357,7 @@
     {
       "engine": "postgres",
       "version": "before",
-      "path": "/tmp/mockingbird-buffered-baseline/postgres/index.js",
+      "path": "/tmp/emulates-buffered-baseline/postgres/index.js",
       "sha256": "a6df42a5e519cb7b22358ad719aadac11222f006c4a911913043fcce235f99c0"
     },
     {
@@ -1348,11 +1348,11 @@
       "runId": "1792838940368-0.7188135519411554",
       "results": [
         {
-          "name": "mockingbird/insert/1000",
+          "name": "emulates/insert/1000",
           "totalMs": 22
         },
         {
-          "name": "mockingbird/lookup/1000",
+          "name": "emulates/lookup/1000",
           "medianMs": 0.0034,
           "p95Ms": 0.0058,
           "samples": 9
@@ -1368,11 +1368,11 @@
           "samples": 9
         },
         {
-          "name": "mockingbird/insert/10000",
+          "name": "emulates/insert/10000",
           "totalMs": 14.000000000000114
         },
         {
-          "name": "mockingbird/lookup/10000",
+          "name": "emulates/lookup/10000",
           "medianMs": 0.001,
           "p95Ms": 0.0010000000000000228,
           "samples": 9
@@ -1541,11 +1541,11 @@
       "runId": "1792838952981-0.23954622065273345",
       "results": [
         {
-          "name": "mockingbird/insert/1000",
+          "name": "emulates/insert/1000",
           "totalMs": 4
         },
         {
-          "name": "mockingbird/lookup/1000",
+          "name": "emulates/lookup/1000",
           "medianMs": 0.0044,
           "p95Ms": 0.004800000000000006,
           "samples": 9
@@ -1561,11 +1561,11 @@
           "samples": 9
         },
         {
-          "name": "mockingbird/insert/10000",
+          "name": "emulates/insert/10000",
           "totalMs": 50
         },
         {
-          "name": "mockingbird/lookup/10000",
+          "name": "emulates/lookup/10000",
           "medianMs": 0.008,
           "p95Ms": 0.0094,
           "samples": 9
@@ -3108,7 +3108,7 @@
         "round": 0,
         "version": "before",
         "engine": "sqlite",
-        "modulePath": "/tmp/mockingbird-buffered-baseline/sqlite/index.js",
+        "modulePath": "/tmp/emulates-buffered-baseline/sqlite/index.js",
         "results": {
           "scan": {
             "medianMs": 59.283624999999915,
@@ -3124,7 +3124,7 @@
         "round": 0,
         "version": "after",
         "engine": "sqlite",
-        "modulePath": "/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/.performance/buffered-current/sqlite/index.js",
+        "modulePath": "/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/.performance/buffered-current/sqlite/index.js",
         "results": {
           "scan": {
             "medianMs": 57.16604200000006,
@@ -3140,7 +3140,7 @@
         "round": 0,
         "version": "before",
         "engine": "postgres",
-        "modulePath": "/tmp/mockingbird-buffered-baseline/postgres/index.js",
+        "modulePath": "/tmp/emulates-buffered-baseline/postgres/index.js",
         "results": {
           "scan": {
             "medianMs": 25.771375000000035,
@@ -3156,7 +3156,7 @@
         "round": 0,
         "version": "after",
         "engine": "postgres",
-        "modulePath": "/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/.performance/buffered-current/postgres/index.js",
+        "modulePath": "/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/.performance/buffered-current/postgres/index.js",
         "results": {
           "scan": {
             "medianMs": 25.45875000000001,
@@ -3172,7 +3172,7 @@
         "round": 1,
         "version": "after",
         "engine": "sqlite",
-        "modulePath": "/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/.performance/buffered-current/sqlite/index.js",
+        "modulePath": "/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/.performance/buffered-current/sqlite/index.js",
         "results": {
           "scan": {
             "medianMs": 55.243582999999944,
@@ -3188,7 +3188,7 @@
         "round": 1,
         "version": "before",
         "engine": "sqlite",
-        "modulePath": "/tmp/mockingbird-buffered-baseline/sqlite/index.js",
+        "modulePath": "/tmp/emulates-buffered-baseline/sqlite/index.js",
         "results": {
           "scan": {
             "medianMs": 58.50825000000009,
@@ -3204,7 +3204,7 @@
         "round": 1,
         "version": "after",
         "engine": "postgres",
-        "modulePath": "/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/.performance/buffered-current/postgres/index.js",
+        "modulePath": "/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/.performance/buffered-current/postgres/index.js",
         "results": {
           "scan": {
             "medianMs": 26.45029199999999,
@@ -3220,7 +3220,7 @@
         "round": 1,
         "version": "before",
         "engine": "postgres",
-        "modulePath": "/tmp/mockingbird-buffered-baseline/postgres/index.js",
+        "modulePath": "/tmp/emulates-buffered-baseline/postgres/index.js",
         "results": {
           "scan": {
             "medianMs": 26.225708000000054,
@@ -3236,7 +3236,7 @@
         "round": 2,
         "version": "before",
         "engine": "sqlite",
-        "modulePath": "/tmp/mockingbird-buffered-baseline/sqlite/index.js",
+        "modulePath": "/tmp/emulates-buffered-baseline/sqlite/index.js",
         "results": {
           "scan": {
             "medianMs": 58.25725000000011,
@@ -3252,7 +3252,7 @@
         "round": 2,
         "version": "after",
         "engine": "sqlite",
-        "modulePath": "/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/.performance/buffered-current/sqlite/index.js",
+        "modulePath": "/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/.performance/buffered-current/sqlite/index.js",
         "results": {
           "scan": {
             "medianMs": 56.21962499999995,
@@ -3268,7 +3268,7 @@
         "round": 2,
         "version": "before",
         "engine": "postgres",
-        "modulePath": "/tmp/mockingbird-buffered-baseline/postgres/index.js",
+        "modulePath": "/tmp/emulates-buffered-baseline/postgres/index.js",
         "results": {
           "scan": {
             "medianMs": 25.761209000000008,
@@ -3284,7 +3284,7 @@
         "round": 2,
         "version": "after",
         "engine": "postgres",
-        "modulePath": "/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/.performance/buffered-current/postgres/index.js",
+        "modulePath": "/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/.performance/buffered-current/postgres/index.js",
         "results": {
           "scan": {
             "medianMs": 25.807999999999993,
@@ -3303,14 +3303,14 @@
       "workload": "postgres/buffered/legacy-sparse-flush/100000",
       "path": ".performance/profiles/postgres-buffered-legacy-sparse-flush-100000.md",
       "sha256": "9cc0796fad93919bb85776d90a9832a1eae9bba4640f90c66b6831f35858b98e",
-      "summary": "# CPU Profile\n\n| Duration | Samples | Interval | Functions |\n|----------|---------|----------|----------|\n| 3.60s | 2820 | 1.0ms | 492 |\n\n**Top 10:** `block` 12.7%, `writePackedColumn` 12.2%, `(anonymous)` 9.7%, `map` 7.8%, `materializedRows` 7.6%, `reserve` 6.4%, `equalPage` 4.5%, `reserve` 3.6%, `encodeDatabaseState` 3.4%, `(anonymous)` 2.5%\n\n## Hot Functions (Self Time)\n\n| Self% | Self | Total% | Total | Function | Location |\n|------:|-----:|-------:|------:|----------|----------|\n| 12.7% | 460.3ms | 12.7% | 460.3ms | `block` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/packages/service/postgres/src/serialization/wire.ts:123` |\n| 12.2% | 440.5ms | 12.9% | 467.0ms | `writePackedColumn` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/packages/service/postgres/src/serialization/codec.ts:547` |\n| 9.7% | 352.5ms | 9.7% | 352.5ms | `(anonymous)` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/packages/service/postgres/src/serialization/codec.ts:205` |\n| 7.8% | 281.2ms | 23.0% | 828.8ms | `map` | `[native code]` |\n| 7.6% | 274.2ms | 7.6% | 274.2ms | `materializedRows` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/packages/service/postgres/src/storage/database-state.ts:236` |\n| 6.4% | 230.5ms | 6.5% | 234.3ms | `reserve` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/packages/service/postgres/src/serialization/wire.ts:58` |\n| 4.5% | 164.3ms | 4.5% | 164.3ms | `equalPage` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/packages/core/dist/durability.js` |\n| 3.6% | 131.5ms | 3.7% | 133.9ms | `reserve` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/packages/service/postgres/src/serialization/wire.ts:55` |\n| 3.4% | 125.4ms | 3.4% | 125.4ms | `encodeDatabaseState` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/packages/service/postgres/src/serialization/codec.ts:120` |\n| 2.5% | 90.5ms | 2.5% | 90.5ms | `(anonymous)` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/packages/service/postgres/src/serialization/codec.ts` |\n| 2.3% | 84.0ms | 2.3% | 84.0ms | `slice` | `[native code]` |\n| 2.0% | 73.1ms | 2.0% | 73.1ms | `structuredClone` | `[native code]` |\n| 1.6% | 57.8ms | 9.9% | 359.7ms | `writeBjv` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/packages/service/postgres/src/serialization/wire.ts:283` |\n| 0.8% | 31.6ms | 0.8% | 31.6ms | `set` | `[native code]` |\n| 0.8% | 31.3ms | 0.8% | 31.3ms | `entries` | `[native code]` |\n| 0.8% | 28.9ms | 0.8% | 28.9ms | `Uint8Array` | `[native code]` |\n| 0.6% | 23.6ms | 0.6% | 23.6ms | `importModule` | `[native code]` |\n| 0.5% | 20.8ms | 0.5% | 20.8ms | `forceId` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/packages/service/postgres/src/serialization/wire.ts:373` |\n| 0.5% | 20.3ms | 0.6% | 22.8ms | `from` | `[native code]` |\n| 0.5% | 19.6ms | 0.5% | 19.6ms | `registerCodec` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/packages/service/postgres/src/api/database.ts` |\n| 0.4% | 16.5ms | 0.8% | 31.3ms | `materializedRows` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/packages/service/postgres/src/storage/database-state.ts:235` |\n| 0.4% | 15.7ms | 0.4% | 15.7ms | `makeEvalScope` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/packages/service/postgres/src/executor/select.ts:116` |\n| 0.3% | 14.1ms | 0.4% | 15.7ms | `checkUnique` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/packages/service/postgres/src/indexes/index.ts:38` |\n| 0.3% | 14.1ms | 0.3% | 14.1ms | `findIndex` | `[native code]` |\n| 0.3% | 13.6ms | 0.3% | 13.6ms | `getType` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/node_modules/.bun/fake-indexeddb@6.2.6/node_modules/fake-indexeddb/build/esm/lib/cmp.js:7` |\n| 0.3% | 12.2ms | 0.3% | 12.2ms | `checkForeignKeys` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/packages/service/postgres/src/constraints/enforce.ts:188` |\n| 0.3% | 12.0ms | 0.4% | 15.6ms | `effectiveSearchPath` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/packages/service/postgres/src/storage/database-state.ts:641` |\n| 0.2% | 10.2ms | 0.2% | 10.2ms | `finalize` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/packages/service/postgres/src/serialization/wire.ts:359` |",
+      "summary": "# CPU Profile\n\n| Duration | Samples | Interval | Functions |\n|----------|---------|----------|----------|\n| 3.60s | 2820 | 1.0ms | 492 |\n\n**Top 10:** `block` 12.7%, `writePackedColumn` 12.2%, `(anonymous)` 9.7%, `map` 7.8%, `materializedRows` 7.6%, `reserve` 6.4%, `equalPage` 4.5%, `reserve` 3.6%, `encodeDatabaseState` 3.4%, `(anonymous)` 2.5%\n\n## Hot Functions (Self Time)\n\n| Self% | Self | Total% | Total | Function | Location |\n|------:|-----:|-------:|------:|----------|----------|\n| 12.7% | 460.3ms | 12.7% | 460.3ms | `block` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/packages/service/postgres/src/serialization/wire.ts:123` |\n| 12.2% | 440.5ms | 12.9% | 467.0ms | `writePackedColumn` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/packages/service/postgres/src/serialization/codec.ts:547` |\n| 9.7% | 352.5ms | 9.7% | 352.5ms | `(anonymous)` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/packages/service/postgres/src/serialization/codec.ts:205` |\n| 7.8% | 281.2ms | 23.0% | 828.8ms | `map` | `[native code]` |\n| 7.6% | 274.2ms | 7.6% | 274.2ms | `materializedRows` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/packages/service/postgres/src/storage/database-state.ts:236` |\n| 6.4% | 230.5ms | 6.5% | 234.3ms | `reserve` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/packages/service/postgres/src/serialization/wire.ts:58` |\n| 4.5% | 164.3ms | 4.5% | 164.3ms | `equalPage` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/packages/core/dist/durability.js` |\n| 3.6% | 131.5ms | 3.7% | 133.9ms | `reserve` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/packages/service/postgres/src/serialization/wire.ts:55` |\n| 3.4% | 125.4ms | 3.4% | 125.4ms | `encodeDatabaseState` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/packages/service/postgres/src/serialization/codec.ts:120` |\n| 2.5% | 90.5ms | 2.5% | 90.5ms | `(anonymous)` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/packages/service/postgres/src/serialization/codec.ts` |\n| 2.3% | 84.0ms | 2.3% | 84.0ms | `slice` | `[native code]` |\n| 2.0% | 73.1ms | 2.0% | 73.1ms | `structuredClone` | `[native code]` |\n| 1.6% | 57.8ms | 9.9% | 359.7ms | `writeBjv` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/packages/service/postgres/src/serialization/wire.ts:283` |\n| 0.8% | 31.6ms | 0.8% | 31.6ms | `set` | `[native code]` |\n| 0.8% | 31.3ms | 0.8% | 31.3ms | `entries` | `[native code]` |\n| 0.8% | 28.9ms | 0.8% | 28.9ms | `Uint8Array` | `[native code]` |\n| 0.6% | 23.6ms | 0.6% | 23.6ms | `importModule` | `[native code]` |\n| 0.5% | 20.8ms | 0.5% | 20.8ms | `forceId` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/packages/service/postgres/src/serialization/wire.ts:373` |\n| 0.5% | 20.3ms | 0.6% | 22.8ms | `from` | `[native code]` |\n| 0.5% | 19.6ms | 0.5% | 19.6ms | `registerCodec` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/packages/service/postgres/src/api/database.ts` |\n| 0.4% | 16.5ms | 0.8% | 31.3ms | `materializedRows` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/packages/service/postgres/src/storage/database-state.ts:235` |\n| 0.4% | 15.7ms | 0.4% | 15.7ms | `makeEvalScope` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/packages/service/postgres/src/executor/select.ts:116` |\n| 0.3% | 14.1ms | 0.4% | 15.7ms | `checkUnique` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/packages/service/postgres/src/indexes/index.ts:38` |\n| 0.3% | 14.1ms | 0.3% | 14.1ms | `findIndex` | `[native code]` |\n| 0.3% | 13.6ms | 0.3% | 13.6ms | `getType` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/node_modules/.bun/fake-indexeddb@6.2.6/node_modules/fake-indexeddb/build/esm/lib/cmp.js:7` |\n| 0.3% | 12.2ms | 0.3% | 12.2ms | `checkForeignKeys` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/packages/service/postgres/src/constraints/enforce.ts:188` |\n| 0.3% | 12.0ms | 0.4% | 15.6ms | `effectiveSearchPath` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/packages/service/postgres/src/storage/database-state.ts:641` |\n| 0.2% | 10.2ms | 0.2% | 10.2ms | `finalize` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/packages/service/postgres/src/serialization/wire.ts:359` |",
       "iterations": "postgres/buffered/legacy-sparse-flush/100000: 375 validated iterations during CPU profiling"
     },
     {
       "workload": "postgres/buffered/sparse-flush/100000",
       "path": ".performance/profiles/postgres-buffered-sparse-flush-100000.md",
       "sha256": "c6a4ee549ada97a55f96a33ad49eb0ff6c70efc9aa672722a2bf5f574114468d",
-      "summary": "# CPU Profile\n\n| Duration | Samples | Interval | Functions |\n|----------|---------|----------|----------|\n| 4.01s | 2352 | 1.0ms | 734 |\n\n**Top 10:** `valueToKeyWithoutThrowing` 6.0%, `typedArrayViewLength` 6.0%, `arrayIteratorNextHelper` 5.7%, `generatorResume` 3.6%, `from` 3.2%, `set` 3.2%, `structuredClone` 3.1%, `valueToKeyWithoutThrowing` 3.0%, `map` 2.3%, `typedArrayViewIsDetached` 2.2%\n\n## Hot Functions (Self Time)\n\n| Self% | Self | Total% | Total | Function | Location |\n|------:|-----:|-------:|------:|----------|----------|\n| 6.0% | 244.2ms | 6.0% | 244.2ms | `valueToKeyWithoutThrowing` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/node_modules/.bun/fake-indexeddb@6.2.6/node_modules/fake-indexeddb/build/esm/lib/valueToKeyWithoutThrowing.js:15` |\n| 6.0% | 242.9ms | 6.0% | 242.9ms | `typedArrayViewLength` | `[native code]` |\n| 5.7% | 230.7ms | 11.7% | 473.6ms | `arrayIteratorNextHelper` | `[native code]` |\n| 3.6% | 146.7ms | 43.7% | 1.75s | `generatorResume` | `[native code]` |\n| 3.2% | 130.1ms | 10.0% | 404.5ms | `from` | `[native code]` |\n| 3.2% | 130.0ms | 3.2% | 130.0ms | `set` | `[native code]` |\n| 3.1% | 125.8ms | 3.1% | 125.8ms | `structuredClone` | `[native code]` |\n| 3.0% | 123.5ms | 3.0% | 123.5ms | `valueToKeyWithoutThrowing` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/node_modules/.bun/fake-indexeddb@6.2.6/node_modules/fake-indexeddb/build/esm/lib/valueToKeyWithoutThrowing.js:53` |\n| 2.3% | 92.7ms | 13.1% | 527.8ms | `map` | `[native code]` |\n| 2.2% | 91.2ms | 2.2% | 91.2ms | `typedArrayViewIsDetached` | `[native code]` |\n| 1.8% | 72.4ms | 1.8% | 72.4ms | `async openBufferedDurable` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/packages/core/dist/durability-buffered.js` |\n| 1.7% | 71.9ms | 1.7% | 71.9ms | `block` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/packages/service/postgres/src/serialization/wire.ts:123` |\n| 1.6% | 65.7ms | 1.6% | 65.7ms | `entries` | `[native code]` |\n| 1.5% | 60.7ms | 1.5% | 60.7ms | `(anonymous)` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/node_modules/.bun/fake-indexeddb@6.2.6/node_modules/fake-indexeddb/build/esm/lib/valueToKeyWithoutThrowing.js:71` |\n| 1.4% | 56.8ms | 1.4% | 56.8ms | `writePackedColumn` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/packages/service/postgres/src/serialization/codec.ts:547` |\n| 1.3% | 55.4ms | 1.3% | 55.4ms | `getType` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/node_modules/.bun/fake-indexeddb@6.2.6/node_modules/fake-indexeddb/build/esm/lib/cmp.js:7` |\n| 1.3% | 54.7ms | 2.5% | 101.0ms | `capture` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/packages/service/postgres/src/api/buffered.ts:186` |\n| 1.2% | 50.6ms | 1.2% | 50.6ms | `forceId` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/packages/service/postgres/src/serialization/wire.ts:373` |\n| 1.2% | 49.9ms | 57.3% | 2.30s | `next` | `[native code]` |\n| 1.1% | 45.6ms | 1.1% | 45.6ms | `_findRecords` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/node_modules/.bun/fake-indexeddb@6.2.6/node_modules/fake-indexeddb/build/esm/lib/binarySearchTree.js:170` |\n| 1.1% | 44.6ms | 1.1% | 44.6ms | `(anonymous)` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/node_modules/.bun/fake-indexeddb@6.2.6/node_modules/fake-indexeddb/build/esm/lib/Database.js:15` |\n| 1.1% | 44.4ms | 1.1% | 44.4ms | `DatabaseState` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/packages/service/postgres/src/storage/database-state.ts:588` |\n| 1.0% | 40.8ms | 1.0% | 40.8ms | `encodeDatabaseState` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/packages/service/postgres/src/serialization/codec.ts:120` |\n| 0.9% | 39.6ms | 1.1% | 46.9ms | `Writer` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/packages/service/postgres/src/serialization/wire.ts:45` |\n| 0.9% | 36.9ms | 1.0% | 42.0ms | `find` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/packages/core/dist/fork-map.js:131` |\n| 0.9% | 36.2ms | 0.9% | 36.2ms | `setImmediate` | `[native code]` |\n| 0.8% | 35.0ms | 1.7% | 69.3ms | `cmpKeys` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/node_modules/.bun/fake-indexeddb@6.2.6/node_modules/fake-indexeddb/build/esm/lib/cmp.js:32` |\n| 0.8% | 34.1ms | 0.8% | 34.1ms | `(anonymous)` | `/Users/chrisvouga/.super.engineering/worktrees/mockingbird/sc-frozen-squid-cb55/packages/service/postgres/src/serialization/codec.ts` |",
+      "summary": "# CPU Profile\n\n| Duration | Samples | Interval | Functions |\n|----------|---------|----------|----------|\n| 4.01s | 2352 | 1.0ms | 734 |\n\n**Top 10:** `valueToKeyWithoutThrowing` 6.0%, `typedArrayViewLength` 6.0%, `arrayIteratorNextHelper` 5.7%, `generatorResume` 3.6%, `from` 3.2%, `set` 3.2%, `structuredClone` 3.1%, `valueToKeyWithoutThrowing` 3.0%, `map` 2.3%, `typedArrayViewIsDetached` 2.2%\n\n## Hot Functions (Self Time)\n\n| Self% | Self | Total% | Total | Function | Location |\n|------:|-----:|-------:|------:|----------|----------|\n| 6.0% | 244.2ms | 6.0% | 244.2ms | `valueToKeyWithoutThrowing` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/node_modules/.bun/fake-indexeddb@6.2.6/node_modules/fake-indexeddb/build/esm/lib/valueToKeyWithoutThrowing.js:15` |\n| 6.0% | 242.9ms | 6.0% | 242.9ms | `typedArrayViewLength` | `[native code]` |\n| 5.7% | 230.7ms | 11.7% | 473.6ms | `arrayIteratorNextHelper` | `[native code]` |\n| 3.6% | 146.7ms | 43.7% | 1.75s | `generatorResume` | `[native code]` |\n| 3.2% | 130.1ms | 10.0% | 404.5ms | `from` | `[native code]` |\n| 3.2% | 130.0ms | 3.2% | 130.0ms | `set` | `[native code]` |\n| 3.1% | 125.8ms | 3.1% | 125.8ms | `structuredClone` | `[native code]` |\n| 3.0% | 123.5ms | 3.0% | 123.5ms | `valueToKeyWithoutThrowing` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/node_modules/.bun/fake-indexeddb@6.2.6/node_modules/fake-indexeddb/build/esm/lib/valueToKeyWithoutThrowing.js:53` |\n| 2.3% | 92.7ms | 13.1% | 527.8ms | `map` | `[native code]` |\n| 2.2% | 91.2ms | 2.2% | 91.2ms | `typedArrayViewIsDetached` | `[native code]` |\n| 1.8% | 72.4ms | 1.8% | 72.4ms | `async openBufferedDurable` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/packages/core/dist/durability-buffered.js` |\n| 1.7% | 71.9ms | 1.7% | 71.9ms | `block` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/packages/service/postgres/src/serialization/wire.ts:123` |\n| 1.6% | 65.7ms | 1.6% | 65.7ms | `entries` | `[native code]` |\n| 1.5% | 60.7ms | 1.5% | 60.7ms | `(anonymous)` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/node_modules/.bun/fake-indexeddb@6.2.6/node_modules/fake-indexeddb/build/esm/lib/valueToKeyWithoutThrowing.js:71` |\n| 1.4% | 56.8ms | 1.4% | 56.8ms | `writePackedColumn` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/packages/service/postgres/src/serialization/codec.ts:547` |\n| 1.3% | 55.4ms | 1.3% | 55.4ms | `getType` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/node_modules/.bun/fake-indexeddb@6.2.6/node_modules/fake-indexeddb/build/esm/lib/cmp.js:7` |\n| 1.3% | 54.7ms | 2.5% | 101.0ms | `capture` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/packages/service/postgres/src/api/buffered.ts:186` |\n| 1.2% | 50.6ms | 1.2% | 50.6ms | `forceId` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/packages/service/postgres/src/serialization/wire.ts:373` |\n| 1.2% | 49.9ms | 57.3% | 2.30s | `next` | `[native code]` |\n| 1.1% | 45.6ms | 1.1% | 45.6ms | `_findRecords` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/node_modules/.bun/fake-indexeddb@6.2.6/node_modules/fake-indexeddb/build/esm/lib/binarySearchTree.js:170` |\n| 1.1% | 44.6ms | 1.1% | 44.6ms | `(anonymous)` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/node_modules/.bun/fake-indexeddb@6.2.6/node_modules/fake-indexeddb/build/esm/lib/Database.js:15` |\n| 1.1% | 44.4ms | 1.1% | 44.4ms | `DatabaseState` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/packages/service/postgres/src/storage/database-state.ts:588` |\n| 1.0% | 40.8ms | 1.0% | 40.8ms | `encodeDatabaseState` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/packages/service/postgres/src/serialization/codec.ts:120` |\n| 0.9% | 39.6ms | 1.1% | 46.9ms | `Writer` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/packages/service/postgres/src/serialization/wire.ts:45` |\n| 0.9% | 36.9ms | 1.0% | 42.0ms | `find` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/packages/core/dist/fork-map.js:131` |\n| 0.9% | 36.2ms | 0.9% | 36.2ms | `setImmediate` | `[native code]` |\n| 0.8% | 35.0ms | 1.7% | 69.3ms | `cmpKeys` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/node_modules/.bun/fake-indexeddb@6.2.6/node_modules/fake-indexeddb/build/esm/lib/cmp.js:32` |\n| 0.8% | 34.1ms | 0.8% | 34.1ms | `(anonymous)` | `/Users/chrisvouga/.super.engineering/worktrees/emulates/sc-frozen-squid-cb55/packages/service/postgres/src/serialization/codec.ts` |",
       "iterations": "postgres/buffered/sparse-flush/100000: 2037 validated iterations during CPU profiling"
     }
   ]

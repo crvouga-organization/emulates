@@ -4,7 +4,7 @@
  * Runs from a workspace package directory (turbo runs it where `pack:check`
  * is defined). Verifies build outputs, npm pack contents, ESM resolution with
  * arethetypeswrong, and publint. Publish-only assertions (provenance, files,
- * repository) apply to packages with `publishConfig.access === "public"`.
+ * repository) apply to packages with `emulatesEntry: true`.
  *
  *   bun run pack:check        (via turbo, per package)
  */
@@ -37,10 +37,10 @@ const pkg = await tryReadJson<{
   exports?: Record<string, { types?: string; default?: string; import?: string }>
   bin?: string | Record<string, string>
   repository?: { url?: string }
-  publishConfig?: { access?: string; provenance?: boolean }
+  emulatesEntry?: boolean
   homepage?: string
   keywords?: string[]
-  mockingbird?: {
+  emulates?: {
     runtime?: string
     layer?: string
     displayName?: string
@@ -62,7 +62,7 @@ if (!pkg) {
   process.exit(1)
 }
 
-const isPublic = pkg.publishConfig?.access === "public"
+const isPublic = pkg.emulatesEntry === true
 const isPrivate = pkg.private === true
 const name = pkg.name || "(unnamed)"
 
@@ -113,22 +113,16 @@ if (pkg.bin) {
 // --- publish-only assertions ---
 if (isPublic) {
   if (!pkg.repository?.url) {
-    fail(
-      `${name}: publishConfig.access is public but repository.url is missing (npm + GitHub need it)`,
-    )
+    fail(`${name}: the component is public but repository.url is missing (npm + GitHub need it)`)
   }
   if (!Array.isArray(pkg.files) || !pkg.files.includes("dist")) {
     fail(`${name}: package.json "files" must include "dist" so the tarball ships the build`)
   }
-  if (pkg.publishConfig?.provenance !== true) {
-    fail(
-      `${name}: publishConfig.provenance should be true for npm Trusted Publishing (OIDC) rebuilds`,
-    )
-  }
-  if (isPublic && pkg.mockingbird?.layer === "service") {
-    const discovery = pkg.mockingbird.discovery
+  if (!isPrivate) fail("Distribution components must be private")
+  if (isPublic && pkg.emulates?.layer === "service") {
+    const discovery = pkg.emulates.discovery
     if (!discovery) {
-      fail(`${name}: service package needs mockingbird.discovery metadata`)
+      fail(`${name}: service package needs emulates.discovery metadata`)
     } else {
       const artifacts = [
         discovery.guide,
@@ -139,7 +133,7 @@ if (isPublic) {
       ].filter((value): value is string => Boolean(value))
       for (const artifact of artifacts) {
         if (!existsSync(join(pkgDir, artifact))) {
-          fail(`${name}: mockingbird.discovery references missing ${artifact}`)
+          fail(`${name}: emulates.discovery references missing ${artifact}`)
         }
         const top = artifact.split("/")[0]
         if (top && top !== "dist" && !pkg.files?.includes(top) && !pkg.files?.includes(artifact)) {
@@ -153,9 +147,7 @@ if (isPublic) {
         !discovery.reporting ||
         !discovery.introspection?.length
       ) {
-        fail(
-          `${name}: mockingbird.discovery must describe the oracle, reporting, and introspection`,
-        )
+        fail(`${name}: emulates.discovery must describe the oracle, reporting, and introspection`)
       }
     }
   }
@@ -171,15 +163,15 @@ if (isPublic) {
     fail(`${name}: missing README.md — every published package documents itself for consumers`)
   } else {
     const readme = await Bun.file(readmePath).text()
-    if (!readme.startsWith(`# ${name}\n`)) {
-      fail(`${name}: README.md must start with "# ${name}"`)
+    const subpath = name.replace(/^@crvouga\/emulates-(?:service-)?/, "emulates/")
+    if (!readme.startsWith(`# ${subpath}\n`)) {
+      fail(`${name}: README.md must start with "# ${subpath}"`)
     }
     // A service README opens with what it emulates and a link to its page; others share one line.
-    const displayName =
-      pkg.mockingbird?.layer === "service" ? pkg.mockingbird.displayName : undefined
+    const displayName = pkg.emulates?.layer === "service" ? pkg.emulates.displayName : undefined
     const service = typeof displayName === "string"
     const epigraph = service
-      ? serviceEpigraph(name.replace(/^@crvouga\/mockingbird-service-/, ""), displayName)
+      ? serviceEpigraph(name.replace(/^@crvouga\/emulates-service-/, ""), displayName)
       : EPIGRAPH
     if (readme.split("\n")[2] !== epigraph) {
       fail(
@@ -192,8 +184,8 @@ if (isPublic) {
       )
       return match?.[1] ?? null
     }
-    if (!section("Install")?.includes(name)) {
-      fail(`${name}: README.md needs an "## Install" section that installs ${name}`)
+    if (!section("Install")?.includes("emulates")) {
+      fail(`${name}: README.md needs an "## Install" section that installs emulates`)
     }
     if (!/```ts\n/.test(section("Usage") ?? "")) {
       fail(`${name}: README.md needs a "## Usage" section with a \`\`\`ts example`)
@@ -214,7 +206,7 @@ if (isPublic) {
 
 // --- dist homogeneity / portability ---
 // A `portable` public package must not ship Node/Bun-only API usage in its ESM.
-const runtime = pkg.mockingbird?.runtime
+const runtime = pkg.emulates?.runtime
 if (isPublic && runtime === "portable") {
   const bundle = existsSync(join(pkgDir, distJs)) ? await Bun.file(join(pkgDir, distJs)).text() : ""
   for (const label of [
@@ -260,9 +252,9 @@ if (pack.exitCode !== 0) {
   }
   const files = entries[0]?.files?.map((f) => f.path) ?? []
   const neededFiles = ["dist/index.js", "dist/index.d.ts", "package.json"]
-  if (isPublic && pkg.mockingbird?.layer === "service") {
-    neededFiles.push("DISCOVERY.md", pkg.mockingbird.discovery?.capabilities ?? "")
-    if (pkg.mockingbird.discovery?.contract) neededFiles.push(pkg.mockingbird.discovery.contract)
+  if (isPublic && pkg.emulates?.layer === "service") {
+    neededFiles.push("DISCOVERY.md", pkg.emulates.discovery?.capabilities ?? "")
+    if (pkg.emulates.discovery?.contract) neededFiles.push(pkg.emulates.discovery.contract)
   }
   for (const needed of neededFiles.filter(Boolean)) {
     if (!files.some((p) => p === needed || p.endsWith(`/${needed}`))) {

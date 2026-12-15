@@ -1,7 +1,7 @@
 /**
- * The shared Mockingbird runtime, published once so every emulator service depends on the same
- * copy. Each subpath re-exports one workspace helper (`@crvouga/mockingbird-runtime/<subpath>` is
- * `@crvouga/mockingbird-<subpath>`); a service's build imports these instead of inlining its own
+ * The shared emulates runtime, published once so every emulator service depends on the same
+ * copy. Each subpath re-exports one workspace helper (`@crvouga/emulates-runtime/<subpath>` is
+ * `@crvouga/emulates-<subpath>`); a service's build imports these instead of inlining its own
  * copy (scripts/bundle-service-runtime.ts).
  */
 

@@ -1,4 +1,4 @@
-# Amazon Polly + Amazon Transcribe (Mockingbird subset) — operation support
+# Amazon Polly + Amazon Transcribe (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

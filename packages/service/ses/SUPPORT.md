@@ -1,4 +1,4 @@
-# Amazon Simple Email Service (Mockingbird subset) — operation support
+# Amazon Simple Email Service (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

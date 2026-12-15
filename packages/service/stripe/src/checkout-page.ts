@@ -1,4 +1,4 @@
-import { CSS_RESET } from "@crvouga/mockingbird-ui"
+import { CSS_RESET } from "@crvouga/emulates-ui"
 import { CARD_CORE } from "./card-input.js"
 import type { CheckoutSessionRecord } from "./state.js"
 import { detailsForNumber, HOSTED_PAGE_TEST_CARDS, type TestCardGroup } from "./test-tokens.js"
@@ -340,7 +340,7 @@ const SCRIPT = `${CARD_CORE}
   }, true);
 
   const autopay = $("stripe-mock-autopay");
-  const KEY = "mockingbird.checkout.autopay";
+  const KEY = "emulates.checkout.autopay";
   if (autopay) {
     try { autopay.checked = localStorage.getItem(KEY) === "1"; } catch {}
     autopay.addEventListener("change", () => { try { localStorage.setItem(KEY, autopay.checked ? "1" : "0"); } catch {} });

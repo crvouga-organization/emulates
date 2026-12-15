@@ -1,4 +1,4 @@
-# Nucleus API v2.0 (Gene by Gene), vendored for Mockingbird — operation support
+# Nucleus API v2.0 (Gene by Gene), vendored for emulates — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

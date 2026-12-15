@@ -184,7 +184,7 @@ export type SystemHarnessOptions = {
   /** Where the System screen's "How dev resources work" link points. */
   docsUrl?: string
   /**
-   * A live preview's build status (such as `createLivePreview()` from `@crvouga/mockingbird-preview`):
+   * A live preview's build status (such as `createLivePreview()` from `@crvouga/emulates-preview`):
    * adds a status dot to the switcher, an update toast beside it, and a Preview card to System.
    */
   build?: SystemBuild
@@ -310,7 +310,7 @@ const SYSTEM_APP: Required<
  * The surfaces draw into panels (`section[data-surface]`) inside `host`, styled by the host
  * page. The harness's own UI (the switcher bar, its tooltip and update toast, the notice over
  * the apps, each panel's loading and error state, and the System screen) is React and HeroUI
- * with Mockingbird's stylesheet scoped to it, so it restyles nothing else on the page. The view
+ * with emulates’ stylesheet scoped to it, so it restyles nothing else on the page. The view
  * loads lazily (`system-view.tsx`), so importing this module costs no React.
  *
  * The switcher is a thin bar across the top of the shell (`SWITCHER_BAR_HEIGHT`), part of the
@@ -539,7 +539,7 @@ export function mountSystemHarness(
       if (!destroyed) rendered = renderHarness(chrome, view)
     },
     (error: unknown) => {
-      console.error("mockingbird: the System harness UI did not load", error)
+      console.error("emulates: the System harness UI did not load", error)
     },
   )
 
@@ -630,7 +630,7 @@ export function mountSystemHarness(
       const next = address(location)
       return next === undefined ? undefined : new URL(next, win.location.href)
     } catch (error) {
-      console.error(`mockingbird: ${entry.spec.id}'s frame address threw`, error)
+      console.error(`emulates: ${entry.spec.id}'s frame address threw`, error)
       return undefined
     }
   }
@@ -685,7 +685,7 @@ export function mountSystemHarness(
       if (visible) entry.spec.onShow?.()
       else entry.spec.onHide?.()
     } catch (error) {
-      console.error(`mockingbird: ${entry.spec.id}'s ${visible ? "onShow" : "onHide"} threw`, error)
+      console.error(`emulates: ${entry.spec.id}'s ${visible ? "onShow" : "onHide"} threw`, error)
     }
   }
 
@@ -800,7 +800,7 @@ export function mountSystemHarness(
       try {
         options.onShow?.(entry.spec.id)
       } catch (error) {
-        console.error("mockingbird: the host's onShow threw", error)
+        console.error("emulates: the host's onShow threw", error)
       }
     await load(entry)
   }
@@ -982,7 +982,7 @@ export type MountSystemOptions = Omit<SystemHarnessOptions, "backends"> &
     backends?: SystemBackends
     /**
      * Swaps one backend to the code a newer manifest names (such as `backendControls().replace`
-     * from `@crvouga/mockingbird-preview`). Rejects when the new code fails to boot; the old one
+     * from `@crvouga/emulates-preview`). Rejects when the new code fails to boot; the old one
      * must keep serving. Without it, a manifest that changes a backend needs a reload.
      */
     replaceBackend?: (

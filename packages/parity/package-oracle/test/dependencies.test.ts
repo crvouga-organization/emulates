@@ -9,7 +9,7 @@ import { nativeProviders } from "./targets.js"
 test("every native provider the tests load is a declared devDependency", () => {
   const declared = new Set(Object.keys(manifest.devDependencies))
   const missing = nativeProviders
-    .map((name) => `@crvouga/mockingbird-service-${name}`)
+    .map((name) => `@crvouga/emulates-service-${name}`)
     .filter((name) => !declared.has(name))
   expect(missing).toEqual([])
 })

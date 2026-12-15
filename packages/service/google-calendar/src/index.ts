@@ -1,4 +1,4 @@
-import type { FetchAPI } from "@crvouga/mockingbird-core"
+import type { FetchAPI } from "@crvouga/emulates-core"
 import {
   type APIOptions,
   annotateResponse,
@@ -16,8 +16,8 @@ import {
   opaqueToken,
   type Service,
   toBase64,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import type { Hono } from "hono"
 import { document, type SupportedOperationId } from "./generated/openapi.js"
 import { expand, parseBound, timeOf } from "./recurrence.js"
@@ -31,8 +31,8 @@ import {
   type UserRecord,
 } from "./state.js"
 
-export type { FetchAPI } from "@crvouga/mockingbird-core"
-export type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+export type { FetchAPI } from "@crvouga/emulates-core"
+export type { SqliteClient } from "@crvouga/emulates-sqlite"
 export type { OperationId, SupportedOperationId } from "./generated/openapi.js"
 export { document, operationIds, supportedOperationIds } from "./generated/openapi.js"
 export type {
@@ -362,7 +362,7 @@ export class GoogleCalendarAPI implements FetchAPI {
 
   private idToken(email: string, clientId: string, nowSeconds: number): string {
     const user = this.user(email)
-    const header = b64u(JSON.stringify({ alg: "RS256", kid: "mockingbird", typ: "JWT" }))
+    const header = b64u(JSON.stringify({ alg: "RS256", kid: "emulates", typ: "JWT" }))
     const payload = b64u(
       JSON.stringify({
         iss: "https://accounts.google.com",
@@ -1080,7 +1080,7 @@ export class GoogleCalendarAPI implements FetchAPI {
       return googleError(
         404,
         "notFound",
-        `Channel '${String(body.id)}' not found for project 'mockingbird'`,
+        `Channel '${String(body.id)}' not found for project 'emulates'`,
       )
     }
     this.state.channels.update(channel.id, { ...channel, stopped: true })

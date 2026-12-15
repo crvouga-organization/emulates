@@ -4,7 +4,7 @@ import {
   discoverIdentities,
   type Exchange,
   structuralDiff,
-} from "@crvouga/mockingbird-canonicalize"
+} from "@crvouga/emulates-canonicalize"
 import {
   type ConcreteRequest,
   concretize,
@@ -12,17 +12,17 @@ import {
   type OperationPlan,
   type Scope,
   toRequest,
-} from "@crvouga/mockingbird-commands"
-import { mediaTypeOf, readBody } from "@crvouga/mockingbird-http-codec"
+} from "@crvouga/emulates-commands"
+import { mediaTypeOf, readBody } from "@crvouga/emulates-http-codec"
 import {
   collectPlaceholders,
   pickRef,
   type ResourceTable,
   type Side,
-} from "@crvouga/mockingbird-model"
-import type { OpenAPIDocument, ResponseObject, SchemaObject } from "@crvouga/mockingbird-openapi"
-import { responseForStatus, validateValue } from "@crvouga/mockingbird-openapi"
-import { parityHeaders } from "@crvouga/mockingbird-openapi-metadata"
+} from "@crvouga/emulates-model"
+import type { OpenAPIDocument, ResponseObject, SchemaObject } from "@crvouga/emulates-openapi"
+import { responseForStatus, validateValue } from "@crvouga/emulates-openapi"
+import { parityHeaders } from "@crvouga/emulates-openapi-metadata"
 import { type FailureDetails, ParityError, type Redactor } from "./report.js"
 
 export type FetchLike = (request: Request) => Promise<Response>
@@ -378,7 +378,7 @@ export const markDeletedRefs = (context: ExecutionContext, command: LogicalComma
   const deletionTypes = context.deletionTypes?.[command.operationId] ?? []
   if (deletionTypes.length === 0) return
   for (const placeholder of collectPlaceholders([command.parameters, command.body])) {
-    if (placeholder.$mockingbird !== "ref" || !deletionTypes.includes(placeholder.type)) continue
+    if (placeholder.$emulates !== "ref" || !deletionTypes.includes(placeholder.type)) continue
     const ref = pickRef(
       context.table,
       placeholder.type,

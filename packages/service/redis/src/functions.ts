@@ -35,7 +35,7 @@ const upper = (bytes: Uint8Array | undefined): string => text(bytes).toUpperCase
 /** A Lua (Latin-1) string as a bulk reply. */
 const raw = (value: string): Reply => bulk(fromLatin1(value))
 const unsupported = (sub: string) =>
-  err(`ERR FUNCTION ${sub} is not supported by the Mockingbird Redis emulator`)
+  err(`ERR FUNCTION ${sub} is not supported by the emulates Redis emulator`)
 
 /** `#!<engine> name=<library>` on the first line, as `functionExtractLibMetaData` parses it. */
 function metadata(code: string): { name: string } | string {

@@ -1,6 +1,6 @@
 import type { Objects } from "./tcp-budget.js"
 
-const origin = "https://fleet.mockingbird.codes"
+const origin = "https://fleet.emulates.dev"
 const DAY = 86_400_000
 // SQLite metadata, the fleet row and the chunk index cost bytes beyond the documents,
 // so even an empty fleet holds a lease.

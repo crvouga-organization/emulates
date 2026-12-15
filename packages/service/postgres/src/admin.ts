@@ -6,7 +6,7 @@
  *
  * @module
  */
-import { ADMIN_KEY_HEADER, isAdminPath, NAMESPACE_HEADER, resolveAdminPrefix } from "@crvouga/mockingbird-service";
+import { ADMIN_KEY_HEADER, isAdminPath, NAMESPACE_HEADER, resolveAdminPrefix } from "@crvouga/emulates-service";
 import {
   createEngineAdmin,
   type EngineAdmin,
@@ -15,7 +15,7 @@ import {
   type SqlPage,
   type SqlResult,
   type SqlTable,
-} from "@crvouga/mockingbird-service/admin";
+} from "@crvouga/emulates-service/admin";
 import type { BindValue } from "./api/bind.ts";
 import { Database, type DatabaseOptions, type HistoryCheckpoint } from "./api/database.ts";
 import { type SlowStatement, SlowStatementLog } from "./runtime/statement-observer.ts";
@@ -52,7 +52,7 @@ const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8" } });
 
 const adminError = (status: number, message: string): Response =>
-  json(status, { error: { type: "mockingbird_admin", message } });
+  json(status, { error: { type: "emulates_admin", message } });
 
 /** Constant-time string comparison, so response timing does not reveal how much of a key matched. */
 const sameKey = (sent: string, expected: string): boolean => {

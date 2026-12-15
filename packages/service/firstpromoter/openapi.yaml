@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: FirstPromoter API v2 (Mockingbird subset)
+  title: FirstPromoter API v2 (emulates subset)
   description: |
     Stateful emulator subset of FirstPromoter's v2 company API: promoters (create, list, find by
     id / cust_id / ref_token / email, update, archive), signup tracking, and the dashboard
@@ -8,7 +8,7 @@ info:
     campaign report routes (best guesses from the vendor docs, not oracle-verified). Hand-authored from the wire shapes our consumer sends and the zod schemas it
     parses responses with (`first-promoter.types.ts`).
   version: "2"
-  x-mockingbird-upstream:
+  x-emulates-upstream:
     note: >-
       Hand-authored from B/global-services/services/first-promoter/first-promoter.service.ts and
       first-promoter.types.ts (FirstPromoterV2ResponseSchema, FirstPromoterV2ListResponseSchema,
@@ -24,7 +24,7 @@ paths:
       description: |
         Record a referred signup, attributed by click `tid`, by `promoter_id`, or by `ref_id`
         (a promoter's ref token). Attributed signups emit the `lead_becomes_referral` webhook.
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -90,7 +90,7 @@ paths:
     get:
       operationId: ListPromoters
       description: Search with q, ids[] and filters[archived], then rank with sorting[metric] before pagination.
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -161,7 +161,7 @@ paths:
                 $ref: "#/components/schemas/Error"
     post:
       operationId: CreatePromoter
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -225,7 +225,7 @@ paths:
   /v2/company/promoters/archive:
     post:
       operationId: ArchivePromoters
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -267,7 +267,7 @@ paths:
   /v2/company/promoters/restore:
     post:
       operationId: RestorePromoters
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -314,7 +314,7 @@ paths:
   /v2/company/promoters/{id}/referral_links:
     get:
       operationId: GetPromoterReferralLinks
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: true, safe: true }
       parameters:
@@ -333,7 +333,7 @@ paths:
   /v2/company/promoters/{id}/chart_data:
     get:
       operationId: PromoterChart
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: true, safe: true }
       parameters:
@@ -376,7 +376,7 @@ paths:
   /v2/company/promoters/{id}/overview_report:
     get:
       operationId: PromoterOverview
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: true, safe: true }
       parameters:
@@ -416,7 +416,7 @@ paths:
   /v2/company/promoters/{id}/traffic_sources_report:
     get:
       operationId: PromoterSources
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: true, safe: true }
       parameters:
@@ -460,7 +460,7 @@ paths:
   /v2/company/promoters/{id}/urls_report:
     get:
       operationId: PromoterUrls
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: true, safe: true }
       parameters:
@@ -505,12 +505,12 @@ paths:
         description: The promoter id, or the value named by `find_by`.
         schema:
           type: string
-          x-mockingbird-resource-ref:
+          x-emulates-resource-ref:
             type: ref_token
             missing: nobody404
     get:
       operationId: GetPromoter
-      x-mockingbird:
+      x-emulates:
         supported: true
         reason: "`find_by=promo_code` matches case-insensitively: best guess from a reporter's live observation (#970), not in the vendor docs and not oracle-verified by us."
         parity:
@@ -549,7 +549,7 @@ paths:
                 $ref: "#/components/schemas/Error"
     put:
       operationId: UpdatePromoter
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -609,7 +609,7 @@ paths:
   /v2/promoters/iframe_login:
     post:
       operationId: IframeLogin
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -632,7 +632,7 @@ paths:
                 properties:
                   access_token:
                     type: string
-                    x-mockingbird-volatile:
+                    x-emulates-volatile:
                       kind: token
                   expires_in:
                     type: integer
@@ -651,7 +651,7 @@ paths:
   /v2/company/referrals:
     get:
       operationId: ListReferrals
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -751,7 +751,7 @@ paths:
   /v2/company/referrals/{id}:
     get:
       operationId: GetReferral
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -784,7 +784,7 @@ paths:
   /v2/company/payouts:
     get:
       operationId: ListPayouts
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -862,7 +862,7 @@ paths:
   /v2/company/payouts/stats:
     get:
       operationId: PayoutStats
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -932,7 +932,7 @@ paths:
   /v2/company/payouts/due_stats:
     get:
       operationId: PayoutDueStats
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -993,7 +993,7 @@ paths:
   /v2/company/payouts/group_by_promoters:
     get:
       operationId: PayoutsByPromoter
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -1069,7 +1069,7 @@ paths:
   /v2/company/commissions:
     get:
       operationId: ListCommissions
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -1188,7 +1188,7 @@ paths:
   /v2/company/commissions/mark_fulfilled:
     post:
       operationId: FulfillCommissions
-      x-mockingbird:
+      x-emulates:
         supported: true
         reason: Changed commissions emit commission.updated. Best guess, not oracle-verified (see README).
         parity:
@@ -1238,7 +1238,7 @@ paths:
   /v2/company/commissions/mark_unfulfilled:
     post:
       operationId: UnfulfillCommissions
-      x-mockingbird:
+      x-emulates:
         supported: true
         reason: Changed commissions emit commission.updated. Best guess, not oracle-verified (see README).
         parity:
@@ -1288,7 +1288,7 @@ paths:
   /v2/company/commissions/destroy:
     delete:
       operationId: DestroyCommissions
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -1345,7 +1345,7 @@ paths:
     put:
       operationId: UpdateCommission
       description: Update the notes of a commission (the vendor's `CommissionUpdate` schema).
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -1391,7 +1391,7 @@ paths:
   /v2/company/batch_processes:
     get:
       operationId: ListBatchProcesses
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -1432,7 +1432,7 @@ paths:
   /v2/company/batch_processes/progress:
     get:
       operationId: BatchProcessProgress
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -1463,7 +1463,7 @@ paths:
   /v2/company/batch_processes/{id}:
     get:
       operationId: GetBatchProcess
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -1499,7 +1499,7 @@ paths:
   /v2/track/refund:
     post:
       operationId: TrackRefund
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: true, safe: false }
       requestBody:
@@ -1536,7 +1536,7 @@ paths:
   /v2/track/cancellation:
     post:
       operationId: TrackCancellation
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: true, safe: false }
       requestBody:
@@ -1564,7 +1564,7 @@ paths:
   /v2/track/sale:
     post:
       operationId: TrackSale
-      x-mockingbird:
+      x-emulates:
         supported: true
         reason: Emits commission.created then commission.updated for auto-approval. Best guess, not oracle-verified (see README).
         parity:
@@ -1669,7 +1669,7 @@ paths:
         not oracle-verified. Campaigns come from the emulator settings; `stats` are computed from
         stored promoters, referrals and sales. `page` / `per_page` (default 10, max 50) follow
         the v2 API introduction's note for this list.
-      x-mockingbird:
+      x-emulates:
         supported: true
         reason: Best guess from the vendor docs, not oracle-verified (see README).
         parity:
@@ -1711,7 +1711,7 @@ paths:
         `scope=referrals` keeps referred-customer rewards. Best guess from the vendor's published
         v2 rewards OpenAPI (api-reference-v2/api-advanced/rewards/openapi-v2-rewards.json), not
         oracle-verified.
-      x-mockingbird:
+      x-emulates:
         supported: true
         reason: Best guess from the vendor docs, not oracle-verified (see README).
         parity:
@@ -1753,7 +1753,7 @@ paths:
         oracle-verified; no pagination headers are sent.
       security:
         - apiKeyAuth: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         reason: Best guess from the vendor docs, not oracle-verified (see README).
         parity:
@@ -1796,7 +1796,7 @@ paths:
         guess from the vendor's v1 promoters OpenAPI, not oracle-verified.
       security:
         - apiKeyAuth: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         reason: Best guess from the vendor docs, not oracle-verified (see README).
         parity:
@@ -1852,11 +1852,11 @@ paths:
       description: |
         Create a promoter from query (or form / JSON body) parameters `email`, `first_name`,
         `last_name`, `cust_id`, `ref_id`, `campaign_id`, `note`, `skip_email_notification`. Other
-        documented options are 501 `mockingbird_unsupported`. Best guess from the vendor's v1
+        documented options are 501 `emulates_unsupported`. Best guess from the vendor's v1
         promoters OpenAPI, not oracle-verified.
       security:
         - apiKeyAuth: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         reason: Best guess from the vendor docs, not oracle-verified (see README).
         parity:
@@ -1923,11 +1923,11 @@ paths:
         Update a live promoter found by `id`, `cust_id`, `auth_token` or `ref_id`, else by
         `email`. Writable: `email` (when not the identifier), `first_name`, `last_name`,
         `new_cust_id`, `new_ref_id` (the default promotion's ref token), `note`. Other documented
-        options are 501 `mockingbird_unsupported`. Best guess from the vendor's v1 promoters
+        options are 501 `emulates_unsupported`. Best guess from the vendor's v1 promoters
         OpenAPI, not oracle-verified.
       security:
         - apiKeyAuth: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         reason: Best guess from the vendor docs, not oracle-verified (see README).
         parity:
@@ -1992,7 +1992,7 @@ paths:
         Best guess from the vendor's v1 promoters OpenAPI, not oracle-verified.
       security:
         - apiKeyAuth: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         reason: Best guess from the vendor docs, not oracle-verified (see README).
         parity:
@@ -2040,11 +2040,11 @@ paths:
       operationId: V1IframeLogin
       description: |
         Not in the vendor's v1 API reference (only v2 documents `iframe_login`), so there is no
-        defensible behavior to model: the emulator answers 501 `mockingbird_unsupported`
+        defensible behavior to model: the emulator answers 501 `emulates_unsupported`
         (an emulator limitation, not an observed vendor error). Use `POST /v2/promoters/iframe_login`.
       security:
         - apiKeyAuth: []
-      x-mockingbird:
+      x-emulates:
         supported: false
         reason: Undocumented in the vendor's v1 API reference; use the v2 iframe_login.
         parity:
@@ -2061,11 +2061,11 @@ paths:
         the v1 signup event `{id, type, amount_cents, reward, lead, promoter}`. Leads are shared
         with v2 (and `autoConvert` applies). `uid` without `email` and the options `promoter_email`,
         `created_at`, `username`, `first_name`, `last_name`, `website`, `custom_fields`, `sub_id`
-        and `override_existing_lead` are 501 `mockingbird_unsupported`. Best guess from the
+        and `override_existing_lead` are 501 `emulates_unsupported`. Best guess from the
         vendor's v1 tracking OpenAPI, not oracle-verified.
       security:
         - apiKeyAuth: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         reason: Best guess from the vendor docs, not oracle-verified (see README).
         parity:
@@ -2142,11 +2142,11 @@ paths:
         `end_date` (default: 12 months ago to today), computed from stored clicks, leads,
         customers and sales. Modelled `selected_fields[]`: `revenue_amount`, `clicks_count`,
         `referrals_count`, `customers_count`, `sales_count`; other documented fields are 501
-        `mockingbird_unsupported`. Period labels and the `$` revenue string are best guesses from
+        `emulates_unsupported`. Period labels and the `$` revenue string are best guesses from
         the vendor's v1 reports OpenAPI, not oracle-verified.
       security:
         - apiKeyAuth: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         reason: Best guess from the vendor docs, not oracle-verified (see README).
         parity:
@@ -2406,7 +2406,7 @@ components:
       properties:
         id:
           type: integer
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         status:
           type: string
@@ -2417,7 +2417,7 @@ components:
           type: string
         created_at:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         temp_password:
           type: ["string", "null"]
@@ -2443,7 +2443,7 @@ components:
           $ref: "#/components/schemas/V1Balance"
         auth_token:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: token
     V1Promoter:
       allOf:
@@ -2511,7 +2511,7 @@ components:
       properties:
         id:
           type: integer
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         type:
           type: string
@@ -2525,7 +2525,7 @@ components:
           properties:
             id:
               type: integer
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: id
             state:
               type: string
@@ -2537,7 +2537,7 @@ components:
               type: ["string", "null"]
             created_at:
               type: string
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: timestamp
         promoter:
           $ref: "#/components/schemas/V1PromoterSummary"
@@ -2656,19 +2656,19 @@ components:
       properties:
         id:
           type: integer
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         campaign_id:
           type: integer
         promoter_id:
           type: integer
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         state:
           type: string
         created_at:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         campaign:
           type: object
@@ -2682,11 +2682,11 @@ components:
               type: string
         ref_link:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: url
         ref_token:
           type: string
-          x-mockingbird-resource:
+          x-emulates-resource:
             type: ref_token
             identity: true
         coupon:
@@ -2719,7 +2719,7 @@ components:
       properties:
         id:
           type: integer
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         email:
           type: string
@@ -2772,7 +2772,7 @@ components:
           properties:
             id:
               type: integer
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: id
             first_name:
               type: ["string", "null"]
@@ -2802,27 +2802,27 @@ components:
               type: ["string", "null"]
         joined_at:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         last_login_at:
           type: ["string", "null"]
         archived_at:
           type: ["string", "null"]
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: opaque
         custom_fields:
           type: ["object", "null"]
         password_setup_url:
           type: ["string", "null"]
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: url
         created_at:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         updated_at:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         promoter_campaigns:
           type: array
@@ -2834,7 +2834,7 @@ components:
       properties:
         id:
           type: integer
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         email:
           type: string
@@ -2845,7 +2845,7 @@ components:
           enum: [signup, active, cancelled, refunded, denied]
         created_at:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         customer_since:
           type: ["string", "null"]
@@ -2854,13 +2854,13 @@ components:
           properties:
             id:
               type: integer
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: id
             campaign_id:
               type: integer
             promoter_id:
               type: integer
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: id
             ref_token:
               type: string
@@ -2880,7 +2880,7 @@ components:
       properties:
         id:
           type: integer
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         status:
           type: string
@@ -2896,11 +2896,11 @@ components:
           type: string
         created_at:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         updated_at:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         meta:
           type: object
@@ -2920,7 +2920,7 @@ components:
       properties:
         id:
           type: integer
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         email:
           type: string
@@ -2938,7 +2938,7 @@ components:
             - denied
         created_at:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         customer_since:
           type:
@@ -2946,7 +2946,7 @@ components:
             - "null"
         cancelled_at:
           type: [string, "null"]
-          x-mockingbird-volatile: { kind: timestamp }
+          x-emulates-volatile: { kind: timestamp }
         promoter_campaign:
           type:
             - object
@@ -2954,19 +2954,19 @@ components:
           properties:
             id:
               type: integer
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: id
             campaign_id:
               type: integer
             promoter_id:
               type: integer
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: id
             ref_token:
               type: string
             created_at:
               type: string
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: timestamp
             promoter:
               type: object
@@ -2977,7 +2977,7 @@ components:
               properties:
                 id:
                   type: integer
-                  x-mockingbird-volatile:
+                  x-emulates-volatile:
                     kind: id
                 email:
                   type: string
@@ -3152,7 +3152,7 @@ components:
         id:
           type: integer
           description: Commission ID
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         status:
           type: string
@@ -3186,7 +3186,7 @@ components:
             - "null"
           format: date-time
           description: Timestamp when the user created the commission
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         sale_amount:
           type: integer
@@ -3259,7 +3259,7 @@ components:
           type: string
           format: date-time
           description: Creation timestamp
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         status_updated_at:
           type:
@@ -3267,7 +3267,7 @@ components:
             - "null"
           format: date-time
           description: Last status update timestamp
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         promoter_campaign:
           type:
@@ -3277,7 +3277,7 @@ components:
             id:
               type: integer
               description: Promoter campaign ID
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: id
             campaign_id:
               type: integer
@@ -3289,7 +3289,7 @@ components:
               type: string
               format: date-time
               description: Creation timestamp
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: timestamp
             promoter:
               type: object
@@ -3297,7 +3297,7 @@ components:
                 id:
                   type: integer
                   description: Promoter ID
-                  x-mockingbird-volatile:
+                  x-emulates-volatile:
                     kind: id
                 email:
                   type: string
@@ -3313,7 +3313,7 @@ components:
                 id:
                   type: integer
                   description: Campaign ID
-                  x-mockingbird-volatile:
+                  x-emulates-volatile:
                     kind: id
                 name:
                   type: string
@@ -3331,7 +3331,7 @@ components:
             id:
               type: integer
               description: Referral ID
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: id
             email:
               type: string
@@ -3347,7 +3347,7 @@ components:
             id:
               type: integer
               description: Reward ID
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: id
             name:
               type: string
@@ -3389,13 +3389,13 @@ components:
       type: object
       required: [id, type, amount_cents, reward, lead, promoter]
       properties:
-        id: { type: integer, x-mockingbird-volatile: { kind: id } }
+        id: { type: integer, x-emulates-volatile: { kind: id } }
         type: { type: string, enum: [refund, cancellation] }
         amount_cents: { type: [integer, "null"] }
         reward:
           type: [object, "null"]
           properties:
-            id: { type: integer, x-mockingbird-volatile: { kind: id } }
+            id: { type: integer, x-emulates-volatile: { kind: id } }
             event_id: { type: string }
             amount: { type: integer }
             conversion_amount: { type: integer }
@@ -3423,7 +3423,7 @@ components:
       properties:
         id:
           type: integer
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: id
         etype:
           type: string
@@ -3449,7 +3449,7 @@ components:
             - "null"
         created_at:
           type: string
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: timestamp
         referral:
           type: object
@@ -3460,7 +3460,7 @@ components:
           properties:
             id:
               type: integer
-              x-mockingbird-volatile:
+              x-emulates-volatile:
                 kind: id
             email:
               type: string

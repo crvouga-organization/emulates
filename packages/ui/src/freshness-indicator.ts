@@ -2,7 +2,7 @@
 
 /**
  * Freshness in the shell: tells an open tab when a newer build of its app is building, live or
- * failed. Fed structurally by `watchFreshness()` from `@crvouga/mockingbird-preview`.
+ * failed. Fed structurally by `watchFreshness()` from `@crvouga/emulates-preview`.
  *
  * - `freshnessView(value, now)`: a pure view model (tone, headline, detail, actions).
  * - `mountFreshnessIndicator(host, options)`: a quiet dot with one line and the actions

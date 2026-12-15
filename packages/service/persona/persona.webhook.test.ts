@@ -30,7 +30,7 @@ function harness(statuses: number[], retryDelaysMs?: number[]) {
         headers: {
           authorization: "Bearer persona_sandbox_test",
           "content-type": "application/json",
-          "x-mockingbird-namespace": namespace,
+          "x-emulates-namespace": namespace,
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       }),

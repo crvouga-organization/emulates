@@ -1,4 +1,4 @@
-import { CredentialError, loadCredentials } from "@crvouga/mockingbird-credentials"
+import { CredentialError, loadCredentials } from "@crvouga/emulates-credentials"
 import { signature } from "../src/auth.js"
 import { SinchAPI } from "../src/index.js"
 

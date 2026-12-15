@@ -1,4 +1,4 @@
-import { createRuntime } from "@crvouga/mockingbird-service-paddle"
+import { createRuntime } from "@crvouga/emulates-service-paddle"
 import type { Meta, StoryObj } from "@storybook/html-vite"
 import { page } from "../../../src/story.js"
 

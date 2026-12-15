@@ -30,7 +30,7 @@ const errorName = async (action: () => Promise<unknown>) => {
 
 export async function sqsScenario(endpoint: string) {
   const client = new SQSClient(config(endpoint))
-  const name = `mockingbird-parity-${crypto.randomUUID()}`
+  const name = `emulates-parity-${crypto.randomUUID()}`
   let QueueUrl: string | undefined
   let fifoUrl: string | undefined
   try {
@@ -152,7 +152,7 @@ export async function sqsScenario(endpoint: string) {
 export async function criticalParity(
   service: "sqs",
   mockUrl: string,
-  oracleUrl = process.env.MOCKINGBIRD_AWS_ORACLE_URL ?? "http://127.0.0.1:4566",
+  oracleUrl = process.env.EMULATES_AWS_ORACLE_URL ?? "http://127.0.0.1:4566",
 ) {
   const host = new URL(oracleUrl).hostname
   if (

@@ -23,7 +23,7 @@ test("synthetic reporting failures do not consume quota or reset unrelated windo
         {
           headers: {
             authorization: `Bearer ${key}`,
-            "x-mockingbird-namespace": ns,
+            "x-emulates-namespace": ns,
             ...(account
               ? { "chatgpt-account-id": account }
               : { "anthropic-beta": "oauth-2025-04-20" }),

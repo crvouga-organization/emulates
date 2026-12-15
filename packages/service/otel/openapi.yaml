@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: OTLP/HTTP collector and OpenObserve search (Mockingbird subset)
+  title: OTLP/HTTP collector and OpenObserve search (emulates subset)
   description: |
     An OTLP/HTTP receiver (traces, logs, metrics; JSON and protobuf) in front of the
     OpenObserve (O2) search API, over one store: a test emits a span or a structured `event`
@@ -11,7 +11,7 @@ info:
     `Authorization: Basic base64(instanceId:token)`) or `none` (a local collector). With
     `cors.allowedOrigins` set it also answers a browser exporter's CORS preflight.
   version: '1'
-  x-mockingbird-upstream:
+  x-emulates-upstream:
     note: OTLP/HTTP per opentelemetry-proto v1 (https://opentelemetry.io/docs/specs/otlp/); the O2 routes
       follow OpenObserve's API (/api-doc/openapi.json, v0.92) trimmed to what our clients call.
 servers:
@@ -28,7 +28,7 @@ paths:
       - bearerAuth: []
       - basicAuth: []
       - {}
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -142,7 +142,7 @@ paths:
         carries no credentials). A refused preflight is the same 204 without the `access-control-allow-*`
         headers.
       security: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -211,7 +211,7 @@ paths:
       - bearerAuth: []
       - basicAuth: []
       - {}
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -325,7 +325,7 @@ paths:
         carries no credentials). A refused preflight is the same 204 without the `access-control-allow-*`
         headers.
       security: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -394,7 +394,7 @@ paths:
       - bearerAuth: []
       - basicAuth: []
       - {}
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -508,7 +508,7 @@ paths:
         carries no credentials). A refused preflight is the same 204 without the `access-control-allow-*`
         headers.
       security: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -575,7 +575,7 @@ paths:
       summary: 'O2: the organizations the Basic user belongs to (display name → identifier)'
       security:
       - basicAuth: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -602,7 +602,7 @@ paths:
       description: The org **identifier** (not its display name)
       schema:
         type: string
-        x-mockingbird-resource-ref:
+        x-emulates-resource-ref:
           type: organization
           missing: no-such-org
     get:
@@ -610,7 +610,7 @@ paths:
       summary: 'O2: the org''s streams of one type'
       security:
       - basicAuth: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -646,7 +646,7 @@ paths:
       description: The org **identifier** (not its display name)
       schema:
         type: string
-        x-mockingbird-resource-ref:
+        x-emulates-resource-ref:
           type: organization
           missing: no-such-org
     - name: stream
@@ -662,7 +662,7 @@ paths:
       summary: 'O2: a stream''s schema (`schema[].name` are the queryable, lowercased, flattened fields)'
       security:
       - basicAuth: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -704,7 +704,7 @@ paths:
       description: The org **identifier** (not its display name)
       schema:
         type: string
-        x-mockingbird-resource-ref:
+        x-emulates-resource-ref:
           type: organization
           missing: no-such-org
     post:
@@ -712,7 +712,7 @@ paths:
       summary: 'O2: SQL search over a stream'
       security:
       - basicAuth: []
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: true
@@ -1076,7 +1076,7 @@ components:
                 type: integer
               identifier:
                 type: string
-                x-mockingbird-resource:
+                x-emulates-resource:
                   type: organization
                   identity: true
               name:
@@ -1149,7 +1149,7 @@ components:
       properties:
         took:
           type: integer
-          x-mockingbird-volatile:
+          x-emulates-volatile:
             kind: opaque
         hits:
           type: array

@@ -206,7 +206,7 @@ describe("customer exports (#759, best guess)", () => {
 
   test("the download URL routes back to the export's namespace", async () => {
     const { call, runtime } = harness()
-    const ns = { authorization: "Bearer fixture-key", "x-mockingbird-namespace": "team-a" }
+    const ns = { authorization: "Bearer fixture-key", "x-emulates-namespace": "team-a" }
     await call("/__admin/profiles/p1", { traits: { plan: "pro" } }, "PUT", ns)
     await call(
       "/v1/exports/customers",

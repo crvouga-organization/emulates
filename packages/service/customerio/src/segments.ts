@@ -1,4 +1,4 @@
-import { jsonRes, type OperationContext } from "@crvouga/mockingbird-service"
+import { jsonRes, type OperationContext } from "@crvouga/emulates-service"
 import { resolvePerson } from "./history.js"
 import type { CustomerIoState } from "./state.js"
 

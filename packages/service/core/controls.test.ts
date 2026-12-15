@@ -90,7 +90,7 @@ describe("one control document, three carriers", () => {
     })
     expect(bad.status).toBe(400)
     expect(bad.body).toEqual({
-      error: { type: "mockingbird_admin", message: 'fault: unknown field "statuss"' },
+      error: { type: "emulates_admin", message: 'fault: unknown field "statuss"' },
     })
     // Nothing from the rejected document stuck: not the rules, and not the latency before them.
     expect((await admin<{ faults: unknown[] }>(runtime, "GET", "/faults")).body.faults).toEqual([])
@@ -474,7 +474,7 @@ describe("time travel", () => {
   test("history: read a checkpoint, branch from it, check it out", async () => {
     const runtime = mock()
     const made = await create(runtime, "first")
-    const checkpoint = made.headers.get("x-mockingbird-checkpoint") as string
+    const checkpoint = made.headers.get("x-emulates-checkpoint") as string
     await create(runtime, "second")
     expect(
       (await list(runtime, { [CONTROL_HEADERS.at]: checkpoint })).map((note) => note.text),
@@ -752,11 +752,11 @@ describe("faults", () => {
     await add(runtime, { drop: true, count: 1 })
     const dropped = await send(runtime, "GET", "/v1/notes").catch((error) => error)
     expect(dropped).toBeInstanceOf(DroppedConnectionError)
-    expect(dropped).toMatchObject({ code: "MOCKINGBIRD_DROP", reason: "drop" })
+    expect(dropped).toMatchObject({ code: "EMULATES_DROP", reason: "drop" })
 
     await add(runtime, { timeout: "30s", count: 1 })
     const timedOut = await send(runtime, "GET", "/v1/notes").catch((error) => error)
-    expect(timedOut).toMatchObject({ code: "MOCKINGBIRD_DROP", reason: "timeout" })
+    expect(timedOut).toMatchObject({ code: "EMULATES_DROP", reason: "timeout" })
     expect(slept).toEqual([30_000])
 
     await add(runtime, { truncate: 10, count: 1 })
@@ -1026,17 +1026,17 @@ describe("request headers", () => {
         snapshot: "after",
       }),
     ).toEqual({
-      "x-mockingbird-namespace": "w1",
-      "x-mockingbird-reset": "true",
-      "x-mockingbird-restore": "baseline",
-      "x-mockingbird-seed": "7",
-      "x-mockingbird-time": "2030-01-01T00:00:00.000Z",
-      "x-mockingbird-advance": "900000",
-      "x-mockingbird-virtual-time": "true",
-      "x-mockingbird-delay": "250",
-      "x-mockingbird-timeout": "30000",
-      "x-mockingbird-fault": '{"status":503}',
-      "x-mockingbird-snapshot": "after",
+      "x-emulates-namespace": "w1",
+      "x-emulates-reset": "true",
+      "x-emulates-restore": "baseline",
+      "x-emulates-seed": "7",
+      "x-emulates-time": "2030-01-01T00:00:00.000Z",
+      "x-emulates-advance": "900000",
+      "x-emulates-virtual-time": "true",
+      "x-emulates-delay": "250",
+      "x-emulates-timeout": "30000",
+      "x-emulates-fault": '{"status":503}',
+      "x-emulates-snapshot": "after",
     })
     expect(() => controlHeaders({ delay: "soon" })).toThrow(ControlError)
     expect(() => controlHeaders({ fault: "status=abc" })).toThrow(ControlError)
@@ -1104,7 +1104,7 @@ describe("request headers", () => {
     const missing = await create(runtime, "x", { [CONTROL_HEADERS.restore]: "nope" })
     expect([missing.status, await missing.json()]).toEqual([
       404,
-      { error: { type: "mockingbird_admin", message: "no snapshot nope in namespace default" } },
+      { error: { type: "emulates_admin", message: "no snapshot nope in namespace default" } },
     ])
   })
 
@@ -1147,10 +1147,10 @@ describe("request headers", () => {
   test("a bad header fails the request and changes nothing", async () => {
     const runtime = mock()
     const cases: [Record<string, string>, string][] = [
-      [{ [CONTROL_HEADERS.time]: "soon" }, "x-mockingbird-time: expected epoch ms or ISO-8601"],
-      [{ [CONTROL_HEADERS.advance]: "far" }, "x-mockingbird-advance"],
-      [{ [CONTROL_HEADERS.delay]: "-5" }, "x-mockingbird-delay: must not be negative"],
-      [{ [CONTROL_HEADERS.reset]: "maybe" }, "x-mockingbird-reset: expected true or false"],
+      [{ [CONTROL_HEADERS.time]: "soon" }, "x-emulates-time: expected epoch ms or ISO-8601"],
+      [{ [CONTROL_HEADERS.advance]: "far" }, "x-emulates-advance"],
+      [{ [CONTROL_HEADERS.delay]: "-5" }, "x-emulates-delay: must not be negative"],
+      [{ [CONTROL_HEADERS.reset]: "maybe" }, "x-emulates-reset: expected true or false"],
       [{ [CONTROL_HEADERS.fault]: "nope_preset" }, 'no fault preset "nope_preset"'],
       [{ [CONTROL_HEADERS.fault]: '{"status":42}' }, "fault.status"],
       [{ [CONTROL_HEADERS.fault]: '{"delay":0}' }, "a fault needs"],
@@ -1159,7 +1159,7 @@ describe("request headers", () => {
         { [CONTROL_HEADERS.fault]: '{"status":503,"operationId":"x"}' },
         "operationId has no meaning",
       ],
-      [{ [CONTROL_HEADERS.snapshot]: "has space" }, "x-mockingbird-snapshot"],
+      [{ [CONTROL_HEADERS.snapshot]: "has space" }, "x-emulates-snapshot"],
     ]
     for (const [headers, message] of cases) {
       // A valid control beside the bad one must not be applied either.
@@ -1167,7 +1167,7 @@ describe("request headers", () => {
       const body = (await response.json()) as { error: { type: string; message: string } }
       expect([response.status, body.error.type, body.error.message]).toEqual([
         400,
-        "mockingbird_admin",
+        "emulates_admin",
         expect.stringContaining(message),
       ])
     }

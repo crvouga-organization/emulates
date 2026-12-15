@@ -6,7 +6,7 @@ until a normal save succeeds. Never infer a schema from a package version.
 
 ## Ownership
 
-- The [service runtime](src/runtime.ts) owns `mockingbird.snapshot/v1` for all
+- The [service runtime](src/runtime.ts) owns `emulates.snapshot/v1` for all
   services using its portable snapshots, including boot seeds, controls, named
   snapshots and fleet imports. A hand-written seed requires a format and records.
   Service identity, sequence lists, individual sequence numbers, clocks, random
@@ -20,7 +20,7 @@ until a normal save succeeds. Never infer a schema from a package version.
   cannot infer the business meaning of arbitrary vendor JSON, so service authors
   must supply behavior tests for changes to those values.
 - [Fleet persistence](../../adapters/fleet/src/persistence.ts) wraps all
-  participants in `mockingbird.service-state/v1` using raw UTF-8 or gzip. Its
+  participants in `emulates.service-state/v1` using raw UTF-8 or gzip. Its
   `version` is package metadata. Native PostgreSQL, SQLite, Redis, mounted and
   custom participants retain their own codecs. They share the fleet envelope
   and restore safeguards. Their native payloads do not use the HTTP record

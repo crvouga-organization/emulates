@@ -17,7 +17,7 @@ concurrency:
 env:
   HUSKY: "0"
   FLEET_RETENTION_DAYS: ${{ vars.FLEET_RETENTION_DAYS || 'forever' }}
-  FLEET_ARCHIVE_BUCKET: ${{ vars.FLEET_ARCHIVE_BUCKET || 'mockingbird-fleet-archive' }}
+  FLEET_ARCHIVE_BUCKET: ${{ vars.FLEET_ARCHIVE_BUCKET }}
   ARCHIVE_MIN_BYTES: ${{ vars.ARCHIVE_MIN_BYTES }}
 
 jobs:
@@ -36,8 +36,8 @@ jobs:
 
       - name: Build and verify hosted fleets in workerd
         run: >-
-          bunx turbo run build test typecheck --filter=@crvouga/mockingbird-hosted
-          --filter=@crvouga/mockingbird-service --filter=@crvouga/mockingbird-fleet
+          bunx turbo run build test typecheck --filter=@crvouga/emulates-hosted
+          --filter=@crvouga/emulates-service --filter=@crvouga/emulates-fleet
           --concurrency=2
 
       - name: Verify the original reader against current SQLite documents
@@ -49,7 +49,7 @@ jobs:
       - uses: actions/cache@v4
         id: relay
         with:
-          path: infra/tcp/target/release/mockingbird-tcp
+          path: infra/tcp/target/release/emulates-tcp
           key: tcp-linux-x64-v1-${{ hashFiles('infra/tcp/Cargo.lock', 'infra/tcp/Cargo.toml', 'infra/tcp/src/**') }}
       - name: Verify the TCP gateway and declarative infrastructure
         id: tcp_e2e
@@ -76,6 +76,19 @@ jobs:
           fi
           echo "Validated $count static assets in $dir"
 
+      - name: Check the target zone and carry forward production resource identities
+        env:
+          ALLOW_FIRST_DEPLOY: "1"
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          bun sites/fleet/check-plan.ts
+          # The immutable pre-cutover config identifies the source namespaces and archive.
+          previous=$(git show cbc896d8e78d29e7eeb1dd2167bbdca40ee436d7:sites/docs/wrangler.jsonc | jq -er .name)
+          [[ "$previous" =~ ^[a-z]+$ && "$previous" != emulates ]]
+          echo "FLEET_TRANSFER_FROM=$previous" >> "$GITHUB_ENV"
+          echo "FLEET_ARCHIVE_BUCKET=${FLEET_ARCHIVE_BUCKET:-$previous-fleet-archive}" >> "$GITHUB_ENV"
+
       - name: Stage the verified relay on the existing static site before provisioning
         id: stage
         if: success() && steps.tcp_e2e.outcome == 'success'
@@ -89,18 +102,19 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [[ "$HAS_GATEWAY" != true ]] || ! jq -e '.state == "present"' ../../infra/tcp/lifecycle.json; then exit 0; fi
-          binary=../../infra/tcp/target/release/mockingbird-tcp
+          binary=../../infra/tcp/target/release/emulates-tcp
           sha=$(sha256sum "$binary" | cut -d' ' -f1)
           mkdir -p dist/tcp
           cp "$binary" "dist/tcp/$sha.bin"
-          url="https://mockingbird.codes/tcp/$sha.bin"
+          url="https://emulates.dev/tcp/$sha.bin"
           verify() {
-            curl -fsS --max-time 20 "$url" | sha256sum -c <(echo "$sha  -")
+            curl -fsS --retry 5 --retry-all-errors --max-time 20 "$url" | sha256sum -c <(echo "$sha  -")
           }
           # Preserve the current feature flag until the new endpoint passes TLS checks.
           enabled=stage
-          curl -fsS --max-time 15 -D "$RUNNER_TEMP/health" https://fleet.mockingbird.codes/healthz -o /dev/null
-          if grep -Eiq '^x-mockingbird-(tcp|postgres): enabled' "$RUNNER_TEMP/health"; then enabled=1; fi
+          if curl -fsS --max-time 15 -D "$RUNNER_TEMP/health" https://fleet.emulates.dev/healthz -o /dev/null; then
+            if grep -Eiq '^x-emulates-(tcp|postgres): enabled' "$RUNNER_TEMP/health"; then enabled=1; fi
+          fi
           bash ../fleet/deploy.sh "$enabled"
           verify
           echo "enabled=$enabled" >> "$GITHUB_OUTPUT"
@@ -120,7 +134,7 @@ jobs:
           bun infra/tcp/deploy.ts --apply
           jq -r 'if .state == "present" then "enabled=1" else "enabled=0" end' infra/tcp/lifecycle.json >> "$GITHUB_OUTPUT"
 
-      - name: Deploy the shared mockingbird Worker
+      - name: Deploy the shared emulates Worker
         if: success() && steps.tcp_e2e.outcome == 'success' && steps.stage.outputs.enabled != steps.gateway.outputs.enabled
         working-directory: sites/docs
         env:
@@ -156,7 +170,7 @@ jobs:
 
       - name: Verify deployed retention and daily TCP allowance
         run: |
-          curl -fsS --max-time 15 https://fleet.mockingbird.codes/v1/transparency |
+          curl -fsS --max-time 15 https://fleet.emulates.dev/v1/transparency |
             jq -e --arg mode "$FLEET_RETENTION_DAYS" '
               (($mode == "forever" and .retentionDays == 0) or (.retentionDays == ($mode | tonumber))) and
               .tcpSeconds == (16 * (((if $mode == "45" or $mode == "forever" then 2400 else 3000 end) * .percent / 100) | floor))'

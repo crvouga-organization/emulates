@@ -1,5 +1,5 @@
 /**
- * Draws a `ProviderPage` (src/ui/model.ts) with the Mockingbird design system: `CenteredCard`
+ * Draws a `ProviderPage` (src/ui/model.ts) with the emulates design system: `CenteredCard`
  * for sign-in, error and redirect pages, `AppShell` for the inspectors, the inbox and settings.
  * Every form posts natively, so the pages work without JavaScript.
  */
@@ -14,7 +14,7 @@ import {
   PageHeader,
   StatusChip,
   ThemeSwitch,
-} from "@crvouga/mockingbird-ui/react"
+} from "@crvouga/emulates-ui/react"
 import { Check, ChevronRight } from "@gravity-ui/icons"
 import { Avatar, Button, Card, Link, Table } from "@heroui/react"
 import { Fragment, type ReactNode } from "react"
@@ -29,7 +29,7 @@ import type {
 } from "./model.js"
 
 /** The line under every sign-in card. */
-export const NOTICE = "A Mockingbird emulator: no real account is used."
+export const NOTICE = "A emulates emulator: no real account is used."
 
 /** JSON this long is cut in a page, so a big store does not stall the browser. */
 const JSON_PREVIEW_LIMIT = 65536

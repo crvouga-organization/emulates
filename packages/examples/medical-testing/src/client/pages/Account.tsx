@@ -1,4 +1,4 @@
-import { PageHeader, StatusChip } from "@crvouga/mockingbird-ui/react"
+import { PageHeader, StatusChip } from "@crvouga/emulates-ui/react"
 import { ArrowRightFromSquare, Check } from "@gravity-ui/icons"
 import {
   Alert,

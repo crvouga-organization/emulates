@@ -1,4 +1,4 @@
-import { escapeHtml, renderDocument } from "@crvouga/mockingbird-ui/document"
+import { escapeHtml, renderDocument } from "@crvouga/emulates-ui/document"
 import { type ComposableAdminApi, composeAdminRoutes } from "./compose.js"
 import { adminClientSource } from "./document.js"
 import type { AdminConfig } from "./model.js"
@@ -17,12 +17,12 @@ export const composeAdminApis = (
   options: { brandsUrl: string; prefix?: string; title?: string },
 ): { config: AdminConfig; fetch(request: Request): Promise<Response> } => {
   const { config, prefix, fetch: forward } = composeAdminRoutes(apis, options)
-  const title = options.title ?? "Mockingbird"
-  // The same document head as every Mockingbird page; the client brings the stylesheet itself.
+  const title = options.title ?? "emulates"
+  // The same document head as every emulates page; the client brings the stylesheet itself.
   const document = renderDocument({
     title: `${title} admin`,
-    css: "html,body,[data-mockingbird-root],#admin-root{min-height:100%}body{margin:0}",
-    body: `<main id="admin-root" data-mockingbird-admin data-admin-ui-library="heroui" data-service="${escapeHtml(title)}"><noscript>Enable JavaScript to use administration.</noscript></main>${adminClientSource(config)}`,
+    css: "html,body,[data-emulates-root],#admin-root{min-height:100%}body{margin:0}",
+    body: `<main id="admin-root" data-emulates-admin data-admin-ui-library="heroui" data-service="${escapeHtml(title)}"><noscript>Enable JavaScript to use administration.</noscript></main>${adminClientSource(config)}`,
   })
   return {
     config,

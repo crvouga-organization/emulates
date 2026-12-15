@@ -1,5 +1,5 @@
 /**
- * The harness UI: the shared Mockingbird chrome (a page header with the view switch and status,
+ * The harness UI: the shared emulates chrome (a page header with the view switch and status,
  * a filter row, the channel tabs, the timeline table and the inspector, all HeroUI) around the
  * four device skins, which imitate what the recipient sees and so keep their platforms' looks.
  *
@@ -14,7 +14,7 @@ import {
   KeyValueList,
   PageHeader,
   StatusChip,
-} from "@crvouga/mockingbird-ui/react"
+} from "@crvouga/emulates-ui/react"
 import { Bell, Display, ListUl, Sliders, Volume, VolumeXmark, Xmark } from "@gravity-ui/icons"
 import {
   Alert,

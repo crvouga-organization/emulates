@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-support
+# emulates/support
 
-> **Amazon Support API emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/support).
+> **Amazon Support API emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/support).
 
 Transport scaffold for Amazon Support API. ESM; Node 22+ or Bun 1.2+.
 
@@ -8,7 +8,7 @@ Transport scaffold for Amazon Support API. ESM; Node 22+ or Bun 1.2+.
 
 ```ts
 import { DescribeServicesCommand, SupportClient } from "@aws-sdk/client-support"
-import { createServer } from "@crvouga/mockingbird-service-support/server"
+import { createServer } from "emulates/support/server"
 
 // Test setup: start the emulator and point the SDK's endpoint at it.
 const server = await createServer()
@@ -48,7 +48,7 @@ No vendor operations are implemented. Requests fail explicitly with `UnknownOper
 ## Install
 
 ```sh
-bun add @crvouga/mockingbird-service-support
+bun add emulates
 ```
 
 ## API

@@ -8,20 +8,20 @@
  * Each function returns the document only; `src/hosted-ui.ts` wraps it in the Response with its
  * status, Content-Security-Policy (the `nonce` here) and cache headers.
  */
-import { CenteredCard } from "@crvouga/mockingbird-ui/react"
-import { renderPage } from "@crvouga/mockingbird-ui/react/server"
-import { MOCKINGBIRD_CSS } from "@crvouga/mockingbird-ui/styles"
+import { CenteredCard } from "@crvouga/emulates-ui/react"
+import { renderPage } from "@crvouga/emulates-ui/react/server"
+import { EMULATES_CSS } from "@crvouga/emulates-ui/styles"
 import { ArrowRight } from "@gravity-ui/icons"
 import { Alert, Avatar, Button } from "@heroui/react"
 import type { ReactNode } from "react"
 
 const PRODUCT = "Amazon Cognito"
-const NOTICE = "A Mockingbird emulator: no real account is used."
+const NOTICE = "A emulates emulator: no real account is used."
 
 const document = (title: string, nonce: string, element: ReactNode): string =>
   renderPage(element, {
     title: `${title} · ${PRODUCT}`,
-    css: MOCKINGBIRD_CSS,
+    css: EMULATES_CSS,
     nonce,
     rememberTheme: true,
   })

@@ -62,7 +62,7 @@ type Part = { name: string; filename?: string; type?: string; body: string }
  */
 const multipart = (parts: Part[]): RequestInit => {
   let boundary = ""
-  do boundary = `mockingbird-preview-${crypto.randomUUID()}`
+  do boundary = `emulates-preview-${crypto.randomUUID()}`
   while (parts.some((part) => part.body.includes(boundary)))
   let body = ""
   for (const part of parts) {

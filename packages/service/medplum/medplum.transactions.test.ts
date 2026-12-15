@@ -8,7 +8,7 @@ import {
 } from "./test/harness/target.js"
 
 // The identical regressions can be sent to the pinned self-hosted oracle.
-const oracleUrl = process.env.MOCKINGBIRD_MEDPLUM_ORACLE_URL
+const oracleUrl = process.env.EMULATES_MEDPLUM_ORACLE_URL
 let target: Target
 let credentials: Credentials
 const request = async (method: string, path: string, body?: unknown, superAdmin = false) => {

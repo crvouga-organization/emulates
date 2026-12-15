@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-payload-cms
+# emulates/payload-cms
 
-> **Payload CMS emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/payload-cms).
+> **Payload CMS emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/payload-cms).
 
 Stateful emulator of **Payload CMS**'s collection REST API for test suites: `GET /api/<collection>`
 with Payload's paginated envelope (`docs`, `totalDocs`, `limit`, `totalPages`, `page`,
@@ -9,18 +9,18 @@ subset, and `GET /api/<collection>/<id>`. The `marketing` collection is seeded w
 referral card, so the backend's referral content comes from the "CMS" deterministically, and
 the admin plane lets a test change it.
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/payload-cms/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/payload-cms/SUPPORT.md)
 - The contract (`openapi.yaml`) is hand-authored from Payload's REST and query docs and the
   consumer's response type (`payload-cms-response.type.ts`).
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-payload-cms
+npm install -D emulates
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-payload-cms serve`, `createServer` from `./server` (Node), or `createRuntime`
+`npx emulates-payload-cms serve`, `createServer` from `./server` (Node), or `createRuntime`
 with any Fetch server.
 
 ## Usage
@@ -31,7 +31,7 @@ Anything that goes wrong (non-2xx, empty docs, bad JSON, a dropped connection) m
 backend fall back to its default referral content, which the presets exercise.
 
 ```bash
-npx mockingbird-payload-cms serve --port 8822
+npx emulates-payload-cms serve --port 8822
 # or seed your own collections: --collections ./cms-seed.json   ({"marketing": [ … ]})
 ```
 
@@ -39,7 +39,7 @@ In a test, the application's Payload SDK (`@payloadcms/sdk`) takes the emulator 
 
 ```ts
 import { PayloadSDK } from "@payloadcms/sdk"
-import { createRuntime } from "@crvouga/mockingbird-service-payload-cms"
+import { createRuntime } from "emulates/payload-cms"
 
 // Test setup: an in-process CMS, with one more marketing document added through the admin plane.
 const emulator = createRuntime()
@@ -98,7 +98,7 @@ Fault presets (`POST /__admin/faults {"preset": "<name>", "count"?: n}`): `serve
 ### Namespaces
 
 Our backend's `fetch` sends no credential, so use a `/__admin/ns/<name>` suffix on
-`PAYLOAD_CMS_API_URL` (e.g. `http://127.0.0.1:8822/__admin/ns/worker-1`) or `x-mockingbird-namespace`.
+`PAYLOAD_CMS_API_URL` (e.g. `http://127.0.0.1:8822/__admin/ns/worker-1`) or `x-emulates-namespace`.
 A request carrying `Authorization: <collection> API-Key <key>` or a bearer token can also be
 mapped with `PUT /__admin/credentials`.
 
@@ -124,4 +124,4 @@ mapped with `PUT /__admin/credentials`.
 | `document`, `operationIds`, `supportedOperationIds` | values | The OpenAPI contract and its operation ids. |
 | `createServer`, `serveTarget`, `DEFAULT_PORT` (`./server`) | Node | Serve over `node:http`; the `serve` CLI target (`--collections <file>`); port 8822. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).

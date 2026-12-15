@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-lifefile-v2
+# emulates/lifefile-v2
 
-> **LifeFile API v2 emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/lifefile-v2).
+> **LifeFile API v2 emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/lifefile-v2).
 
 Stateful emulator of **LifeFile API v2**, the order platform compounding pharmacies run on, for
 test suites and long-running local stacks. Its behaviour is matched to **recorded sandbox
@@ -16,13 +16,13 @@ shipping-service lists for a sandbox and a production catalog; privilege refusal
 and a Basic-auth **Data Push** whose payload is a **provisional placeholder** (see
 [Data Push](#data-push-provisional)).
 
-This package is separate from `@crvouga/mockingbird-service-lifefile`, the best-guess emulator of
+This package is separate from `emulates/lifefile`, the best-guess emulator of
 LifeFile's older `/order` API with Basic auth, which it leaves unchanged.
 
 ## Install
 
 ```sh
-bun add -d @crvouga/mockingbird-service-lifefile-v2
+bun add -d emulates
 ```
 
 ## Usage
@@ -35,7 +35,7 @@ mistyped client id fails with `401 invalid_client` as it would against LifeFile;
 `--open-enrollment` to keep it open. `settings.openEnrollment: false` does the same per namespace.
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-lifefile-v2/server"
+import { createServer } from "emulates/lifefile-v2/server"
 
 const server = await createServer({ latency: "none" })
 try {
@@ -87,7 +87,7 @@ Test setup (no vendor equivalent) goes through the admin routes, for example mov
 and pushing its tracking number:
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-lifefile-v2/server"
+import { createServer } from "emulates/lifefile-v2/server"
 
 const server = await createServer({
   latency: "none",
@@ -164,7 +164,7 @@ sandbox listed 91 statuses during the probe and 89 in that day's export; the emu
 
 LifeFile calls the pharmacy's configured URL with Basic auth when an order changes. **Its JSON
 format is not published and has not been recorded yet**, so the body this emulator sends is a
-placeholder, marked on every delivery with `x-mockingbird-push-shape: provisional-2026-11`:
+placeholder, marked on every delivery with `x-emulates-push-shape: provisional-2026-11`:
 
 ```json
 {
@@ -210,7 +210,7 @@ at 0, 5 s and 30 s, then give up. Replace this shape when a real push is recorde
 | `push_duplicate`, `push_reorder`, `push_drop` | The next push twice, the next two swapped, the next one lost. |
 
 Plus every standard preset (`timeout`, `connection_reset`, `flaky`, …), the clock, latency,
-snapshots and the rest of the [admin controls](https://github.com/crvouga/mockingbird/blob/main/docs/ADMIN_CONTROLS.md).
+snapshots and the rest of the [admin controls](https://github.com/crvouga-organization/emulates/blob/main/docs/ADMIN_CONTROLS.md).
 
 ### Latency
 
@@ -222,7 +222,7 @@ recorded without slowing a suite.
 
 ### Namespaces and long runs
 
-Namespaces by `x-mockingbird-namespace`, by `/__admin/ns/<name>/…` (use it on both the API and
+Namespaces by `x-emulates-namespace`, by `/__admin/ns/<name>/…` (use it on both the API and
 the token URL), or by client id (`PUT /__admin/credentials`; sign-in routes by the Basic username or the form
 `client_id`, and the bearer token names its client).
 Orders, tokens, users, settings and pushes live in the namespace and go with it
@@ -238,7 +238,7 @@ whole namespace, so writes slow down as the namespace grows. `serve` also skips 
 checkpoint after every write, which reads the whole namespace (`--checkpoint-mutations` turns it
 back on); snapshots taken on request still work. A sign-in drops token rows that are already dead
 (past their lifetime or idle hour); revoked ones stay until then. Rx-UUID searches read an index,
-never every order. A read at a checkpoint (`x-mockingbird-at` on main) shows the namespace as it
+never every order. A read at a checkpoint (`x-emulates-at` on main) shows the namespace as it
 was there and changes nothing: no intake runs and no Data Push is sent, and the bearer token is
 checked against the live namespace, so any token that works live reads history. Such a read
 does not count as token use: it leaves the live token's idle hour running.
@@ -295,4 +295,4 @@ bun scripts/vendor-openapi.ts <LifeFile openapi.json>   # re-vendor openapi.yaml
 bun scripts/record-corpus.ts <probe runs dir> <reference dir>   # re-sanitize a new probe into corpus/
 ```
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).

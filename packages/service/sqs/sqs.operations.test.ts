@@ -13,7 +13,7 @@ import {
   SetQueueAttributesCommand,
   SQSClient,
 } from "@aws-sdk/client-sqs"
-import { awsMd5, createClock } from "@crvouga/mockingbird-service"
+import { awsMd5, createClock } from "@crvouga/emulates-service"
 import { createServer } from "./src/server.js"
 
 const clientFor = (endpoint: string) =>

@@ -4,7 +4,7 @@
  * The launcher page every pull request can link to before anything is built. It polls an
  * on-demand build relay (`GET <relay>?pr=<n>`, a `PreviewLaunch`), starts the build of the head
  * commit (`POST <relay>?pr=<n>`) exactly once, shows the build live and opens the preview when it
- * is ready. Dependency-free; `@crvouga/mockingbird-preview`'s `createBuildRelay()` is one relay.
+ * is ready. Dependency-free; `@crvouga/emulates-preview`'s `createBuildRelay()` is one relay.
  */
 
 import {

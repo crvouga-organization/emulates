@@ -1,5 +1,5 @@
-import { Collection, IdSequence, opaqueToken } from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+import { Collection, IdSequence, opaqueToken } from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import {
   EXPECTED_RESULTS,
   type ExpectedResult,
@@ -315,7 +315,7 @@ export type ResultFixture = {
  * How serviceability reads answer a ZIP the loaded corpus has no record for.
  *
  * - `synthetic`: invent plausible coverage. Right for property tests that walk random ZIPs.
- * - `corpus`: refuse with a documented Mockingbird error. Right for a mock standing in for
+ * - `corpus`: refuse with a documented emulates error. Right for a mock standing in for
  *   the vendor, where invented coverage would silently disagree with production.
  * - `corpus+synthetic`: replay the recording for the ZIPs it covers (a read it cannot answer
  *   still refuses), and invent coverage for every other ZIP.

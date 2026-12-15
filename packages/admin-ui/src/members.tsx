@@ -1,4 +1,4 @@
-import { PageHeader } from "@crvouga/mockingbird-ui/react"
+import { PageHeader } from "@crvouga/emulates-ui/react"
 import { Tabs } from "@heroui/react"
 import { useMemo } from "react"
 import { createApi } from "./api.js"
@@ -33,7 +33,7 @@ export function Members({ config }: { config: MembersConfig }) {
       createApi(
         {
           adminPrefix: config.apiPrefix,
-          adminKeyHeader: "x-mockingbird-admin-key",
+          adminKeyHeader: "x-emulates-admin-key",
         },
         runtime.fetch,
         "default",

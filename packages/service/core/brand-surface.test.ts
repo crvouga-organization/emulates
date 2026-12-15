@@ -3,12 +3,12 @@ import { createClock } from "./src/clock.js"
 import { ADMIN_KEY_HEADER, createControlPlane, NAMESPACE_HEADER } from "./src/control.js"
 import { createJournal } from "./src/journal.js"
 import { createMetrics } from "./src/metrics.js"
-import { MOCKINGBIRD_HEADER } from "./src/runtime.js"
+import { EMULATES_HEADER } from "./src/runtime.js"
 
-test("admin clock rejects a non-object body with the Mockingbird error", async () => {
-  expect(NAMESPACE_HEADER).toBe("x-mockingbird-namespace")
-  expect(ADMIN_KEY_HEADER).toBe("x-mockingbird-admin-key")
-  expect(MOCKINGBIRD_HEADER).toBe("x-mockingbird")
+test("admin clock rejects a non-object body with the emulates error", async () => {
+  expect(NAMESPACE_HEADER).toBe("x-emulates-namespace")
+  expect(ADMIN_KEY_HEADER).toBe("x-emulates-admin-key")
+  expect(EMULATES_HEADER).toBe("x-emulates")
 
   const plane = createControlPlane({
     name: "brand",
@@ -41,6 +41,6 @@ test("admin clock rejects a non-object body with the Mockingbird error", async (
   )
   expect(response?.status).toBe(400)
   expect(await response?.json()).toEqual({
-    error: { type: "mockingbird_admin", message: "expected a JSON object" },
+    error: { type: "emulates_admin", message: "expected a JSON object" },
   })
 })

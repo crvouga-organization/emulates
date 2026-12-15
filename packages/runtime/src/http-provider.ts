@@ -1,1 +1,1 @@
-export * from "@crvouga/mockingbird-http-provider"
+export * from "@crvouga/emulates-http-provider"

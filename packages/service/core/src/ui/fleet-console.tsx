@@ -10,7 +10,7 @@ import {
   PageHeader,
   StatusChip,
   ThemeSwitch,
-} from "@crvouga/mockingbird-ui/react"
+} from "@crvouga/emulates-ui/react"
 import { ArrowRotateRight, Camera, TrashBin } from "@gravity-ui/icons"
 import { Alert, Button, Card, Input, Label, Link, Table, TextField } from "@heroui/react"
 import { type FormEvent, useState } from "react"
@@ -27,7 +27,7 @@ export type FleetConsoleProps = {
 type Child = { name: string; protocol: string; adminUrl: string }
 type Answer = { label: string; status: number; data: unknown }
 
-const ADMIN_KEY_HEADER = "x-mockingbird-admin-key"
+const ADMIN_KEY_HEADER = "x-emulates-admin-key"
 
 const childrenOf = (data: unknown): Child[] => {
   const services = (data as { manifest?: { services?: Record<string, unknown> } } | null)?.manifest

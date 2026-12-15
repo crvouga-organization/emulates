@@ -4,8 +4,8 @@ import {
   getGitHubStore,
   type ProviderExpansion,
   seedGithub,
-} from "@crvouga/mockingbird-http-provider"
-import { Collection } from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-http-provider"
+import { Collection } from "@crvouga/emulates-service"
 import type { PullRequest } from "./pulls.js"
 import type { GitHubState, Repository } from "./state.js"
 

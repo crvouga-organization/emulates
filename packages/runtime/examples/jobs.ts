@@ -1,4 +1,4 @@
-import { Collection, defineHttpService, IdSequence } from "@crvouga/mockingbird-runtime/authoring"
+import { Collection, defineHttpService, IdSequence } from "@crvouga/emulates-runtime/authoring"
 
 export const { createRuntime, serveTarget } = defineHttpService({
   name: "jobs",

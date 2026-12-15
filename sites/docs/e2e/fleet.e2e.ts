@@ -18,14 +18,14 @@ test("create a fleet, copy its service URLs, then delete it", async () => {
     localWorker
       ? {
           args: [
-            "--host-resolver-rules=MAP mockingbird.codes 127.0.0.1:18781, MAP fleet.mockingbird.codes 127.0.0.1:18782",
+            "--host-resolver-rules=MAP emulates.dev 127.0.0.1:18781, MAP fleet.emulates.dev 127.0.0.1:18782",
             "--no-proxy-server",
           ],
         }
       : {},
   )
   const server = live || localWorker ? undefined : startStaticDocsServer()
-  const origin = server?.origin ?? "https://mockingbird.codes"
+  const origin = server?.origin ?? "https://emulates.dev"
   let created: HostedFleet | undefined
   let deleted = false
   try {

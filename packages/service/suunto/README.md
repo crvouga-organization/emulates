@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-suunto
+# emulates/suunto
 
-> **Suunto emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/suunto).
+> **Suunto emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/suunto).
 
 WIP Suunto Cloud API emulator: the OAuth 2.0 authorization-code flow, workouts, and the 24/7 sleep, activity, recovery and daily-statistics samples, behind the API management gateway's subscription key.
 
@@ -8,12 +8,12 @@ WIP Suunto Cloud API emulator: the OAuth 2.0 authorization-code flow, workouts, 
 
 ## Install
 
-`bun add @crvouga/mockingbird-service-suunto`
+`bun add emulates`
 
 ## Usage
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-suunto/server"
+import { createServer } from "emulates/suunto/server"
 
 // Test setup: a local Suunto. Its URL replaces both https://cloudapi.suunto.com (data) and
 // https://cloudapi-oauth.suunto.com (authorize and token) in the application.
@@ -55,7 +55,7 @@ const { payload } = (await response.json()) as { payload: { workoutId: number }[
 await server.close()
 ```
 
-Run `mockingbird-suunto serve --port 12141`. The consumer hard-codes both origins; give it a setting for the data origin, the authorize URL and the token URL and point all three at this server (`/oauth/authorize`, `/oauth/token`, everything else on the same origin). Serve it over HTTP on a loopback port when a browser must reach the authorize page. `test/consumer.ts` is a port of the consumer's httpx client (Basic token calls, JWT claim reads, one refresh on 401, one wait on 429, a top-level `code`/`error` read as a failure); the acceptance tests run through it.
+Run `emulates-suunto serve --port 12141`. The consumer hard-codes both origins; give it a setting for the data origin, the authorize URL and the token URL and point all three at this server (`/oauth/authorize`, `/oauth/token`, everything else on the same origin). Serve it over HTTP on a loopback port when a browser must reach the authorize page. `test/consumer.ts` is a port of the consumer's httpx client (Basic token calls, JWT claim reads, one refresh on 401, one wait on 429, a top-level `code`/`error` read as a failure); the acceptance tests run through it.
 
 ## Routes
 
@@ -90,7 +90,7 @@ Everything below is the test's, not the application's.
 - **Tokens.** `mock_suunto_token` (refresh `mock_suunto_refresh`) belongs to the first user and does not expire, so a test needs no OAuth round trip. `POST /__admin/tokens {username?, subject?, clientId?}` mints a JWT pair for a user. `POST /__admin/tokens/expire {accessToken?}` expires one token, or all, now; the clock controls expiry otherwise (`expires_in` is `accessTokenTtlSeconds`).
 - **Settings.** `GET` and `PUT /__admin/settings`: `subscriptionKey` (`null` accepts requests without one), `accessTokenTtlSeconds`, `codeTtlSeconds`, `consent` (`approve`, `deny`, `error`), `consentUser` (the username consent approves as; default the first user), `scope`, `rotateRefreshTokens`, `maxWindowDays`.
 - **Presets** (`POST /__admin/faults {"preset": "<name>", "count": N}`, on the workouts and 24/7 routes only): `unauthorized` (401), `invalid_subscription_key` (401), `rate_limited` (429 with `Retry-After: 2`, API Management body `Rate limit is exceeded. Try again in 2 seconds.`), `rate_limited_no_retry_after`, `server_error` (500), `error_in_body` (200 with `{"error": "rate_limited", "code": 429}`), `connection_drop`. Generic faults add latency. The 429 and 500 bodies are scripted fixtures.
-- **Standard controls.** `/__admin/health`, `/state`, `/reset`, `/requests`, `/clock`, Timeline checkpoints and faults live under `/__admin` (relocatable with `adminPrefix`). `x-mockingbird-namespace`, `/__admin/ns/<name>` and credential mappings isolate users, tokens, workouts, samples and settings. The journal holds metadata only, never tokens, codes or secrets.
+- **Standard controls.** `/__admin/health`, `/state`, `/reset`, `/requests`, `/clock`, Timeline checkpoints and faults live under `/__admin` (relocatable with `adminPrefix`). `x-emulates-namespace`, `/__admin/ns/<name>` and credential mappings isolate users, tokens, workouts, samples and settings. The journal holds metadata only, never tokens, codes or secrets.
 
 ## Oracle and tests
 

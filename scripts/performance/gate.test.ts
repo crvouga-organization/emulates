@@ -137,7 +137,7 @@ test("benchmark fixtures clean up after run or correctness verification fails", 
 })
 
 test("the real performance command rejects a deliberately de-indexed query", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "mockingbird-performance-canary-"))
+  const directory = await mkdtemp(join(tmpdir(), "emulates-performance-canary-"))
   try {
     const child = Bun.spawn(
       [
@@ -171,7 +171,7 @@ test("the real performance command rejects a deliberately de-indexed query", asy
 }, 30_000)
 
 test("the buffered performance gate catches a return to full snapshots", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "mockingbird-buffered-canary-"))
+  const directory = await mkdtemp(join(tmpdir(), "emulates-buffered-canary-"))
   try {
     const child = Bun.spawn(
       [

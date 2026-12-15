@@ -4,8 +4,8 @@ import {
   jsonRes,
   type OperationContext,
   opaqueToken,
-} from "@crvouga/mockingbird-service"
-import type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import type { SqliteClient } from "@crvouga/emulates-sqlite"
 
 type Page = {
   id: string

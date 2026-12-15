@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { ForkMap } from "@crvouga/mockingbird-core";
+import { ForkMap } from "@crvouga/emulates-core";
 import { Database, Snapshot } from "../../../src/index.ts";
 import { sequenceParity } from "../helpers.ts";
 

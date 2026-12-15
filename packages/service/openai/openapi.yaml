@@ -3,7 +3,7 @@
   "info": {
     "title": "Local scripted OpenAI API",
     "version": "0.1.0",
-    "x-mockingbird-upstream": {
+    "x-emulates-upstream": {
       "note": "Hand-authored bounded Chat/embeddings/files/uploads subset from official OpenAI docs and real SDKs openai7.27.0, @ai-sdk/openai4.0.83/ai7.0.127. No billed inference."
     }
   },
@@ -586,7 +586,7 @@
             }
           }
         },
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": false
           },
@@ -1107,7 +1107,7 @@
             "fixtureKey": []
           }
         ],
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": false
           }
@@ -1332,7 +1332,7 @@
             }
           }
         },
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": false
           }
@@ -1808,7 +1808,7 @@
             "fixtureKey": []
           }
         ],
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": false,
             "enabled": false,
@@ -2354,7 +2354,7 @@
             "fixtureKey": []
           }
         ],
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": false
           }
@@ -2523,7 +2523,7 @@
             "fixtureKey": []
           }
         ],
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": true,
             "enabled": false,
@@ -2740,7 +2740,7 @@
             }
           }
         },
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": false
           }
@@ -2908,7 +2908,7 @@
             "fixtureKey": []
           }
         ],
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": false,
             "enabled": false,
@@ -3123,7 +3123,7 @@
             }
           }
         },
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": false
           }
@@ -3291,7 +3291,7 @@
             "fixtureKey": []
           }
         ],
-        "x-mockingbird": {
+        "x-emulates": {
           "parity": {
             "safe": false
           }
@@ -3351,7 +3351,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "x-mockingbird-resource": {
+            "x-emulates-resource": {
               "type": "toolCall",
               "identity": true
             }
@@ -3459,7 +3459,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "x-mockingbird-resource": {
+            "x-emulates-resource": {
               "type": "chat",
               "identity": true
             }
@@ -3469,7 +3469,7 @@
           },
           "created": {
             "type": "integer",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "timestamp"
             }
           },
@@ -3609,7 +3609,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "x-mockingbird-resource": {
+            "x-emulates-resource": {
               "type": "model",
               "identity": true
             }
@@ -3619,7 +3619,7 @@
           },
           "created": {
             "type": "integer",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "timestamp"
             }
           },
@@ -3640,7 +3640,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "x-mockingbird-resource": {
+            "x-emulates-resource": {
               "type": "file",
               "identity": true
             }
@@ -3654,7 +3654,7 @@
           },
           "created_at": {
             "type": "integer",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "timestamp"
             }
           },
@@ -3674,7 +3674,7 @@
           },
           "expires_at": {
             "type": "integer",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "timestamp"
             }
           }
@@ -3695,7 +3695,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "x-mockingbird-resource": {
+            "x-emulates-resource": {
               "type": "upload",
               "identity": true
             }
@@ -3709,13 +3709,13 @@
           },
           "created_at": {
             "type": "integer",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "timestamp"
             }
           },
           "expires_at": {
             "type": "integer",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "timestamp"
             }
           },
@@ -3755,7 +3755,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "x-mockingbird-resource": {
+            "x-emulates-resource": {
               "type": "part",
               "identity": true
             }
@@ -3765,7 +3765,7 @@
           },
           "created_at": {
             "type": "integer",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "timestamp"
             }
           },

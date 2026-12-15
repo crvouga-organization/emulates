@@ -1,4 +1,4 @@
-const PROTOCOL = "mockingbird-preview/1"
+const PROTOCOL = "emulates-preview/1"
 export type PreviewPort = Pick<
   MessagePort,
   "postMessage" | "addEventListener" | "removeEventListener" | "start" | "close"

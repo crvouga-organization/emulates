@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-caretalk
+# emulates/caretalk
 
-> **CareTalk emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/caretalk).
+> **CareTalk emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/caretalk).
 
 Stateful emulator of **CareTalk**'s external API (`/externalapi`) for test suites: client login,
 form definitions (`GetForm`) and saved form rounds (`SavePatientForm`, the form-submission
@@ -8,18 +8,18 @@ queue's call), patient search and insert (the account backfill), states, free sl
 appointments. The backend requires CareTalk keys at boot, so the emulator lets a stack boot and run
 the CareTalk paths without the beta environment.
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/caretalk/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/caretalk/SUPPORT.md)
 - The vendor publishes no spec: the contract (`openapi.yaml`) is hand-authored from the
   consumer's zod schemas and interfaces (`caretalk.types.ts`, `caretalk-forms.type.ts`).
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-caretalk
+npm install -D emulates
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-caretalk serve`, `createServer` from `./server` (Node), or `createRuntime`
+`npx emulates-caretalk serve`, `createServer` from `./server` (Node), or `createRuntime`
 with any Fetch server.
 
 ## Usage
@@ -30,11 +30,11 @@ for loopback or front the emulator with TLS). `getFormData` hardcodes
 `CARETALK_API_KEY` can be any values unless `--api-user` / `--api-key` pin them.
 
 ```bash
-npx mockingbird-caretalk serve --port 8823 --api-user "$CARETALK_USERNAME:$CARETALK_PASSWORD" --api-key "$CARETALK_API_KEY"
+npx emulates-caretalk serve --port 8823 --api-user "$CARETALK_USERNAME:$CARETALK_PASSWORD" --api-key "$CARETALK_API_KEY"
 ```
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-caretalk/server"
+import { createServer } from "emulates/caretalk/server"
 
 // Test setup: the emulator. The application gets CARETALK_API_URL = server.url.
 const server = await createServer()
@@ -94,7 +94,7 @@ Fault presets (`POST /__admin/faults {"preset": "<name>", "count"?: n}`): `login
 
 ### Namespaces
 
-`x-mockingbird-namespace`, a `/__admin/ns/<name>` prefix on `CARETALK_API_URL`, or by credential: tokens
+`x-emulates-namespace`, a `/__admin/ns/<name>` prefix on `CARETALK_API_URL`, or by credential: tokens
 carry the API user they were issued to, so `PUT /__admin/credentials {"credentials":
 {"<CARETALK_USERNAME>": "<ns>", "<CARETALK_API_KEY>": "<ns>"}}` routes both auth styles.
 
@@ -123,4 +123,4 @@ carry the API user they were issued to, so `PUT /__admin/credentials {"credentia
 | `document`, `operationIds`, `supportedOperationIds` | values | The OpenAPI contract and its operation ids. |
 | `createServer`, `serveTarget`, `DEFAULT_PORT` (`./server`) | Node | Serve over `node:http`; the `serve` CLI target (`--api-user`, `--api-key`); port 8823. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).

@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { generate } from "./generate.ts"
 
 test("draft catalog is reproducible, self-contained and excludes automated HN posts", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "mockingbird-drafts-"))
+  const directory = await mkdtemp(join(tmpdir(), "emulates-drafts-"))
   try {
     const local = [
       {
@@ -35,7 +35,7 @@ test("draft catalog is reproducible, self-contained and excludes automated HN po
       if (draft.channel === "Bluesky") expect(body.length).toBeLessThanOrEqual(300)
       if (draft.kind === "article") {
         expect(body).toContain("## ")
-        expect(body).toContain("https://mockingbird.codes/")
+        expect(body).toContain("https://emulates.dev/")
         expect(body.split("```").length % 2).toEqual(1)
       }
     }

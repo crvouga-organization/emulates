@@ -2,7 +2,7 @@ import {
   type RuntimeOptions,
   type ServiceRuntime,
   createRuntime as serviceRuntime,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 import { AWS_NAMESPACE, AwsAPI, type AwsAPIOptions, document } from "./index.js"
 export type AwsRuntimeOptions = Pick<
   RuntimeOptions<AwsAPI>,

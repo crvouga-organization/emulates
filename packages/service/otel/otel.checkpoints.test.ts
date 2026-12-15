@@ -3,7 +3,7 @@
  * its own for it: an OTLP export then records no time-travel checkpoint, and its spans read back.
  */
 import { expect, test } from "bun:test"
-import { CHECKPOINT_HEADER } from "@crvouga/mockingbird-service"
+import { CHECKPOINT_HEADER } from "@crvouga/emulates-service"
 import { createRuntime } from "./src/index.js"
 
 const span = {

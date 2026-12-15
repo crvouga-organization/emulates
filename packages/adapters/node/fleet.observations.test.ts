@@ -12,7 +12,7 @@ const empty = {
 }
 const archive = () =>
   sealArchive({
-    format: "mockingbird.fleet/v1",
+    format: "emulates.fleet/v1",
     sourceId: "synthetic-source",
     createdAt: new Date(0).toISOString(),
     namespaces: {

@@ -1,13 +1,13 @@
-# @crvouga/mockingbird-openapi-arbitrary
+# @crvouga/emulates-openapi-arbitrary
 
-> **Internal package — not published to npm.** Mockingbird publishes only its emulator services (`@crvouga/mockingbird-service-*`), which bundle this code. It is documented here for contributors to this repo.
+> **Internal package — not published to npm.** The emulates distribution bundles the helpers it needs. It is documented here for contributors to this repo.
 
-Turns OpenAPI / JSON Schema nodes into [fast-check](https://fast-check.dev/) arbitraries: boundary-weighted values that satisfy a schema, and values that violate exactly one of its constraints (with a description of the violation). Use it for property tests of request/response handling driven by a spec; you do not need it directly for parity testing — [`@crvouga/mockingbird-commands`](https://www.npmjs.com/package/@crvouga/mockingbird-commands) and [`@crvouga/mockingbird-parity`](https://www.npmjs.com/package/@crvouga/mockingbird-parity) use it for you.
+Turns OpenAPI / JSON Schema nodes into [fast-check](https://fast-check.dev/) arbitraries: boundary-weighted values that satisfy a schema, and values that violate exactly one of its constraints (with a description of the violation). Use it for property tests of request/response handling driven by a spec; you do not need it directly for parity testing — [`@crvouga/emulates-commands`](https://github.com/crvouga-organization/emulates/tree/main/packages/parity/commands) and [`@crvouga/emulates-parity`](https://github.com/crvouga-organization/emulates/tree/main/packages/parity/runner) use it for you.
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-openapi-arbitrary fast-check
+bun run setup   # from the repository root
 ```
 
 `fast-check` 4.x is a dependency (pinned `4.9.0`); install the same major yourself to run properties or pass custom arbitraries to `override`. ESM only, Node >= 22 or Bun >= 1.2.
@@ -15,8 +15,8 @@ npm install -D @crvouga/mockingbird-openapi-arbitrary fast-check
 ## Usage
 
 ```ts
-import { parseOpenAPIDocument, type SchemaObject, validateValue } from "@crvouga/mockingbird-openapi"
-import { invalidSchemaArbitrary, schemaArbitrary } from "@crvouga/mockingbird-openapi-arbitrary"
+import { parseOpenAPIDocument, type SchemaObject, validateValue } from "@crvouga/emulates-openapi"
+import { invalidSchemaArbitrary, schemaArbitrary } from "@crvouga/emulates-openapi-arbitrary"
 import fc from "fast-check"
 
 const document = parseOpenAPIDocument({
@@ -83,7 +83,7 @@ Gotcha: when `mutationSites` finds nothing to break (an unconstrained schema suc
 
 ## Related
 
-- [`@crvouga/mockingbird-openapi`](https://www.npmjs.com/package/@crvouga/mockingbird-openapi) — schema resolution and `validateValue`.
-- [`@crvouga/mockingbird-commands`](https://www.npmjs.com/package/@crvouga/mockingbird-commands) — builds whole API commands from these arbitraries.
+- [`@crvouga/emulates-openapi`](https://github.com/crvouga-organization/emulates/tree/main/packages/openapi/core) — schema resolution and `validateValue`.
+- [`@crvouga/emulates-commands`](https://github.com/crvouga-organization/emulates/tree/main/packages/parity/commands) — builds whole API commands from these arbitraries.
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).

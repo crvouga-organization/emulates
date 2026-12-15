@@ -1,4 +1,4 @@
-# Amazon Systems Manager Parameter Store (Mockingbird subset) — operation support
+# Amazon Systems Manager Parameter Store (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 

@@ -3,8 +3,8 @@ import {
   bootSqlite,
   awsMd5 as md5,
   sigV4AccessKeyId,
-} from "@crvouga/mockingbird-service"
-import { clearNamespace } from "@crvouga/mockingbird-sqlite"
+} from "@crvouga/emulates-service"
+import { clearNamespace } from "@crvouga/emulates-sqlite"
 import { document, operationIds, supportedOperationIds } from "./generated/openapi.js"
 import { queryError, queryInput, queryResponse } from "./query.js"
 import { type SqsMessage, type SqsMessageAttribute, type SqsQueue, SqsState } from "./state.js"

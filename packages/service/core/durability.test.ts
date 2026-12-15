@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { MemoryDurabilityBackend, openDurableDatabase } from "@crvouga/mockingbird-service-sqlite"
-import { migrateCore } from "@crvouga/mockingbird-sqlite"
+import { MemoryDurabilityBackend, openDurableDatabase } from "@crvouga/emulates-service-sqlite"
+import { migrateCore } from "@crvouga/emulates-sqlite"
 import { Collection } from "./src/collection.js"
 import { restoreNamespace, snapshotNamespace } from "./src/snapshot.js"
 

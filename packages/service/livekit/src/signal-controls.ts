@@ -1,4 +1,4 @@
-import type { AdminRoutes, ServiceRuntime } from "@crvouga/mockingbird-service"
+import type { AdminRoutes, ServiceRuntime } from "@crvouga/emulates-service"
 import {
   DataPacket,
   DataPacket_Kind,

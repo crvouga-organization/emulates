@@ -1,10 +1,10 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Twilio Verify, Lookup, Messaging and Recordings (Mockingbird subset)",
+    "title": "Twilio Verify, Lookup, Messaging and Recordings (emulates subset)",
     "description": "Stateful emulator subset of Twilio, served on one port. Each product keeps its own host upstream\n(api.twilio.com, verify.twilio.com, lookups.twilio.com); the emulator routes by that host carried\nas a path prefix (`/api/\u2026`, `/verify/\u2026`, `/lookups/\u2026`), which is what a custom twilio-node\n`httpClient` produces when it rewrites `https://<product>.twilio.com/<path>` to\n`{emulator}/<product>/<path>`. Hand-authored from Twilio's published API reference, trimmed to\nwhat our consumer calls, and checked against live Lookup v2 responses.\n",
     "version": "2010-04-01",
-    "x-mockingbird-upstream": {
+    "x-emulates-upstream": {
       "note": "Trimmed from Twilio's public API reference (twilio-oai) to the operations our consumer calls (twilio.service.ts, twilio-conversation-sms.adapter.ts, notification-dispatcher channels/sms.ts, twilio-recording-http.adapter.ts); Lookup v2 shapes verified against the live API."
     }
   },
@@ -62,7 +62,7 @@
           "description": "Paid data packages (line_type_intelligence, caller_name, \u2026); the emulator answers null for every package.",
           "schema": {
             "type": "string",
-            "x-mockingbird-unsupported": {
+            "x-emulates-unsupported": {
               "reason": "Data packages cost money upstream and our consumer never requests them."
             }
           }
@@ -70,7 +70,7 @@
       ],
       "get": {
         "operationId": "FetchPhoneNumber",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -109,7 +109,7 @@
       ],
       "post": {
         "operationId": "CreateVerification",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -227,7 +227,7 @@
           "description": "The verification sid (`VE\u2026`).",
           "schema": {
             "type": "string",
-            "x-mockingbird-resource-ref": {
+            "x-emulates-resource-ref": {
               "type": "verification",
               "missing": "VE00000000000000000000000000000000"
             }
@@ -236,7 +236,7 @@
       ],
       "get": {
         "operationId": "FetchVerification",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -278,7 +278,7 @@
       },
       "post": {
         "operationId": "UpdateVerification",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -359,7 +359,7 @@
       ],
       "post": {
         "operationId": "CreateVerificationCheck",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -394,7 +394,7 @@
                   },
                   "VerificationSid": {
                     "type": "string",
-                    "x-mockingbird-resource-ref": {
+                    "x-emulates-resource-ref": {
                       "type": "verification",
                       "missing": "VE00000000000000000000000000000000"
                     }
@@ -466,7 +466,7 @@
       ],
       "get": {
         "operationId": "ListMessages",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -553,13 +553,13 @@
                     },
                     "uri": {
                       "type": "string",
-                      "x-mockingbird-volatile": {
+                      "x-emulates-volatile": {
                         "kind": "url"
                       }
                     },
                     "first_page_uri": {
                       "type": "string",
-                      "x-mockingbird-volatile": {
+                      "x-emulates-volatile": {
                         "kind": "url"
                       }
                     },
@@ -568,7 +568,7 @@
                         "string",
                         "null"
                       ],
-                      "x-mockingbird-volatile": {
+                      "x-emulates-volatile": {
                         "kind": "url"
                       }
                     },
@@ -577,7 +577,7 @@
                         "string",
                         "null"
                       ],
-                      "x-mockingbird-volatile": {
+                      "x-emulates-volatile": {
                         "kind": "url"
                       }
                     }
@@ -640,7 +640,7 @@
       },
       "post": {
         "operationId": "CreateMessage",
-        "x-mockingbird": {
+        "x-emulates": {
           "notes": "Scripted recipient refusals and delivery callbacks are best guesses, not oracle-verified. See API_EVIDENCE.md (#949, #950).",
           "supported": true,
           "parity": {
@@ -750,7 +750,7 @@
           "required": true,
           "schema": {
             "type": "string",
-            "x-mockingbird-resource-ref": {
+            "x-emulates-resource-ref": {
               "type": "message",
               "missing": "SM00000000000000000000000000000000"
             }
@@ -759,7 +759,7 @@
       ],
       "get": {
         "operationId": "FetchMessage",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -802,7 +802,7 @@
       "post": {
         "operationId": "POST /api/2010-04-01/Accounts/{accountSid}/Messages/{messageSid}.json",
         "summary": "POST /2010-04-01/Accounts/:accountSid/Messages/:messageSid.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -837,7 +837,7 @@
       "delete": {
         "operationId": "DELETE /api/2010-04-01/Accounts/{accountSid}/Messages/{messageSid}.json",
         "summary": "DELETE /2010-04-01/Accounts/:accountSid/Messages/:messageSid.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -894,7 +894,7 @@
       ],
       "get": {
         "operationId": "FetchRecordingMedia",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -947,7 +947,7 @@
       ],
       "get": {
         "operationId": "FetchRecording",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -989,7 +989,7 @@
       },
       "delete": {
         "operationId": "DeleteRecording",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": true,
@@ -1027,7 +1027,7 @@
       "get": {
         "operationId": "GET /2010-04-01/Accounts/:accountSid/Calls/:callSid.json",
         "summary": "GET /2010-04-01/Accounts/:accountSid/Calls/:callSid.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1062,7 +1062,7 @@
       "post": {
         "operationId": "POST /2010-04-01/Accounts/:accountSid/Calls/:callSid.json",
         "summary": "POST /2010-04-01/Accounts/:accountSid/Calls/:callSid.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1097,7 +1097,7 @@
       "delete": {
         "operationId": "DELETE /2010-04-01/Accounts/:accountSid/Calls/:callSid.json",
         "summary": "DELETE /2010-04-01/Accounts/:accountSid/Calls/:callSid.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1134,7 +1134,7 @@
       "get": {
         "operationId": "GET /2010-04-01/Accounts/:accountSid/IncomingPhoneNumbers/:sid.json",
         "summary": "GET /2010-04-01/Accounts/:accountSid/IncomingPhoneNumbers/:sid.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1169,7 +1169,7 @@
       "post": {
         "operationId": "POST /2010-04-01/Accounts/:accountSid/IncomingPhoneNumbers/:sid.json",
         "summary": "POST /2010-04-01/Accounts/:accountSid/IncomingPhoneNumbers/:sid.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1204,7 +1204,7 @@
       "delete": {
         "operationId": "DELETE /2010-04-01/Accounts/:accountSid/IncomingPhoneNumbers/:sid.json",
         "summary": "DELETE /2010-04-01/Accounts/:accountSid/IncomingPhoneNumbers/:sid.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1241,7 +1241,7 @@
       "get": {
         "operationId": "GET /2010-04-01/Accounts/:accountSid/Messages/:messageSid.json",
         "summary": "GET /2010-04-01/Accounts/:accountSid/Messages/:messageSid.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1276,7 +1276,7 @@
       "post": {
         "operationId": "POST /2010-04-01/Accounts/:accountSid/Messages/:messageSid.json",
         "summary": "POST /2010-04-01/Accounts/:accountSid/Messages/:messageSid.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1311,7 +1311,7 @@
       "delete": {
         "operationId": "DELETE /2010-04-01/Accounts/:accountSid/Messages/:messageSid.json",
         "summary": "DELETE /2010-04-01/Accounts/:accountSid/Messages/:messageSid.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1348,7 +1348,7 @@
       "get": {
         "operationId": "GET /conversations/v1/Services/:serviceSid/Conversations/:conversationSid",
         "summary": "GET /conversations/v1/Services/:serviceSid/Conversations/:conversationSid",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1383,7 +1383,7 @@
       "post": {
         "operationId": "POST /conversations/v1/Services/:serviceSid/Conversations/:conversationSid",
         "summary": "POST /conversations/v1/Services/:serviceSid/Conversations/:conversationSid",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1418,7 +1418,7 @@
       "delete": {
         "operationId": "DELETE /conversations/v1/Services/:serviceSid/Conversations/:conversationSid",
         "summary": "DELETE /conversations/v1/Services/:serviceSid/Conversations/:conversationSid",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1455,7 +1455,7 @@
       "get": {
         "operationId": "GET /messaging/v1/Services/:serviceSid",
         "summary": "GET /messaging/v1/Services/:serviceSid",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1482,7 +1482,7 @@
       "post": {
         "operationId": "POST /messaging/v1/Services/:serviceSid",
         "summary": "POST /messaging/v1/Services/:serviceSid",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1509,7 +1509,7 @@
       "delete": {
         "operationId": "DELETE /messaging/v1/Services/:serviceSid",
         "summary": "DELETE /messaging/v1/Services/:serviceSid",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1538,7 +1538,7 @@
       "delete": {
         "operationId": "DELETE /messaging/v1/Services/:serviceSid/PhoneNumbers/:sid",
         "summary": "DELETE /messaging/v1/Services/:serviceSid/PhoneNumbers/:sid",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1575,7 +1575,7 @@
       "get": {
         "operationId": "GET /verify/v2/Services/:serviceSid",
         "summary": "GET /verify/v2/Services/:serviceSid",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1602,7 +1602,7 @@
       "post": {
         "operationId": "POST /verify/v2/Services/:serviceSid",
         "summary": "POST /verify/v2/Services/:serviceSid",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1629,7 +1629,7 @@
       "delete": {
         "operationId": "DELETE /verify/v2/Services/:serviceSid",
         "summary": "DELETE /verify/v2/Services/:serviceSid",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1658,7 +1658,7 @@
       "get": {
         "operationId": "GET /",
         "summary": "GET /",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1678,7 +1678,7 @@
       "get": {
         "operationId": "GET /2010-04-01/Accounts.json",
         "summary": "GET /2010-04-01/Accounts.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1698,7 +1698,7 @@
       "get": {
         "operationId": "GET /2010-04-01/Accounts/:accountSid.json",
         "summary": "GET /2010-04-01/Accounts/:accountSid.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1725,7 +1725,7 @@
       "post": {
         "operationId": "POST /2010-04-01/Accounts/:accountSid.json",
         "summary": "POST /2010-04-01/Accounts/:accountSid.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1754,7 +1754,7 @@
       "get": {
         "operationId": "GET /2010-04-01/Accounts/:accountSid/Calls.json",
         "summary": "GET /2010-04-01/Accounts/:accountSid/Calls.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1781,7 +1781,7 @@
       "post": {
         "operationId": "POST /2010-04-01/Accounts/:accountSid/Calls.json",
         "summary": "POST /2010-04-01/Accounts/:accountSid/Calls.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1810,7 +1810,7 @@
       "get": {
         "operationId": "GET /2010-04-01/Accounts/:accountSid/IncomingPhoneNumbers.json",
         "summary": "GET /2010-04-01/Accounts/:accountSid/IncomingPhoneNumbers.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1837,7 +1837,7 @@
       "post": {
         "operationId": "POST /2010-04-01/Accounts/:accountSid/IncomingPhoneNumbers.json",
         "summary": "POST /2010-04-01/Accounts/:accountSid/IncomingPhoneNumbers.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1866,7 +1866,7 @@
       "get": {
         "operationId": "GET /2010-04-01/Accounts/:accountSid/Messages.json",
         "summary": "GET /2010-04-01/Accounts/:accountSid/Messages.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1894,7 +1894,7 @@
       "post": {
         "operationId": "POST /2010-04-01/Accounts/:accountSid/Messages.json",
         "summary": "POST /2010-04-01/Accounts/:accountSid/Messages.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1923,7 +1923,7 @@
       "get": {
         "operationId": "GET /2010-04-01/Accounts/:accountSid/Messages/:messageSid/Media.json",
         "summary": "GET /2010-04-01/Accounts/:accountSid/Messages/:messageSid/Media.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -1960,7 +1960,7 @@
       "get": {
         "operationId": "GET /2010-04-01/Accounts/:accountSid/Messages/:messageSid/Media/:mediaSid.json",
         "summary": "GET /2010-04-01/Accounts/:accountSid/Messages/:messageSid/Media/:mediaSid.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2005,7 +2005,7 @@
       "get": {
         "operationId": "GET /_twilio/simulate/verification-code",
         "summary": "GET /_twilio/simulate/verification-code",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2025,7 +2025,7 @@
       "get": {
         "operationId": "GET /conversations/v1/Services",
         "summary": "GET /conversations/v1/Services",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2043,7 +2043,7 @@
       "post": {
         "operationId": "POST /conversations/v1/Services",
         "summary": "POST /conversations/v1/Services",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2063,7 +2063,7 @@
       "get": {
         "operationId": "GET /conversations/v1/Services/:serviceSid",
         "summary": "GET /conversations/v1/Services/:serviceSid",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2092,7 +2092,7 @@
       "get": {
         "operationId": "GET /conversations/v1/Services/:serviceSid/Conversations",
         "summary": "GET /conversations/v1/Services/:serviceSid/Conversations",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2119,7 +2119,7 @@
       "post": {
         "operationId": "POST /conversations/v1/Services/:serviceSid/Conversations",
         "summary": "POST /conversations/v1/Services/:serviceSid/Conversations",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2148,7 +2148,7 @@
       "get": {
         "operationId": "GET /conversations/v1/Services/:serviceSid/Conversations/:conversationSid/Messages",
         "summary": "GET /conversations/v1/Services/:serviceSid/Conversations/:conversationSid/Messages",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2183,7 +2183,7 @@
       "post": {
         "operationId": "POST /conversations/v1/Services/:serviceSid/Conversations/:conversationSid/Messages",
         "summary": "POST /conversations/v1/Services/:serviceSid/Conversations/:conversationSid/Messages",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2220,7 +2220,7 @@
       "get": {
         "operationId": "GET /conversations/v1/Services/:serviceSid/Conversations/:conversationSid/Participants",
         "summary": "GET /conversations/v1/Services/:serviceSid/Conversations/:conversationSid/Participants",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2255,7 +2255,7 @@
       "post": {
         "operationId": "POST /conversations/v1/Services/:serviceSid/Conversations/:conversationSid/Participants",
         "summary": "POST /conversations/v1/Services/:serviceSid/Conversations/:conversationSid/Participants",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2292,7 +2292,7 @@
       "get": {
         "operationId": "GET /messaging/v1/Services",
         "summary": "GET /messaging/v1/Services",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2310,7 +2310,7 @@
       "post": {
         "operationId": "POST /messaging/v1/Services",
         "summary": "POST /messaging/v1/Services",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2330,7 +2330,7 @@
       "get": {
         "operationId": "GET /messaging/v1/Services/:serviceSid/PhoneNumbers",
         "summary": "GET /messaging/v1/Services/:serviceSid/PhoneNumbers",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2357,7 +2357,7 @@
       "post": {
         "operationId": "POST /messaging/v1/Services/:serviceSid/PhoneNumbers",
         "summary": "POST /messaging/v1/Services/:serviceSid/PhoneNumbers",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2386,7 +2386,7 @@
       "get": {
         "operationId": "GET /verify/v2/Services",
         "summary": "GET /verify/v2/Services",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2404,7 +2404,7 @@
       "post": {
         "operationId": "POST /verify/v2/Services",
         "summary": "POST /verify/v2/Services",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2424,7 +2424,7 @@
       "post": {
         "operationId": "POST /_twilio/simulate/call-status",
         "summary": "POST /_twilio/simulate/call-status",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2444,7 +2444,7 @@
       "post": {
         "operationId": "POST /_twilio/simulate/inbound-call",
         "summary": "POST /_twilio/simulate/inbound-call",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2464,7 +2464,7 @@
       "post": {
         "operationId": "POST /_twilio/simulate/inbound-message",
         "summary": "POST /_twilio/simulate/inbound-message",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2485,12 +2485,12 @@
         "operationId": "ListRecipientRules",
         "summary": "List recipient rules in the current namespace",
         "security": [],
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
             "safe": false,
-            "reason": "Mockingbird admin control."
+            "reason": "emulates admin control."
           }
         },
         "responses": {
@@ -2534,12 +2534,12 @@
         "operationId": "GetRecipientRule",
         "summary": "Read a recipient rule",
         "security": [],
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
             "safe": false,
-            "reason": "Mockingbird admin control."
+            "reason": "emulates admin control."
           }
         },
         "responses": {
@@ -2562,12 +2562,12 @@
         "operationId": "PutRecipientRule",
         "summary": "Replace a recipient rule",
         "security": [],
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
             "safe": false,
-            "reason": "Mockingbird control for scripted refusals and delivery. Best guess from Twilio documentation, not oracle-verified (#949, #950)."
+            "reason": "emulates control for scripted refusals and delivery. Best guess from Twilio documentation, not oracle-verified (#949, #950)."
           }
         },
         "requestBody": {
@@ -2600,12 +2600,12 @@
         "operationId": "DeleteRecipientRule",
         "summary": "Remove a recipient rule and clear its opt-outs",
         "security": [],
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
             "safe": false,
-            "reason": "Mockingbird admin control."
+            "reason": "emulates admin control."
           }
         },
         "responses": {
@@ -2648,12 +2648,12 @@
         "operationId": "SetMessageStatus",
         "summary": "Apply a scripted Message transition and publish sms.status",
         "security": [],
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
             "safe": false,
-            "reason": "Mockingbird control for scripted transitions and callbacks. Best guess from Twilio documentation, not oracle-verified (#950)."
+            "reason": "emulates control for scripted transitions and callbacks. Best guess from Twilio documentation, not oracle-verified (#950)."
           }
         },
         "requestBody": {
@@ -2714,7 +2714,7 @@
       "post": {
         "operationId": "POST /_twilio/simulate/message-status",
         "summary": "POST /_twilio/simulate/message-status",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2734,7 +2734,7 @@
       "post": {
         "operationId": "POST /_twilio/simulate/verification-status",
         "summary": "POST /_twilio/simulate/verification-status",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2754,7 +2754,7 @@
       "get": {
         "operationId": "GET /api/2010-04-01/Accounts/{accountSid}/Calls/{callSid}.json",
         "summary": "GET /2010-04-01/Accounts/:accountSid/Calls/:callSid.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2789,7 +2789,7 @@
       "post": {
         "operationId": "POST /api/2010-04-01/Accounts/{accountSid}/Calls/{callSid}.json",
         "summary": "POST /2010-04-01/Accounts/:accountSid/Calls/:callSid.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2824,7 +2824,7 @@
       "delete": {
         "operationId": "DELETE /api/2010-04-01/Accounts/{accountSid}/Calls/{callSid}.json",
         "summary": "DELETE /2010-04-01/Accounts/:accountSid/Calls/:callSid.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2861,7 +2861,7 @@
       "get": {
         "operationId": "GET /api/2010-04-01/Accounts/{accountSid}/IncomingPhoneNumbers/{sid}.json",
         "summary": "GET /2010-04-01/Accounts/:accountSid/IncomingPhoneNumbers/:sid.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2896,7 +2896,7 @@
       "post": {
         "operationId": "POST /api/2010-04-01/Accounts/{accountSid}/IncomingPhoneNumbers/{sid}.json",
         "summary": "POST /2010-04-01/Accounts/:accountSid/IncomingPhoneNumbers/:sid.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2931,7 +2931,7 @@
       "delete": {
         "operationId": "DELETE /api/2010-04-01/Accounts/{accountSid}/IncomingPhoneNumbers/{sid}.json",
         "summary": "DELETE /2010-04-01/Accounts/:accountSid/IncomingPhoneNumbers/:sid.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2968,7 +2968,7 @@
       "get": {
         "operationId": "GET /api/2010-04-01/Accounts.json",
         "summary": "GET /2010-04-01/Accounts.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -2988,7 +2988,7 @@
       "get": {
         "operationId": "GET /api/2010-04-01/Accounts/{accountSid}.json",
         "summary": "GET /2010-04-01/Accounts/:accountSid.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3015,7 +3015,7 @@
       "post": {
         "operationId": "POST /api/2010-04-01/Accounts/{accountSid}.json",
         "summary": "POST /2010-04-01/Accounts/:accountSid.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3044,7 +3044,7 @@
       "get": {
         "operationId": "GET /api/2010-04-01/Accounts/{accountSid}/Calls.json",
         "summary": "GET /2010-04-01/Accounts/:accountSid/Calls.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3071,7 +3071,7 @@
       "post": {
         "operationId": "POST /api/2010-04-01/Accounts/{accountSid}/Calls.json",
         "summary": "POST /2010-04-01/Accounts/:accountSid/Calls.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3100,7 +3100,7 @@
       "get": {
         "operationId": "GET /api/2010-04-01/Accounts/{accountSid}/IncomingPhoneNumbers.json",
         "summary": "GET /2010-04-01/Accounts/:accountSid/IncomingPhoneNumbers.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3127,7 +3127,7 @@
       "post": {
         "operationId": "POST /api/2010-04-01/Accounts/{accountSid}/IncomingPhoneNumbers.json",
         "summary": "POST /2010-04-01/Accounts/:accountSid/IncomingPhoneNumbers.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3156,7 +3156,7 @@
       "get": {
         "operationId": "GET /api/2010-04-01/Accounts/{accountSid}/Messages/{messageSid}/Media.json",
         "summary": "GET /2010-04-01/Accounts/:accountSid/Messages/:messageSid/Media.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3193,7 +3193,7 @@
       "get": {
         "operationId": "GET /api/2010-04-01/Accounts/{accountSid}/Messages/{messageSid}/Media/{mediaSid}.json",
         "summary": "GET /2010-04-01/Accounts/:accountSid/Messages/:messageSid/Media/:mediaSid.json",
-        "x-mockingbird": {
+        "x-emulates": {
           "supported": true,
           "parity": {
             "enabled": false,
@@ -3276,7 +3276,7 @@
         "description": "The recording sid (`RE\u2026`).",
         "schema": {
           "type": "string",
-          "x-mockingbird-resource-ref": {
+          "x-emulates-resource-ref": {
             "type": "recording",
             "missing": "RE00000000000000000000000000000000"
           }
@@ -3597,7 +3597,7 @@
         "properties": {
           "attempt_sid": {
             "type": "string",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "id"
             }
           },
@@ -3606,7 +3606,7 @@
           },
           "time": {
             "type": "string",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "timestamp"
             }
           }
@@ -3630,11 +3630,11 @@
         "properties": {
           "sid": {
             "type": "string",
-            "x-mockingbird-resource": {
+            "x-emulates-resource": {
               "type": "verification",
               "identity": true
             },
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "id"
             }
           },
@@ -3694,19 +3694,19 @@
           },
           "date_created": {
             "type": "string",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "timestamp"
             }
           },
           "date_updated": {
             "type": "string",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "timestamp"
             }
           },
           "url": {
             "type": "string",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "url"
             }
           }
@@ -3728,7 +3728,7 @@
         "properties": {
           "sid": {
             "type": "string",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "id"
             }
           },
@@ -3776,13 +3776,13 @@
           },
           "date_created": {
             "type": "string",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "timestamp"
             }
           },
           "date_updated": {
             "type": "string",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "timestamp"
             }
           }
@@ -3808,11 +3808,11 @@
         "properties": {
           "sid": {
             "type": "string",
-            "x-mockingbird-resource": {
+            "x-emulates-resource": {
               "type": "message",
               "identity": true
             },
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "id"
             }
           },
@@ -3888,13 +3888,13 @@
           },
           "date_created": {
             "type": "string",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "timestamp"
             }
           },
           "date_updated": {
             "type": "string",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "timestamp"
             }
           },
@@ -3903,19 +3903,19 @@
               "string",
               "null"
             ],
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "timestamp"
             }
           },
           "uri": {
             "type": "string",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "url"
             }
           },
           "subresource_uris": {
             "type": "object",
-            "x-mockingbird-volatile": {
+            "x-emulates-volatile": {
               "kind": "url"
             }
           }
@@ -3937,7 +3937,7 @@
         "properties": {
           "sid": {
             "type": "string",
-            "x-mockingbird-resource": {
+            "x-emulates-resource": {
               "type": "recording",
               "identity": true
             }

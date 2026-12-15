@@ -9,7 +9,7 @@ labels: agent-reported, parity
 
 ## Service
 
-- Package: `@crvouga/mockingbird-service-<service>@<exact installed version>`
+- Package: `emulates/<service>@<exact installed version>`
 - Runtime: Node <version> / Bun <version>
 - Client: <official SDK name@exact version | raw fetch>
 - Oracle: <vendor sandbox / test mode / production API / real engine + version / vendor docs>

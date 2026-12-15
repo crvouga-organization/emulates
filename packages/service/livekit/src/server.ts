@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { type Listening, listen, type ServeTarget } from "@crvouga/mockingbird-adapter-node"
+import { type Listening, listen, type ServeTarget } from "@crvouga/emulates-adapter-node"
 import { createRuntime, type LiveKitRuntime, type LiveKitRuntimeOptions } from "./runtime.js"
 import { createNodeSignals, type NodeSignalOptions } from "./signal-node.js"
 export const DEFAULT_PORT = 8819

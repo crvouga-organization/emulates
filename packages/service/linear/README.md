@@ -1,20 +1,20 @@
-# @crvouga/mockingbird-service-linear
+# emulates/linear
 
-> **Linear emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/linear).
+> **Linear emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/linear).
 
-GraphQL, OAuth, issues, teams, users, workflow states, comments, labels, projects, cycles, webhooks, agents, inspector. Runs through Mockingbird's portable Fetch runtime with SQLite persistence, namespaces, checkpoints, faults and admin controls.
+GraphQL, OAuth, issues, teams, users, workflow states, comments, labels, projects, cycles, webhooks, agents, inspector. Runs through emulates’ portable Fetch runtime with SQLite persistence, namespaces, checkpoints, faults and admin controls.
 
 ## Install
 
 ```sh
-npm install @crvouga/mockingbird-service-linear
+npm install emulates
 ```
 
 ## Usage
 
 ```ts
 import { LinearClient } from "@linear/sdk"
-import { createServer } from "@crvouga/mockingbird-service-linear/server"
+import { createServer } from "emulates/linear/server"
 
 // Test setup: the emulator, seeded with one synthetic team.
 const team = { id: "0f0e8c1a-6f0b-4a53-9a43-3c7f0f1f2a10", key: "OPS", name: "Operations" }

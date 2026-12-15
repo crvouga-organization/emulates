@@ -71,7 +71,7 @@ export function archiveCompatibility(
   } catch (error) {
     problems.push(error instanceof Error ? error.message : "invalid application compatibility")
   }
-  if (source.format !== "mockingbird.fleet/v1" && !registry.sourceFormats.includes(source.format))
+  if (source.format !== "emulates.fleet/v1" && !registry.sourceFormats.includes(source.format))
     problems.push(`unsupported source format ${source.format}`)
   for (const [namespace, ns] of Object.entries(source.namespaces))
     for (const [service, section] of Object.entries(ns.services ?? {})) {
@@ -95,7 +95,7 @@ export function archiveCompatibility(
     version: 1,
     sourceId: source.sha256,
     sourceFormat: source.format,
-    targetFormat: "mockingbird.fleet/v1",
+    targetFormat: "emulates.fleet/v1",
     compatible: problems.length === 0,
     problems,
     steps,
@@ -129,7 +129,7 @@ export async function migrateArchive(
     namespaces[namespace] = { clock: { ...ns.clock }, services }
   }
   const content = {
-    format: "mockingbird.fleet/v1" as const,
+    format: "emulates.fleet/v1" as const,
     sourceId: source.sourceId,
     ...(source.compatibility ? { compatibility: source.compatibility } : {}),
     createdAt: source.createdAt,

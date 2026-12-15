@@ -112,7 +112,7 @@ test("Cognito public ingress verifies namespaced identity and restored key rings
         (
           await ingress(
             new Request(`${base}${path}`, {
-              headers: { "x-mockingbird-admin-key": "synthetic-admin" },
+              headers: { "x-emulates-admin-key": "synthetic-admin" },
             }),
           )
         ).status,
@@ -136,7 +136,7 @@ test("Cognito public ingress verifies namespaced identity and restored key rings
     const privateUrl = fleet.children.get("identity")?.url ?? ""
     const rotate = await fetch(`${privateUrl}/__admin/ns/alpha/__admin/keys/rotate`, {
       method: "POST",
-      headers: { "x-mockingbird-admin-key": "synthetic-admin", "content-type": "application/json" },
+      headers: { "x-emulates-admin-key": "synthetic-admin", "content-type": "application/json" },
       body: JSON.stringify({ retainPrevious: true }),
     })
     expect(rotate.status).toBe(200)

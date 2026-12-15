@@ -1,4 +1,4 @@
-import { CredentialError, loadCredentials } from "@crvouga/mockingbird-credentials"
+import { CredentialError, loadCredentials } from "@crvouga/emulates-credentials"
 import { createRuntime } from "../src/index.js"
 import { differences, failures, normalize, REPLAY_CLIENT, replay } from "../test/replay.js"
 
@@ -63,7 +63,7 @@ const emulatorUser = { clientId: "live-parity", secret: "live-parity" }
 await live.fetch(
   new Request("http://lifefile.local/__admin/api-users", {
     method: "PUT",
-    headers: { "content-type": "application/json", "x-mockingbird-namespace": "parity-live" },
+    headers: { "content-type": "application/json", "x-emulates-namespace": "parity-live" },
     body: JSON.stringify(emulatorUser),
   }),
 )
@@ -95,7 +95,7 @@ const token = async (
 
 const emulatorFetch = (request: Request) => {
   const headers = new Headers(request.headers)
-  headers.set("x-mockingbird-namespace", "parity-live")
+  headers.set("x-emulates-namespace", "parity-live")
   headers.set("x-vendor-id", "10001")
   return live.fetch(new Request(request, { headers }))
 }

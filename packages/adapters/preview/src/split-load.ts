@@ -1,7 +1,7 @@
 /**
  * Files over a host's per-file limit (25 MiB on Workers static assets), shipped as numbered parts
  * next to a SHA-256 manifest and joined again in the browser. `splitLargePreviewFiles`
- * (`@crvouga/mockingbird-preview/node`, or `mockingbird-preview check --split`) writes them;
+ * (`@crvouga/emulates-preview/node`, or `emulates-preview check --split`) writes them;
  * `loadSplitPreviewFile` fetches the parts, checks every part's and the whole file's size and
  * SHA-256, and returns the original bytes.
  *

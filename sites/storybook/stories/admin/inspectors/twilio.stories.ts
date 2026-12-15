@@ -1,4 +1,4 @@
-import { createRuntime } from "@crvouga/mockingbird-service-twilio"
+import { createRuntime } from "@crvouga/emulates-service-twilio"
 import type { Meta, StoryObj } from "@storybook/html-vite"
 import { call, inspector, openTab, phone, SHARED_SOURCES } from "./inspector.js"
 

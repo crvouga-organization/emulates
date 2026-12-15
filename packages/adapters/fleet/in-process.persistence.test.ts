@@ -16,32 +16,32 @@ import {
 const services = {
   twilio: httpEmulator({
     version: "test",
-    load: () => import("@crvouga/mockingbird-service-twilio"),
+    load: () => import("@crvouga/emulates-service-twilio"),
   }),
   oauth: httpEmulator({
     version: "test",
-    load: () => import("@crvouga/mockingbird-service-oauth"),
+    load: () => import("@crvouga/emulates-service-oauth"),
   }),
   postgres: postgresEmulator({
     version: "test",
     load: async () => ({
-      ...(await import("@crvouga/mockingbird-service-postgres")),
-      ...(await import("@crvouga/mockingbird-service-postgres/transport")),
-      ...(await import("@crvouga/mockingbird-service-postgres/admin")),
+      ...(await import("@crvouga/emulates-service-postgres")),
+      ...(await import("@crvouga/emulates-service-postgres/transport")),
+      ...(await import("@crvouga/emulates-service-postgres/admin")),
     }),
   }),
   redis: redisEmulator({
     version: "test",
     load: async () => ({
-      ...(await import("@crvouga/mockingbird-service-redis")),
-      ...(await import("@crvouga/mockingbird-service-redis/transport")),
+      ...(await import("@crvouga/emulates-service-redis")),
+      ...(await import("@crvouga/emulates-service-redis/transport")),
     }),
   }),
   sqlite: sqliteEmulator({
     version: "test",
     load: async () => ({
-      ...(await import("@crvouga/mockingbird-service-sqlite")),
-      ...(await import("@crvouga/mockingbird-service-sqlite/admin")),
+      ...(await import("@crvouga/emulates-service-sqlite")),
+      ...(await import("@crvouga/emulates-service-sqlite/admin")),
     }),
   }),
 }
@@ -189,7 +189,7 @@ test("disposing saves first", async () => {
 
 test("an open stream does not hold up saving", async () => {
   const { storage, blobs } = memory()
-  const { createRuntime } = await import("@crvouga/mockingbird-service-twilio")
+  const { createRuntime } = await import("@crvouga/emulates-service-twilio")
   const fleet = host(storage, {
     services: {
       stream: {
@@ -235,7 +235,7 @@ test("a running clock keeps running while the host is down; a frozen one stays p
 })
 
 test("a webhook waiting to be retried is saved, and retried after a restart", async () => {
-  const { createWebhookHub, createRuntime, signers } = await import("@crvouga/mockingbird-service")
+  const { createWebhookHub, createRuntime, signers } = await import("@crvouga/emulates-service")
   const { storage } = memory()
   let up = false
   let received = 0
@@ -571,16 +571,16 @@ test("validation gates save and restore with the same digest across encodings", 
 const encodeState = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
 test("future and malformed fleet metadata survives successful service writes", async () => {
   for (const metadata of [
-    { format: "mockingbird.fleet-state/v2" },
+    { format: "emulates.fleet-state/v2" },
     {
-      format: "mockingbird.fleet-state/v1",
+      format: "emulates.fleet-state/v1",
       namespaces: [],
       clocks: [],
       checkpoints: [],
       future: true,
     },
     {
-      format: "mockingbird.fleet-state/v1",
+      format: "emulates.fleet-state/v1",
       namespaces: [["ghost", { generation: "old", createdAt: 1, activityAt: 1, pinned: true }]],
       clocks: [["ghost", { clock: { frozen: true, now: "broken" } }]],
       checkpoints: [],
@@ -612,7 +612,7 @@ test("unknown versions and fields across shared service blobs survive failed res
     if (!source) throw Error("Missing service fixture")
     for (const target of ["envelope", "namespace", "unknown", "settings", "clock"]) {
       const state = JSON.parse(new TextDecoder().decode(source))
-      if (target === "envelope") state.format = "mockingbird.service-state/v2"
+      if (target === "envelope") state.format = "emulates.service-state/v2"
       if (target === "namespace") state.namespaces.default.schemaVersion = 1234
       if (target === "unknown") state.future = true
       if (target === "settings")
@@ -639,12 +639,12 @@ test("unknown versions and fields across shared service blobs survive failed res
 test("a versionless minimal v1 seed is independent of package releases and survives writer rollback", async () => {
   const { storage, blobs } = memory()
   const seed = {
-    format: "mockingbird.service-state/v1",
+    format: "emulates.service-state/v1",
     settings: [],
     snapshots: {},
     namespaces: {
       default: {
-        format: "mockingbird.snapshot/v1",
+        format: "emulates.snapshot/v1",
         records: [
           { collection: "messages", id: "SM1", value: { sid: "SM1", extension: { nested: 123 } } },
         ],

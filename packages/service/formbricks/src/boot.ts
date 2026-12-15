@@ -19,7 +19,7 @@ const KEYS = [
 ]
 
 /**
- * Check boot settings (`serve --settings`, `MOCKINGBIRD_SETTINGS`, a fleet entry's `settings`):
+ * Check boot settings (`serve --settings`, `EMULATES_SETTINGS`, a fleet entry's `settings`):
  * the fields `GET|PUT /__admin/settings` carry, each with its type. Unlike the admin route,
  * which ignores what it does not know, a misspelled key or a wrong type is an error that names
  * the field, so a typo is not mistaken for a setting that took.

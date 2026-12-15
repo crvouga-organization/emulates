@@ -7,7 +7,7 @@ info:
     push and ping webhooks and deregistration. The vendor endpoint specification is behind the
     approved-developer portal, so every wire detail here is what a consumer sends and parses, not
     vendor-verified (best guess, see the README).
-  x-mockingbird-upstream:
+  x-emulates-upstream:
     url: https://developer.garmin.com/gc-developer-program/health-api/
 servers:
   - url: https://apis.garmin.com
@@ -33,7 +33,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/OAuthError' }
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity:
           enabled: false
@@ -66,10 +66,10 @@ paths:
                 type: object
                 required: [access_token, token_type, expires_in]
                 properties:
-                  access_token: { type: string, x-mockingbird-volatile: { kind: token } }
+                  access_token: { type: string, x-emulates-volatile: { kind: token } }
                   token_type: { type: string }
                   expires_in: { type: integer }
-                  refresh_token: { type: string, x-mockingbird-volatile: { kind: token } }
+                  refresh_token: { type: string, x-emulates-volatile: { kind: token } }
         '400':
           description: OAuth error
           content:
@@ -80,7 +80,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/OAuthError' }
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: true, safe: false }
   /wellness-api/rest/user/id:
@@ -95,9 +95,9 @@ paths:
                 type: object
                 required: [userId]
                 properties:
-                  userId: { type: string, x-mockingbird-volatile: { kind: opaque } }
+                  userId: { type: string, x-emulates-volatile: { kind: opaque } }
         '401': { $ref: '#/components/responses/Unauthorized' }
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: true, safe: true }
   /wellness-api/rest/backfill/{type}:
@@ -134,7 +134,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ApiError' }
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: true, safe: false }
   /wellness-api/rest/user/registration:
@@ -145,7 +145,7 @@ paths:
         '204':
           description: Deregistered
         '401': { $ref: '#/components/responses/Unauthorized' }
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: true, safe: false }
   /wellness-api/rest/activities/{activityId}:
@@ -173,7 +173,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ApiError' }
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: true, safe: true }
   /wellness-api/rest/{type}:
@@ -194,7 +194,7 @@ paths:
                 type: array
                 items: { type: object, additionalProperties: true }
         '401': { $ref: '#/components/responses/Unauthorized' }
-      x-mockingbird:
+      x-emulates:
         supported: true
         parity: { enabled: true, safe: true }
 components:

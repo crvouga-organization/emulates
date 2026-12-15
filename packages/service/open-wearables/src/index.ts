@@ -1,4 +1,4 @@
-import type { FetchAPI } from "@crvouga/mockingbird-core"
+import type { FetchAPI } from "@crvouga/emulates-core"
 import {
   type APIOptions,
   bootSqlite,
@@ -8,7 +8,7 @@ import {
   jsonRes,
   type OperationContext,
   type Service,
-} from "@crvouga/mockingbird-service"
+} from "@crvouga/emulates-service"
 import { document, type SupportedOperationId } from "./generated/openapi.js"
 import { type Connection, type Settings, WearablesState } from "./state.js"
 import { completionPage, consentPage, html, pairingPage } from "./ui.js"
@@ -31,7 +31,7 @@ const queryString = (value: unknown) => {
 const unsupported = () =>
   jsonRes(501, {
     detail: {
-      code: "mockingbird_unsupported",
+      code: "emulates_unsupported",
       message: "This deployment extension is not modelled. See the Open Wearables emulator README.",
     },
   })
@@ -223,7 +223,7 @@ export class WearablesAPI implements FetchAPI {
     })
     return {
       authorization_url: new URL(
-        `${this.browserPrefix}/mockingbird/oauth/${encodeURIComponent(state)}`,
+        `${this.browserPrefix}/emulates/oauth/${encodeURIComponent(state)}`,
         c.request.url,
       ).href,
       state,

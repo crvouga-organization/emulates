@@ -46,7 +46,7 @@ const call = (
       headers: {
         "content-type": "application/json",
         "x-vital-api-key": "local-audit-fake",
-        "x-mockingbird-namespace": ns,
+        "x-emulates-namespace": ns,
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     }),

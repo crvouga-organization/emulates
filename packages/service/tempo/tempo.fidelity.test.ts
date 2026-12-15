@@ -160,10 +160,10 @@ describe("search response", () => {
       // The legacy tag search is not emulated, and says so instead of matching everything.
       [
         "tags=service.name%3Dapi",
-        "tags search not yet supported (Mockingbird emulates a TraceQL subset)",
+        "tags search not yet supported (emulates emulates a TraceQL subset)",
       ],
-      ["service.name=api", "tags search not yet supported (Mockingbird emulates a TraceQL subset)"],
-      ["minDuration=1s", "minDuration not yet supported (Mockingbird emulates a TraceQL subset)"],
+      ["service.name=api", "tags search not yet supported (emulates emulates a TraceQL subset)"],
+      ["minDuration=1s", "minDuration not yet supported (emulates emulates a TraceQL subset)"],
     ]
     for (const [query, message] of cases) {
       expect([query, await get(`/api/search?${query}`)]).toEqual([
@@ -350,7 +350,7 @@ describe("tags", () => {
       await get(`/api/v2/search/tags?scope=span&q=${encodeURIComponent("{ true }")}`),
     ).toMatchObject({
       status: 400,
-      body: "filtered tag names (q) not yet supported (Mockingbird emulates a TraceQL subset)",
+      body: "filtered tag names (q) not yet supported (emulates emulates a TraceQL subset)",
     })
   })
 })

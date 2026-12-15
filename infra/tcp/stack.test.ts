@@ -99,10 +99,10 @@ test("plan is read only, apply converges and a repeat creates no infrastructure"
   expect(state.firewall?.inbound_rules.map((r) => r.ports)).toEqual(["80", "5432"])
   expect(desired.user_data).not.toContain("@SHA@")
   expect(desired.user_data).not.toContain("@HOST@")
-  expect(desired.user_data).toMatch(/mockingbird\.codes\/tcp\/[a-f0-9]{64}\.bin/)
+  expect(desired.user_data).toMatch(/emulates\.dev\/tcp\/[a-f0-9]{64}\.bin/)
   expect(desired.user_data).toContain("sha256sum -c -")
   expect(desired.user_data).not.toContain("nodejs")
-  expect(desired.name).toMatch(/^mockingbird-tcp-[a-f0-9]{16}$/)
+  expect(desired.name).toMatch(/^emulates-tcp-[a-f0-9]{16}$/)
   expect(firewall.outbound_rules.some((rule) => rule.ports === "all")).toBe(false)
   state.changes = []
   expect(await run()).toEqual([])
@@ -146,9 +146,9 @@ test("a lost create response is rediscovered without a second paid create", asyn
 
 test("replacement rolls DNS back on TLS failure and retires the old VM only after recovery", async () => {
   const { state, run } = fixture()
-  const legacy = "managed-by-mockingbird-postgres"
-  state.legacy = { ...firewall, id: "legacy", name: "mockingbird-postgres", tags: [legacy] }
-  state.machines = [{ ...vm(1, "mockingbird-postgres-0123456789abcdef"), tags: [legacy] }]
+  const legacy = "managed-by-emulates-postgres"
+  state.legacy = { ...firewall, id: "legacy", name: "emulates-postgres", tags: [legacy] }
+  state.machines = [{ ...vm(1, "emulates-postgres-0123456789abcdef"), tags: [legacy] }]
   state.records.set(host, {
     id: "old",
     name: host,
@@ -172,7 +172,7 @@ test("replacement rolls DNS back on TLS failure and retires the old VM only afte
 
 test("a verified rollback releases the failed paid candidate", async () => {
   const { state, run } = fixture()
-  state.machines = [vm(1, "mockingbird-tcp-0123456789abcdef")]
+  state.machines = [vm(1, "emulates-tcp-0123456789abcdef")]
   state.records.set(host, { id: "old", name: host, type: "A", content: "192.0.2.1", comment: tag })
   state.failedAddress = "192.0.2.42"
   await expect(run()).rejects.toThrow("TLS failed")
@@ -183,7 +183,7 @@ test("a verified rollback releases the failed paid candidate", async () => {
 test("only a verified binary digest may select an artifact", () => {
   expect(() => release("../foreign")).toThrow("Invalid binary digest")
   expect(release("b".repeat(64)).desired.name).not.toBe(desired.name)
-  expect(desired.user_data).toContain(`${sha}  /opt/mockingbird/tcp.new`)
+  expect(desired.user_data).toContain(`${sha}  /opt/emulates/tcp.new`)
 })
 
 test("changing the port list only reconciles the firewall on the same release", async () => {

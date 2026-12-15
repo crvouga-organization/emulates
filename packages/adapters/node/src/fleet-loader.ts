@@ -27,9 +27,9 @@ export function createInstalledServiceLoader(options: {
       throw new Error("service is not declared in loader allowlist")
     const own = targets.get(name)
     if (own) return own
-    const alias = `#mockingbird/${name}/server`
+    const alias = `#emulates/${name}/server`
     const registered = imports && Object.hasOwn(imports, alias)
-    const specifier = registered ? alias : `@crvouga/mockingbird-service-${name}/server`
+    const specifier = registered ? alias : `@crvouga/emulates-service-${name}/server`
     let location: string
     try {
       location = require.resolve(specifier)
@@ -40,7 +40,7 @@ export function createInstalledServiceLoader(options: {
           { cause },
         )
       throw new Error(
-        `cannot load service "${name}": install @crvouga/mockingbird-service-${name} in the consumer project; its /server export is required`,
+        `cannot load service "${name}": install @crvouga/emulates-service-${name} in the consumer project; its /server export is required`,
       )
     }
     const mod = (await import(pathToFileURL(location).href)) as { serveTarget?: FleetTarget }

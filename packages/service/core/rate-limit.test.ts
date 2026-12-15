@@ -170,7 +170,7 @@ describe("stateful rate-limit faults", () => {
     ])
       expect((await admin(runtime, "POST", "/faults", rule)).status).toBe(400)
     const response = await send(runtime, "GET", "/v1/notes", {
-      headers: { "x-mockingbird-fault": '{"limit":{"requests":1,"per":"1s"}}' },
+      headers: { "x-emulates-fault": '{"limit":{"requests":1,"per":"1s"}}' },
     })
     expect(response.status).toBe(400)
     expect((await admin(runtime, "GET", "/faults")).body).toEqual({ faults: [] })

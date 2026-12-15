@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-rxvortex
+# emulates/rxvortex
 
-> **RxVortex emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/rxvortex).
+> **RxVortex emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/rxvortex).
 
 Stateful emulator of the **RxVortex (Strive)** compounding-pharmacy API for test suites: the
 client-credentials token, order submit, status, cancel, the recovery lookup by sender order id,
@@ -8,18 +8,18 @@ the preset catalog, and the signed status webhooks the pharmacy posts back. Orde
 when a test says so (an admin transition or an auto-advance path on the emulator clock), so an eRx
 suite that waited up to 60 s on the real sandbox resolves in milliseconds.
 
-- Operation coverage: [SUPPORT.md](https://github.com/crvouga/mockingbird/blob/main/packages/service/rxvortex/SUPPORT.md)
+- Operation coverage: [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/rxvortex/SUPPORT.md)
 - The vendor publishes no spec: the contract (`openapi.yaml`) is hand-authored from the wire
   shapes our consumer reads and writes, and every field fallback it relies on is served.
 
 ## Install
 
 ```bash
-npm install -D @crvouga/mockingbird-service-rxvortex
+npm install -D emulates
 ```
 
 ESM only. Node >= 22 or Bun >= 1.2. No native dependencies. Serve it with
-`npx mockingbird-rxvortex serve`, `createServer` from `./server` (Node), or `createRuntime` with
+`npx emulates-rxvortex serve`, `createServer` from `./server` (Node), or `createRuntime` with
 any Fetch server.
 
 ## Usage
@@ -28,7 +28,7 @@ Point `RXVORTEX_API_URL` at the emulator. Set `RXVORTEX_WEBHOOK_SECRET` in the a
 value as `--webhook-secret`.
 
 ```bash
-npx mockingbird-rxvortex serve --port 8791 \
+npx emulates-rxvortex serve --port 8791 \
   --webhook-url http://127.0.0.1:3000/prescriptions/webhooks/rxvortex \
   --webhook-secret "$RXVORTEX_WEBHOOK_SECRET" \
   --auto-advance "2000:Fill,Shipping,Delivered" \
@@ -41,7 +41,7 @@ response loads as-is. Only `catalog_id` and `medication_name` are required. `POS
 returns to these rows. Pass `--unknown-presets accept` to take any well-formed preset id instead.
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-rxvortex/server"
+import { createServer } from "emulates/rxvortex/server"
 
 // Test setup: a local RxVortex that posts its status webhooks to the app.
 const server = await createServer({
@@ -108,7 +108,7 @@ Fault presets (`POST /__admin/faults {"preset": "<name>", "count"?: n}`; `GET /_
 ### Namespaces
 
 Our backend's `fetch` cannot add headers, so a namespace can be chosen three ways:
-`x-mockingbird-namespace`, a `/__admin/ns/<name>` prefix on `RXVORTEX_API_URL`, or by client id:
+`x-emulates-namespace`, a `/__admin/ns/<name>` prefix on `RXVORTEX_API_URL`, or by client id:
 `PUT /__admin/credentials {"credentials": {"<RXVORTEX_CLIENT_ID>": "<namespace>"}}` (tokens carry
 the client id they were issued to).
 
@@ -136,4 +136,4 @@ the client id they were issued to).
 | `document`, `operationIds`, `supportedOperationIds` | values | The vendored OpenAPI contract and its operation ids. |
 | `createServer`, `serveTarget`, `DEFAULT_PORT`, `loadCatalogFile` (`./server`) | Node | Serve over `node:http` (auto-advance ticks every 100 ms); the `serve` CLI target; port 8791; read a `--catalog` file. |
 
-Part of [mockingbird](https://github.com/crvouga/mockingbird).
+Part of [emulates](https://github.com/crvouga-organization/emulates).

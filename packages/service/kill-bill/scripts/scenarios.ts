@@ -127,7 +127,7 @@ async function client(target: Target, scenario: string): Promise<Client> {
   const tenant = `parity-${scenario}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
   const base = {
     authorization: `Basic ${btoa(`${target.username}:${target.password}`)}`,
-    "x-killbill-createdby": "mockingbird-parity",
+    "x-killbill-createdby": "emulates-parity",
   }
   const tenantHeaders = { "x-killbill-apikey": tenant, "x-killbill-apisecret": `${tenant}-secret` }
   const steps: Step[] = []

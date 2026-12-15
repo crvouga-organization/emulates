@@ -1,6 +1,6 @@
-# @crvouga/mockingbird-service-route53
+# emulates/route53
 
-> **Amazon Route 53 emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/route53).
+> **Amazon Route 53 emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/route53).
 
 Transport scaffold for Amazon Route 53. ESM; Node 22+ or Bun 1.2+.
 
@@ -8,7 +8,7 @@ Transport scaffold for Amazon Route 53. ESM; Node 22+ or Bun 1.2+.
 
 ```ts
 import { ListHostedZonesCommand, Route53Client } from "@aws-sdk/client-route-53"
-import { createServer } from "@crvouga/mockingbird-service-route53/server"
+import { createServer } from "emulates/route53/server"
 
 // Test setup: the Route 53 client your application already uses, pointed at the emulator.
 const server = await createServer()
@@ -46,7 +46,7 @@ No vendor operations are implemented. Requests fail explicitly with `UnknownOper
 ## Install
 
 ```sh
-bun add @crvouga/mockingbird-service-route53
+bun add emulates
 ```
 
 ## API

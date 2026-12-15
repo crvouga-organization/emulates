@@ -1,9 +1,9 @@
 /**
- * The dashboard: the shared Mockingbird shell (`AppShell`) with HeroUI tabs over the emulators'
+ * The dashboard: the shared emulates shell (`AppShell`) with HeroUI tabs over the emulators'
  * admin UI, the notifications UI and an embedder's own tabs. The harness page is this, and so is
  * `mountDashboard`. The tab logic lives in `dashboard-model.ts`.
  */
-import { AppShell, ErrorState, LoadingState, ThemeSwitch } from "@crvouga/mockingbird-ui/react"
+import { AppShell, ErrorState, LoadingState, ThemeSwitch } from "@crvouga/emulates-ui/react"
 import { Chip, Tabs } from "@heroui/react"
 import { type ReactNode, useSyncExternalStore } from "react"
 import { TEST_IDS } from "../testids.js"

@@ -1,7 +1,7 @@
 /** Pure helpers behind the System screen: which surfaces the switcher cycles, and service counts. */
 
 /** localStorage key holding the ids left out of the switcher, as a JSON string array. */
-export const ROTATION_KEY = "mockingbird.system-switcher.rotation"
+export const ROTATION_KEY = "emulates.system-switcher.rotation"
 
 type Store = Pick<Storage, "getItem" | "setItem">
 
@@ -29,7 +29,7 @@ export function writeExcluded(storage: () => Store, excluded: ReadonlySet<string
  * localStorage key holding the off-by-default ids (`defaultEnabled: false`) a person switched on,
  * as a JSON string array. Without it they stay out of the switcher.
  */
-export const INCLUDED_KEY = "mockingbird.system-switcher.included"
+export const INCLUDED_KEY = "emulates.system-switcher.included"
 
 /** The off-by-default ids a person switched on. Unreadable or malformed storage means none. */
 export function readIncluded(storage: () => Store): Set<string> {
@@ -93,7 +93,7 @@ export function setRotation(
 }
 
 /** localStorage key holding the switcher's order (System included), as a JSON string array. */
-export const ORDER_KEY = "mockingbird.system-switcher.order"
+export const ORDER_KEY = "emulates.system-switcher.order"
 
 /** The saved order as stored, unreconciled. Unreadable or malformed storage means none. */
 export function readSavedOrder(storage: () => Store): unknown[] {
@@ -145,7 +145,7 @@ export const SWITCHER_BAR_HEIGHT = 24
  * @deprecated The switcher is a fixed bar across the top now and keeps no position; nothing
  * reads or writes this key. Kept so hosts that clear it by name still compile.
  */
-export const DOCK_KEY = "mockingbird.system-switcher.dock"
+export const DOCK_KEY = "emulates.system-switcher.dock"
 
 /** `list` with the item at `from` moved to `to`. */
 export function move<T>(list: readonly T[], from: number, to: number): T[] {

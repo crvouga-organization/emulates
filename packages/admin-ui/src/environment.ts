@@ -25,9 +25,9 @@ export type AdminEnvironment = {
   /** The box the UI fills. Defaults to the window, or the shadow host inside a shadow root. */
   viewport?: Element
   /**
-   * Where the design system's stylesheet (`MOCKINGBIRD_CSS`, one `<style>` element) goes.
+   * Where the design system's stylesheet (`EMULATES_CSS`, one `<style>` element) goes.
    * Defaults to the shadow root the UI is mounted in, or `document.head`. `false` adds none, for
-   * a page that already loads `@crvouga/mockingbird-ui/styles.css` itself.
+   * a page that already loads `@crvouga/emulates-ui/styles.css` itself.
    */
   styleContainer?: Element | ShadowRoot | false
   /**
@@ -57,11 +57,10 @@ export type AdminRuntime = {
 }
 
 /** `scripts/build.ts` sets this to false in the ES module build, which drops the compiler. */
-declare const __MOCKINGBIRD_ADMIN_COMPILES_PANELS__: boolean | undefined
+declare const __EMULATES_ADMIN_COMPILES_PANELS__: boolean | undefined
 
 const compilePanelScript: AdminRuntime["panelScript"] =
-  typeof __MOCKINGBIRD_ADMIN_COMPILES_PANELS__ !== "undefined" &&
-  !__MOCKINGBIRD_ADMIN_COMPILES_PANELS__
+  typeof __EMULATES_ADMIN_COMPILES_PANELS__ !== "undefined" && !__EMULATES_ADMIN_COMPILES_PANELS__
     ? () => undefined
     : (panel) =>
         panel.script ? (new Function("root", "api", panel.script) as PanelScript) : undefined

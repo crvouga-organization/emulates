@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
-import { operationMetadata } from "@crvouga/mockingbird-openapi-metadata"
-import { ParityError, type ParityOptions, parity, seedParity } from "@crvouga/mockingbird-parity"
-import { fcParameters } from "@crvouga/mockingbird-testing"
+import { operationMetadata } from "@crvouga/emulates-openapi-metadata"
+import { ParityError, type ParityOptions, parity, seedParity } from "@crvouga/emulates-parity"
+import { fcParameters } from "@crvouga/emulates-testing"
 import fc from "fast-check"
 import { document, PaddleAPI } from "./src/index.js"
 
@@ -135,7 +135,7 @@ describe("PaddleAPI", () => {
           missingProbability: 0,
           reshapeCommand: (command) => ({
             ...command,
-            parameters: { [`${type}_id`]: { $mockingbird: "ref", type, pick: 0 } },
+            parameters: { [`${type}_id`]: { $emulates: "ref", type, pick: 0 } },
             body,
             invalid: undefined,
           }),

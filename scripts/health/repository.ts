@@ -52,12 +52,12 @@ export async function runRepositoryHealth() {
     routes?: Array<{ pattern?: string; custom_domain?: boolean }>
   }
   const publishing =
-    wrangler.name === "mockingbird" &&
+    wrangler.name === "emulates" &&
     wrangler.main === "../fleet/dist/index.js" &&
     wrangler.assets?.directory === "./dist" &&
     wrangler.assets.binding === "ASSETS" &&
     wrangler.assets.run_worker_first === true &&
-    ["mockingbird.codes", "www.mockingbird.codes", "fleet.mockingbird.codes"].every((host) =>
+    ["emulates.dev", "www.emulates.dev", "fleet.emulates.dev"].every((host) =>
       wrangler.routes?.some((route) => route.pattern === host && route.custom_domain === true),
     ) &&
     [
@@ -77,20 +77,19 @@ export async function runRepositoryHealth() {
     id: "docs-publish-contract",
     status: publishing ? "ok" : "fail",
     message: publishing
-      ? "The mockingbird Worker serves docs and hosts both fleet Durable Objects."
+      ? "The emulates Worker serves docs and hosts both fleet Durable Objects."
       : "Docs publish workflow or sites/docs/wrangler.jsonc differs from the shared Cloudflare Worker configuration.",
     remedy: "Check .github/workflows/publish.yml and sites/docs/wrangler.jsonc.",
   })
   for (const pkg of discoverPackages().filter((entry) => entry.isPublic)) {
     const manifest = JSON.parse(readFileSync(pkg.manifestPath, "utf8")) as {
       version?: string
-      publishConfig?: { access?: string; provenance?: boolean }
+      emulatesEntry?: boolean
       files?: string[]
     }
     const ready =
       manifest.version === "0.0.0-development" &&
-      manifest.publishConfig?.access === "public" &&
-      manifest.publishConfig.provenance === true &&
+      manifest.emulatesEntry === true &&
       manifest.files?.includes("dist")
     items.push({
       id: pkg.name,

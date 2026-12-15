@@ -1,19 +1,19 @@
-# @crvouga/mockingbird-service-turnstile
+# emulates/turnstile
 
-> **Cloudflare Turnstile emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [Mockingbird](https://mockingbird.codes), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://mockingbird.codes/services/turnstile).
+> **Cloudflare Turnstile emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/turnstile).
 
 WIP Cloudflare Turnstile server-side Siteverify emulator. It never solves or issues real challenges.
 
 ## Install
 
 ```sh
-bun add @crvouga/mockingbird-service-turnstile
+bun add emulates
 ```
 
 ## Usage
 
 ```ts
-import { createServer } from "@crvouga/mockingbird-service-turnstile/server"
+import { createServer } from "emulates/turnstile/server"
 
 // Test setup: a local Siteverify, and a token like the one the widget hands the browser.
 const server = await createServer()
@@ -33,7 +33,7 @@ console.log(await result.json()) // success, challenge_ts, hostname, action, cda
 await server.close()
 ```
 
-Run `mockingbird-turnstile serve --port 12126`, then override the consumer's Siteverify URL
+Run `emulates-turnstile serve --port 12126`, then override the consumer's Siteverify URL
 with `http://localhost:12126/turnstile/v0/siteverify`. Keep the real Cloudflare origin in
 production. There is no universal consumer environment variable for this override.
 Send synthetic `secret: mock_secret`; configure additional sites with `sites`.

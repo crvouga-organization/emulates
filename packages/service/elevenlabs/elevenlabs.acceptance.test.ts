@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { toBase64 } from "@crvouga/mockingbird-service"
+import { toBase64 } from "@crvouga/emulates-service"
 import {
   createRuntime,
   DEFAULT_API_KEY,
@@ -40,9 +40,7 @@ const harness = (options: ElevenLabsRuntimeOptions = {}) => {
       baseUrl: overrides.baseUrl ?? `${ORIGIN}/v1`,
       apiKey: "apiKey" in overrides ? overrides.apiKey : DEFAULT_API_KEY,
       fetch: (request) => runtime.fetch(request),
-      ...(overrides.namespace
-        ? { headers: { "x-mockingbird-namespace": overrides.namespace } }
-        : {}),
+      ...(overrides.namespace ? { headers: { "x-emulates-namespace": overrides.namespace } } : {}),
     })
   const admin = async (
     path: string,
@@ -54,7 +52,7 @@ const harness = (options: ElevenLabsRuntimeOptions = {}) => {
         method: init.method ?? (body === undefined ? "GET" : "POST"),
         headers: {
           "content-type": "application/json",
-          ...(init.namespace ? { "x-mockingbird-namespace": init.namespace } : {}),
+          ...(init.namespace ? { "x-emulates-namespace": init.namespace } : {}),
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       }),
@@ -782,7 +780,7 @@ describe("test controls", () => {
     const unmodelled = await convert()
     expect(unmodelled.status).toBe(501)
     expect(((await unmodelled.json()) as { detail: { type: string } }).detail.type).toBe(
-      "mockingbird_not_modelled",
+      "emulates_not_modelled",
     )
     const opus = new Uint8Array([0x4f, 0x67, 0x67, 0x53, 1, 2, 3])
     await queue({ match: { output_format: "opus_48000_64" }, audio: opus })
@@ -860,7 +858,7 @@ describe("runtime contract", () => {
     const { runtime, admin } = harness()
     expect((await admin("/health")).body).toMatchObject({ status: "ok", service: "elevenlabs" })
     const response = await runtime.fetch(new Request(`${ORIGIN}/v1/nowhere`))
-    expect(response.headers.get("x-mockingbird")).toMatch(/^elevenlabs@.+; ns=default$/)
+    expect(response.headers.get("x-emulates")).toMatch(/^elevenlabs@.+; ns=default$/)
   })
 
   test("a namespace is selected by header, by path prefix, or by API key", async () => {

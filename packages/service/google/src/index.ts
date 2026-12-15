@@ -4,10 +4,10 @@ import {
   ProviderAPI,
   type ProviderOptions,
   seedGoogle,
-} from "@crvouga/mockingbird-http-provider"
+} from "@crvouga/emulates-http-provider"
 import { document, operationIds, supportedOperationIds } from "./generated/openapi.js"
 
-export type { SqliteClient } from "@crvouga/mockingbird-sqlite"
+export type { SqliteClient } from "@crvouga/emulates-sqlite"
 export const GOOGLE_NAMESPACE = "google"
 export type GoogleAPIOptions = ProviderOptions & { fixtures?: GoogleSeedConfig }
 export class GoogleAPI extends ProviderAPI {

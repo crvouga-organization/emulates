@@ -1,4 +1,4 @@
-import { awsParseXml } from "@crvouga/mockingbird-service"
+import { awsParseXml } from "@crvouga/emulates-service"
 
 /**
  * Bucket CORS (https://docs.aws.amazon.com/AmazonS3/latest/userguide/cors.html,

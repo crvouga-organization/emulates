@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { STANDARD_ADMIN_ROUTES } from "@crvouga/mockingbird-service";
+import { STANDARD_ADMIN_ROUTES } from "@crvouga/emulates-service";
 import { createAdmin } from "../../src/admin.ts";
 import { Database } from "../../src/index.ts";
 
@@ -85,7 +85,7 @@ describe("postgres admin", () => {
     expect(shell.headers.get("content-type")).toContain("text/html");
     const html = await shell.text();
     expect(html).toContain('data-admin-ui-library="heroui"');
-    expect(html).toContain("MockingbirdAdmin.mount(");
+    expect(html).toContain("EmulatesAdmin.mount(");
   });
 });
 
@@ -101,7 +101,7 @@ test("SQL admin uses the configured prefix for health, UI and query routes", asy
   const query = await admin.fetch(
     request("/_control/mock/sql/query", {
       method: "POST",
-      headers: { "content-type": "application/json", "x-mockingbird-admin-key": "locked" },
+      headers: { "content-type": "application/json", "x-emulates-admin-key": "locked" },
       body: JSON.stringify({ sql: "SELECT 1 AS value" }),
     }),
   );
@@ -204,7 +204,7 @@ describe("admin catalog reads scale with the schema (#695)", () => {
       },
     });
     const admin = createAdmin({ database: db, slowStatementMs: 20, slowStatementLimit: 2, adminKey: "k" });
-    const slow = async (init: RequestInit = { headers: { "x-mockingbird-admin-key": "k" } }) =>
+    const slow = async (init: RequestInit = { headers: { "x-emulates-admin-key": "k" } }) =>
       admin.fetch(request("/__admin/sql/slow-statements", init));
 
     db.query("SELECT 1");
@@ -227,12 +227,12 @@ describe("admin catalog reads scale with the schema (#695)", () => {
     expect((await slow({})).status).toBe(401);
     // other namespaces keep their own list
     const other = await admin.fetch(
-      request("/__admin/sql/slow-statements?namespace=other", { headers: { "x-mockingbird-admin-key": "k" } }),
+      request("/__admin/sql/slow-statements?namespace=other", { headers: { "x-emulates-admin-key": "k" } }),
     );
     expect(await other.json()).toEqual({ thresholdMs: 20, statements: [] });
     // the rest of the admin surface is untouched
     expect(
-      (await admin.fetch(request("/__admin/sql/tables", { headers: { "x-mockingbird-admin-key": "k" } }))).status,
+      (await admin.fetch(request("/__admin/sql/tables", { headers: { "x-emulates-admin-key": "k" } }))).status,
     ).toBe(200);
   });
 });

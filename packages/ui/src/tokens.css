@@ -1,5 +1,5 @@
 /*
- * The Mockingbird theme: HeroUI v3's design tokens set to the docs site's identity (docs/DESIGN.md).
+ * The emulates theme: HeroUI v3's design tokens set to the docs site's identity (docs/DESIGN.md).
  * Neutral GitHub-like surfaces, blue (#2563eb / #58a6ff) for actions and the current page, and
  * pink-red for errors. Every surface (admin, System, notifications, docs, examples
  * and emulator-served pages) reads these, so changing a value here changes all of them.

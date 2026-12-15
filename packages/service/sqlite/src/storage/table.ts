@@ -1,4 +1,4 @@
-import { ForkMap } from "@crvouga/mockingbird-core";
+import { ForkMap } from "@crvouga/emulates-core";
 import type { Expr, TableConstraint } from "../ast/nodes.ts";
 import { SqliteError } from "../errors/index.ts";
 import { serializeIndexKey } from "../indexes/index.ts";

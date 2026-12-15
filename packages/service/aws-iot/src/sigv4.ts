@@ -7,7 +7,7 @@
  * The canonical path follows the AWS SDK's signer (`@smithy/signature-v4`, `getCanonicalPath`
  * with `uriEscapePath`), which `iotdata.sdk.test.ts` checks this against.
  */
-import { toHex } from "@crvouga/mockingbird-service"
+import { toHex } from "@crvouga/emulates-service"
 
 export type SigV4Authorization = {
   accessKeyId: string
