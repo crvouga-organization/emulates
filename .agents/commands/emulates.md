@@ -1,6 +1,6 @@
 ---
 name: emulates
-description: Integrate emulates into a TypeScript application for local development, isolated CI workers, end-to-end tests or ephemeral demos. Use when adopting its service emulators or replacing existing test doubles with emulates.
+description: Integrate emulates into a TypeScript application for local development, isolated CI workers, end-to-end tests, ephemeral demos, or the free hosted fleet. Use when adopting its service emulators or replacing existing test doubles with emulates.
 ---
 
 # Integrate emulates
@@ -24,6 +24,12 @@ Choose the smallest integration that exercises the real application code.
 - **Deployed demo** — Bundle only the required emulators as runtime dependencies.
   Use synthetic data. State is local to each instance and can disappear on restart.
   Keep admin controls private and preserve the production client configuration.
+- **Public URL** — When another machine must reach the services and no local process
+  can stay up, follow the agent contract in
+  [docs/FREE_INFRA.md](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/FREE_INFRA.md)
+  (also inlined in `llms.txt`). `POST https://fleet.emulates.dev/v1/fleets` with an
+  empty body, then point each SDK at the returned URL. Synthetic data only. This is
+  not a production database, and it does not send email, SMS, or webhooks.
 
 Run a happy path and one failure using the app's test runner. Exercise the same identifiers
 in parallel to detect state leakage. Check that requests hit the emulator and that the

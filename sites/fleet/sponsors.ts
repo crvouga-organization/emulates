@@ -1,18 +1,24 @@
-import { month } from "./src/report.js"
+import { month, PUBLIC_SPONSORS, sponsorLogin } from "./src/report.js"
 
-// Fetch no names, emails or sponsor entities. Only CI receives the read token.
+// Public GitHub logins only. Private sponsorships stay in the totals.
+// Never request an email, a legal name, or payment data. Only CI holds the read token.
 const query = `query Support($login:String!,$after:String){
 repositoryOwner(login:$login){login ... on Sponsorable{
  sponsorshipsAsMaintainer(activeOnly:false,includePrivate:true,first:100,after:$after){
  totalCount pageInfo{hasNextPage endCursor}
- nodes{id isActive isOneTimePayment createdAt tier{id monthlyPriceInCents}}
+ nodes{id isActive isOneTimePayment createdAt privacyLevel
+  tier{id monthlyPriceInCents}
+  sponsorEntity{... on User{login} ... on Organization{login}}}
  }}} rateLimit{remaining}}`
+type PublicSponsor = { login: string; monthly: number; gift?: true }
 type Entry = {
   id: string
   isActive: boolean
   isOneTimePayment: boolean
   createdAt: string
-  tier: { id: string; monthlyPriceInCents: number }
+  privacyLevel?: string
+  tier: { id: string; monthlyPriceInCents: number } | null
+  sponsorEntity?: { login?: string } | null
 }
 type Page = {
   errors?: unknown
@@ -39,11 +45,22 @@ export async function reconcile(
   if (!login || !token || !scope) return
   const tiers = new Set(scope.split(",").map((id) => id.trim()))
   const seen = new Set<string>()
+  const listed = new Map<string, PublicSponsor>()
   let after: string | null = null,
     count = 0,
     monthly = 0,
     gifts = 0,
     total: number | undefined
+  const list = (name: string, cents: number, gift: boolean) => {
+    if (!sponsorLogin(name)) return
+    const key = name.toLowerCase()
+    const prev = listed.get(key)
+    if (prev && !prev.gift) return
+    listed.set(
+      key,
+      gift ? { login: name, monthly: cents, gift: true } : { login: name, monthly: cents },
+    )
+  }
   for (let page = 0; page < 100; page++) {
     const result = await send("https://api.github.com/graphql", {
       method: "POST",
@@ -84,10 +101,15 @@ export async function reconcile(
         monthly += cents
         count++
       }
+      if (item.privacyLevel === "PUBLIC" && item.sponsorEntity?.login)
+        list(item.sponsorEntity.login, cents, item.isOneTimePayment)
     }
     if (!connection.pageInfo.hasNextPage) {
       if (seen.size !== total) throw Error("Incomplete sponsorships")
-      return { login, monthly, count, gifts, at: now }
+      const sponsors = [...listed.values()]
+        .sort((a, b) => b.monthly - a.monthly || a.login.localeCompare(b.login))
+        .slice(0, PUBLIC_SPONSORS)
+      return { login, monthly, count, gifts, at: now, sponsors }
     }
     if (!connection.pageInfo.endCursor || response.data.rateLimit.remaining < 10) break
     after = connection.pageInfo.endCursor

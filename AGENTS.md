@@ -21,10 +21,16 @@ account, or any self-hosted service.
   configures Context7 for Claude Code, Codex, Cursor, and OpenCode without an API key.
 - **Build cache** — turbo's local cache; CI keeps it in the GitHub Actions cache
   (`.github/actions/setup`). There is no remote cache or token.
-- **Hosting** — the existing Cloudflare Worker `emulates` serves static Astro docs on
-  `emulates.dev` and routes `fleet.emulates.dev` to Fleet and Budget Durable Objects.
-  Deploy both together via `.github/workflows/publish.yml` and `sites/docs/wrangler.jsonc`.
-  See [hosted fleets](sites/fleet/README.md) for spending limits and health checks.
+- **Hosting** — callers use the agent contract in [docs/FREE_INFRA.md](docs/FREE_INFRA.md),
+  which `bun run llms:sync` copies into [`llms.txt`](llms.txt). Do not restate it. One
+  `POST https://fleet.emulates.dev/v1/fleets`, then point each SDK at the returned URL.
+  Prefer an in-process emulator or a local fleet. The host is for test environments and
+  low-traffic side projects, free and anonymous forever, and it is not a production host.
+  Changes to `sites/fleet` or `infra/tcp` follow [sites/fleet/GOALS.md](sites/fleet/GOALS.md):
+  Workers paid minimum plus one small TCP droplet, no egress, and guessed URLs must not
+  spend shared pools. Deploy via `.github/workflows/publish.yml` and
+  `sites/docs/wrangler.jsonc`. Limits and health checks:
+  [sites/fleet/README.md](sites/fleet/README.md).
 
 UI work happens in the Storybook catalog (`bun run storybook`, [README](sites/storybook/README.md)):
 every page, screen, section and state of every emulator, admin UI, example app and the docs site is

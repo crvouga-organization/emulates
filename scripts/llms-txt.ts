@@ -6,6 +6,10 @@
  *
  *   bun run llms:sync     rewrite llms.txt
  *   bun run check:llms    fail if llms.txt is stale (CI)
+ *
+ * The free-infra section copies the agent contract from docs/FREE_INFRA.md
+ * (between the agent-contract markers) so an agent can call the host from
+ * llms.txt alone.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -23,6 +27,23 @@ import { discoverPackages, REPO, root } from "./release/lib.ts"
 
 const RAW = `https://raw.githubusercontent.com/${REPO}/main`
 const OUT = join(root, "llms.txt")
+
+/** The caller contract, with repo-relative links made absolute for llms.txt. */
+function agentContract(): string {
+  const file = readFileSync(join(root, FREE_INFRA.guide), "utf8")
+  const match = /<!-- agent-contract:start -->\n([\s\S]*?)\n<!-- agent-contract:end -->/.exec(file)
+  if (!match?.[1]) {
+    console.error(
+      `::error::${FREE_INFRA.guide} is missing the agent-contract markers llms.txt copies`,
+    )
+    process.exit(1)
+  }
+  return match[1].replace(/\]\(([^)]+)\)/g, (full, href: string) => {
+    if (/^[a-z]+:/i.test(href) || href.startsWith("#")) return full
+    const path = href.startsWith("../") ? href.slice(3) : `docs/${href}`
+    return `](${RAW}/${path})`
+  })
+}
 
 type Manifest = {
   description?: string
@@ -142,7 +163,7 @@ const body = [
   FLEET.control,
   "```",
   "",
-  `- [emulates integration skill](${RAW}/.agents/commands/emulates.md): configure SDKs, parallel workers and ephemeral demos.`,
+  `- [emulates integration skill](${RAW}/.agents/commands/emulates.md): configure SDKs, parallel workers, ephemeral demos, or the hosted fleet.`,
   `- [Getting started](${RAW}/docs/GETTING_STARTED.md): run one emulator in a test, serve it on a port, or mount it in your app.`,
   `- [Fleets](${RAW}/${FLEET.guide}): configuration, discovery, the controller's routes, archives and the dashboard.`,
   `- [Notifications](${RAW}/docs/NOTIFICATIONS.md): the devices, the JSON API and the test client.`,
@@ -152,7 +173,9 @@ const body = [
   "",
   FREE_INFRA.body,
   "",
-  `- [Free infra](${RAW}/${FREE_INFRA.guide}): create a fleet, the setting each SDK needs (\`DATABASE_URL\`, S3 endpoint, \`RESEND_BASE_URL\`, Twilio \`httpClient\`), reading the captured inbox, and the limits.`,
+  agentContract(),
+  "",
+  `- [Free infra](${RAW}/${FREE_INFRA.guide}): the same contract, plus one SDK example per service, the captured inbox, and the limits.`,
   "",
   "## Other ways to run an emulator",
   "",

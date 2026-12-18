@@ -1,5 +1,8 @@
 # Shared TCP ingress
 
+Goals and the rules for changing hosted fleets, including this relay, are in
+[GOALS.md](../../sites/fleet/GOALS.md).
+
 One stateless Rust relay serves all configured ports. The Worker returns native connection
 strings in `tcpUrls` keyed by service. `databaseUrl` remains an alias for
 `tcpUrls.postgres`. PostgreSQL is the only listener enabled today.

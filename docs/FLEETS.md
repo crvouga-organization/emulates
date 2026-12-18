@@ -2,7 +2,7 @@
 
 Run several emulators from one `emulates.json`. Each gets its own port, and a shared controller lets you reset or snapshot them together.
 
-To skip running anything, [free infra](FREE_INFRA.md) hosts PostgreSQL, S3, Resend, Twilio, Stripe and more at one URL each.
+To skip running anything, follow the agent contract in [free infra](FREE_INFRA.md): one `POST https://fleet.emulates.dev/v1/fleets`, then point each SDK at the returned URL.
 
 <!-- search: fleet emulates.json emulates-fleet serve dashboard ready file connections controller namespace reset snapshot ports -->
 

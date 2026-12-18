@@ -1,5 +1,6 @@
 # Free development hosting
 
+The goals and the rules for changing this service are in [GOALS.md](GOALS.md).
 Use synthetic data. Hosting is for development, demos and short tests, with no account,
 credit card or production guarantees. The same limits apply to sponsors. The public
 [hosting budget](https://emulates.dev/fleet/#funding) is part of the static docs.
@@ -128,6 +129,23 @@ The spend-policy API alone cannot signal an impending duration overage.
 | 90% | 10% | 1 | Pause creation and first activation, favor existing fleets |
 | 100% | 0% | 0 | Pause new work, resets and lease renewals |
 
+Set a usage cap at any time without a deploy. The cap is `0`, `10`, `25`, `50` or
+`100` and never opens more than the last spend report. Admissions use the stricter
+of the cap and that report. `clear` removes the cap. A new UTC month restores the
+report to full allowance and leaves the cap in place. The same fan-out as a budget
+refresh applies the cap on every shard. A failed fan-out can leave mixed modes
+until the next successful update.
+
+```sh
+bun sites/fleet/pressure.ts usage 25
+bun sites/fleet/pressure.ts usage clear
+FLEET_USAGE=25 bun sites/fleet/pressure.ts refresh
+```
+
+`usage` needs the same Cloudflare token as a refresh and does not read billing, so
+it still works when Cloudflare has no current billing period. A refresh with
+`FLEET_USAGE` set reapplies the cap after it publishes figures.
+
 Owner status and deletion retain access within the original HTTP ceiling. Promised
 retention persists in every mode. Existing reservations run out, and signed issuance
 can lag a change by a minute. An outstanding URL still needs fresh admission to activate.
@@ -150,7 +168,9 @@ account usage blocks, monitor provider invoices and leave headroom for rounding.
   raw bytes and checks the recipient. Creation, edits including privacy, tier changes,
   scheduled tier changes, pending cancellations and cancellations only invalidate
   the estimate. Duplicates, gifts and out-of-order events can never credit funds.
-  No recognition list or donor identities are stored or published.
+  The public page lists sponsors whose GitHub sponsorship is public: login and tier
+  amount only, at most 24, largest first. Private sponsorships stay in the counts
+  and are never named. Emails, legal names and payment records are never fetched.
 - Give CI SPONSORS_READ_TOKEN authorized to read all relevant sponsorships including
   private support. [GraphQL](https://docs.github.com/en/graphql/reference/sponsors)
   reconciliation fetches up to 100 pages of 100, discards partial or stale results

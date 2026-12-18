@@ -403,6 +403,7 @@ test("sign-in and GitHub answer on the fleet's own origins, with pages, redirect
   const cookie = allowed.headers.get("set-cookie") ?? ""
   expect(cookie).toMatch(/^mb_session=/)
   expect(cookie).toContain("Secure")
+  expect(cookie).toMatch(/SameSite=Lax/i)
   expect(cookie).not.toMatch(/domain=/i)
   const tokens = (await (
     await visit(
@@ -1434,6 +1435,68 @@ test("public budget matches enforcement through pressure, pause and recovery", a
   const reports = await Promise.all(Array.from({ length: 16 }, view))
   for (const snapshot of reports) expect(snapshot).toMatchObject({ percent: 0, durationPerDay: 0 })
   expect((await signed(endpoint, { method: "POST" })).status).toBe(429)
+})
+
+test("a usage cap applies at once and cannot outrank the spend report", async () => {
+  const now = frozen - 2000
+  const publish = () =>
+    send(`${api}/v1/allowance`, {
+      method: "POST",
+      headers: { "x-allowance": "100", authorization: `Bearer ${credential}` },
+      body: JSON.stringify({
+        updated: now,
+        goal: 30000,
+        base: 2500,
+        ceiling: 2500,
+        fixed: 900,
+        lag: 0,
+        product: 0,
+        metered: 0,
+        verified: { spent: 0, asOf: now },
+        support: {
+          login: "fixture",
+          at: now,
+          count: 2,
+          monthly: 600,
+          gifts: 0,
+          sponsors: [
+            { login: "octocat", monthly: 500, email: "hidden@example.com" },
+            { login: "ghost", monthly: 100, gift: true },
+          ],
+        },
+      }),
+    })
+  const view = async () =>
+    (await (await send(`${api}/v1/transparency`)).json()) as {
+      percent: number
+      usage?: number
+      httpLimit: number
+      support?: { sponsors?: { login: string; monthly: number; gift?: true }[] }
+    }
+  const cap = (usage: number | null, header: string) =>
+    send(`${api}/v1/allowance`, {
+      method: "POST",
+      headers: { "x-allowance": header, authorization: `Bearer ${credential}` },
+      body: JSON.stringify({ usage }),
+    })
+  expect((await publish()).status).toBe(204)
+  const current = await view()
+  expect(current.percent).toBe(100)
+  expect(current.support?.sponsors).toEqual([
+    { login: "octocat", monthly: 500 },
+    { login: "ghost", monthly: 100, gift: true },
+  ])
+  expect(JSON.stringify(current)).not.toContain("hidden@example.com")
+  expect((await cap(25, "25")).status).toBe(204)
+  expect(await view()).toMatchObject({ percent: 25, usage: 25, httpLimit: 7500 })
+  expect((await publish()).status).toBe(204)
+  expect(await view()).toMatchObject({ percent: 25, usage: 25 })
+  expect((await cap(7, "7")).status).toBe(403)
+  expect((await cap(25, "10")).status).toBe(400)
+  expect((await cap(null, "clear")).status).toBe(204)
+  const cleared = await view()
+  expect(cleared).toMatchObject({ percent: 100 })
+  expect(cleared).not.toHaveProperty("usage")
 })
 
 test("webhook invalidation cannot disclose donor fields or change admission", async () => {

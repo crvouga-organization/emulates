@@ -152,8 +152,9 @@ export function browserHeaders(response: Response) {
     const kept = cookie
       .split(";")
       .map((part) => part.trim())
-      .filter((part) => part && !/^(?:domain|secure)\s*(?:=|$)/i.test(part))
-    headers.append("set-cookie", [...kept, "Secure"].join("; "))
+      .filter((part) => part && !/^(?:domain|secure|samesite)\s*(?:=|$)/i.test(part))
+    // Host-only, Secure, and Lax: a sign-in cookie must not ride a cross-site form post.
+    headers.append("set-cookie", [...kept, "Secure", "SameSite=Lax"].join("; "))
   }
   return headers
 }

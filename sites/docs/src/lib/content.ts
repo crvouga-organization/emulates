@@ -486,7 +486,7 @@ npx emulates-junction serve --port 8787                           # one service`
 }
 
 export const AGENTS =
-  "Find a service in [`llms.txt`](llms.txt), then open `node_modules/emulates/<service>/DISCOVERY.md` for supported operations, known gaps, types, and parity evidence. For a [fleet](docs/FLEETS.md), pass `--ready-file ready.json` and read each service URL from that file. [Report a mismatch or request a service](docs/REPORTING_ISSUES.md) with a reproducible example."
+  "Find a service in [`llms.txt`](llms.txt), then open `node_modules/emulates/<service>/DISCOVERY.md` for supported operations, known gaps, types, and parity evidence. For a [local fleet](docs/FLEETS.md), pass `--ready-file ready.json` and read each service URL from that file. For a public URL with no process to run, follow the agent contract in [`llms.txt`](llms.txt) and [free infra](docs/FREE_INFRA.md): one `POST https://fleet.emulates.dev/v1/fleets`, then point each SDK at the returned URL. [Report a mismatch or request a service](docs/REPORTING_ISSUES.md) with a reproducible example."
 
 /**
  * The pages of a guide that has them: `docs/ADMIN_CONTROLS.md` is the hub, and each control is

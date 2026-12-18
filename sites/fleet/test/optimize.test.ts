@@ -620,6 +620,57 @@ test("existing 45-day grants upgrade to deep sleep in forever mode, and vendor 4
   ).toBe(429)
 }, 30_000)
 
+test("parallel guesses cannot wake more objects than the miss cap, and a live fleet still answers", async () => {
+  const unsignedSend: Send = (url, init) => {
+    const headers = new Headers(init?.headers)
+    headers.set("x-test-unsigned", "1")
+    return send(url, { ...init, headers })
+  }
+  const fleet = await create(unsignedSend)
+  const live = "198.51.100.123"
+  const reads = await Promise.all(
+    Array.from({ length: 24 }, () =>
+      unsignedSend(`${fleet.urls.stripe}/v1/customers`, {
+        headers: { authorization: "Bearer sk_test_emulates", "x-test-source": live },
+      }).then((response) => response.status),
+    ),
+  )
+  expect(reads.every((status) => status === 200)).toBe(true)
+
+  const guessSource = "198.51.100.124"
+  const guessed = await Promise.all(
+    Array.from({ length: 40 }, (_, i) => {
+      const fakeId = createHash("md5").update(`parallel-miss-${i}`).digest("hex")
+      return send(`${api}/f/${fakeId}/stripe/v1/customers`, {
+        headers: { authorization: "Bearer sk_test_emulates", "x-test-source": guessSource },
+      }).then((response) => response.status)
+    }),
+  )
+  const httpMisses = guessed.filter((status) => status === 404).length
+  expect(httpMisses).toBeLessThanOrEqual(16)
+  expect(httpMisses + guessed.filter((status) => status === 429).length).toBe(40)
+
+  const client = "203.0.113.77"
+  const tcp = await Promise.all(
+    Array.from({ length: 20 }, async (_, i) => {
+      const key = createHash("sha256").update(`parallel-tcp-${i}`).digest("hex")
+      const response = await send(`${api}/v1/postgres`, {
+        headers: {
+          "x-test-tcp": "1",
+          "x-test-source": relay,
+          "x-emulates-client": client,
+          "x-emulates-fleet": key,
+        },
+      })
+      return ((await response.json()) as { status: number }).status
+    }),
+  )
+  const tcpMisses = tcp.filter((status) => status === 404).length
+  expect(tcpMisses).toBeLessThanOrEqual(8)
+  expect(tcpMisses + tcp.filter((status) => status === 429).length).toBe(20)
+  expect((await admin(unsignedSend, fleet, "delete")).status).toBe(200)
+}, 30_000)
+
 test("shard /charge, /r2-archive, and /tcp with x-include-second fail atomically without leaking partial quota", async () => {
   const shard = "tcp-a"
   const storage = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name: shard })
