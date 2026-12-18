@@ -770,8 +770,7 @@ async function gateway(request: Request, env: Env): Promise<Response> {
       )
     if (httpOpen) {
       httpOpen = false
-      const missing =
-        response.status === 404 && response.headers.get("x-emulates-missing") === "1"
+      const missing = response.status === 404 && response.headers.get("x-emulates-missing") === "1"
       finishHttp(id, missing ? "miss" : response.status >= 500 ? "unknown" : "live", 60_000)
     }
     if (!adminToken || !response.ok) return response

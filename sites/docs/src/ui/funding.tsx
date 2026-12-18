@@ -183,8 +183,8 @@ export function Funding() {
             </p>
             {billing && !data.updated ? (
               <p className="mt-2 text-muted">
-                Metered spend is not in a billing period yet. Fixed estimate{" "}
-                {money(billing.fixed)}, ceiling {money(billing.ceiling)}.
+                Metered spend is not in a billing period yet. Fixed estimate {money(billing.fixed)},
+                ceiling {money(billing.ceiling)}.
               </p>
             ) : null}
           </>
