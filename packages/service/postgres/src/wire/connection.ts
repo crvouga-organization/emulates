@@ -1654,24 +1654,35 @@ export class Connection implements Session {
   }
 
   private lockChanges(db: Database, before: DatabaseState, text: string): void {
+    const ctx = new EngineCtx(db.state);
     for (const change of tableChanges(before, db.state)) {
       const table = change.after ?? change.before!;
+      const columns = table.columns.map((column) => column.name);
       const render = (row: import("../types/value.ts").Datum[]) =>
         row.map((value, index) =>
-          value === null ? null : datumText(table.columns[index]!.type.id, value, new EngineCtx(db.state)),
+          value === null ? null : datumText(table.columns[index]!.type.id, value, ctx),
         );
+      // A removed row keeps its keys when some added row carries the same unique/PK values.
+      // Hash the signatures once: scanning `added` per removed row is quadratic in the table (#1288).
+      const uniques = this.uniqueKeys(db, table);
+      const positions = uniques.map((unique) => unique.columns.map((column) => columns.indexOf(column)));
+      const signature = (rendered: (string | null)[]): string =>
+        positions
+          .map((indexes) =>
+            indexes
+              .map((at) => {
+                if (at < 0) return "\u0000";
+                const value = rendered[at];
+                return value === undefined ? "\u0000" : value === null ? "\u0000N" : value;
+              })
+              .join("\u0001"),
+          )
+          .join("\u0002");
+      const addedKeys =
+        uniques.length === 0 ? null : new Set(change.added.map((candidate) => signature(render(candidate))));
       for (const row of change.removed) {
-        const columns = table.columns.map((column) => column.name);
         const old = render(row);
-        const sameKeys = change.added.some((candidate) => {
-          const next = render(candidate);
-          return this.uniqueKeys(db, table).every((key) =>
-            key.columns.every((column) => {
-              const at = columns.indexOf(column);
-              return old[at] === next[at];
-            }),
-          );
-        });
+        const sameKeys = addedKeys === null ? change.added.length > 0 : addedKeys.has(signature(old));
         this.takeLock(this.tableRowLockKey(table, columns, old), sameKeys ? "no_key_update" : "update");
       }
       for (const row of [...change.removed, ...change.added]) {
@@ -1690,23 +1701,36 @@ export class Connection implements Session {
             this.takeLock(this.uniqueKey(table, unique.name, key), "exclusive");
         }
       }
+      // Rows committed since this transaction's snapshot, keyed by unique spec. Built once so a
+      // bulk UPDATE does not rescan the table per written row (#1288).
+      const tx = this.transaction;
+      const conflictEnv = { ctx, params: null, ctes: new Map(), outer: null };
+      const conflictSpecs =
+        tx && ["repeatable read", "serializable"].includes(db.state.getSetting("transaction_isolation") ?? "")
+          ? uniqueSpecsFor(conflictEnv, table)
+          : null;
+      const conflictKeys = new Map<string, Set<string>>();
+      if (tx && conflictSpecs && change.added.length > 0) {
+        const baseline = new Set(
+          tx.base.schemas.get(table.schema)?.tables.get(table.name)?.serializationRows() ?? [],
+        );
+        const current = this.database.state.schemas.get(table.schema)?.tables.get(table.name);
+        for (const candidate of current?.serializationRows() ?? []) {
+          if (baseline.has(candidate)) continue;
+          for (const spec of conflictSpecs) {
+            const key = uniqueKeyOf(conflictEnv, table, spec, candidate);
+            if (key === null) continue;
+            const keys = conflictKeys.get(spec.name) ?? new Set<string>();
+            keys.add(key);
+            conflictKeys.set(spec.name, keys);
+          }
+        }
+      }
       for (const row of change.added) {
-        const tx = this.transaction;
-        if (tx && ["repeatable read", "serializable"].includes(db.state.getSetting("transaction_isolation") ?? "")) {
-          const baseline = new Set(
-            tx.base.schemas.get(table.schema)?.tables.get(table.name)?.serializationRows() ?? [],
-          );
-          const current = this.database.state.schemas.get(table.schema)?.tables.get(table.name);
-          const env = { ctx: new EngineCtx(db.state), params: null, ctes: new Map(), outer: null };
-          for (const spec of uniqueSpecsFor(env, table)) {
-            const key = uniqueKeyOf(env, table, spec, row);
-            if (
-              key === null ||
-              !current
-                ?.serializationRows()
-                .some((candidate) => !baseline.has(candidate) && uniqueKeyOf(env, table, spec, candidate) === key)
-            )
-              continue;
+        if (conflictSpecs) {
+          for (const spec of conflictSpecs) {
+            const key = uniqueKeyOf(conflictEnv, table, spec, row);
+            if (key === null || !conflictKeys.get(spec.name)?.has(key)) continue;
             if (/\bon\s+conflict\b/i.test(text)) throw serializationFailure();
             throw pgError("internal", `duplicate key value violates unique constraint "${spec.name}"`, "23505");
           }
