@@ -35,11 +35,9 @@ export function listenerPorts(listeners: { service: string; port: number }[]) {
 const ports = listenerPorts(listeners)
 if (!/^[a-z0-9-]+[.]emulates[.]dev$/.test(host)) throw Error("Invalid TCP host")
 const owner = "emulates-tcp"
-// During the domain migration, retain the previous managed gateway until the
-// replacement has passed the same DNS and TLS checks as a normal update.
-const sourceWorker = process.env.FLEET_TRANSFER_FROM
-if (sourceWorker && !/^[a-z]+$/.test(sourceWorker)) throw Error("Invalid gateway source")
-const legacy = sourceWorker ? sourceWorker + "-tcp" : "emulates-postgres"
+// Retain the previous managed gateway until the replacement has passed the
+// same DNS and TLS checks as a normal update.
+const legacy = "emulates-postgres"
 const tag = `managed-by-${owner}`
 const oldTag = `managed-by-${legacy}`
 const managed = (comment: string) => comment === tag || comment === oldTag

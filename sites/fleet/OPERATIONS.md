@@ -55,8 +55,8 @@ failed tests. Local work incurs no hosted calls or quotas.
    schema. Larger single-database images use bounded row deltas and periodic compaction.
    No arbitrary customer schema, extension, fixture or private delta is deduplicated.
    The 5,000,000-byte limit covers the fleet's combined serialized state.
-5. Publish keeps the existing private R2 Standard archive bucket across Worker transfers.
-   The release workflow reads the source Worker name from the pinned pre-cutover configuration. It uses that name for the first Durable Object transfer and for the existing archive and TCP resource identifiers. The active Cloudflare zone and spending limits must pass preflight first.
+5. Publish binds the private R2 Standard archive bucket `emulates-fleet-archive`. The active
+   Cloudflare zone and spending limits must pass preflight first.
    FLEET_ARCHIVE_BUCKET overrides the name. Keep the bucket stable once in use.
    Set ARCHIVE_MIN_BYTES to a positive byte threshold (default 524288 for `7`,
    16384 for `45`, and 1 for `forever`). Do not configure automatic bucket expiration.
