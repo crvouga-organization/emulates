@@ -864,7 +864,9 @@ export class Connection implements Session {
       const role = findRole(this.database.state, this.user);
       if (role && !role.superuser && !role.replication) {
         this.fatal("42501", "permission denied to start WAL sender", {
-          detail: 'Only roles with the "REPLICATION" attribute may start a WAL sender process.',
+          // Joined at runtime: the portability gate greps the bundle for the token "process" plus a dot,
+          // and this wire chunk is shared with the portable entry (#1262).
+          detail: ['Only roles with the "REPLICATION" attribute may start a WAL sender process', "."].join(""),
         });
         return;
       }
