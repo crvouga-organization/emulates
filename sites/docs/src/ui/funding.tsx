@@ -1,5 +1,7 @@
+import { buttonVariants } from "@heroui/react"
 import { useCallback, useEffect, useState } from "react"
 
+type Sponsor = { login: string; monthly: number; gift?: true }
 type Snapshot = {
   billing?: {
     checked: number
@@ -17,6 +19,7 @@ type Snapshot = {
   updated?: number
   dirty?: number
   login?: string
+  usage?: number
   httpRemaining: number
   httpLimit: number
   tcpLimit: number
@@ -33,34 +36,28 @@ type Snapshot = {
     spent?: number
     active?: number
   }
-  support?: { login: string; at: number; count: number; monthly: number; gifts: number }
+  support?: {
+    login: string
+    at: number
+    count: number
+    monthly: number
+    gifts: number
+    sponsors?: Sponsor[]
+  }
 }
 const modes = {
   100: ["Normal", "Up to three database connections per fleet."],
-  50: [
-    "Reduced",
-    "Spending or compute usage is ahead of budget. Daily admission limits are halved.",
-  ],
-  25: [
-    "Limited",
-    "Two database connections per fleet. New signed URLs get three days of idle retention.",
-  ],
+  50: ["Reduced", "Daily admission limits are halved."],
+  25: ["Limited", "Two database connections per fleet. New fleets keep three idle days."],
   10: ["Existing fleets only", "New fleets are paused. One database connection per fleet."],
-  0: [
-    "Hosted service paused",
-    "New work is paused. Owner cleanup remains subject to the daily limit.",
-  ],
+  0: ["Paused", "New work is paused. Owner cleanup remains subject to the daily limit."],
 }
-const tiers = [
-  "$1 Supporter",
-  "$5 Contributor",
-  "$10 Infrastructure supporter",
-  "$25 Project sponsor",
-  "$100 Company sponsor",
-  "$500 Infrastructure partner",
-]
+const tiers = ["$1", "$5", "$10", "$25", "$100", "$500"]
+// The live report overrides this once SPONSORS_LOGIN is published.
+const SPONSOR_ACCOUNT = "crvouga-organization"
 const money = (n?: number) => (n === undefined ? "Unreported" : `$${(n / 100).toFixed(2)}`)
 const stamp = (ms: number) => `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC`
+const sponsorHref = (login: string) => `https://github.com/sponsors/${encodeURIComponent(login)}`
 
 async function read() {
   const res = await fetch("https://fleet.emulates.dev/v1/transparency", {
@@ -74,171 +71,180 @@ async function read() {
   if (!modes[data.percent] || !data.sampled) throw Error()
   return data
 }
+
 export function Funding() {
   const [data, set] = useState<Snapshot | null>()
-  const refresh = useCallback(() => read().then(set, () => set(null)), [])
+  const [asked, setAsked] = useState(false)
+  const refresh = useCallback(() => {
+    setAsked(true)
+    return read().then(set, () => set(null))
+  }, [])
   useEffect(() => {
     if (location.hostname === "emulates.dev" && window === window.top) void refresh()
   }, [refresh])
-  const v = data?.verified
-  const reserve = v?.reserve
-  const support = data?.support
+  const account = data?.login || data?.support?.login || SPONSOR_ACCOUNT
+  const people = data?.support?.sponsors
   const billing = data?.billing
+  const v = data?.verified
+  const support = data?.support
+  const reserve = v?.reserve
   const stale =
-    data?.updated &&
+    !!data?.updated &&
     (Date.now() - data.updated > 26 * 3600000 ||
       stamp(data.updated).slice(0, 7) !== stamp(Date.now()).slice(0, 7))
   return (
     <section
       id="funding"
-      aria-label="Hosting budget"
+      aria-label="Sponsors and hosting"
       className="my-10 rounded-xl border border-border bg-surface p-5 text-sm"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-bold">Hosting budget</h2>
-        <button
-          type="button"
-          onClick={refresh}
-          className="rounded-md border border-border px-3 py-1.5"
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h2 className="text-xl font-bold">Sponsors</h2>
+          <p className="mt-1 max-w-md text-muted">
+            Donations keep this hosting free. Everyone gets the same access.
+          </p>
+        </div>
+        <a
+          className={`${buttonVariants({ variant: "primary" })} no-underline`}
+          href={sponsorHref(account)}
+          target="_blank"
+          rel="noopener"
         >
-          Refresh figures
-        </button>
+          Sponsor
+        </a>
       </div>
-      <p className="mt-2">
-        Donations help keep hosting free. Local use stays unlimited in every mode.
-      </p>
-      <div aria-live="polite">
+      <p className="mt-3 text-muted">Suggested monthly amounts: {tiers.join(", ")}. No perks.</p>
+      {people && people.length > 0 ? (
+        <ul className="mt-4 flex flex-wrap gap-2" aria-label="Public sponsors">
+          {people.map((person) => (
+            <li key={person.login}>
+              <a
+                className={[
+                  "flex items-center gap-2 rounded-full border border-border bg-background",
+                  "py-1 pr-3 pl-1 no-underline",
+                ].join(" ")}
+                href={`https://github.com/${encodeURIComponent(person.login)}`}
+                target="_blank"
+                rel="noopener"
+              >
+                <span
+                  aria-hidden="true"
+                  className={[
+                    "grid size-7 place-items-center rounded-full",
+                    "bg-surface text-xs font-semibold",
+                  ].join(" ")}
+                >
+                  {person.login.slice(0, 2).toUpperCase()}
+                </span>
+                <span className="font-medium">{person.login}</span>
+                <span className="text-xs text-muted">
+                  {person.gift ? "one-time" : `${money(person.monthly)}/mo`}
+                </span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-4 text-muted">
+          {people
+            ? "No public sponsors yet. Private sponsors are counted and never named."
+            : "Public sponsors show up here. Private sponsors stay unnamed."}
+        </p>
+      )}
+      {support && people && support.count > people.length ? (
+        <p className="mt-2 text-xs text-muted">
+          {support.count.toLocaleString("en-US")} recurring sponsors. Only public GitHub logins are
+          shown.
+        </p>
+      ) : null}
+      <div aria-live="polite" className="mt-5 border-t border-border pt-4">
         {!data ? (
-          <p className="mt-4 text-muted">
+          <p className="text-muted">
             {data === null
-              ? "Reporting unavailable. Try again later."
-              : "Load the latest public figures to see service limits."}
+              ? "Hosting status is unavailable right now."
+              : asked
+                ? "Loading hosting status."
+                : "Hosting status loads with the public figures."}
           </p>
         ) : (
           <>
-            <p className="my-4">
-              <strong>{modes[data.percent][0]}</strong> · {modes[data.percent][1]}
-              {data.percent >= 50 && data.retentionDays !== undefined
-                ? data.retentionDays === 0
-                  ? " Saved fleets persist in cold storage with no idle expiry; empty fleets expire after 7 days."
-                  : ` New fleets get ${data.retentionDays} days of idle retention.`
-                : null}
-            </p>
             <p>
-              About {data.httpRemaining.toLocaleString("en-US")} of{" "}
-              {data.httpLimit.toLocaleString("en-US")} HTTP calls left today. Daily TCP limit of{" "}
-              {data.tcpLimit.toLocaleString("en-US")} upgrades
-              {data.tcpSeconds !== undefined
-                ? ` and ${(data.tcpSeconds / 3600).toFixed(1)} active fleet-hours`
-                : ""}
-              . Sampled {stamp(data.sampled)}.
+              <strong>{modes[data.percent][0]}</strong>
+              {data.usage !== undefined ? ` · usage cap ${data.usage}%` : null}.{" "}
+              {modes[data.percent][1]}
             </p>
-            {billing ? (
-              <p className="my-4" role="status">
-                {billing.workers === "no_current_period" &&
-                billing.durable_objects === "no_current_period"
-                  ? "Cloudflare reported no current billing period for Workers or Durable Objects."
-                  : "Cloudflare usage figures are incomplete."}{" "}
-                Checked {stamp(billing.checked)}. Monthly fixed cost estimate {money(billing.fixed)}
-                . Budget ceiling {money(billing.ceiling)}. Current metered spend is unknown.
-                {data.updated ? " Showing the last reported figures below." : ""}
+            <p className="mt-1 text-muted">
+              About {data.httpRemaining.toLocaleString("en-US")} of{" "}
+              {data.httpLimit.toLocaleString("en-US")} HTTP calls left today.
+              {data.tcpSeconds !== undefined
+                ? ` ${(data.tcpSeconds / 3600).toFixed(1)} fleet-hours of database time left.`
+                : ""}
+            </p>
+            {billing && !data.updated ? (
+              <p className="mt-2 text-muted">
+                Metered spend is not in a billing period yet. Fixed estimate {money(billing.fixed)},
+                ceiling {money(billing.ceiling)}.
               </p>
             ) : null}
-            {data.updated ? (
-              <>
-                <h3 className="mt-5 font-semibold">{stamp(data.updated).slice(0, 7)} · USD</h3>
-                {stale ? (
-                  <p role="alert">Figures are stale. Showing the last reported period.</p>
-                ) : null}
-                <dl className="my-3 grid grid-cols-2 gap-px overflow-hidden rounded-lg bg-border sm:grid-cols-3">
-                  {[
-                    ["Estimated spend", money(data.estimate)],
-                    ["Operating budget", money(data.budget)],
-                    ["Available per day", money(data.dailyCents)],
-                    ["Projected monthly spend", money(data.projected)],
-                    [
-                      "Daily compute headroom",
-                      data.durationPerDay === undefined
-                        ? "Unknown"
-                        : `${data.durationPerDay.toLocaleString("en-US")} GB-s`,
-                    ],
-                    [
-                      "Remaining after buffer",
-                      money(Math.max(0, data.budget - data.estimate - data.lag)),
-                    ],
-                    ["Verified spend", money(v?.spent)],
-                    ["Settled net donations", money(v?.donations)],
-                    ["Active environments", v?.active ?? "Unreported"],
-                    ["Reserve", money(reserve)],
-                    ["Reserve goal", money(data.goal)],
-                    [
-                      "Estimated runway",
-                      reserve !== undefined && data.estimate > 0
-                        ? `${(reserve / data.estimate).toFixed(1)} months`
-                        : "Unknown",
-                    ],
-                    ["Monthly pledges", money(support?.monthly)],
-                    ["Recurring sponsors", support?.count ?? "Unreported"],
-                    ["One-time pledges", money(support?.gifts)],
-                  ].map(([key, value]) => (
-                    <div key={key} className="bg-background p-3">
-                      <dt className="text-xs text-muted">{key}</dt>
-                      <dd className="mt-1 font-semibold tabular-nums">{value}</dd>
-                    </div>
-                  ))}
-                </dl>
-                <p>
-                  {v?.donations === undefined
-                    ? "Funding balance unknown."
-                    : v.donations >= data.estimate
-                      ? "Settled donations cover estimated costs."
-                      : "Settled donations fall short of estimated costs."}{" "}
-                  Cloudflare usage and fixed cost estimates updated {stamp(data.updated)}. Buffer{" "}
-                  {money(data.lag)}. Runway uses this period’s estimate.
-                </p>
-                {v?.asOf ? (
-                  <p>
-                    Operator totals through {stamp(v.asOf)}. Planned reserve contribution{" "}
-                    {money(data.toReserve)}.
-                  </p>
-                ) : null}
-                {support ? (
-                  <p>
-                    GitHub Sponsors estimates as of {stamp(support.at)}.{" "}
-                    {(data.dirty ?? 0) >= support.at || Date.now() - support.at > 26 * 3600000
-                      ? "Awaiting reconciliation."
-                      : ""}{" "}
-                    Pledges are excluded from available funds.
-                  </p>
-                ) : (
-                  <p>GitHub Sponsors estimates unavailable.</p>
-                )}
-              </>
-            ) : billing ? null : (
-              <p>Monthly totals have not been reported.</p>
-            )}
           </>
         )}
       </div>
-      <details className="mt-4">
-        <summary className="cursor-pointer font-semibold">Support hosting</summary>
-        <p className="my-2">Suggested monthly tiers give everyone the same access.</p>
-        <ul>
-          {tiers.map((t) => (
-            <li key={t}>{t}</li>
-          ))}
-        </ul>
-        <a
-          className="mt-3 inline-block underline"
-          href={
-            data?.login
-              ? `https://github.com/sponsors/${encodeURIComponent(data.login)}`
-              : "https://github.com/sponsors"
-          }
+      {data?.updated ? (
+        <details className="mt-4">
+          <summary className="cursor-pointer font-medium">Budget figures</summary>
+          {stale ? <p role="alert">Figures are stale. Showing the last reported period.</p> : null}
+          <dl
+            className={[
+              "my-3 grid grid-cols-2 gap-px overflow-hidden rounded-lg",
+              "bg-border sm:grid-cols-3",
+            ].join(" ")}
+          >
+            {(
+              [
+                ["Estimated spend", money(data.estimate)],
+                ["Operating budget", money(data.budget)],
+                ["Available per day", money(data.dailyCents)],
+                ["Projected monthly spend", money(data.projected)],
+                ["Verified spend", money(v?.spent)],
+                ["Settled donations", money(v?.donations)],
+                ["Reserve", money(reserve)],
+                ["Monthly pledges", money(support?.monthly)],
+                ["Recurring sponsors", support?.count ?? "Unreported"],
+              ] as const
+            ).map(([key, value]) => (
+              <div key={key} className="bg-background p-3">
+                <dt className="text-xs text-muted">{key}</dt>
+                <dd className="mt-1 font-semibold tabular-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="text-muted">
+            {v?.donations === undefined
+              ? "Funding balance unknown."
+              : v.donations >= data.estimate
+                ? "Settled donations cover estimated costs."
+                : "Settled donations fall short of estimated costs."}{" "}
+            Updated {stamp(data.updated)}. Buffer {money(data.lag)}.
+            {support ? ` GitHub estimates as of ${stamp(support.at)}.` : ""}
+          </p>
+          <button
+            type="button"
+            onClick={refresh}
+            className="mt-3 rounded-md border border-border px-3 py-1.5"
+          >
+            Refresh figures
+          </button>
+        </details>
+      ) : (
+        <button
+          type="button"
+          onClick={refresh}
+          className="mt-3 rounded-md border border-border px-3 py-1.5"
         >
-          {data?.login ? "Sponsor on GitHub" : "About GitHub Sponsors"}
-        </a>
-      </details>
+          Refresh figures
+        </button>
+      )}
     </section>
   )
 }

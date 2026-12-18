@@ -10,6 +10,29 @@ const fields = [
 ] as const
 type Totals = Partial<Record<(typeof fields)[number], number>>
 export const month = (ms: number) => new Date(ms).toISOString().slice(0, 7)
+// Public sponsor wall. Private sponsorships stay in the totals and are never named.
+export const PUBLIC_SPONSORS = 24
+export const sponsorLogin = (value: string) =>
+  /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$/.test(value)
+type PublicSponsor = { login: string; monthly: number; gift?: true }
+function sponsors(value: unknown) {
+  if (value === undefined) return
+  if (!Array.isArray(value) || value.length > PUBLIC_SPONSORS)
+    throw Error("Invalid support estimate")
+  const seen = new Set<string>()
+  return value.map((item) => {
+    if (!item || typeof item !== "object") throw Error("Invalid support estimate")
+    const row = item as Record<string, unknown>
+    const { login } = row
+    if (typeof login !== "string" || !sponsorLogin(login) || seen.has(login.toLowerCase()))
+      throw Error("Invalid support estimate")
+    seen.add(login.toLowerCase())
+    if (row.gift !== undefined && row.gift !== true) throw Error("Invalid support estimate")
+    const sponsor: PublicSponsor = { login, monthly: amount(row.monthly) }
+    if (row.gift === true) sponsor.gift = true
+    return sponsor
+  })
+}
 function amount(value: unknown) {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
     throw Error("Invalid aggregate")
@@ -65,24 +88,34 @@ export function report(input: Record<string, unknown>, now = Date.now()) {
   const lag = amount(input.lag)
   const product = amount(input.product)
   let support:
-    | { login: string; at: number; count: number; gifts: number; monthly: number }
+    | {
+        login: string
+        at: number
+        count: number
+        gifts: number
+        monthly: number
+        sponsors?: PublicSponsor[]
+      }
     | undefined
   if (input.support) {
-    const { login, at, count, gifts, monthly } = input.support as Record<string, unknown>
+    const raw = input.support as Record<string, unknown>
+    const { login, at, count, gifts, monthly } = raw
     if (
       typeof login !== "string" ||
-      !/^[-a-zA-Z0-9]{1,39}$/.test(login) ||
+      !sponsorLogin(login) ||
       amount(at) > updated ||
       updated - amount(at) > 900000 ||
       month(amount(at)) !== month(updated)
     )
       throw Error("Invalid support estimate")
+    const people = sponsors(raw.sponsors)
     support = {
       login,
       at: amount(at),
       count: amount(count),
       gifts: amount(gifts),
       monthly: amount(monthly),
+      ...(people ? { sponsors: people } : {}),
     }
   }
   // Count recurring receipts once, only if explicitly funding from receipts.

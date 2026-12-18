@@ -57,8 +57,8 @@ let pendingHealth: Promise<boolean> | undefined
 type WindowCount = { until: number; count: number }
 const sources = new Map<string, WindowCount>()
 const tcpMissSources = new Map<string, WindowCount>()
+const tcpMissGlobal = new Map<string, WindowCount>()
 const httpMissSources = new Map<string, WindowCount>()
-let tcpMissTotal: WindowCount = { until: 0, count: 0 }
 
 function equalText(a: string, b: string) {
   if (a.length !== b.length) return false
@@ -76,11 +76,6 @@ function countWithin(map: Map<string, WindowCount>, key: string, limit: number, 
     map.set(key, slot)
   }
   return ++slot.count <= limit
-}
-
-function underLimit(map: Map<string, WindowCount>, key: string, limit: number) {
-  const slot = map.get(key)
-  return !slot || Date.now() >= slot.until || slot.count < limit
 }
 
 async function pressure(env: Env) {
@@ -140,6 +135,147 @@ function hasActive(cache: Map<string, number>, key: string) {
   }
   return true
 }
+
+function takeMiss(map: Map<string, WindowCount>, key: string, limit: number, windowMs = 60_000) {
+  const now = Date.now()
+  let slot = map.get(key)
+  if (!slot || slot.until <= now) {
+    if (map.size >= 4096) map.delete(map.keys().next().value ?? "")
+    slot = { until: now + windowMs, count: 0 }
+    map.set(key, slot)
+  }
+  if (slot.count >= limit) return
+  slot.count++
+  return slot.until
+}
+function giveMiss(map: Map<string, WindowCount>, key: string, until: number) {
+  const slot = map.get(key)
+  if (!slot || slot.until !== until || slot.count <= 0) return
+  slot.count--
+}
+
+// One reservation per unknown id, shared by in-flight callers. A live fleet releases
+// it; a confirmed miss keeps it. Guesses of different ids cannot pass the cap together.
+type Probe = { holds: number; token: boolean; source: string; until: number }
+const httpProbes = new Map<string, Probe>()
+const httpHits = new Map<string, number>()
+type TcpProbe = {
+  holds: number
+  source?: string
+  sourceUntil?: number
+  globalUntil: number
+  spent: boolean
+}
+const tcpProbes = new Map<string, TcpProbe>()
+const tcpHits = new Map<string, number>()
+
+function beginHttp(id: string, source: string): "cached" | "throttled" | "open" {
+  if (hasActive(httpMisses, id)) return "cached"
+  if (hasActive(httpHits, id)) return "open"
+  const existing = httpProbes.get(id)
+  if (existing) {
+    existing.holds++
+    return "open"
+  }
+  const until = takeMiss(httpMissSources, source, 16)
+  if (until === undefined) return "throttled"
+  httpProbes.set(id, { holds: 1, token: true, source, until })
+  return "open"
+}
+function finishHttp(id: string, outcome: "miss" | "live" | "unknown", ttl: number) {
+  const now = Date.now()
+  const probe = httpProbes.get(id)
+  const rememberLive = () => {
+    if (!hasActive(httpMisses, id)) remember(httpHits, id, now + ttl)
+  }
+  if (!probe) {
+    if (outcome === "miss") {
+      httpHits.delete(id)
+      remember(httpMisses, id, now + ttl)
+    } else if (outcome === "live") rememberLive()
+    return
+  }
+  probe.holds--
+  if (outcome === "miss") {
+    httpHits.delete(id)
+    remember(httpMisses, id, now + ttl)
+    // A confirmed miss keeps the token. A sibling 5xx must not refund it.
+    probe.token = false
+    if (probe.holds <= 0) httpProbes.delete(id)
+    return
+  }
+  if (probe.token) {
+    giveMiss(httpMissSources, probe.source, probe.until)
+    probe.token = false
+  }
+  if (outcome === "live") rememberLive()
+  if (probe.holds <= 0) httpProbes.delete(id)
+}
+function cancelHttp(id: string) {
+  const probe = httpProbes.get(id)
+  if (!probe) return
+  probe.holds--
+  if (probe.holds > 0) return
+  if (probe.token) giveMiss(httpMissSources, probe.source, probe.until)
+  httpProbes.delete(id)
+}
+function releaseTcp(probe: TcpProbe) {
+  if (!probe.spent) return
+  probe.spent = false
+  giveMiss(tcpMissGlobal, "*", probe.globalUntil)
+  if (probe.source !== undefined && probe.sourceUntil !== undefined)
+    giveMiss(tcpMissSources, probe.source, probe.sourceUntil)
+}
+function beginTcp(id: string, source: string | undefined): "cached" | "throttled" | "open" {
+  if (hasActive(tcpMisses, id)) return "cached"
+  if (hasActive(tcpHits, id)) return "open"
+  const existing = tcpProbes.get(id)
+  if (existing) {
+    existing.holds++
+    return "open"
+  }
+  const sourceUntil = source ? takeMiss(tcpMissSources, source, 8) : undefined
+  if (source && sourceUntil === undefined) return "throttled"
+  const globalUntil = takeMiss(tcpMissGlobal, "*", 64)
+  if (globalUntil === undefined) {
+    if (source && sourceUntil !== undefined) giveMiss(tcpMissSources, source, sourceUntil)
+    return "throttled"
+  }
+  tcpProbes.set(id, { holds: 1, source, sourceUntil, globalUntil, spent: true })
+  return "open"
+}
+function finishTcp(id: string, outcome: "miss" | "live" | "unknown") {
+  const now = Date.now()
+  const probe = tcpProbes.get(id)
+  if (!probe) {
+    if (outcome === "miss") {
+      tcpHits.delete(id)
+      remember(tcpMisses, id, now + 300_000)
+    } else if (outcome === "live") remember(tcpHits, id, now + 300_000)
+    return
+  }
+  probe.holds--
+  if (outcome === "miss") {
+    tcpHits.delete(id)
+    remember(tcpMisses, id, now + 300_000)
+    // A confirmed miss keeps both tokens. A sibling 5xx must not refund them.
+    probe.spent = false
+    if (probe.holds <= 0) tcpProbes.delete(id)
+    return
+  }
+  releaseTcp(probe)
+  if (outcome === "live" && !hasActive(tcpMisses, id)) remember(tcpHits, id, now + 300_000)
+  if (probe.holds <= 0) tcpProbes.delete(id)
+}
+function cancelTcp(id: string) {
+  const probe = tcpProbes.get(id)
+  if (!probe) return
+  probe.holds--
+  if (probe.holds > 0) return
+  releaseTcp(probe)
+  tcpProbes.delete(id)
+}
+
 function cachedDenial(cache: Map<string, number>, key: string) {
   const until = cache.get(key)
   if (until === undefined) return
@@ -301,7 +437,7 @@ async function gateway(request: Request, env: Env): Promise<Response> {
       !env.BUDGET_VERIFIER ||
       !credential ||
       !value ||
-      !["0", "10", "25", "50", "100", "unavailable"].includes(value)
+      !["0", "10", "25", "50", "100", "unavailable", "clear"].includes(value)
     )
       return fail(403)
     const verifier = hex(
@@ -309,12 +445,23 @@ async function gateway(request: Request, env: Env): Promise<Response> {
     )
     if (!equalText(verifier, env.BUDGET_VERIFIER)) return fail(403)
     let body: string
+    // A usage cap is a desired level, not a measurement, so it has no freshness window.
+    // Spend reports still carry at most 24 public sponsor logins.
+    let route = `/allowance/${value}`
     if (!request.body) return fail(400)
     try {
-      const raw = await readBounded(request.body, 4096, 3000)
+      const raw = await readBounded(request.body, 8192, 3000)
       if (typeof raw === "string") return fail(400)
-      const data = JSON.parse(await raw.text())
-      if (value === "unavailable") body = JSON.stringify(billingStatus(data))
+      const data = JSON.parse(await raw.text()) as Record<string, unknown>
+      const usageOnly = !!data && Object.keys(data).length === 1 && Object.hasOwn(data, "usage")
+      if (usageOnly) {
+        if (value === "clear") {
+          if (data.usage !== null) return fail(400)
+        } else if (data.usage !== Number(value)) return fail(400)
+        body = JSON.stringify({ usage: data.usage })
+        route = value === "clear" ? "/usage/clear" : `/usage/${value}`
+      } else if (value === "clear") return fail(400)
+      else if (value === "unavailable") body = JSON.stringify(billingStatus(data))
       else {
         const snapshot = report(data)
         if (String(snapshot.percent) !== value) return fail(400)
@@ -328,7 +475,7 @@ async function gateway(request: Request, env: Env): Promise<Response> {
     await Promise.all(
       targets.map(async (name) => {
         const response = await env.BUDGET.getByName(name).fetch(
-          new Request(`${origin}/allowance/${value}`, { method: "POST", body }),
+          new Request(`${origin}${route}`, { method: "POST", body }),
         )
         if (!response.ok) throw Error("Budget unavailable")
       }),
@@ -385,54 +532,57 @@ async function gateway(request: Request, env: Env): Promise<Response> {
       ? await sourceKey(env.FLEET_SIGNING_KEY, String(today()), source)
       : undefined
     const grant = await verify(env.FLEET_SIGNING_KEY, key, true)
+    if (!grant && !relayed) return fail(404)
+    // An unsigned key cannot be checked at the edge. Accept it only through the relay.
+    // Reserve the miss before dialing, or a parallel burst wakes one object per guess.
+    let tcpOpen = false
     if (!grant) {
-      // An unsigned key cannot be checked at the edge. Accept it only through the relay,
-      // whose per-address connection rate bounds the objects a guesser can wake. Direct
-      // clients from rotating addresses would otherwise be bounded per isolate only.
-      if (!relayed) return fail(404)
-      if (hasActive(tcpMisses, key)) return fail(404)
-      const now = Date.now()
-      if (
-        (source && !underLimit(tcpMissSources, source, 8)) ||
-        (now < tcpMissTotal.until && tcpMissTotal.count >= 64)
+      const gate = beginTcp(key, source)
+      if (gate === "cached") return fail(404)
+      if (gate === "throttled") return slow()
+      tcpOpen = true
+    }
+    try {
+      const target = grant
+        ? "signed-" +
+          hex(
+            new Uint8Array(
+              await crypto.subtle.digest("SHA-256", new TextEncoder().encode(grant.id)),
+            ),
+          )
+        : key
+      const shard = shardFor(grant ? target.slice(7) : key)
+      const headers = new Headers({
+        upgrade: "websocket",
+        "x-emulates-service": url.pathname.slice(4),
+        "x-emulates-shard": shard,
+      })
+      if (share) headers.set("x-emulates-source", share)
+      // A signed key is authentic, so admit it here. An unsigned key is admitted by
+      // its Fleet only after that fleet proves to exist.
+      if (grant) {
+        const decision = await admitTcp(env.BUDGET, shard, share)
+        if (!decision.ok) return decision
+        authorize(headers, grant)
+        headers.set("x-emulates-admitted", "1")
+        headers.set("x-emulates-tier", decision.headers.get("x-tier") ?? "0")
+        const credit = decision.headers.get("x-tcp-credit")
+        if (credit) headers.set("x-emulates-tcp-credit", credit)
+      }
+      const response = await env.FLEETS.getByName(target).fetch(
+        new Request(origin + url.pathname, { headers }),
       )
-        return slow()
-    }
-    const target = grant
-      ? "signed-" +
-        hex(
-          new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(grant.id))),
+      if (tcpOpen) {
+        tcpOpen = false
+        finishTcp(
+          key,
+          response.status === 404 ? "miss" : response.status >= 500 ? "unknown" : "live",
         )
-      : key
-    const shard = shardFor(grant ? target.slice(7) : key)
-    const headers = new Headers({
-      upgrade: "websocket",
-      "x-emulates-service": url.pathname.slice(4),
-      "x-emulates-shard": shard,
-    })
-    if (share) headers.set("x-emulates-source", share)
-    // A signed key is authentic, so admit it here. An unsigned key is admitted by
-    // its Fleet only after that fleet proves to exist.
-    if (grant) {
-      const decision = await admitTcp(env.BUDGET, shard, share)
-      if (!decision.ok) return decision
-      authorize(headers, grant)
-      headers.set("x-emulates-admitted", "1")
-      headers.set("x-emulates-tier", decision.headers.get("x-tier") ?? "0")
-      const credit = decision.headers.get("x-tcp-credit")
-      if (credit) headers.set("x-emulates-tcp-credit", credit)
+      }
+      return response
+    } finally {
+      if (tcpOpen) cancelTcp(key)
     }
-    const response = await env.FLEETS.getByName(target).fetch(
-      new Request(origin + url.pathname, { headers }),
-    )
-    if (!grant && response.status === 404) {
-      const now = Date.now()
-      remember(tcpMisses, key, now + 300_000)
-      if (source) countWithin(tcpMissSources, source, 8)
-      if (now >= tcpMissTotal.until) tcpMissTotal = { until: now + 60_000, count: 1 }
-      else tcpMissTotal.count++
-    }
-    return response
   }
   if (url.protocol !== "https:" || input.has("upgrade") || input.has("content-encoding"))
     return fail(400)
@@ -517,115 +667,126 @@ async function gateway(request: Request, env: Env): Promise<Response> {
   if (!id || !idPattern.test(id)) return fail(404)
   const grant = id.length === 64 ? await verify(env.FLEET_SIGNING_KEY, id) : undefined
   if (id.length === 64 && !grant) return fail(404)
-  headers.set("x-emulates-key", id)
-  let vendorPath: string
-  let body: BodyInit | null = null
-  let adminToken: string | undefined
-  if (create || control) {
-    if (request.body && Number(input.get("content-length") ?? 1) > 0) return fail(400)
-    const op = create ? "create" : (control?.[2] ?? "delete")
-    if (
-      method !==
-      (
-        { create: "POST", delete: "DELETE", reset: "POST", status: "GET" } as Record<string, string>
-      )[op]
-    )
-      return fail(405)
-    vendorPath = `/__admin/${op}`
-    body = null
-    if (create) {
-      adminToken = token() + token()
-      body = JSON.stringify({ adminToken })
-      headers.set("content-type", "application/json")
-    }
-  } else if (adminCall) {
-    if (method === "GET") {
+  if (!create && !control) {
+    const known = cachedDenial(fleetDenied, id)
+    if (known) return known
+  }
+  // Unsigned ids are unauthenticated. Hold a miss slot before reading the body or
+  // touching admission, so parallel guesses cannot all pass a check that increments later.
+  const probing = !create && !control && !grant
+  if (probing) {
+    const gate = beginHttp(id, source)
+    if (gate === "cached") return fail(404)
+    if (gate === "throttled") return slow()
+  }
+  let httpOpen = probing
+  try {
+    headers.set("x-emulates-key", id)
+    let vendorPath: string
+    let body: BodyInit | null = null
+    let adminToken: string | undefined
+    if (create || control) {
       if (request.body && Number(input.get("content-length") ?? 1) > 0) return fail(400)
+      const op = create ? "create" : (control?.[2] ?? "delete")
+      if (
+        method !==
+        (
+          {
+            create: "POST",
+            delete: "DELETE",
+            reset: "POST",
+            status: "GET",
+          } as Record<string, string>
+        )[op]
+      )
+        return fail(405)
+      vendorPath = `/__admin/${op}`
+      body = null
+      if (create) {
+        adminToken = token() + token()
+        body = JSON.stringify({ adminToken })
+        headers.set("content-type", "application/json")
+      }
+    } else if (adminCall) {
+      if (method === "GET") {
+        if (request.body && Number(input.get("content-length") ?? 1) > 0) return fail(400)
+      } else {
+        const content = await readBody(request)
+        if (content === "timeout") return fail(408)
+        if (content === false) return fail(413)
+        body = content
+      }
+      headers.set("x-emulates-service", adminCall.service)
+      // Set only here, after every client x-emulates-* header was stripped above.
+      headers.set("x-emulates-admin", "1")
+      vendorPath = adminCall.path
     } else {
+      const service = path?.[2] ?? input.get("x-emulates-service")
+      if (!service || !names.includes(service)) return fail(404)
+      headers.set("x-emulates-service", service)
+      vendorPath = path ? (path[3] ?? "/") : url.pathname
+      if (/^\/[/%_]/.test(vendorPath) || /%(?:2f|5c|25)/i.test(vendorPath)) return fail(403)
       const content = await readBody(request)
       if (content === "timeout") return fail(408)
       if (content === false) return fail(413)
       body = content
     }
-    headers.set("x-emulates-service", adminCall.service)
-    // Set only here, after every client x-emulates-* header was stripped above.
-    headers.set("x-emulates-admin", "1")
-    vendorPath = adminCall.path
-  } else {
-    const service = path?.[2] ?? input.get("x-emulates-service")
-    if (!service || !names.includes(service)) return fail(404)
-    headers.set("x-emulates-service", service)
-    vendorPath = path ? (path[3] ?? "/") : url.pathname
-    if (/^\/[/%_]/.test(vendorPath) || /%(?:2f|5c|25)/i.test(vendorPath)) return fail(403)
-    const content = await readBody(request)
-    if (content === "timeout") return fail(408)
-    if (content === false) return fail(413)
-    body = content
-  }
-  if (!create && !control) {
-    const known = cachedDenial(fleetDenied, id)
-    if (known) return known
-    if (!grant) {
-      if (hasActive(httpMisses, id)) return fail(404)
-      if (!underLimit(httpMissSources, source, 16)) return slow()
-    }
-  }
-  // One key per source and UTC day, shared by every pool that source spends.
-  const share = await sourceKey(env.FLEET_SIGNING_KEY, String(today()), source)
-  const decision = await admit(
-    env,
-    share,
-    create ? (input.get("cf-connecting-ip") ?? "unknown") : undefined,
-    !!control && vendorPath !== "/__admin/reset",
-  )
-  if (!decision.ok) return decision
-  const route = await routeToFleet(
-    new Request(origin + vendorPath + (create && ephemeral ? "?ephemeral=1" : url.search), {
-      method,
-      headers,
-      body,
-      redirect: "manual",
-    }),
-    { services: allNames, objectPer: "key" },
-  )
-  if (route instanceof Response) return route
-  // The Fleet pays for its writes and storage from the same shard as its TCP sessions.
-  route.request.headers.set("x-emulates-shard", shardFor(route.id))
-  route.request.headers.set("x-emulates-source", share)
-  if (grant) {
-    authorize(route.request.headers, grant)
-    route.request.headers.set("x-emulates-tier", decision.headers.get("x-tier") ?? "0")
-  }
-  const response = await env.FLEETS.getByName(grant ? `signed-${route.id}` : route.id).fetch(
-    route.request,
-  )
-  // A fleet over its own minute or daily limit says until when. Stop spending
-  // shared admission on it until then.
-  if (response.headers.get("x-emulates-limit") === "fleet" && !create && !control)
-    remember(
-      fleetDenied,
-      id,
-      Date.now() + 1000 * Number(response.headers.get("retry-after") || Number.NaN),
+    // One key per source and UTC day, shared by every pool that source spends.
+    const share = await sourceKey(env.FLEET_SIGNING_KEY, String(today()), source)
+    const decision = await admit(
+      env,
+      share,
+      create ? (input.get("cf-connecting-ip") ?? "unknown") : undefined,
+      !!control && vendorPath !== "/__admin/reset",
     )
-  if (
-    !grant &&
-    !create &&
-    response.status === 404 &&
-    response.headers.get("x-emulates-missing") === "1"
-  ) {
-    remember(httpMisses, id, Date.now() + 60_000)
-    countWithin(httpMissSources, source, 16)
+    if (!decision.ok) return decision
+    const route = await routeToFleet(
+      new Request(origin + vendorPath + (create && ephemeral ? "?ephemeral=1" : url.search), {
+        method,
+        headers,
+        body,
+        redirect: "manual",
+      }),
+      { services: allNames, objectPer: "key" },
+    )
+    if (route instanceof Response) return route
+    // The Fleet pays for its writes and storage from the same shard as its TCP sessions.
+    route.request.headers.set("x-emulates-shard", shardFor(route.id))
+    route.request.headers.set("x-emulates-source", share)
+    if (grant) {
+      authorize(route.request.headers, grant)
+      route.request.headers.set("x-emulates-tier", decision.headers.get("x-tier") ?? "0")
+    }
+    const response = await env.FLEETS.getByName(grant ? `signed-${route.id}` : route.id).fetch(
+      route.request,
+    )
+    // A fleet over its own minute or daily limit says until when. Stop spending
+    // shared admission on it until then.
+    if (response.headers.get("x-emulates-limit") === "fleet" && !create && !control)
+      remember(
+        fleetDenied,
+        id,
+        Date.now() + 1000 * Number(response.headers.get("retry-after") || Number.NaN),
+      )
+    if (httpOpen) {
+      httpOpen = false
+      const missing = response.status === 404 && response.headers.get("x-emulates-missing") === "1"
+      finishHttp(id, missing ? "miss" : response.status >= 500 ? "unknown" : "live", 60_000)
+    }
+    if (!adminToken || !response.ok) return response
+    httpMisses.delete(id)
+    httpHits.delete(id)
+    await response.body?.cancel()
+    return created(
+      env,
+      id,
+      adminToken,
+      route.id,
+      !ephemeral && env.FLEET_ARCHIVE && env.FLEET_RETENTION_DAYS === "forever" ? 0 : 7,
+    )
+  } finally {
+    if (httpOpen) cancelHttp(id)
   }
-  if (!adminToken || !response.ok) return response
-  httpMisses.delete(id)
-  await response.body?.cancel()
-  return created(
-    env,
-    id,
-    adminToken,
-    route.id,
-    !ephemeral && env.FLEET_ARCHIVE && env.FLEET_RETENTION_DAYS === "forever" ? 0 : 7,
-  )
 }
 
 async function created(
@@ -677,50 +838,62 @@ async function browser(
   if (/^\/[/%_]/.test(url.pathname) || /%(?:2f|5c|25)/i.test(url.pathname)) return fail(404)
   const source = sourceOf(input.get("cf-connecting-ip"))
   if (await limited(env.SOURCE_LIMIT, source)) return slow()
-  if (hasActive(httpMisses, target.object)) return inactive()
-  if (!underLimit(httpMissSources, source, 16)) return slow()
   const known = cachedDenial(fleetDenied, target.object)
   if (known) return known
-  const content = await readBody(request)
-  if (content === "timeout") return fail(408)
-  if (content === false) return fail(413)
-  const share = await sourceKey(env.FLEET_SIGNING_KEY, String(today()), source)
-  const decision = await admit(env, share)
-  if (!decision.ok) return decision
-  const headers = new Headers()
-  for (const [name, value] of input)
-    if (
-      !name.startsWith("x-emulates-") &&
-      !name.startsWith("cf-") &&
-      !name.startsWith("x-forwarded-") &&
-      !["referer", "forwarded", "content-length", "x-real-ip"].includes(name)
+  const gate = beginHttp(target.object, source)
+  if (gate === "cached") return inactive()
+  if (gate === "throttled") return slow()
+  let httpOpen = true
+  try {
+    const content = await readBody(request)
+    if (content === "timeout") return fail(408)
+    if (content === false) return fail(413)
+    const share = await sourceKey(env.FLEET_SIGNING_KEY, String(today()), source)
+    const decision = await admit(env, share)
+    if (!decision.ok) return decision
+    const headers = new Headers()
+    for (const [name, value] of input)
+      if (
+        !name.startsWith("x-emulates-") &&
+        !name.startsWith("cf-") &&
+        !name.startsWith("x-forwarded-") &&
+        !["referer", "forwarded", "content-length", "x-real-ip"].includes(name)
+      )
+        headers.set(name, value)
+    headers.set("x-emulates-service", target.service)
+    headers.set(namespace, "default")
+    headers.set("x-emulates-shard", shardFor(target.hash))
+    headers.set("x-emulates-source", share)
+    const response = await env.FLEETS.getByName(target.object).fetch(
+      new Request(url, {
+        method,
+        headers,
+        body: method === "GET" || method === "HEAD" ? null : content,
+        redirect: "manual",
+      }),
     )
-      headers.set(name, value)
-  headers.set("x-emulates-service", target.service)
-  headers.set(namespace, "default")
-  headers.set("x-emulates-shard", shardFor(target.hash))
-  headers.set("x-emulates-source", share)
-  const response = await env.FLEETS.getByName(target.object).fetch(
-    new Request(url, {
-      method,
-      headers,
-      body: method === "GET" || method === "HEAD" ? null : content,
-      redirect: "manual",
-    }),
-  )
-  if (response.headers.get("x-emulates-limit") === "fleet")
-    remember(
-      fleetDenied,
+    if (response.headers.get("x-emulates-limit") === "fleet")
+      remember(
+        fleetDenied,
+        target.object,
+        Date.now() + 1000 * Number(response.headers.get("retry-after") || Number.NaN),
+      )
+    const missing = response.status === 404 && response.headers.get("x-emulates-missing") === "1"
+    httpOpen = false
+    // Ten seconds, so an origin answers soon after its fleet's first call on the API host.
+    finishHttp(
       target.object,
-      Date.now() + 1000 * Number(response.headers.get("retry-after") || Number.NaN),
+      missing ? "miss" : response.status >= 500 ? "unknown" : "live",
+      10_000,
     )
-  if (response.status === 404 && response.headers.get("x-emulates-missing") === "1") {
-    // Short, so an origin answers soon after its fleet's first call on the API host.
-    remember(httpMisses, target.object, Date.now() + 10_000)
-    countWithin(httpMissSources, source, 16)
-    return inactive()
+    if (missing) {
+      await response.body?.cancel()
+      return inactive()
+    }
+    return response
+  } finally {
+    if (httpOpen) cancelHttp(target.object)
   }
-  return response
 }
 
 export default {

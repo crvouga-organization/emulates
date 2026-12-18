@@ -1,5 +1,6 @@
 # Hosted fleets
 
+Goals for this service, and the rules for changing it, are in [GOALS.md](GOALS.md).
 For local development, funding, capacity measurements, optional features and rollout, see the [operations guide](OPERATIONS.md).
 
 Open [Create a fleet](https://emulates.dev/fleet/) or use the following Node 22+ script.
@@ -280,8 +281,11 @@ the shared pools. Each layer rejects before the next, more expensive, one.
 3. Signed keys are verified with HMAC before admission. An unsigned TCP key cannot be
    checked at the edge, so it is accepted only through the relay, whose per-address
    connection rate bounds guessing. Its Fleet object admits it only after the fleet
-   proves to exist, and misses are negative-cached and throttled at 8/min per source.
-   Guessed keys never spend a shared pool.
+   proves to exist, and misses are negative-cached and throttled at 8/min per source
+   and 64/min across every source (16/min for unsigned HTTP ids and browser origins).
+   The allowance is reserved before the object is dialed. Requests still in flight
+   count, so a parallel burst cannot exceed it. A fleet that answers releases the
+   reservation. Guessed keys never spend a shared pool.
 4. The Budget objects keep a keyed, daily-rotating 64-bit digest per source and
    reserve its share in blocks (adaptive `1 → 2 → 4 → 8 → 16` for HTTP calls, 16 for
    TCP calls, 60 for TCP seconds, and 128+ for metered rows), auto-recovering monthly

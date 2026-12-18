@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 import { createHmac } from "node:crypto"
+import { usageCap } from "../pressure.js"
 import { payouts, reconcile } from "../sponsors.js"
 import { report } from "../src/report.js"
 import { authentic } from "../src/webhook.js"
@@ -47,6 +48,8 @@ test("reconcile only attributable tiers across complete, current GitHub pages", 
     isActive: true,
     isOneTimePayment: false,
     createdAt: new Date(now).toISOString(),
+    privacyLevel: "PUBLIC",
+    sponsorEntity: { login: "ada" },
     tier: { id: "project", monthlyPriceInCents: 500 },
   }
   const mock = (remaining = 100, age = 0) =>
@@ -54,9 +57,22 @@ test("reconcile only attributable tiers across complete, current GitHub pages", 
       const after = JSON.parse(String(init.body)).variables.after
       const nodes = after
         ? [
-            { ...item, id: "b", isOneTimePayment: true },
+            {
+              ...item,
+              id: "b",
+              isOneTimePayment: true,
+              sponsorEntity: { login: "grace" },
+              tier: { id: "project", monthlyPriceInCents: 100 },
+            },
             { ...item, id: "c", isActive: false },
             { ...item, id: "d", tier: { id: "elsewhere" } },
+            {
+              ...item,
+              id: "e",
+              privacyLevel: "PRIVATE",
+              sponsorEntity: { login: "secret-name" },
+              tier: { id: "project", monthlyPriceInCents: 100 },
+            },
           ]
         : [item]
       return Response.json(
@@ -67,7 +83,7 @@ test("reconcile only attributable tiers across complete, current GitHub pages", 
               login: "fixture",
               sponsorshipsAsMaintainer: {
                 nodes,
-                totalCount: 4,
+                totalCount: 5,
                 pageInfo: { hasNextPage: !after, endCursor: "more" },
               },
             },
@@ -76,13 +92,19 @@ test("reconcile only attributable tiers across complete, current GitHub pages", 
         { headers: { date: new Date(now - age).toUTCString() } },
       )
     }) as typeof fetch
-  expect(await reconcile(env, mock(), now)).toEqual({
+  const synced = await reconcile(env, mock(), now)
+  expect(synced).toEqual({
     at: now,
-    monthly: 500,
-    count: 1,
-    gifts: 500,
+    monthly: 600,
+    count: 2,
+    gifts: 100,
     login: "fixture",
+    sponsors: [
+      { login: "ada", monthly: 500 },
+      { login: "grace", monthly: 100, gift: true },
+    ],
   })
+  expect(JSON.stringify(synced)).not.toContain("secret-name")
   expect(await reconcile({}, mock(), now)).toBeUndefined()
   await expect(reconcile(env, mock(0), now)).rejects.toThrow()
   await expect(reconcile(env, mock(100, 86400000), now)).rejects.toThrow()
@@ -111,6 +133,34 @@ test("ledger replay, refunds, reserve, ceiling and pledge separation", () => {
     support: { login: "fixture", at: now, count: 12, monthly: 10000, gifts: 9000 },
   }
   expect(report(input, now)).toMatchObject({ budget: 1200, toReserve: 600 })
+  expect(
+    report(
+      {
+        ...input,
+        support: {
+          ...input.support,
+          sponsors: [
+            { login: "octocat", monthly: 500, email: "hidden@example.com" },
+            { login: "ghost", monthly: 100, gift: true },
+          ],
+        },
+      },
+      now,
+    ).support?.sponsors,
+  ).toEqual([
+    { login: "octocat", monthly: 500 },
+    { login: "ghost", monthly: 100, gift: true },
+  ])
+  expect(() =>
+    report(
+      { ...input, support: { ...input.support, sponsors: [{ login: "a@b.c", monthly: 1 }] } },
+      now,
+    ),
+  ).toThrow()
+  expect(usageCap("25")).toBe(25)
+  expect(usageCap("clear")).toBeNull()
+  expect(usageCap(undefined)).toBeUndefined()
+  expect(() => usageCap("15")).toThrow()
   expect(report({ ...input, verified: { ...verified, reserve: 30000 } }, now)).toMatchObject({
     budget: 1300,
     toReserve: 500,

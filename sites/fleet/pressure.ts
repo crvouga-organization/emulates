@@ -160,6 +160,30 @@ export function allowance(document: unknown, budget = 2500, fixed = 900) {
   return calculate(document, budget, fixed)?.percent
 }
 
+// A standing admission cap. Null clears it. Undefined means the caller did not set one.
+// It cannot select a level outside the existing pressure tiers.
+export function usageCap(raw: string | undefined) {
+  if (raw === undefined || raw === "") return
+  if (raw === "clear") return null
+  const value = Number(raw)
+  if (![0, 10, 25, 50, 100].includes(value)) throw Error("Invalid usage cap")
+  return value
+}
+
+async function publishUsage(capability: string, usage: number | null) {
+  const update = await fetch("https://fleet.emulates.dev/v1/allowance", {
+    redirect: "error",
+    signal: AbortSignal.timeout(15000),
+    method: "POST",
+    body: JSON.stringify({ usage }),
+    headers: {
+      authorization: `Bearer ${capability}`,
+      "x-allowance": usage === null ? "clear" : String(usage),
+    },
+  })
+  if (update.status !== 204) throw Error("Fleet usage update failed")
+}
+
 if (import.meta.main) {
   const { CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: id } = process.env
   if (!token || !id || !/^[a-f0-9]{32}$/.test(id)) throw Error("Cloudflare credentials unavailable")
@@ -216,6 +240,12 @@ if (import.meta.main) {
         },
       })
       if (update.status !== 204) throw Error("Fleet allowance update failed")
+      const cap = usageCap(process.env.FLEET_USAGE)
+      if (cap !== undefined) await publishUsage(capability, cap)
     }
-  } else throw Error("Expected verifier, check or refresh")
+  } else if (process.argv[2] === "usage") {
+    const cap = usageCap(process.argv[3])
+    if (cap === undefined) throw Error("Expected 0, 10, 25, 50, 100, or clear")
+    await publishUsage(capability, cap)
+  } else throw Error("Expected verifier, check, refresh, or usage")
 }

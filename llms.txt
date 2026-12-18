@@ -75,7 +75,7 @@ The controller applies one operation to every emulator:
 curl -X POST http://127.0.0.1:9000/__admin/fleet/namespaces/default/reset
 ```
 
-- [emulates integration skill](https://raw.githubusercontent.com/crvouga-organization/emulates/main/.agents/commands/emulates.md): configure SDKs, parallel workers and ephemeral demos.
+- [emulates integration skill](https://raw.githubusercontent.com/crvouga-organization/emulates/main/.agents/commands/emulates.md): configure SDKs, parallel workers, ephemeral demos, or the hosted fleet.
 - [Getting started](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/GETTING_STARTED.md): run one emulator in a test, serve it on a port, or mount it in your app.
 - [Fleets](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/FLEETS.md): configuration, discovery, the controller's routes, archives and the dashboard.
 - [Notifications](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/NOTIFICATIONS.md): the devices, the JSON API and the test client.
@@ -90,7 +90,65 @@ curl -X POST http://127.0.0.1:9000/__admin/fleet/namespaces/default/reset
 
 Need URLs instead of an in-process emulator? [emulates.dev/fleet](https://emulates.dev/fleet) hosts PostgreSQL, S3, Resend, Twilio, Stripe, Slack, Airtable, Expo Push and Turnstile for toy projects and CI. It takes one click, with no signup, card or vendor keys. Point the SDKs your app already uses at the URLs. Email and texts land in a captured inbox and are never delivered.
 
-- [Free infra](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/FREE_INFRA.md): create a fleet, the setting each SDK needs (`DATABASE_URL`, S3 endpoint, `RESEND_BASE_URL`, Twilio `httpClient`), reading the captured inbox, and the limits.
+### Agent contract
+
+Follow this without asking a person to restate it.
+
+**Choose.** Prefer an in-process emulator, then a [local fleet](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/FLEETS.md). Call
+`https://fleet.emulates.dev` only when another machine must open a URL and you
+cannot leave a process running. It is not a production host. There is no signup.
+
+**Create.** `POST https://fleet.emulates.dev/v1/fleets` with an empty body.
+`?ephemeral=1` expires the fleet after seven idle days even when it has data.
+`201` returns JSON:
+
+- `id`
+- `adminToken` — bearer token for reset, status, delete, and the inbox. Store it
+  like a password. It cannot be recovered. Never put it in a URL or a log.
+- `retentionDays` — `0` keeps a non-empty fleet. An empty fleet expires after
+  seven idle days.
+- `urls` — one base URL per API-host service. Append the vendor path, including
+  its leading slash. A URL that starts with `/` drops the fleet prefix. Keys:
+  `airtable`, `expo-push`, `resend`, `s3`, `slack`, `stripe`, `tmdb`,
+  `turnstile`, `twilio`, `youtube`.
+- `origins.google`, `origins.oidc`, `origins.github` — sign-in origins. They
+  answer 404 until the first call to a `urls` entry or with the admin token.
+- `databaseUrl` — Postgres connection string. `tcpUrls.postgres` is the same
+  string. TLS is required (`sslmode=verify-full`).
+
+When an SDK must call a path at the domain root, send `x-emulates-fleet: <id>`
+and `x-emulates-service: <service>` to `https://fleet.emulates.dev` instead.
+
+**Point the SDK.** `DATABASE_URL` = `databaseUrl`. S3 `endpoint` = `urls.s3`,
+`forcePathStyle: true`, any credentials, and a `Buffer`, `Uint8Array`, or string
+body (no `aws-chunked`, no presigned URLs). Set `RESEND_BASE_URL` = `urls.resend`
+before importing that SDK; any `re_…` key works. Rewrite
+`https://<product>.twilio.com/…` to `urls.twilio/<product>/…`. Point a Stripe
+`httpClient` at `urls.stripe`. The OIDC issuer is `origins.google` or
+`origins.oidc`. GitHub's OAuth endpoints and API base are `origins.github`.
+TMDB uses bearer `mock_tmdb_token` and paths under `/3/`. YouTube uses
+`mock_youtube_key` and paths under `/youtube/v3/`.
+
+**Control.** Send `Authorization: Bearer <adminToken>`.
+`POST /v1/fleets/<id>/reset` empties the namespace in `x-emulates-namespace`
+(default `default`, 1–64 characters from `A-Z`, `a-z`, `0-9`, `_`, `.`, `-`).
+`GET /v1/fleets/<id>/status` reads usage. `DELETE /v1/fleets/<id>` removes the
+fleet. `GET /v1/fleets/<id>/admin/resend/outbox` and `/admin/twilio/outbox`
+return `{ "messages": [...] }`. `POST /v1/fleets/<id>/admin/google/clients`
+(or `oidc`) registers a client; `redirectUris` must match exactly.
+`POST /v1/fleets/<id>/admin/github/repositories` seeds GitHub.
+
+**Stop.** One fleet allows 120 requests a minute, 2,000 a UTC day, 20 namespaces,
+and 5 MB of state. Uploads are at most 256 KiB. Responses are at most 1 MiB.
+A `429` includes `Retry-After` in seconds. A missing fleet is `404`. Do not
+guess ids. A slow upload is `408`. A large upload is `413`. Nothing is
+delivered, charged, or posted. Webhooks stay off. Redis is not hosted. Use
+synthetic data only.
+
+Per-service examples are the rest of [this guide](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/FREE_INFRA.md). Changes to the
+host follow [GOALS.md](https://raw.githubusercontent.com/crvouga-organization/emulates/main/sites/fleet/GOALS.md).
+
+- [Free infra](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/FREE_INFRA.md): the same contract, plus one SDK example per service, the captured inbox, and the limits.
 
 ## Other ways to run an emulator
 

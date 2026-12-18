@@ -70,6 +70,7 @@ HTTP emulators expose `createRuntime().fetch(request)`. Database emulators use S
 | A checkout with PostgreSQL and Stripe | [Run both in your test process](#run-in-process-in-a-test) |
 | An endpoint on the app’s own origin | [Mount an emulator](#mount-an-emulator-inside-your-app) |
 | Several service URLs and a dashboard | [Run a fleet](#run-a-fleet) |
+| A public URL, and no process of yours running | [Free infra](FREE_INFRA.md) |
 | A fleet managed by your test runner | [Call `startFleet`](FLEETS.md#dashboard) |
 | One container for the whole fleet | [Single-container example](../packages/examples/fleet-reference/README.md) |
 

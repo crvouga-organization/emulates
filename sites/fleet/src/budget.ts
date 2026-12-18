@@ -40,21 +40,51 @@ export class Budget {
   private archiveCredits = { uploads: 0, activations: 0 }
   private credits = { calls: 0, seconds: 0 }
 
+  // The stored allowance is the last spend report. A usage cap can only go lower,
+  // and it stays until the operator changes it, including across a new UTC month.
+  private usageCap() {
+    return this.sql
+      .exec<{ percent: number }>("SELECT percent FROM usage_cap WHERE id=1")
+      .toArray()[0]?.percent
+  }
+  private automaticPercent() {
+    return (
+      this.sql.exec<{ percent: number }>("SELECT percent FROM allowance WHERE id=1").toArray()[0]
+        ?.percent ?? 100
+    )
+  }
+  private resetAdmission() {
+    this.httpCredits = 0
+    this.archiveCredits = { uploads: 0, activations: 0 }
+    this.credits = { calls: 0, seconds: 0 }
+    this.rowsCredits = 0
+    this.shareCredits.clear()
+  }
+  private applyEffective(automatic: number) {
+    const cap = this.usageCap()
+    const effective = cap === undefined ? automatic : Math.min(automatic, cap)
+    if (effective === this.percent) return
+    this.percent = effective
+    this.resetAdmission()
+  }
+  private rememberAutomatic(automatic: number) {
+    if (this.automaticPercent() !== automatic)
+      this.sql.exec("INSERT OR REPLACE INTO allowance VALUES(1,?)", automatic)
+    this.applyEffective(automatic)
+  }
+  private rememberCap(cap: number | undefined) {
+    if (cap === undefined) this.sql.exec("DELETE FROM usage_cap WHERE id=1")
+    else this.sql.exec("INSERT OR REPLACE INTO usage_cap VALUES(1,?)", cap)
+    this.applyEffective(this.automaticPercent())
+  }
   private ensureCurrentMonth(now: number) {
     if (
-      this.percent < 100 &&
       this.reportBudget > 0 &&
       this.reportMonth &&
-      this.reportMonth < month(now)
-    ) {
-      this.sql.exec("INSERT OR REPLACE INTO allowance VALUES(1,100)")
-      this.percent = 100
-      this.httpCredits = 0
-      this.archiveCredits = { uploads: 0, activations: 0 }
-      this.credits = { calls: 0, seconds: 0 }
-      this.rowsCredits = 0
-      this.shareCredits.clear()
-    }
+      this.reportMonth < month(now) &&
+      this.automaticPercent() < 100
+    )
+      this.rememberAutomatic(100)
   }
 
   private r2Used() {
@@ -296,12 +326,17 @@ export class Budget {
     this.storage = ctx.storage
     this.sql = ctx.storage.sql
     this.sql.exec("CREATE TABLE IF NOT EXISTS allowance(id INTEGER PRIMARY KEY, percent INTEGER)")
+    this.sql.exec("CREATE TABLE IF NOT EXISTS usage_cap(id INTEGER PRIMARY KEY, percent INTEGER)")
     this.sql.exec(
       "CREATE TABLE IF NOT EXISTS public_report(id INTEGER PRIMARY KEY, updated INTEGER, data TEXT)",
     )
-    this.percent =
+    const automatic =
       this.sql.exec<{ percent: number }>("SELECT percent FROM allowance WHERE id=1").toArray()[0]
         ?.percent ?? 100
+    const cap = this.sql
+      .exec<{ percent: number }>("SELECT percent FROM usage_cap WHERE id=1")
+      .toArray()[0]?.percent
+    this.percent = cap === undefined ? automatic : Math.min(automatic, cap)
     const savedReport = this.sql
       .exec<{ updated: number; data: string }>("SELECT updated,data FROM public_report WHERE id=1")
       .toArray()[0]
@@ -337,6 +372,26 @@ export class Budget {
 
   async fetch(request: Request) {
     const path = new URL(request.url).pathname
+    if (
+      request.method === "POST" &&
+      (path === "/usage/clear" || /^\/usage\/(0|10|25|50|100)$/.test(path))
+    ) {
+      let parsed: { usage?: unknown }
+      try {
+        parsed = JSON.parse(await request.text()) as { usage?: unknown }
+      } catch {
+        return new Response(null, { status: 400 })
+      }
+      if (path === "/usage/clear") {
+        if (parsed.usage !== null) return new Response(null, { status: 400 })
+        this.rememberCap(undefined)
+      } else {
+        const cap = Number(path.slice(7))
+        if (parsed.usage !== cap) return new Response(null, { status: 400 })
+        this.rememberCap(cap)
+      }
+      return new Response(null, { status: 204 })
+    }
     if (request.method === "POST" && path === "/allowance/unavailable") {
       const body = await request.text()
       // Row 1 remains the last good allowance. Row 2 records diagnostics only.
@@ -367,15 +422,7 @@ export class Budget {
         this.reportMonth = undefined
         this.reportBudget = 0
       }
-      if (next !== this.percent) {
-        this.sql.exec("INSERT OR REPLACE INTO allowance VALUES(1,?)", next)
-        this.percent = next
-        this.httpCredits = 0
-        this.archiveCredits = { uploads: 0, activations: 0 }
-        this.credits = { calls: 0, seconds: 0 }
-        this.rowsCredits = 0
-        this.shareCredits.clear()
-      }
+      this.rememberAutomatic(next)
       return new Response(null, { status: 204 })
     }
     if (path === "/tier") {
@@ -412,10 +459,12 @@ export class Budget {
       const used =
         this.sql.exec<{ calls: number }>("SELECT calls FROM quota WHERE day=?", day).toArray()[0]
           ?.calls ?? 0
+      const cap = this.usageCap()
       return Response.json({
         ...(row?.data ? JSON.parse(row.data) : {}),
         billing: outage ? JSON.parse(outage.data) : undefined,
         percent: this.percent,
+        ...(cap === undefined ? {} : { usage: cap }),
         dirty,
         sampled: now,
         httpRemaining: Math.max(0, (HTTP_CALLS * this.percent) / 100 - used),
