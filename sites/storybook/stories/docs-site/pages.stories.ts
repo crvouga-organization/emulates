@@ -376,9 +376,9 @@ function budgetState(percent: number, kind = "reported"): StoryObj {
             ?.querySelector("#funding")
             ?.textContent?.includes(
               kind === "offline"
-                ? "Reporting unavailable"
+                ? "Hosting status is unavailable"
                 : kind === "no-period"
-                  ? "no current billing period"
+                  ? "when the billing period starts"
                   : kind === "partial"
                     ? "last reported figures"
                     : "HTTP calls left",

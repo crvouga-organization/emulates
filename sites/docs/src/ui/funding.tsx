@@ -250,6 +250,11 @@ export function Funding() {
                   ? ` ${(data.tcpSeconds / 3600).toFixed(1)} fleet-hours of database time left.`
                   : ""}
               </p>
+              {billing && data.updated ? (
+                <p role="status" className="mt-2 text-muted">
+                  Billing data is incomplete. Showing the last reported figures.
+                </p>
+              ) : null}
               {billing && !data.updated ? (
                 <p className="mt-2 text-muted">
                   {billing.workers === "no_current_period" &&
