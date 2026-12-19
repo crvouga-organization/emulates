@@ -4156,6 +4156,29 @@
         "fast-check": "4.9.0",
       },
     },
+    "packages/service/upload-post": {
+      "name": "@crvouga/emulates-service-upload-post",
+      "version": "0.0.0-development",
+      "bin": {
+        "emulates-upload-post": "./dist/cli.js",
+      },
+      "dependencies": {
+        "@crvouga/emulates-runtime": "workspace:*",
+        "@crvouga/emulates-service-sqlite": "workspace:*",
+      },
+      "devDependencies": {
+        "@crvouga/emulates-adapter-node": "workspace:*",
+        "@crvouga/emulates-core": "workspace:*",
+        "@crvouga/emulates-credentials": "workspace:*",
+        "@crvouga/emulates-openapi": "workspace:*",
+        "@crvouga/emulates-openapi-codegen": "workspace:*",
+        "@crvouga/emulates-openapi-metadata": "workspace:*",
+        "@crvouga/emulates-parity": "workspace:*",
+        "@crvouga/emulates-service": "workspace:*",
+        "@crvouga/emulates-sqlite": "workspace:*",
+        "@crvouga/emulates-testing": "workspace:*",
+      },
+    },
     "packages/service/vanta": {
       "name": "@crvouga/emulates-service-vanta",
       "version": "0.0.0-development",
@@ -4620,6 +4643,7 @@
         "@crvouga/emulates-service-turnstile": "workspace:*",
         "@crvouga/emulates-service-twilio": "workspace:*",
         "@crvouga/emulates-service-unsplash": "workspace:*",
+        "@crvouga/emulates-service-upload-post": "workspace:*",
         "@crvouga/emulates-service-vanta": "workspace:*",
         "@crvouga/emulates-service-vercel-blob": "workspace:*",
         "@crvouga/emulates-service-vibe": "workspace:*",
@@ -5458,6 +5482,8 @@
     "@crvouga/emulates-service-twilio": ["@crvouga/emulates-service-twilio@workspace:packages/service/twilio"],
 
     "@crvouga/emulates-service-unsplash": ["@crvouga/emulates-service-unsplash@workspace:packages/service/unsplash"],
+
+    "@crvouga/emulates-service-upload-post": ["@crvouga/emulates-service-upload-post@workspace:packages/service/upload-post"],
 
     "@crvouga/emulates-service-vanta": ["@crvouga/emulates-service-vanta@workspace:packages/service/vanta"],
 

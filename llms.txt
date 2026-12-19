@@ -580,6 +580,9 @@ Do not work around an emulator in your own project: file a GitHub issue on crvou
 - [emulates/unsplash](https://raw.githubusercontent.com/crvouga-organization/emulates/main/packages/service/unsplash/README.md): Unsplash API emulator: deterministic search and local synthetic image fixtures. Parity: Photo search, pagination and attribution.
 - [emulates/unsplash DISCOVERY.md](https://raw.githubusercontent.com/crvouga-organization/emulates/main/packages/service/unsplash/DISCOVERY.md): coverage matrix
 - [emulates/unsplash SUPPORT.md](https://raw.githubusercontent.com/crvouga-organization/emulates/main/packages/service/unsplash/SUPPORT.md): coverage matrix
+- [emulates/upload-post](https://raw.githubusercontent.com/crvouga-organization/emulates/main/packages/service/upload-post/README.md): Stateful emulator of the Upload-Post scheduled video API. Parity: Profile checks and scheduled video uploads (offline).
+- [emulates/upload-post DISCOVERY.md](https://raw.githubusercontent.com/crvouga-organization/emulates/main/packages/service/upload-post/DISCOVERY.md): coverage matrix
+- [emulates/upload-post SUPPORT.md](https://raw.githubusercontent.com/crvouga-organization/emulates/main/packages/service/upload-post/SUPPORT.md): coverage matrix
 - [emulates/vanta](https://raw.githubusercontent.com/crvouga-organization/emulates/main/packages/service/vanta/README.md): Vanta scoped OAuth, compliance evidence and offboarding emulator. Parity: OAuth, people, evidence uploads and offboarding.
 - [emulates/vanta DISCOVERY.md](https://raw.githubusercontent.com/crvouga-organization/emulates/main/packages/service/vanta/DISCOVERY.md): coverage matrix
 - [emulates/vanta SUPPORT.md](https://raw.githubusercontent.com/crvouga-organization/emulates/main/packages/service/vanta/SUPPORT.md): coverage matrix

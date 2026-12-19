@@ -139,6 +139,12 @@ function oracleFor(name: string): Discovery["oracle"] {
       command: "bun run --cwd packages/parity/package-oracle parity",
       note: "Offline vendor API comparison, native runtime controls and route coverage. This is package evidence, not independent live vendor verification. See docs/EMULATE_COVERAGE.md for reviewed differences.",
     }
+  if (name === "upload-post")
+    return {
+      kind: "Official documentation and local HTTP consumer",
+      command: "bun run --cwd packages/service/upload-post test",
+      note: "Offline only. Live scheduling could publish public videos.",
+    }
   if (name === "openai")
     return {
       kind: "Official documentation and local SDK oracle",
