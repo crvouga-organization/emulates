@@ -1,0 +1,125 @@
+{
+  "name": "@crvouga/emulates-service-upload-post",
+  "version": "0.0.0-development",
+  "description": "Stateful emulator of the Upload-Post scheduled video API.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "DISCOVERY.md",
+    "SUPPORT.md",
+    "openapi.yaml"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "default": "./dist/server.js"
+    }
+  },
+  "bin": {
+    "emulates-upload-post": "./dist/cli.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/crvouga-organization/emulates.git",
+    "directory": "packages/service/upload-post"
+  },
+  "homepage": "https://emulates.dev/services/upload-post",
+  "keywords": [
+    "emulates",
+    "service",
+    "upload-post",
+    "video",
+    "scheduling",
+    "emulator",
+    "mock",
+    "fake",
+    "testing",
+    "typescript",
+    "in-memory"
+  ],
+  "emulates": {
+    "runtime": "portable",
+    "entries": {
+      "server": "node",
+      "cli": "node"
+    },
+    "layer": "service",
+    "category": "media",
+    "displayName": "Upload-Post",
+    "vendor": {
+      "website": "https://www.upload-post.com",
+      "docs": "https://docs.upload-post.com/",
+      "description": "Upload-Post schedules videos across social platforms through one API."
+    },
+    "parity": "Profile checks and scheduled video uploads (offline)",
+    "parityTier": "cold",
+    "discovery": {
+      "guide": "DISCOVERY.md",
+      "behavior": "README.md",
+      "capabilities": "SUPPORT.md",
+      "contract": "openapi.yaml",
+      "types": "dist/index.d.ts",
+      "oracle": {
+        "kind": "Official documentation and local HTTP consumer",
+        "command": "bun run --cwd packages/service/upload-post test",
+        "note": "Offline only. Live scheduling could publish public videos."
+      },
+      "introspection": [
+        "GET /__admin/health",
+        "GET /__admin",
+        "GET /__admin/controls",
+        "GET /__admin/state",
+        "GET /__admin/requests",
+        "GET /__admin/metrics",
+        "GET /__admin/faults/presets",
+        "GET /__admin/ui"
+      ],
+      "reporting": "https://github.com/crvouga-organization/emulates/blob/main/docs/REPORTING_ISSUES.md"
+    },
+    "playground": {
+      "headers": {
+        "Authorization": "Apikey fake-key"
+      },
+      "operation": "ListProfiles"
+    }
+  },
+  "scripts": {
+    "generate": "bun ../../openapi/codegen/dist/cli.js",
+    "generate:check": "bun ../../openapi/codegen/dist/cli.js --check",
+    "openapi:check": "bun ../../openapi/codegen/dist/cli.js --validate",
+    "build": "bun ../../../scripts/bundle-service.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "biome check .",
+    "test": "bun test",
+    "portability": "bun ../../../scripts/portability.ts",
+    "pack:check": "bun ../../../scripts/pack-check.ts"
+  },
+  "dependencies": {
+    "@crvouga/emulates-runtime": "workspace:*",
+    "@crvouga/emulates-service-sqlite": "workspace:*"
+  },
+  "devDependencies": {
+    "@crvouga/emulates-testing": "workspace:*",
+    "@crvouga/emulates-parity": "workspace:*",
+    "@crvouga/emulates-credentials": "workspace:*",
+    "@crvouga/emulates-openapi-codegen": "workspace:*",
+    "@crvouga/emulates-openapi-metadata": "workspace:*",
+    "@crvouga/emulates-core": "workspace:*",
+    "@crvouga/emulates-sqlite": "workspace:*",
+    "@crvouga/emulates-openapi": "workspace:*",
+    "@crvouga/emulates-service": "workspace:*",
+    "@crvouga/emulates-adapter-node": "workspace:*"
+  },
+  "private": true,
+  "emulatesEntry": true
+}

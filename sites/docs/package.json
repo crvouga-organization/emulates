@@ -148,6 +148,7 @@
     "@crvouga/emulates-service-turnstile": "workspace:*",
     "@crvouga/emulates-service-twilio": "workspace:*",
     "@crvouga/emulates-service-unsplash": "workspace:*",
+    "@crvouga/emulates-service-upload-post": "workspace:*",
     "@crvouga/emulates-service-youtube": "workspace:*",
     "@crvouga/emulates-service-tmdb": "workspace:*",
     "@crvouga/emulates-service-vanta": "workspace:*",

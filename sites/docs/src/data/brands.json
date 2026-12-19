@@ -1865,6 +1865,20 @@
     "logo": "/brands/unsplash.svg",
     "logoSource": "simple-icons"
   },
+  "upload-post": {
+    "vendor": "Upload-Post",
+    "website": "https://www.upload-post.com",
+    "docs": "https://docs.upload-post.com/",
+    "description": "Upload-Post schedules videos across social platforms through one API.",
+    "input": {
+      "website": "https://www.upload-post.com",
+      "docs": "https://docs.upload-post.com/",
+      "description": "Upload-Post schedules videos across social platforms through one API."
+    },
+    "color": null,
+    "logo": "/brands/upload-post.png",
+    "logoSource": "site"
+  },
   "vanta": {
     "vendor": "Vanta",
     "website": "https://www.vanta.com",
