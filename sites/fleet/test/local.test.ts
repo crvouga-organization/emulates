@@ -1400,12 +1400,24 @@ test("public budget matches enforcement through pressure, pause and recovery", a
         fixed: 900,
         ceiling: 2500,
         secretField: "private",
+        support: {
+          login: "fixture",
+          at: checked,
+          count: 1,
+          gifts: 200,
+          monthly: 500,
+          email: "private",
+        },
       }),
     })
   expect((await outage(now, "unexpected")).status).toBe(400)
   expect((await outage(now)).status).toBe(204)
   expect(await view()).toMatchObject({ percent: 100, billing: { checked: now } })
-  expect(await view()).not.toHaveProperty("updated")
+  const initial = await view()
+  expect(initial).not.toHaveProperty("updated")
+  expect(initial).toMatchObject({ support: { gifts: 200, monthly: 500 } })
+  expect(initial).not.toHaveProperty("billing.support")
+  expect(JSON.stringify(initial)).not.toContain("private")
   expect((await push(100, 2500, 0)).status).toBe(400)
   expect((await push(25, 1875, 1)).status).toBe(204)
   const current = await view()

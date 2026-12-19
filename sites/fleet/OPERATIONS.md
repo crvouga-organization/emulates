@@ -157,6 +157,10 @@ account usage blocks, monitor provider invoices and leave headroom for rounding.
 
 ## GitHub Sponsors and settlement
 
+- The repository Sponsor button points to the [hosting panel](https://emulates.dev/fleet/#funding).
+  Before enabling checkout, confirm the GitHub Sponsors profile accepts both
+  monthly and one-time contributions. A redirect to an ordinary profile means
+  checkout is unavailable. Leave SPONSORS_LOGIN unset to pause the link.
 - Set public SPONSORS_LOGIN to the sponsored user or organization. Set SPONSORS_TIERS
   to a comma-separated allowlist of project-exclusive GitHub tier node IDs, or
   `dedicated` for a single-project account. For shared tiers with ambiguous attribution,
@@ -170,7 +174,10 @@ account usage blocks, monitor provider invoices and leave headroom for rounding.
   the estimate. Duplicates, gifts and out-of-order events can never credit funds.
   The public page lists sponsors whose GitHub sponsorship is public: login and tier
   amount only, at most 24, largest first. Private sponsorships stay in the counts
-  and are never named. Emails, legal names and payment records are never fetched.
+  and are never named. The gateway withholds the sponsor snapshot after invalidation,
+  a recipient change, a UTC month boundary or 26 hours without reconciliation.
+  Allow for cached reports. Reconciliation can publish during a billing outage
+  without refreshing spend or changing admission. Emails, legal names and payment records are never fetched.
 - Give CI SPONSORS_READ_TOKEN authorized to read all relevant sponsorships including
   private support. [GraphQL](https://docs.github.com/en/graphql/reference/sponsors)
   reconciliation fetches up to 100 pages of 100, discards partial or stale results

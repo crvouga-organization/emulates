@@ -227,9 +227,7 @@ if (import.meta.main) {
           `::warning::R2 bucket list HTTP ${buckets.status}. Check R2 enablement and Workers R2 Storage Edit.`,
         )
     } else {
-      const body = snapshot
-        ? { ...snapshot, support }
-        : outage(policies.result, ceiling, fixed, now)
+      const body = { ...(snapshot ?? outage(policies.result, ceiling, fixed, now)), support }
       const update = await fetch("https://fleet.emulates.dev/v1/allowance", {
         ...options(),
         method: "POST",

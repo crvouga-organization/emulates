@@ -1,6 +1,6 @@
 import type { DurableObjectState } from "@cloudflare/workers-types"
 import { METER_BLOCK } from "./meter.js"
-import { month } from "./report.js"
+import { INVALIDATION_WINDOW, month } from "./report.js"
 import { MAX_STATE } from "./state.js"
 import {
   ARCHIVE_DAILY_GROWTH,
@@ -439,8 +439,9 @@ export class Budget {
     if (path === "/invalidate") {
       this.sql.exec("CREATE TABLE IF NOT EXISTS dirty(id INTEGER PRIMARY KEY, at INTEGER)")
       this.sql.exec(
-        "INSERT INTO dirty VALUES(1,?) ON CONFLICT(id) DO UPDATE SET at=excluded.at WHERE at<excluded.at-60000",
+        "INSERT INTO dirty VALUES(1,?) ON CONFLICT(id) DO UPDATE SET at=excluded.at WHERE at<excluded.at-?",
         now,
+        INVALIDATION_WINDOW,
       )
       return new Response(null, { status: 202 })
     }
@@ -460,9 +461,14 @@ export class Budget {
         this.sql.exec<{ calls: number }>("SELECT calls FROM quota WHERE day=?", day).toArray()[0]
           ?.calls ?? 0
       const cap = this.usageCap()
+      const latest = row?.data ? JSON.parse(row.data) : {}
+      // Sponsorships reconcile independently of the provider billing period.
+      // Keep a single top-level snapshot for the gateway privacy filter.
+      const { support, ...billing } = outage ? JSON.parse(outage.data) : {}
       return Response.json({
-        ...(row?.data ? JSON.parse(row.data) : {}),
-        billing: outage ? JSON.parse(outage.data) : undefined,
+        ...latest,
+        support: outage ? support : latest.support,
+        billing: outage ? billing : undefined,
         percent: this.percent,
         ...(cap === undefined ? {} : { usage: cap }),
         dirty,

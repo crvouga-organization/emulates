@@ -11,7 +11,7 @@ import {
 import { authorize, issue, templates, verify } from "./capability.js"
 import { services } from "./fleet.js"
 import { control as negotiate } from "./negotiation.js"
-import { billingStatus, report } from "./report.js"
+import { billingStatus, publicSupport, report, sponsorLogin } from "./report.js"
 import { relayAddresses, sourceKey, sourceOf } from "./source.js"
 import { namespacePattern } from "./state.js"
 import { tcpServices } from "./tcp.js"
@@ -161,8 +161,8 @@ const httpProbes = new Map<string, Probe>()
 const httpHits = new Map<string, number>()
 type TcpProbe = {
   holds: number
-  source?: string
-  sourceUntil?: number
+  source: string | undefined
+  sourceUntil: number | undefined
   globalUntil: number
   spent: boolean
 }
@@ -301,9 +301,13 @@ let cachedReport: { until: number; body: Promise<string> } | undefined
 async function publicReport(env: Env) {
   const result = await env.BUDGET.getByName("global").fetch(new Request(`${origin}/report`))
   if (!result.ok) throw Error("Budget unavailable")
+  const snapshot = (await result.json()) as Parameters<typeof publicSupport>[0]
+  const login =
+    env.SPONSORS_LOGIN && sponsorLogin(env.SPONSORS_LOGIN) ? env.SPONSORS_LOGIN : undefined
   return JSON.stringify({
-    ...((await result.json()) as object),
-    login: env.SPONSORS_LOGIN || undefined,
+    ...snapshot,
+    support: publicSupport(snapshot, login),
+    login,
     retentionDays:
       env.FLEET_SIGNING_KEY && env.FLEET_ARCHIVE
         ? env.FLEET_RETENTION_DAYS === "forever"
@@ -445,6 +449,7 @@ async function gateway(request: Request, env: Env): Promise<Response> {
     )
     if (!equalText(verifier, env.BUDGET_VERIFIER)) return fail(403)
     let body: string
+    let shardBody: string | undefined
     // A usage cap is a desired level, not a measurement, so it has no freshness window.
     // Spend reports still carry at most 24 public sponsor logins.
     let route = `/allowance/${value}`
@@ -466,6 +471,8 @@ async function gateway(request: Request, env: Env): Promise<Response> {
         const snapshot = report(data)
         if (String(snapshot.percent) !== value) return fail(400)
         body = JSON.stringify(snapshot)
+        // Only the global budget serves the public wall. Keep donor data off quota shards.
+        if (snapshot.support) shardBody = JSON.stringify({ ...snapshot, support: undefined })
       }
     } catch {
       return fail(400)
@@ -475,7 +482,10 @@ async function gateway(request: Request, env: Env): Promise<Response> {
     await Promise.all(
       targets.map(async (name) => {
         const response = await env.BUDGET.getByName(name).fetch(
-          new Request(`${origin}${route}`, { method: "POST", body }),
+          new Request(`${origin}${route}`, {
+            method: "POST",
+            body: name === "global" ? body : (shardBody ?? body),
+          }),
         )
         if (!response.ok) throw Error("Budget unavailable")
       }),
