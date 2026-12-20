@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { createHmac } from "node:crypto"
 import { usageCap } from "../pressure.js"
 import { payouts, reconcile } from "../sponsors.js"
-import { report } from "../src/report.js"
+import { publicSupport, report } from "../src/report.js"
 import { authentic } from "../src/webhook.js"
 
 test("signed sponsorship changes invalidate, never adjust cash", async () => {
@@ -165,4 +165,21 @@ test("ledger replay, refunds, reserve, ceiling and pledge separation", () => {
     budget: 1300,
     toReserve: 500,
   })
+})
+
+test("only fresh, reconciled support for the current recipient is public", () => {
+  const at = Date.UTC(2026, 3, 29)
+  const support = { login: "fixture", at, count: 1, gifts: 0, monthly: 500 }
+  const snapshot = { sampled: at + 1000, support }
+  expect(publicSupport(snapshot, "Fixture")).toEqual(support)
+  expect(publicSupport(snapshot)).toBeUndefined()
+  expect(publicSupport(snapshot, "other")).toBeUndefined()
+  expect(publicSupport({ ...snapshot, dirty: at }, "fixture")).toBeUndefined()
+  expect(publicSupport({ ...snapshot, dirty: at - 1 }, "fixture")).toBeUndefined()
+  expect(publicSupport({ ...snapshot, dirty: at - 60001 }, "fixture")).toEqual(support)
+  expect(publicSupport({ ...snapshot, sampled: at + 27 * 3600000 }, "fixture")).toBeUndefined()
+  const rollover = Date.UTC(2026, 4, 1)
+  expect(
+    publicSupport({ sampled: rollover, support: { ...support, at: rollover - 1 } }, "fixture"),
+  ).toBeUndefined()
 })

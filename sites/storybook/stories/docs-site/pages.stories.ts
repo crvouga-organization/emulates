@@ -376,9 +376,9 @@ function budgetState(percent: number, kind = "reported"): StoryObj {
             ?.querySelector("#funding")
             ?.textContent?.includes(
               kind === "offline"
-                ? "Reporting unavailable"
+                ? "Hosting status is unavailable"
                 : kind === "no-period"
-                  ? "no current billing period"
+                  ? "when the billing period starts"
                   : kind === "partial"
                     ? "last reported figures"
                     : "HTTP calls left",
@@ -399,3 +399,92 @@ export const HostingUnknown = budgetState(100, "unknown")
 export const HostingNoBillingPeriod = budgetState(100, "no-period")
 export const HostingPartialBilling = budgetState(25, "partial")
 export const HostingOffline = budgetState(100, "offline")
+
+function fundingState(state: "active" | "paused" | "stale" | "offline" | "covered"): StoryObj {
+  return {
+    render: () => site("/fleet#funding", false),
+    async play({ canvasElement }) {
+      const frame = canvasElement.querySelector("iframe")
+      if (!frame || new URL(frame.src).origin !== location.origin) return
+      const button = await waitFor(
+        () => {
+          const refresh = frame.contentDocument?.querySelector<HTMLButtonElement>(
+            "astro-island:not([ssr]) #funding button",
+          )
+          if (!refresh) throw Error("Waiting for funding")
+          return refresh
+        },
+        { timeout: 10000 },
+      )
+      const target = frame.contentWindow
+      if (!target) throw Error("Missing docs frame")
+      const now = Date.now()
+      const updated = state === "stale" ? now - 48 * 3600000 : now
+      const usage = {
+        sampled: now,
+        percent: 100,
+        httpRemaining: 30000,
+        httpLimit: 30000,
+        tcpSeconds: 38400,
+      }
+      const snapshot =
+        state === "paused"
+          ? {
+              ...usage,
+              billing: {
+                fixed: 900,
+                ceiling: 2500,
+                workers: "no_current_period",
+                durable_objects: "no_current_period",
+              },
+            }
+          : {
+              ...usage,
+              updated,
+              login: "crvouga-organization",
+              estimate: 900,
+              budget: 2500,
+              projected: 980,
+              dailyCents: 80,
+              lag: 50,
+              verified: { donations: state === "covered" ? 1200 : 600, spent: 900, reserve: 1800 },
+              support: {
+                login: "crvouga-organization",
+                at: updated,
+                count: 2,
+                monthly: 600,
+                gifts: 300,
+                sponsors: [
+                  { login: "example-orbit", monthly: 500 },
+                  { login: "example-fern", monthly: 300, gift: true },
+                ],
+              },
+            }
+      target.fetch = async () =>
+        state === "offline" ? new Response(null, { status: 503 }) : Response.json(snapshot)
+      button.click()
+      await waitFor(() => {
+        const panel = frame.contentDocument?.querySelector("#funding")
+        const link = panel?.querySelector("a")
+        const enabled = state !== "paused" && state !== "offline"
+        if (
+          !panel?.textContent.includes(state === "offline" ? "unavailable" : "HTTP calls") ||
+          (enabled
+            ? link?.getAttribute("href") !== "https://github.com/sponsors/crvouga-organization"
+            : link) ||
+          !!panel.querySelector("progress") !== (state === "active" || state === "covered") ||
+          panel.textContent.includes("example-fern") !== (state === "active" || state === "covered")
+        )
+          throw Error("Unexpected funding state")
+        if (state === "covered") panel.querySelector("summary")?.click()
+        panel.scrollIntoView({ block: "center" })
+      })
+    },
+  }
+}
+
+export const FundingActive = fundingState("active")
+export const FundingPaused = fundingState("paused")
+export const FundingStale = fundingState("stale")
+export const FundingOffline = fundingState("offline")
+export const FundingCovered = fundingState("covered")

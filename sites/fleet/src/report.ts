@@ -53,40 +53,7 @@ function refreshTime(value: unknown, now: number) {
   return updated
 }
 
-// A provider outage has its own clock. It cannot refresh a spend estimate
-// or change admissions. Only allow known reasons through to the public API.
-export function billingStatus(input: Record<string, unknown>, now = Date.now()) {
-  function status(value: unknown) {
-    if (
-      value === "available" ||
-      value === "no_current_period" ||
-      value === "unavailable" ||
-      value === "missing_state" ||
-      value === "invalid_measurement"
-    )
-      return value
-    throw Error("Invalid billing status")
-  }
-  return {
-    checked: refreshTime(input.checked, now),
-    workers: status(input.workers),
-    durable_objects: status(input.durable_objects),
-    fixed: amount(input.fixed),
-    ceiling: amount(input.ceiling),
-  }
-}
-
-export function report(input: Record<string, unknown>, now = Date.now()) {
-  const updated = refreshTime(input.updated, now)
-  const verified =
-    input.verified && Object.keys(input.verified).length ? totals(input.verified, now) : {}
-  const ceiling = amount(input.ceiling)
-  const goal = amount(input.goal)
-  const fixed = amount(input.fixed)
-  const metered = amount(input.metered)
-  const base = amount(input.base)
-  const lag = amount(input.lag)
-  const product = amount(input.product)
+function supportEstimate(input: Record<string, unknown>, updated: number) {
   let support:
     | {
         login: string
@@ -118,6 +85,47 @@ export function report(input: Record<string, unknown>, now = Date.now()) {
       ...(people ? { sponsors: people } : {}),
     }
   }
+  return support
+}
+
+// A provider outage has its own clock. It cannot refresh a spend estimate
+// or change admissions. Only allow known reasons through to the public API.
+export function billingStatus(input: Record<string, unknown>, now = Date.now()) {
+  function status(value: unknown) {
+    if (
+      value === "available" ||
+      value === "no_current_period" ||
+      value === "unavailable" ||
+      value === "missing_state" ||
+      value === "invalid_measurement"
+    )
+      return value
+    throw Error("Invalid billing status")
+  }
+  const checked = refreshTime(input.checked, now)
+  const support = supportEstimate(input, checked)
+  return {
+    checked,
+    ...(support ? { support } : {}),
+    workers: status(input.workers),
+    durable_objects: status(input.durable_objects),
+    fixed: amount(input.fixed),
+    ceiling: amount(input.ceiling),
+  }
+}
+
+export function report(input: Record<string, unknown>, now = Date.now()) {
+  const updated = refreshTime(input.updated, now)
+  const verified =
+    input.verified && Object.keys(input.verified).length ? totals(input.verified, now) : {}
+  const ceiling = amount(input.ceiling)
+  const goal = amount(input.goal)
+  const fixed = amount(input.fixed)
+  const metered = amount(input.metered)
+  const base = amount(input.base)
+  const lag = amount(input.lag)
+  const product = amount(input.product)
+  const support = supportEstimate(input, updated)
   // Count recurring receipts once, only if explicitly funding from receipts.
   const estimate = Math.max(fixed + metered, verified.spent ?? 0)
   const recurring = Math.min(verified.recurring ?? 0, verified.donations ?? 0)
@@ -184,4 +192,26 @@ export function report(input: Record<string, unknown>, now = Date.now()) {
     durationPerDay,
     percent: Math.min(spending, durationPressure),
   }
+}
+
+// A webhook can signal a privacy change. Suppress the old snapshot until CI
+// reconciles it, including when an operator switches or removes the recipient.
+export const INVALIDATION_WINDOW = 60000
+export function publicSupport(
+  snapshot: { support?: ReturnType<typeof report>["support"]; dirty?: number; sampled: number },
+  login?: string,
+) {
+  const { support, dirty, sampled } = snapshot
+  if (
+    !login ||
+    !sponsorLogin(login) ||
+    !support ||
+    support.login.toLowerCase() !== login.toLowerCase() ||
+    // A later event in the coalescing window may have arrived after the refresh.
+    (dirty !== undefined && dirty + INVALIDATION_WINDOW >= support.at) ||
+    sampled - support.at > 26 * 3600000 ||
+    month(sampled) !== month(support.at)
+  )
+    return
+  return support
 }
