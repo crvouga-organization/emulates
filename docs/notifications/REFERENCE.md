@@ -1,6 +1,6 @@
-# Notifications harness reference
+# Notifications reference
 
-This page lists every export of `emulates/notifications`, and what the harness does not show.
+Every export of `emulates/notifications`, and what it does not show.
 
 <!-- search: reference api exports createNotificationHarness NotificationClient matches parseMime SERVICE_KINDS TEST_IDS selectors mountNotifications createApp STYLES createServer not covered limitations -->
 

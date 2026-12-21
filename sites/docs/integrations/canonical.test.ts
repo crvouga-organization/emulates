@@ -16,7 +16,6 @@ const pages = [...new Glob("**/*.html").scanSync(client)].map((file) => {
     title: /<title>([^<]*)<\/title>/.exec(html)?.[1],
     description: /<meta name="description" content="([^"]*)"/.exec(html)?.[1],
     canonical: /<link rel="canonical" href="([^"]+)"/.exec(html)?.[1],
-    ogUrl: /<meta property="og:url" content="([^"]+)"/.exec(html)?.[1],
     noindex: /<meta name="robots" content="noindex"/.test(html),
   }
 })
@@ -35,10 +34,4 @@ test("a page served at two addresses names one of them canonical", () => {
     .filter((same) => new Set(same.map((p) => p.canonical)).size > 1)
     .map((same) => same.map((p) => `${p.path} -> ${p.canonical}`))
   expect(split).toEqual([])
-})
-
-test("/docs/why defers to /why, the page the header and footer link", () => {
-  const docsWhy = pages.find((p) => p.path === "/docs/why")
-  expect(docsWhy?.canonical).toBe("https://emulates.dev/why")
-  expect(docsWhy?.ogUrl).toBe("https://emulates.dev/why")
 })

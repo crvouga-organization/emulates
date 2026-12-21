@@ -57,7 +57,7 @@ Export `createRuntime` from your package entry and `serveTarget` from its `./ser
 Both can be re-exports from the same module. The runtime adds the standard admin API, namespaces,
 clock, faults, request journal, reset and snapshots. The default port is ephemeral. For a stateful
 service, use the [working job queue](https://github.com/crvouga-organization/emulates/blob/main/packages/runtime/examples/jobs.ts)
-and the [authoring and fleet guide](https://github.com/crvouga-organization/emulates/blob/main/docs/AUTHORING_A_SERVICE.md#custom-http-services-in-your-own-project).
+and the [custom emulator guide](https://emulates.dev/docs/custom-emulators).
 
 ## API
 

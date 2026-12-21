@@ -1,72 +1,62 @@
-# Admin controls: reset, snapshots, clock and faults
+# Admin controls
 
-Isolate test data, reset state, restore snapshots, move the clock, and simulate failures in any HTTP emulator.
+Reset, snapshot, slow down, break or time-travel any HTTP emulator.
 
 <!-- search: admin controls control plane __admin snapshot restore reset clock time travel faults latency timeout namespace isolation seed deterministic headers -->
 
-## Find a control
+The examples assume an emulator on `localhost:8787`:
 
-Choose a task below for its routes, headers, boot options, and examples. Use a seed to replay faults, latency, and timeouts.
-
-In the admin UI, **Snapshot & restore** restores a saved snapshot. **Restore** under **Checkpoints**
-checks out a [checkpoint](admin-controls/CHECKPOINTS_AND_BRANCHES.md).
-
-### State
-
-| I want to | Page | Interface |
-| --- | --- | --- |
-| Give each test or worker its own state | [Namespaces](admin-controls/NAMESPACES.md) | `x-emulates-namespace: <key>` |
-| Wipe state between tests | [Reset](admin-controls/RESET.md) | `POST /__admin/reset` |
-| Save state and put it back | [Snapshot and restore](admin-controls/SNAPSHOT_AND_RESTORE.md) | `POST /__admin/snapshots` · `POST /__admin/snapshots/<id>/restore` |
-
-### Time
-
-| I want to | Page | Interface |
-| --- | --- | --- |
-| Set, freeze or advance time | [Clock](admin-controls/CLOCK.md) | `POST /__admin/clock` |
-| Read old state, or try a different path from it | [Checkpoints and branches](admin-controls/CHECKPOINTS_AND_BRANCHES.md) | `x-emulates-at: <checkpoint>` |
-
-### Failure
-
-| I want to | Page | Interface |
-| --- | --- | --- |
-| Make requests fail | [Faults](admin-controls/FAULTS.md) | `POST /__admin/faults` |
-| Make requests slow, or hang | [Latency and timeouts](admin-controls/LATENCY_AND_TIMEOUTS.md) | `PUT /__admin/latency` · `x-emulates-timeout: 30s` |
-
-### Set them
-
-| I want to | Page | Interface |
-| --- | --- | --- |
-| Get the same ids and outcomes every run | [Seed and determinism](admin-controls/SEED_AND_DETERMINISM.md) | `--seed 7` |
-| Set several controls in one call | [Control document](admin-controls/CONTROL_DOCUMENT.md) | `PUT /__admin/controls` |
-| Start an emulator already configured | [Boot](admin-controls/BOOT.md) | `adminControls` · `serve --clock … --fault …` |
-| Forward supported requests through an injected transport | [Forwarding](admin-controls/REFERENCE.md#forwarding) | `GET /__admin/upstream` · `PUT /__admin/upstream` |
-| Control one request without any setup | [Request headers](admin-controls/REQUEST_HEADERS.md) | `x-emulates-fault: 503` |
-
-### Inspect
-
-| I want to | Page | Interface |
-| --- | --- | --- |
-| See what the emulator received and holds | [Journal, metrics and state](admin-controls/JOURNAL_AND_STATE.md) | `GET /__admin/requests` · `GET /__admin/state` |
-| Look up a route, a header, an error or an admin screen | [Reference](admin-controls/REFERENCE.md) | `GET /__admin` |
-
-## One document, three carriers
-
-A control is described once, as JSON:
-
-```json
-{
-  "seed": 7,
-  "clock": { "now": "2030-01-01T00:00:00Z", "frozen": true, "autoAdvance": "1s" },
-  "virtualTime": true,
-  "latency": { "delay": "40ms", "jitter": "10ms" },
-  "faults": [{ "preset": "rate_limited", "count": 1 }]
-}
+```sh
+npx emulates-stripe serve --port 8787
 ```
 
-The same document applies in three places. [Control document](admin-controls/CONTROL_DOCUMENT.md) is its schema.
+In a [fleet](FLEETS.md), each emulator has the same routes on its own port. The [fleet controller](fleets/CONTROLLER.md) applies the common ones to all of them at once.
 
-**At boot.** Pass it as `adminControls`, or as flags. See [Boot](admin-controls/BOOT.md).
+## Find a control
+
+| I want to | Page | Route, header or flag |
+| --- | --- | --- |
+| Give each test its own data | [Namespaces](admin-controls/NAMESPACES.md) | `x-emulates-namespace: worker-1` |
+| Clear the data between tests | [Reset](admin-controls/RESET.md) | `POST /__admin/reset` |
+| Save the data and put it back | [Snapshot and restore](admin-controls/SNAPSHOT_AND_RESTORE.md) | `POST /__admin/snapshots` |
+| Set, freeze or move the time | [Clock](admin-controls/CLOCK.md) | `POST /__admin/clock` |
+| Make requests fail | [Faults](admin-controls/FAULTS.md) | `POST /__admin/faults` |
+| Make requests slow, or hang | [Latency and timeouts](admin-controls/LATENCY_AND_TIMEOUTS.md) | `PUT /__admin/latency` |
+| See what my app sent | [Journal, metrics and state](admin-controls/JOURNAL_AND_STATE.md) | `GET /__admin/requests` |
+| Get the same ids every run | [Seed and determinism](admin-controls/SEED_AND_DETERMINISM.md) | `--seed 7` |
+| Go back to an earlier state, or branch from it | [Checkpoints and branches](admin-controls/CHECKPOINTS_AND_BRANCHES.md) | `x-emulates-at: <checkpoint>` |
+| Control a single request | [Request headers](admin-controls/REQUEST_HEADERS.md) | `x-emulates-fault: 503` |
+| Set several controls at once | [Control document](admin-controls/CONTROL_DOCUMENT.md) | `PUT /__admin/controls` |
+| Start with controls already set | [Boot](admin-controls/BOOT.md) | `--clock`, `--latency`, `--fault` |
+| Look up a route or an error | [Reference](admin-controls/REFERENCE.md) | `GET /__admin` |
+
+## Three ways to set one
+
+**Call a route.** It stays set until you change it or reset:
+
+```bash
+curl -X POST localhost:8787/__admin/snapshots -d '{"name": "baseline"}'
+curl -X POST localhost:8787/__admin/clock -d '{"advance": "15m"}'
+curl -X POST localhost:8787/__admin/faults -d '{"preset": "rate_limited", "count": 1}'
+curl -X POST localhost:8787/__admin/snapshots/baseline/restore
+```
+
+**Send a header.** It applies to that request only:
+
+```bash
+curl -X POST localhost:8787/v1/charges \
+  -H 'authorization: Bearer sk_test_emulates' \
+  -H 'x-emulates-namespace: worker-3' \
+  -H 'x-emulates-time: 2030-01-01T00:00:00Z' \
+  -H 'x-emulates-fault: status=503; delay=2s'
+```
+
+**Set it at boot**, with flags or in code:
+
+```bash
+npx emulates-stripe serve --seed 7 --clock 2030-01-01T00:00:00Z --freeze \
+  --latency 40ms --fault rate_limited
+```
 
 ```ts
 import { createRuntime } from "emulates/stripe"
@@ -81,52 +71,27 @@ const stripe = createRuntime({
 })
 ```
 
-```bash
-npx emulates-stripe serve --seed 7 --clock 2030-01-01T00:00:00Z --freeze \
-  --latency 40ms --fault rate_limited
-```
+`adminControls` is a [control document](admin-controls/CONTROL_DOCUMENT.md). `PUT /__admin/controls` takes the same JSON.
 
-**Over the admin API.** Every control has routes under `/__admin`. See [Reference](admin-controls/REFERENCE.md) for all of them.
+## In code
 
-```bash
-curl -X POST localhost:8787/__admin/snapshots -d '{"name": "baseline"}'
-curl -X POST localhost:8787/__admin/clock -d '{"advance": "15m"}'
-curl -X POST localhost:8787/__admin/faults -d '{"preset": "rate_limited", "count": 1}'
-curl -X POST localhost:8787/__admin/snapshots/baseline/restore
-```
+The object `createRuntime` returns has a method or property for each control:
 
-**In a request header.** A request carries its own controls. See [Request headers](admin-controls/REQUEST_HEADERS.md).
-
-```bash
-curl -X POST localhost:8787/v1/charges \
-  -H 'authorization: Bearer sk_test_emulates' \
-  -H 'x-emulates-namespace: worker-3' \
-  -H 'x-emulates-time: 2030-01-01T00:00:00Z' \
-  -H 'x-emulates-fault: status=503; delay=2s'
-```
-
-In process, the runtime every emulator returns has the same controls as methods:
-
-| Method | Control |
+| Control | Method |
 | --- | --- |
-| `runtime.reset(key?)` | [Reset](admin-controls/RESET.md) |
-| `runtime.snapshots` | [Snapshot and restore](admin-controls/SNAPSHOT_AND_RESTORE.md) |
-| `runtime.namespaceClock(key?)` · `runtime.clock` | [Clock](admin-controls/CLOCK.md) |
-| `runtime.checkpoint()` · `runtime.branch()` · `runtime.checkout()` · `runtime.timeline()` | [Checkpoints and branches](admin-controls/CHECKPOINTS_AND_BRANCHES.md) |
-| `runtime.faults` · `runtime.applyPreset()` | [Faults](admin-controls/FAULTS.md) |
-| `runtime.latency` | [Latency and timeouts](admin-controls/LATENCY_AND_TIMEOUTS.md) |
-| `runtime.controls(key?)` · `runtime.configure(document, key?)` | [Control document](admin-controls/CONTROL_DOCUMENT.md) |
-| `runtime.headers(input)` | [Request headers](admin-controls/REQUEST_HEADERS.md) |
-| `runtime.journal` · `runtime.metrics` · `runtime.state(key?)` | [Journal, metrics and state](admin-controls/JOURNAL_AND_STATE.md) |
-| `runtime.namespaces()` · `runtime.dropNamespace(key)` | [Namespaces](admin-controls/NAMESPACES.md) |
+| Reset | `reset(key?)` |
+| Snapshots | `snapshots` |
+| Clock | `clock`, `namespaceClock(key?)` |
+| Faults and latency | `faults`, `applyPreset()`, `latency` |
+| Journal | `journal`, `metrics`, `state(key?)` |
+| Checkpoints | `checkpoint()`, `branch()`, `checkout()`, `timeline()` |
+| Control document | `controls(key?)`, `configure(document, key?)` |
+| Request headers | `headers(input)` |
+| Namespaces | `namespaces()`, `dropNamespace(key)` |
 
-## What holds everywhere
+## Rules
 
-- **Every control belongs to a namespace.** A request that names none uses `default`. One namespace's records, clock, faults, latency, journal and snapshots are invisible to every other.
-- **Refused means unchanged.** A document, body or header that cannot be read answers `400` and changes nothing. Unknown keys are errors, never ignored.
-- **Durations** are milliseconds or a string: `"250ms"`, `"2s"`, `"15m"`, `"1h"`, `"3d"`. **Instants** are epoch milliseconds or ISO-8601.
-- **Errors** are always `{"error": {"type": "emulates_admin", "message": "…"}}`, never a vendor's error shape.
-- **Same seed, same requests, same bytes.** See [Seed and determinism](admin-controls/SEED_AND_DETERMINISM.md).
-- **A running emulator describes itself.** `GET /__admin` lists every route and header with a summary and a link to its page, so a script or an agent can discover the controls without these docs.
-
-The examples in this guide assume an emulator on `localhost:8787` (`npx emulates-stripe serve --port 8787`). In a [fleet](FLEETS.md), each emulator answers the same routes on its own port, and the fleet controller applies reset, snapshot, restore and clock to all of them in one call. Every `curl` to `/__admin` and every JSON document shown is run by the test suite.
+- Each namespace has its own data, clock, faults, latency, journal and snapshots. A request that names none uses `default`.
+- A control the emulator cannot read, or a key it does not know, gets a 400 and changes nothing.
+- Durations are milliseconds or text such as `"250ms"`, `"15m"` or `"3d"`. Times are epoch milliseconds or ISO 8601.
+- Errors look like `{"error": {"type": "emulates_admin", "message": "…"}}`.

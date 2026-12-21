@@ -23,7 +23,7 @@ const workflowGuides: Record<string, [string, string]> = {
   postgres: ["parallel-postgres", "Isolate PostgreSQL data across parallel test workers"],
   stripe: ["stripe-webhooks-locally", "Test webhook delivery and retries locally"],
   resend: ["playwright-without-docker", "Verify signup emails in Playwright"],
-  redis: ["disposable-demo", "Deploy a demo with an in-memory cache"],
+  redis: ["disposable-demo", "Deploy a demo that needs no database"],
   s3: ["s3-without-aws", "Test uploads without an AWS account"],
 }
 
@@ -124,14 +124,10 @@ export function ServiceHeader({
                     <code>{pkg}</code>
                   </Fragment>
                 ))}
-                , the client your app already uses; install {sdks.length > 1 ? "them" : "it"} too in
-                an empty project. From the package README, which ships in the npm tarball.
+                . Install {sdks.length > 1 ? "them" : "it"} too if your app does not have{" "}
+                {sdks.length > 1 ? "them" : "it"}.
               </p>
-            ) : (
-              <p className="text-xs text-muted">
-                From the package README, which ships in the npm tarball.
-              </p>
-            )}
+            ) : null}
           </>
         ) : null}
         {!s.scaffold && (
@@ -169,7 +165,7 @@ export function ServiceHeader({
           README as Markdown
         </ButtonLink>
         <ButtonLink href={s.links.discovery} size="sm" external>
-          Agent discovery index
+          DISCOVERY.md
         </ButtonLink>
         {s.links.support ? (
           <ButtonLink href={s.links.support} size="sm" external>
@@ -233,7 +229,7 @@ export function Supported({ service: s }: { service: Service }) {
       <p>
         The vendored contract routes the {s.displayName} API through{" "}
         {codeList(s.operations.filter((o) => /Rpc$/.test(o.id)).map((o) => o.id))}, one operation
-        that takes the action name, so an operation count would understate what is covered.{" "}
+        that takes the action name.{" "}
         {notesLink ? (
           <>The actions it implements, and the gaps: {notesLink} and the README below.</>
         ) : (
@@ -249,9 +245,8 @@ export function Supported({ service: s }: { service: Service }) {
             {s.opsSupported} of {s.opsTotal} operations
           </strong>{" "}
           in the vendored {s.contract.title ?? `${s.displayName} API`} contract are emulated. The
-          contract is the part of the {s.brand.vendor} API this emulator models; operations outside
-          it are not emulated. <TextLink href="#operations">Every operation</TextLink> is listed
-          below.
+          contract is the part of the {s.brand.vendor} API this emulator models. Nothing outside it
+          is emulated. <TextLink href="#operations">Every operation</TextLink> is listed below.
         </p>
         {unsupported.length > 0 ? (
           <p>
@@ -369,21 +364,19 @@ export function Related({
             ) : null}
             {s.surfaces.server ? (
               <li>
-                With other emulators as a fleet: several emulators started from one{" "}
-                <code>emulates.json</code>, each on its own port.{" "}
-                <TextLink href="/docs/fleets">Fleets guide</TextLink>
+                With other emulators, from one <code>emulates.json</code>:{" "}
+                <TextLink href="/docs/fleets">fleets</TextLink>.
               </li>
             ) : null}
             {s.kind === "http" ? (
               <li>
-                Reset, snapshot, move the clock or inject faults between tests: the same{" "}
-                <TextLink href="/docs/admin-controls">admin controls</TextLink> on every HTTP
-                emulator.
+                Reset it, move its clock or make it fail:{" "}
+                <TextLink href="/docs/admin-controls">admin controls</TextLink>.
               </li>
             ) : null}
             <li>
-              <TextLink href="/docs/getting-started">Getting started</TextLink>: a passing test
-              against an emulator, step by step.
+              In a test, step by step:{" "}
+              <TextLink href="/docs/getting-started">getting started</TextLink>.
             </li>
           </ul>
         </div>

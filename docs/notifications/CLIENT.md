@@ -1,6 +1,6 @@
-# Notifications client and in-process harness
+# Notifications client
 
-Read what your application sent from a test, with no browser: wait for a text, pull the one-time code out of it, or check an email's HTML. Use `NotificationClient` against a running [notifications harness](../NOTIFICATIONS.md), or run the harness inside the test process.
+Wait for a text, read its code or check an email from a test, without a browser.
 
 <!-- search: NotificationClient waitFor waitForCode list latest link createNotificationHarness in-process harness test bun test vitest jest one-time code otp sync -->
 

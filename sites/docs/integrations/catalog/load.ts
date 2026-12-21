@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { join, posix } from "node:path"
 import { pathToFileURL } from "node:url"
 import { CATEGORIES, isCategory } from "../../src/lib/categories.ts"
-import { guideInfo, sortGuides } from "../../src/lib/guides.ts"
+import { guideInfo, isPublished, sortGuides } from "../../src/lib/guides.ts"
 import { countedOperations } from "../../src/lib/meta.ts"
 import { EXPECTED_ERROR_SNIPPETS, SQL_SNIPPETS, splitStatements } from "../../src/lib/sql.ts"
 import type { Brand, Catalog, Operation, Service, ServiceKind } from "../../src/lib/types.ts"
@@ -299,7 +299,7 @@ export async function loadCatalog({ repoRoot, docsRoot }: CatalogPaths): Promise
     .map(([slug, c]) => ({ slug, ...c, count: services.filter((s) => s.category === slug).length }))
     .filter((c) => c.count > 0)
 
-  // `docs/*.md` are the guides. A guide's pages sit in the directory named after its slug:
+  // `docs/*.md` are the guides, less the maintainer notes in REPO_GUIDES. A guide's pages sit in the directory named after its slug:
   // `docs/ADMIN_CONTROLS.md` and `docs/admin-controls/*.md`.
   const guideFiles = readdirSync(join(repoRoot, "docs"), { withFileTypes: true }).flatMap(
     (entry) =>
@@ -313,10 +313,12 @@ export async function loadCatalog({ repoRoot, docsRoot }: CatalogPaths): Promise
   )
   const guides = await Promise.all(
     sortGuides(
-      guideFiles.map((f) => ({
-        file: f.slice(0, -3),
-        markdown: readFileSync(join(repoRoot, "docs", f), "utf8"),
-      })),
+      guideFiles
+        .filter((f) => isPublished(f.slice(0, -3)))
+        .map((f) => ({
+          file: f.slice(0, -3),
+          markdown: readFileSync(join(repoRoot, "docs", f), "utf8"),
+        })),
     ).map(async (source) => ({
       ...guideInfo(source),
       markdown: source.markdown,

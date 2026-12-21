@@ -1,6 +1,6 @@
-# Embed the notifications UI in your own page
+# Embed the notifications UI
 
-Mount the notification [devices](DEVICES.md) inside your own page, for example as a tab of your development shell. With an in-process harness, the emulators, the harness and the UI all run in one browser tab, with no server.
+Show the notification [devices](DEVICES.md) inside your own page, such as a development shell.
 
 <!-- search: embed mount mountNotifications ui browser tab panel shadow root scoped styles in-process dev shell -->
 

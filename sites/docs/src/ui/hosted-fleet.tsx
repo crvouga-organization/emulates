@@ -2,6 +2,7 @@ import { buttonVariants } from "@heroui/react"
 import { useState } from "react"
 import {
   FLEETS_API,
+  fleetEnv,
   type HostedFleet,
   type InboxMessage,
   inboxMessages,
@@ -127,7 +128,7 @@ export function FleetInbox({ fleet }: { fleet: HostedFleet }) {
         </button>
       </div>
       <p className="mt-2 text-sm text-muted">
-        Email sent through Resend and texts sent through Twilio land here. They are never delivered.
+        Email your app sends through Resend and texts it sends through Twilio appear here.
       </p>
       {error ? (
         <p role="alert" className="mt-3 text-sm text-danger">
@@ -201,7 +202,7 @@ export function FleetLauncher() {
         setFleet(created)
         setMessage(
           created.retentionDays === 0
-            ? "Fleet ready. Saved data persists in cold storage; unused empty fleets expire after 7 days."
+            ? "Fleet ready. It is kept once it holds data; an empty fleet expires after 7 days."
             : created.retentionDays
               ? `Fleet ready. Expires after ${created.retentionDays} idle days.`
               : "Fleet ready.",
@@ -266,14 +267,28 @@ export function FleetLauncher() {
               <Icon name="copy" /> Copy base URL
             </button>
           </div>
+          <div className="mb-4 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              className={buttonVariants({ variant: "secondary" })}
+              onClick={() => copy(fleetEnv(fleet), ".env")}
+            >
+              <Icon name="copy" /> Copy .env
+            </button>
+            <p className="min-w-0 flex-1 text-sm text-muted">
+              Every URL{fleet.databaseUrl ? ", the PostgreSQL connection string" : ""} and the admin
+              token. Save it now: reloading this page clears them.
+            </p>
+          </div>
           <p className="text-sm text-muted">
-            Anyone with one URL can read and change data across this fleet. Keep the URLs and admin
-            token private. Reloading clears them from this page.
+            Anyone with one of these URLs can read and change the whole fleet. Keep them private and
+            use fake data.
           </p>
           <details className="mt-4">
             <summary className="cursor-pointer text-sm font-medium">Admin access</summary>
             <p className="my-3 text-sm">
-              Save the fleet ID and token securely to reset or delete this fleet later.
+              You need the fleet ID and token to reset or delete the fleet, or to read its inbox.
+              The token cannot be recovered.
             </p>
             <div className="flex flex-wrap items-center gap-3">
               <code className="select-all break-all text-sm">{fleet.id}</code>

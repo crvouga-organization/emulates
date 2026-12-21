@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/crvouga-organization/emulates/actions/workflows/pr.yml/badge.svg)](https://github.com/crvouga-organization/emulates/actions/workflows/pr.yml) [![License](https://img.shields.io/badge/license-MIT-2563eb)](#license)
 
-[Service catalog](https://emulates.dev/services) · [Quick start](#quick-start) · [Free infra](#free-infra-for-side-projects) · [Guides](#guides) · [Contributing](#contributing)
+[Service catalog](https://emulates.dev/services) · [Quick start](#quick-start) · [Free infra](#free-infra-for-side-projects) · [Docs](#docs) · [Contributing](#contributing)
 
 </div>
 
@@ -54,47 +54,52 @@ See the [service catalog](https://emulates.dev/services) for SDK examples, suppo
 
 ## Free infra for side projects
 
-Need URLs instead of an in-process emulator? [emulates.dev/fleet](https://emulates.dev/fleet) hosts PostgreSQL, S3, Resend, Twilio, Stripe, Slack, Airtable, Expo Push and Turnstile for toy projects and CI. It takes one click, with no signup, card or vendor keys. Point the SDKs your app already uses at the URLs. Email and texts land in a captured inbox and are never delivered.
+[emulates.dev/fleet](https://emulates.dev/fleet) hosts the Postgres, S3, Resend, Twilio, Stripe and other emulators for toy projects and CI, with no signup. Point your SDKs at the URLs it gives you. Email and texts go to an inbox you can read and are never delivered.
 
 Set `DATABASE_URL`, an S3 endpoint, `RESEND_BASE_URL` or a Twilio `httpClient` and keep the rest of the code. See the [free infra guide](docs/FREE_INFRA.md).
 
-## Guides
+## Docs
 
-### Run emulators
+### Start
 
-- [Getting started: your first test against an emulator](docs/GETTING_STARTED.md)
-- [Free infra: hosted Postgres, S3, email and SMS for side projects](docs/FREE_INFRA.md)
-- [Fleets: run every emulator from one emulates.json](docs/FLEETS.md)
-- [Admin controls: reset, snapshots, clock and faults](docs/ADMIN_CONTROLS.md)
-- [Notifications harness for SMS, email and push](docs/NOTIFICATIONS.md)
-- [Dev resources: switch an emulator to a real sandbox](docs/DEV_RESOURCES.md)
+- [Getting started](docs/GETTING_STARTED.md)
+- [When to use emulates](docs/WHY.md)
 
-### Test an application
+### Guides
 
-- [Isolate PostgreSQL data across parallel test workers](docs/PARALLEL_POSTGRES.md)
-- [Run Playwright signup tests without Docker](docs/PLAYWRIGHT_WITHOUT_DOCKER.md)
-- [Test S3 uploads without an AWS account](docs/S3_WITHOUT_AWS.md)
-- [Test Stripe webhook handling without a Stripe account](docs/STRIPE_WEBHOOKS_LOCALLY.md)
-- [Deploy a full-stack demo without provisioning separate data services](docs/DISPOSABLE_DEMO.md)
+- [Free infra](docs/FREE_INFRA.md)
+- [Fleets](docs/FLEETS.md)
+- [Admin controls](docs/ADMIN_CONTROLS.md)
+- [Notifications](docs/NOTIFICATIONS.md)
+- [Use a real sandbox](docs/DEV_RESOURCES.md)
+- [Write your own emulator](docs/CUSTOM_EMULATORS.md)
 
-### Compare tools and coverage
+### Recipes
 
-- [Why emulates: local emulators of third-party APIs](docs/WHY.md)
-- [emulates, Testcontainers and LocalStack for TypeScript integration tests](docs/EMULATES_TESTCONTAINERS_LOCALSTACK.md)
-- [Testing emulators for parity with vendor APIs](docs/TESTING.md)
-- [AWS emulator coverage and parity status](docs/AWS_COVERAGE.md)
-- [Emulate coverage audit: providers and parity](docs/EMULATE_COVERAGE.md)
-- [Infrastructure emulators: Docker, Hermes and GitHub](docs/INFRASTRUCTURE_EMULATORS.md)
+- [Build a checkout with Postgres and Stripe](docs/POSTGRES_STRIPE_CHECKOUT.md)
+- [Start tests from seed data](docs/SEED_DATA.md)
+- [Isolate Postgres per test](docs/PARALLEL_POSTGRES.md)
+- [Test Stripe webhooks](docs/STRIPE_WEBHOOKS_LOCALLY.md)
+- [Test S3 uploads](docs/S3_WITHOUT_AWS.md)
+- [Test signup emails in Playwright](docs/PLAYWRIGHT_WITHOUT_DOCKER.md)
+- [Deploy a demo without a database](docs/DISPOSABLE_DEMO.md)
 
-### Contribute
+### Project
 
-- [Report an emulator bug or request a new emulator](docs/REPORTING_ISSUES.md)
-- [Developing emulates: setup, packages and checks](docs/DEVELOPMENT.md)
-- [Build a custom emulator or add one to the catalog](docs/AUTHORING_A_SERVICE.md)
+- [Testing emulators against vendors](docs/TESTING.md)
+- [Report a problem or request an emulator](docs/REPORTING_ISSUES.md)
+
+### Maintainers
+
+- [Developing emulates](docs/DEVELOPMENT.md)
+- [Add an emulator to the catalog](docs/AUTHORING_A_SERVICE.md)
 - [Design guide: product language, color and components](docs/DESIGN.md)
 - [Scheduled live business parity](docs/PARITY.md)
 - [Secrets runbook: credentials and live parity](docs/SECRETS.md)
 - [Releasing emulates](docs/RELEASING.md)
+- [AWS emulator coverage and parity status](docs/AWS_COVERAGE.md)
+- [Emulate coverage audit: providers and parity](docs/EMULATE_COVERAGE.md)
+- [Infrastructure emulators: Docker, Hermes and GitHub](docs/INFRASTRUCTURE_EMULATORS.md)
 
 ## For coding agents
 

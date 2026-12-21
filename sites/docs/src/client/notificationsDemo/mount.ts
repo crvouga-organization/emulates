@@ -1,5 +1,5 @@
 /**
- * The landing page's live notifications demo, loaded only when its section nears the viewport
+ * The live notifications demo, loaded only when its section nears the viewport
  * (`../notificationsIsland.ts`). It boots the Twilio, Resend, FCM and Slack emulators in this tab,
  * points the notifications harness at them, and mounts the harness's own UI. The buttons call the
  * emulators' vendor APIs; the devices show what the harness read back.

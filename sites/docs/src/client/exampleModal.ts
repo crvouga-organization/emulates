@@ -1,6 +1,5 @@
 /**
- * Live examples share a mount lifecycle. The landing page mounts its example
- * inline when it comes into view. Other launchers open a native modal
+ * Live examples share a mount lifecycle. A launcher opens a native modal
  * `<dialog>` in the top layer, with the example mounted inside a window that
  * is its own containing block (`contain: layout paint` on
  * the window's body, src/ui/examples/example-view.tsx).

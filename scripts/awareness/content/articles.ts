@@ -2,6 +2,17 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import type { Draft } from "./generate.ts"
 
+/** A guide's text for another site: no search comment, and links that work anywhere. */
+const standalone = (markdown: string) =>
+  markdown
+    .replace(/<!--[\s\S]*?-->\n*/g, "")
+    .replace(
+      /\]\((?!https?:|#)([^)#]+)\.md(#[^)]*)?\)/g,
+      (_, path: string, anchor = "") =>
+        `](https://emulates.dev/docs/${path.toLowerCase().replaceAll("_", "-")}${anchor})`,
+    )
+    .trim()
+
 // Distribute the same guides that ship on the site and in the README.
 export const articles: Draft[] = [
   "playwright-without-docker",
@@ -9,7 +20,7 @@ export const articles: Draft[] = [
   "parallel-postgres",
   "s3-without-aws",
   "disposable-demo",
-  "emulates-testcontainers-localstack",
+  "postgres-stripe-checkout",
 ].map((id) => {
   const file = id.toUpperCase().replaceAll("-", "_")
   const markdown = readFileSync(join(import.meta.dir, "../../../docs", `${file}.md`), "utf8")
@@ -18,7 +29,7 @@ export const articles: Draft[] = [
   return {
     id,
     title: heading.slice(2),
-    body: body.join("\n").trim(),
+    body: `${standalone(body.join("\n"))}\n\nFrom the [emulates docs](https://emulates.dev/docs/${id}).`,
     kind: "article",
     channel: "Technical guide",
   }

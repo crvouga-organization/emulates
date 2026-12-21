@@ -1,6 +1,6 @@
-# Assert notifications in end-to-end tests
+# End-to-end tests
 
-Assert on a text, WhatsApp message, email, push or chat message the way the user would see it. The harness UI is built to be driven by Playwright, Cypress or any WebDriver client: it says when it is ready, gives everything a test id, and puts the notification's fields on each element that shows it.
+Check a text, email, push or chat message in Playwright, Cypress or another browser test.
 
 <!-- search: e2e end to end playwright cypress webdriver test id data-testid selectors TEST_IDS ready data-ready screenshot assert one-time code otp -->
 

@@ -1,21 +1,17 @@
-# Reset an emulator to its boot state
+# Reset
 
-Reset returns a [namespace](NAMESPACES.md) to exactly the state it booted in: records, ids, clock, seed, faults, latency, snapshots, [journal](JOURNAL_AND_STATE.md) and metrics. A reset namespace cannot be told apart from a new one, which is what makes a test independent of the tests before it.
+Return a [namespace](NAMESPACES.md) to the state it had at boot, as if it were new.
 
 <!-- search: reset clear wipe clean state start over teardown beforeEach state reset -->
 
 ## Interface
 
-| Carrier | How |
+| Where | How |
 | --- | --- |
 | Admin API | `POST /__admin/reset` · `POST /__admin/reset?all=1` · `DELETE /__admin/controls` |
 | Request header | `x-emulates-reset: true` |
 | In process | `await runtime.reset(key?)` · `await runtime.reset("*")` |
 | Admin page | **Overview** → Reset namespace |
-
-## Admin page
-
-**Overview** (`/__admin/ui#overview`) ends with **Reset namespace**. It asks for confirmation, then `POST /__admin/reset` for the namespace selected in the header. Other namespaces stay. Nothing on the page resets every namespace; that is `POST /__admin/reset?all=1`.
 
 ## Admin API
 

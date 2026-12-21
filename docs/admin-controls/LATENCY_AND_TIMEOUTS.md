@@ -1,12 +1,12 @@
-# Simulate latency and request timeouts
+# Latency and timeouts
 
-Make responses slow, or make them never arrive. Latency is how long every request takes; a timeout holds a request and then drops it. With virtual time, the waits are spent on the mock clock and cost no test time.
+Make responses slow, or make them never arrive. With virtual time, your test does not have to wait for them.
 
 <!-- search: latency delay slow duration timeout hang jitter virtual time sleep wait response time throttle -->
 
 ## Interface
 
-| Carrier | How |
+| Where | How |
 | --- | --- |
 | Admin API | `GET /__admin/latency` · `PUT /__admin/latency` · `DELETE /__admin/latency` · `PUT /__admin/controls {"virtualTime": …}` |
 | Request header | `x-emulates-delay: <duration>` · `x-emulates-timeout: <duration>` · `x-emulates-virtual-time: true \| false` |
@@ -17,44 +17,15 @@ Make responses slow, or make them never arrive. Latency is how long every reques
 
 A duration is milliseconds or a string: `"250ms"`, `"2s"`, `"15m"`, `"1h"`, `"3d"`.
 
-## Admin page
+## By hand
 
-Open `http://localhost:8787/__admin/ui#manual` for manual UI testing. Choose a method,
-exact path and/or operation ID, then arm **Delay next request**, **Timeout next request**,
-or **Fail next request (503)**. The wait defaults to 3,000 milliseconds and the count to one,
-so the next retry can recover. Blank match fields target every vendor request in the current
-[namespace](NAMESPACES.md); background requests can consume a rule. Multiple filled fields must all match.
+To see how your app copes with a slow or failed request, open `http://localhost:8787/__admin/ui#manual`:
 
-Enable **Use real waits** to hold the response while you inspect your app. Virtual time
-finishes delays immediately. Each action adds a fault rule; existing rules and baseline latency
-still apply. The **Armed rules** table shows remaining counts and lets you remove individual
-rules without resetting state. Removing a rule affects future requests, not an existing wait.
+1. Name the request by method, path or operation ID.
+2. Click **Delay next request**, **Timeout next request** or **Fail next request (503)**, then use your app. Turn on **Use real waits** to hold the response for real.
+3. Click Retry in your app. Each attempt appears in the journal on the same screen when it finishes. Status `0` is a dropped connection.
 
-To check loading, errors and retry manually:
-
-1. Target the app's request and click **Delay next request**, then trigger the action in the app.
-   Inspect its loading indicator while the response is held.
-2. Click **Timeout next request** and trigger the action again. After the timeout, inspect the
-   error message and Retry button. Timeouts drop the connection; Bun's server returns 500 instead.
-3. Click Retry in the app without arming another fault. Watch the live journal on the same screen:
-   the attempt count increases and another row records the request and its outcome. Status `0`
-   records a dropped connection. Entries appear after completion or failure, not while pending.
-
-The journal uses the same request filters, refreshes every 1.5 seconds, and can be paused.
-Counts cover the latest 1,000 matching retained requests. Clear the journal before a fresh run
-if you want an empty baseline. Repeated requests demonstrate traffic reaching the emulator;
-polling or another caller can also increase counts, so correlate them with the action in your app.
-
-For persistent latency, open `http://localhost:8787/__admin/ui#latency`.
-
-| Control | Does |
-| --- | --- |
-| Baseline Delay and Jitter, then Set baseline | `PUT /__admin/latency` for every vendor request in this namespace |
-| operationId, Delay and Jitter, then Set override | The same call, with `operations` replacing the baseline for one operation |
-| Remove on an override | The same call, without that operation |
-| Clear latency | `DELETE /__admin/latency`. Removes the baseline and every override |
-
-For a manual timeout, use **Manual controls**. You can also send `x-emulates-timeout` on the request, or set `timeout` on a [fault](FAULTS.md). Virtual time is the switch on [Clock](CLOCK.md#admin-page).
+A background request can use up the rule, so match as narrowly as you can.
 
 ## Three ways to wait
 

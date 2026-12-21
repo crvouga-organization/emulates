@@ -1,52 +1,67 @@
-# Run Playwright signup tests without Docker
+# Test signup emails in Playwright
 
-Run the email emulator on a local port so your app server and Playwright worker can share an inbox across processes.
+Sign up in a real browser, open the email your server sent, and follow its link.
 
-## Start the local email service
-
-Install the fleet CLI and the Resend emulator in the application repository.
+<!-- search: playwright e2e signup email confirmation link magic link resend inbox webServer notifications without docker -->
 
 ```sh
-npm install -D emulates
+npm install -D emulates @playwright/test
 ```
 
-Save this configuration in `emulates.json`. Port zero lets the OS choose available ports.
+The browser, your server and the test are separate processes, so the emulator runs on a port. Save this as `emulates.json`:
 
 ```json
 {
-  "control": { "port": 0 },
-  "services": { "resend": { "port": 0 } }
+  "control": { "port": 9000 },
+  "dashboard": { "port": 8790 },
+  "services": { "resend": { "port": 9003 } }
 }
 ```
 
-```sh
-npx emulates serve --config emulates.json --dashboard-port 0 --ready-file ready.json
+Let Playwright start it before your app, and point your app at it:
+
+```ts
+import { defineConfig } from "@playwright/test"
+
+export default defineConfig({
+  use: { baseURL: "http://localhost:3000" },
+  webServer: [
+    {
+      command: "npx emulates serve --config emulates.json",
+      url: "http://127.0.0.1:9000/__admin/health",
+    },
+    {
+      command: "node server.mjs",
+      url: "http://localhost:3000",
+      env: { RESEND_BASE_URL: "http://127.0.0.1:9003" },
+    },
+  ],
+})
 ```
 
-## Exercise the signup path
+Replace `node server.mjs` with the command that starts your app. The `resend` SDK reads `RESEND_BASE_URL` when it is imported, so set it in the environment as above.
 
-1. Read `services.resend.url` from the ready file. Set `RESEND_BASE_URL` to this URL before starting the server.
-2. In Playwright, submit the signup form with a unique synthetic address. Open the ready file’s `dashboard` URL in a second page and select Notifications.
-3. Wait for the message addressed to that recipient. Follow its confirmation link and assert the signed-in state in the application.
-4. Reset the test environment after the assertion. Give parallel workers their own namespaces or independent fleet processes and ready files.
+```ts
+import { expect, test } from "@playwright/test"
+import { NotificationClient } from "emulates/notifications"
 
-This covers the application’s email contents and verification logic. Keep actual delivery checks separate. The [notification test guide](https://github.com/crvouga-organization/emulates/blob/main/docs/notifications/END_TO_END_TESTS.md) includes ready signals, selectors and code examples.
+const inbox = new NotificationClient("http://127.0.0.1:8790")
 
-[Fleet configuration and lifecycle](https://emulates.dev/docs/fleets) · [Resend operations](https://emulates.dev/services/resend)
+test("signs up and confirms by email", async ({ page }) => {
+  const email = `${crypto.randomUUID()}@example.com`
+  await page.goto("/")
+  await page.getByLabel("Email").fill(email)
+  await page.getByRole("button", { name: "Sign up" }).click()
 
-## Run the checkout example
+  const [message] = await inbox.waitFor({ channel: "email", to: email })
+  const link = message?.email?.html?.match(/href="([^"]+)"/)?.[1]
+  if (!link) throw new Error("The email has no link")
 
-The [checkout demo](https://github.com/crvouga-organization/emulates/tree/main/scripts/awareness/examples)
-uses PostgreSQL, Redis, Stripe and Resend emulators. When two tests share the same stack,
-one test’s cleanup deletes the other’s order. Playwright repeats the same steps with a
-stack per test and checks that the order and receipt survive.
-
-From the repository root after `bun run setup` and installing Playwright Chromium, run
-
-```sh
-bun scripts/awareness/examples/verify.ts
+  await page.goto(link)
+  await expect(page.getByText(`Welcome, ${email}`)).toBeVisible()
+})
 ```
 
-[Watch the shared and isolated runs](https://emulates.dev/examples/parallel-checkout.webm).
-The final timer covers 20 checkouts across two browser sessions, including resets and assertions.
-It excludes startup and pauses for reading the report.
+`waitFor` returns as soon as the email arrives. A new address for each test keeps parallel tests out of each other's inbox.
+
+Open <http://127.0.0.1:8790> while the tests run to see the emails. The same client reads [texts and one-time codes](notifications/CLIENT.md) and push messages.

@@ -22,7 +22,7 @@ isolation.
   format (not `pg_dump`)
 
 It is not an emulates HTTP emulator and is not the storage engine emulates’ HTTP emulators use (they
-use the SQLite-dialect [`emulates/sqlite`](https://github.com/crvouga-organization/emulates/tree/main/packages/service/sqlite#readme)
+use the SQLite-dialect [`emulates/sqlite`](https://github.com/crvouga-organization/emulates/tree/main/packages/service/sqlite)
 through the `SqliteClient` port). Use this package as the database for your own code under test.
 
 ### Documentation

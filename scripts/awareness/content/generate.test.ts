@@ -34,7 +34,8 @@ test("draft catalog is reproducible, self-contained and excludes automated HN po
       if (draft.channel === "X") expect(body.length).toBeLessThanOrEqual(280)
       if (draft.channel === "Bluesky") expect(body.length).toBeLessThanOrEqual(300)
       if (draft.kind === "article") {
-        expect(body).toContain("## ")
+        expect(body).not.toMatch(/\]\((?!https?:|#)/)
+        expect(body).not.toContain("<!--")
         expect(body).toContain("https://emulates.dev/")
         expect(body.split("```").length % 2).toEqual(1)
       }

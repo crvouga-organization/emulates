@@ -1,6 +1,6 @@
-# Developing emulates: setup, packages and checks
+# Developing emulates
 
-Set up a local checkout, find the packages affected by your change, and run the same checks as CI.
+Set up a checkout, find the packages your change affects, and run the checks CI runs.
 
 ## Requirements
 

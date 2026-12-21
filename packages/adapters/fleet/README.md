@@ -340,7 +340,7 @@ not a safe place for real vendor credentials.
 
 `emulates/fleet/cloudflare` exports `createDurableFleet`, `routeToFleet` and
 `durableObjectStorage` for a Cloudflare Worker, also without Node imports. The
-[hosting guide](https://emulates.dev/docs/fleets#host-a-fleet-on-cloudflare-durable-objects) has the Worker, the
+[hosting guide](https://emulates.dev/docs/fleets/cloudflare) has the Worker, the
 build and the limits.
 
 From `/in-process`, for any host:

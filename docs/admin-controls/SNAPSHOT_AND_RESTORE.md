@@ -1,34 +1,18 @@
-# Snapshot and restore emulator state
+# Snapshot and restore
 
-A snapshot is a saved copy of a whole [namespace](NAMESPACES.md). Take one after setting up the state a test needs, and restore it before each test: the namespace goes back to exactly that state, so the requests that follow give the same responses every time.
+Save everything in a [namespace](NAMESPACES.md) and put it back later, for example before each test.
 
 <!-- search: snapshot snapshots restore save load rollback roll back baseline fixture seed data export import backup state dump admin page ui button -->
 
 ## Interface
 
-| Carrier | How |
+| Where | How |
 | --- | --- |
 | Admin API | `POST /__admin/snapshots` · `GET /__admin/snapshots` · `GET /__admin/snapshots/<id>` · `PUT /__admin/snapshots/<id>` · `POST /__admin/snapshots/<id>/restore` · `DELETE /__admin/snapshots/<id>` |
 | Request header | `x-emulates-snapshot: <name>` · `x-emulates-restore: <name>` |
 | At boot | `adminControls.snapshot` · `--snapshot <file>` |
 | In process | `runtime.snapshots.create()` · `.list()` · `.export()` · `.import()` · `.restore()` · `.delete()` |
 | Admin page | **Snapshot & restore** at `/__admin/ui#snapshots`: Take snapshot, Import snapshot, and on each row View, Restore, Delete |
-
-## Admin page
-
-Open `http://localhost:8787/__admin/ui#snapshots`. The sidebar item is **Snapshot & restore**. On a narrow window the sidebar shows its icon; the label is on the tooltip. **Jump** (`⌘K` or `Ctrl+K`) finds the screen by "snapshot" or "restore".
-
-The header **Namespace** select chooses which namespace the buttons act on.
-
-| Control | Does |
-| --- | --- |
-| Name, then Take snapshot | `POST /__admin/snapshots`. The name is optional. A name already in use replaces that snapshot. With no name the id is `snap_1`, `snap_2`, … |
-| Id and Snapshot document, then Import snapshot | `PUT /__admin/snapshots/<id>`. Stores the document under that id. Does not restore it |
-| View | `GET /__admin/snapshots/<id>`, shown on the page. Download JSON saves that document |
-| Restore | `POST /__admin/snapshots/<id>/restore`. Replaces this namespace with the snapshot: records, clock, fault rules and latency. The snapshot stays, so Restore can run again |
-| Delete | `DELETE /__admin/snapshots/<id>` |
-
-**Checkpoints** also has a button named Restore. That one checks out a [checkpoint](CHECKPOINTS_AND_BRANCHES.md#admin-page). It does not restore a snapshot.
 
 ## Quick start
 

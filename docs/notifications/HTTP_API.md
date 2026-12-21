@@ -1,8 +1,6 @@
-# Notifications harness HTTP API
+# Notifications HTTP API
 
-This page lists every route of a running notifications harness, its filters, and the shape of a notification. The client and the devices page use the same API.
-
-See [the notifications client](CLIENT.md) for the typed wrapper and [the devices page](DEVICES.md) for the UI.
+The routes behind the [client](CLIENT.md) and the [devices page](DEVICES.md), for calling directly.
 
 <!-- search: http api routes notifications latest wait events server-sent events sse sources namespaces filter json shape record raw -->
 

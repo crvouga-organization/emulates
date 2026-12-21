@@ -292,45 +292,6 @@ export function Toc({ items }: { items: { depth: number; slug: string; text: str
   )
 }
 
-/** A small icon tile for a feature or a device: the icon in the accent color, on a soft tile. */
-export function IconTile({ name }: { name: IconName | (string & {}) }) {
-  return (
-    <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent-soft-foreground">
-      <Icon name={name} />
-    </span>
-  )
-}
-
-/** A short reference item, optionally linked to its full guide. */
-export function FeatureCard({
-  title,
-  html,
-  href,
-}: {
-  title: ReactNode
-  html: string
-  href?: string
-}) {
-  return (
-    <div className="border-t border-separator pt-3">
-      <h3 className="text-sm font-semibold">
-        {href ? (
-          <TextLink href={href} arrow>
-            {title}
-          </TextLink>
-        ) : (
-          title
-        )}
-      </h3>
-      <Html
-        as="p"
-        html={html}
-        className="mt-1 text-sm leading-relaxed text-muted [&_a]:text-link [&_code]:font-mono [&_code]:text-[0.85em] [&_code]:text-foreground"
-      />
-    </div>
-  )
-}
-
 /** A row of actions (ButtonLinks) under a section or at the end of a page. */
 export function Actions({ children, className }: { children: ReactNode; className?: string }) {
   return <div className={`flex flex-wrap gap-2.5 ${className ?? ""}`.trim()}>{children}</div>

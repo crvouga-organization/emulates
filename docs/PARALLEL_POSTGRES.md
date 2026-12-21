@@ -1,47 +1,91 @@
-# Isolate PostgreSQL data across parallel test workers
+# Isolate Postgres per test
 
-Give each worker its own database so shared fixtures and cleanup steps cannot interfere with other tests.
+Run your migrations once, then start every test from a copy of the result. No container and no cleanup.
 
-## Give each worker its own connection
+<!-- search: postgres parallel workers isolation pg database per test snapshot migrations testcontainers benchmark pglite -->
 
-For an in-process test, create an independent PostgreSQL emulator per worker. An app using an ordinary PostgreSQL client can instead connect through the emulator’s wire server. The in-process SQL API differs from a network client.
-
-When using a fleet, declare one PostgreSQL namespace per worker. Read each worker’s connection details from `services.postgres.namespaces.endpoints[namespace]` and set up its connection pool before running migrations. An HTTP namespace header alone cannot select a database on an existing PostgreSQL connection.
-
-## Verify isolation before migrating the suite
-
-Run this fixture in each worker against its own endpoint.
-
-```sql
-CREATE TABLE isolation_probe (email text PRIMARY KEY);
-INSERT INTO isolation_probe VALUES ('test@example.invalid');
-SELECT count(*) FROM isolation_probe;
+```sh
+npm install -D emulates pg vitest
 ```
 
-Both inserts should succeed and each count should be one. Reset the first namespace through the controller, then repeat the count in the second. If the second table disappears, inspect endpoint selection and pool reuse before enabling parallelism.
+```ts
+import pg from "pg"
+import { serve } from "emulates/postgres/wire"
+import { afterEach, beforeAll, beforeEach, expect, test } from "vitest"
 
-Compare your migrations and queries with the [PostgreSQL coverage notes](https://github.com/crvouga-organization/emulates/blob/main/packages/service/postgres/README.md). Keep real PostgreSQL tests for required behavior the emulator lacks.
+let template: ReturnType<Awaited<ReturnType<typeof serve>>["snapshot"]>
+let server: Awaited<ReturnType<typeof serve>>
+let db: pg.Client
 
-[Fleet configuration and lifecycle](https://emulates.dev/docs/fleets)
+// Once per file: run the migrations and keep a snapshot of the result.
+beforeAll(async () => {
+  const setup = await serve({ port: 0 })
+  const client = new pg.Client({ connectionString: setup.connectionString })
+  await client.connect()
+  await client.query("CREATE TABLE users (id serial PRIMARY KEY, email text UNIQUE NOT NULL)")
+  await client.end()
+  template = setup.snapshot()
+  await setup.close()
+})
 
-## Measure the cost of a fresh database
+// Before each test: a new database that starts from the snapshot.
+beforeEach(async () => {
+  server = await serve({ port: 0, database: template })
+  db = new pg.Client({ connectionString: server.connectionString })
+  await db.connect()
+})
 
-Run `bun scripts/awareness/benchmark.ts --docker` from a built checkout. The
-[benchmark](https://github.com/crvouga-organization/emulates/tree/main/scripts/awareness/benchmarks)
-opens a fresh database, creates a table and then checks 50 insert, update and read cycles.
+afterEach(async () => {
+  await db.end()
+  await server.close()
+})
 
-These are medians from [one recorded run](https://github.com/crvouga-organization/emulates/blob/main/scripts/awareness/benchmarks/compose-sample.json)
-on Linux with Bun 1.4.0 and an AMD Ryzen 9 9955HX. Each engine ran five trials after one warmup.
+test("adds a user", async () => {
+  await db.query("INSERT INTO users (email) VALUES ('ada@example.com')")
+  const { rows } = await db.query("SELECT id, email FROM users")
+  expect(rows).toEqual([{ id: 1, email: "ada@example.com" }])
+})
 
-| Engine | Fresh database and table | 150 SQL statements |
+test("does not see the other test's user", async () => {
+  const { rows } = await db.query("SELECT id, email FROM users")
+  expect(rows).toEqual([])
+})
+```
+
+Starting from a snapshot is cheap enough to do for every test, so you never truncate tables or roll back transactions. Each test has its own server and port, so tests and test files can run in parallel.
+
+If your app opens its own pool, pass it `server.connectionString` instead of creating a client.
+
+## With a fleet
+
+If the database runs in a separate process, give each worker a namespace in [`emulates.json`](FLEETS.md):
+
+```json
+{
+  "services": {
+    "postgres": {
+      "protocol": "postgres",
+      "port": 0,
+      "namespaces": { "worker-1": "app", "worker-2": "app" }
+    }
+  }
+}
+```
+
+Each worker connects to its own URL, listed in the ready file at `services.postgres.namespaces.endpoints["worker-1"]`. A request header cannot pick the database, because Postgres connections have no headers.
+
+## Compared with a container
+
+Medians of five runs on Linux with Bun 1.4.0 and a Ryzen 9 9955HX:
+
+| Engine | New database and table | 150 statements |
 | --- | ---: | ---: |
 | emulates | 0.26 ms | 4.13 ms |
-| PGlite 0.5.8 | 580.71 ms | 14.86 ms |
-| PostgreSQL 18.7 via Docker Compose | 1,183.88 ms | 4.11 ms |
+| PGlite 0.5.8 | 581 ms | 14.86 ms |
+| PostgreSQL 18.7 in Docker Compose | 1,184 ms | 4.11 ms |
 
-Most of the difference came from setup. Once PostgreSQL was running, this query workload
-took about the same time as emulates. A suite that reuses a container pays startup once.
+The time saved is all setup. A suite that starts one container and keeps it pays that second only once. The [benchmark](https://github.com/crvouga-organization/emulates/tree/main/scripts/awareness/benchmarks) and its [raw results](https://github.com/crvouga-organization/emulates/blob/main/scripts/awareness/benchmarks/compose-sample.json) are in the repository.
 
-Docker setup includes Compose, database initialization, readiness checks and a connection.
-PostgreSQL used a Unix socket and tmpfs. The other two engines ran in process. Timings exclude
-imports, image downloads, teardown and browser startup. Measure your own suite before estimating CI savings.
+## Limits
+
+The emulator covers most of PostgreSQL's SQL, not all of it. Check your extensions and queries against the [compatibility notes](https://github.com/crvouga-organization/emulates/blob/main/packages/service/postgres/COMPATIBILITY.md), and keep a few tests on a real server if you depend on planner behavior, locking under load or an extension.

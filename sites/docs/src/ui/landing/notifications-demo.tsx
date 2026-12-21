@@ -1,5 +1,5 @@
 /**
- * Landing figure: the notifications harness's own UI, live. `client/notificationsIsland.ts` loads
+ * /examples/notifications: the notifications harness's own UI, live. `client/notificationsIsland.ts` loads
  * `client/notificationsDemo/mount.ts` when this nears the viewport; that boots the Twilio, Resend,
  * FCM and Slack emulators in the tab and mounts the UI into `[data-demo-host]`. Until then, and
  * without JavaScript, the stage shows a still outline of the four devices at the height the UI
@@ -8,7 +8,7 @@
  * Server-rendered only: the scripts drive it through its `data-*` hooks, and its buttons are
  * native buttons with HeroUI's Button classes (which honor `:disabled`).
  */
-import { buttonVariants, Card, Link } from "@heroui/react"
+import { buttonVariants, Card } from "@heroui/react"
 import type { ReactNode } from "react"
 import { Icon, type IconName } from "../icon.tsx"
 
@@ -126,45 +126,30 @@ export function NotificationsDemo() {
                 <span className={`flex-[2_1_0] rounded-[10px] @max-[1039px]:hidden ${DEVICE}`} />
               </div>
               <p className="max-w-[60ch] text-center text-[13px] [&_a]:text-[#6cb6ff] [&_a]:underline">
-                <When state="idle">The live devices start when this section is on screen.</When>
+                <When state="idle">The devices start when they are on screen.</When>
                 <When state="manual">
-                  The live devices download about 2 MB of emulators.{" "}
+                  This downloads about 2 MB of emulators.{" "}
                   <button type="button" className={`${button("secondary")} ml-2`} data-demo-start>
-                    Start the live demo
+                    Start the demo
                   </button>
                 </When>
                 <When state="loading">
                   Starting the Twilio, Resend, FCM and Slack emulators in this tab…
                 </When>
                 <When state="error">
-                  The live demo could not start in this browser.{" "}
-                  <a href="/examples/medical-testing">Open the example</a> or read the{" "}
+                  The demo could not start in this browser.{" "}
+                  <a href="/examples/medical-testing">Open the lab ordering example</a> or read the{" "}
                   <a href="/docs/notifications">notifications guide</a>.
                 </When>
               </p>
               <noscript>
                 <p className="max-w-[60ch] text-center text-[13px] [&_a]:text-[#6cb6ff] [&_a]:underline">
-                  The live devices need JavaScript: the emulators run in your browser. The{" "}
+                  The demo needs JavaScript, because the emulators run in your browser. The{" "}
                   <a href="/docs/notifications">notifications guide</a> has screenshots.
                 </p>
               </noscript>
             </div>
           </div>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-separator px-3.5 py-3 text-xs text-muted">
-          <p className="flex flex-wrap items-center gap-2">
-            <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-success" /> The
-            harness's own UI, reading four emulators that run in this tab. Nothing leaves the page.
-          </p>
-          <p className="flex flex-wrap items-center gap-2">
-            With a fleet it is one flag:{" "}
-            <code className="font-mono text-[11.5px] text-foreground">
-              emulates-fleet serve --config emulates.json --dashboard
-            </code>
-            <Link href="/docs/notifications" className="gap-1.5 text-xs whitespace-nowrap">
-              Notifications guide <Icon name="arrow-right" className="size-3.5" />
-            </Link>
-          </p>
         </div>
       </Card>
     </div>

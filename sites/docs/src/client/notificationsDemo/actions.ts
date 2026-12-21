@@ -1,5 +1,5 @@
 /**
- * What the landing page's notifications demo sends. Every action is one real call to an emulator's
+ * What the notifications demo sends. Every action is one real call to an emulator's
  * vendor API, the one an application's SDK would make, so the devices show what the emulators
  * recorded and nothing is drawn from a fixture. No DOM in here: `integrations/` tests it in Bun.
  *

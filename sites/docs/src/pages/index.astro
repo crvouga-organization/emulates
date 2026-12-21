@@ -1,61 +1,59 @@
 ---
 import catalog from "virtual:emulates/catalog"
+import { highlightSource } from "../../integrations/catalog/markdown.ts"
+import Install from "../components/Install.astro"
 import Base from "../layouts/Base.astro"
+import { FIRST_TEST } from "../lib/quick-start.ts"
 import { projectNode, websiteNode } from "../lib/structured-data.ts"
-import { ButtonLink, IconTile, TextLink } from "../ui/primitives.tsx"
+import { CodeFrame } from "../ui/code.tsx"
+import { ButtonLink, Section, TextLink } from "../ui/primitives.tsx"
+import { ServiceGrid, summarize } from "../ui/service-card.tsx"
 
-const uses = [
-  {
-    icon: "zap",
-    title: "Faster end-to-end tests",
-    body: "Run API calls and database queries in memory. Skip container startup and network round trips. Simulate failures on demand.",
-    href: "/docs/admin-controls",
-    link: "Control test state and failures",
-  },
-  {
-    icon: "layers",
-    title: "Isolated local dev and CI",
-    body: "Start the same stack locally and in CI with one command. Give each parallel worker its own data and reset it independently.",
-    href: "/docs/fleets",
-    link: "Run multiple services",
-  },
-  {
-    icon: "globe",
-    title: "Free infra for side projects",
-    body: "Get hosted Postgres, S3, email, SMS and payments APIs for a toy project in one click, with no signup. Email and texts land in a captured inbox.",
-    href: "/fleet",
-    link: "Get free infra",
-  },
-]
+const { totals } = catalog
+const featured = catalog.services.filter((s) => s.featured).map(summarize)
+const testHtml = await highlightSource(FIRST_TEST.code, "ts")
 ---
 
 <Base
-  description="Run faster end-to-end tests, isolate local development and CI, and deploy demos without provisioning a database or storage."
-  jsonLd={[websiteNode(), projectNode(catalog.totals.services)]}
+  description="Run Stripe, Postgres, S3, Twilio and other services inside your TypeScript tests. No Docker, no accounts, no API keys."
+  jsonLd={[websiteNode(), projectNode(totals.services)]}
 >
-  <section class="py-4 sm:py-12">
-    <h1 class="max-w-[28ch] text-balance text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl">
+  <section class="max-w-3xl py-4 sm:py-8">
+    <h1 class="text-balance text-3xl font-bold tracking-tight sm:text-4xl">
       In-process emulators for APIs and databases
     </h1>
-    <p class="mt-5 max-w-[60ch] text-lg leading-relaxed text-muted">
-      emulates runs Postgres, Redis, S3 and other service emulators inside your TypeScript app.
-      No Docker, cloud accounts or API keys required.
+    <p class="mt-4 text-lg leading-relaxed text-muted">
+      Run Stripe, Postgres, S3, Twilio and {totals.services - 4} other services inside your TypeScript tests.
+      Use the SDKs you already have. No Docker, no accounts, no API keys.
     </p>
     <div class="mt-6 flex flex-wrap gap-3">
-      <ButtonLink href="/services" variant="primary" arrow>Browse {catalog.totals.services} emulators</ButtonLink>
-      <ButtonLink href="/fleet">Free hosted infra</ButtonLink>
-      <ButtonLink href="/tour">Technical overview</ButtonLink>
+      <ButtonLink href="/docs/getting-started" variant="primary">Get started</ButtonLink>
+      <ButtonLink href="/services">Browse emulators</ButtonLink>
     </div>
   </section>
 
-  <section aria-label="Why use emulates" class="grid gap-8 border-t border-separator py-8 sm:py-10 md:grid-cols-3">
-    {uses.map(({ icon, title, body, href, link }) => (
-      <div class="flex flex-col items-start">
-        <IconTile name={icon} />
-        <h2 class="mt-4 text-xl font-semibold tracking-tight">{title}</h2>
-        <p class="mt-2 mb-4 leading-relaxed text-muted">{body}</p>
-        <TextLink href={href} arrow className="mt-auto">{link}</TextLink>
-      </div>
-    ))}
-  </section>
+  <Section id="example" title="A Stripe test with no Stripe account">
+    <div class="flex max-w-3xl flex-col gap-4">
+      <Install pkg={FIRST_TEST.packages.join(" ")} />
+      <CodeFrame ariaLabel="A test against the Stripe emulator" icon="file" label={FIRST_TEST.file} html={testHtml} wrap />
+      <p class="text-sm text-muted">
+        Run it with <code class="text-foreground">{FIRST_TEST.run}</code>. The customer is stored in memory, so the
+        second call finds it.
+      </p>
+    </div>
+  </Section>
+
+  <Section id="emulators" title="Popular emulators">
+    <ServiceGrid services={featured} />
+    <p class="mt-4 text-sm"><TextLink href="/services" arrow>All {totals.services} emulators</TextLink></p>
+  </Section>
+
+  <Section id="more" title="More than one test">
+    <ul class="max-w-3xl list-disc space-y-2 pl-5 text-sm">
+      <li><TextLink href="/docs/fleets">Fleets</TextLink> run several emulators on local ports with one command.</li>
+      <li><TextLink href="/docs/admin-controls">Admin controls</TextLink> reset data, move the clock, and make requests fail on purpose.</li>
+      <li><TextLink href="/docs/notifications">Notifications</TextLink> show every email, text and push your app sent.</li>
+      <li><TextLink href="/fleet">Free infra</TextLink> hosts a set of emulators for toy projects, so you have URLs to deploy against.</li>
+    </ul>
+  </Section>
 </Base>

@@ -1,16 +1,15 @@
-# Testing emulators for parity with vendor APIs
+# Testing emulators against vendors
 
-Check reproducibility with independent emulator instances and compare supported operations against a vendor sandbox.
+How the repo checks that an emulator behaves like the API it copies.
 
-Validation combines differential contracts, focused unit and integration tests, fuzzing, and
-**property-based testing (PBT)** with [fast-check](https://fast-check.dev/). Stateful API walks are
-generated from OpenAPI specs, while the database engines compare SQL behavior with real SQLite and
-PostgreSQL oracles. Property failures shrink to a minimal reproduction.
+<!-- search: parity property-based testing fast-check fuzz differential contract live sandbox self-parity seed replay tiers hot warm cold -->
 
-Two properties, same generator:
+Tests make random but valid sequences of API calls from the vendor's OpenAPI spec, using [fast-check](https://fast-check.dev/). The same sequence runs in two places and the responses are compared, after ids, timestamps and tokens are normalized:
 
-1. **Self-parity** (CI, no credentials) — two independent emulator instances agree after every command, and every emulator response conforms to the spec.
-2. **Live parity** (`bun run parity`, sandbox keys required) — the same walk against the real sandbox / test API and a fresh emulator. Responses are canonicalized (volatile ids, timestamps, tokens) then compared.
+- **Self-parity** compares two copies of the emulator. It needs no credentials and runs in CI.
+- **Live parity** compares the emulator with the vendor's sandbox. It needs sandbox keys.
+
+The database emulators run the same SQL against real SQLite and PostgreSQL.
 
 ```ts
 import { parity } from "@crvouga/emulates-parity"
@@ -33,34 +32,19 @@ await parity({
 })
 ```
 
-Replay a failing walk with the seed printed in the error:
+## Replay a failure
+
+A failing run is reduced to the shortest sequence that still fails, and the error prints its seed:
 
 ```bash
 FC_SEED=12345 bun test
 FC_SEED=12345 FC_NUM_RUNS=100 bun test
-
-# Junction parity accepts explicit walk parameters
-bun parity -- --runs 10 --steps 10
 EMULATES_TRACE=1 bun run parity:stripe
 ```
 
-`bun test` runs each package's appropriate test suite. `bun run parity` (and `parity:stripe` /
-`parity:junction` / `parity:genebygene`) is live differential against each provider's sandbox.
-Credentials load from the environment (`.env.local`); without local keys, `bun run parity:remote -- <service>` runs it on GitHub with the repo's secrets — see [docs/SECRETS.md](SECRETS.md).
-
-```
-OpenAPI spec
-  → command generator (valid + invalid + missing refs)
-  → random stateful walk
-       ├─ emulator A  ─┐
-       └─ emulator B  ─┴─ self-parity (CI)
-       ├─ real sandbox ─┐
-       └─ emulator          ┴─ live parity (credentials)
-  → canonicalize (strip ids / timestamps / tokens)
-  → structural diff; shrink on failure
-```
-
 ## Live parity
+
+Keys come from `.env.local`. If you have none, `bun run parity:remote -- <service>` runs it on GitHub with the repo's secrets. See [Secrets](SECRETS.md).
 
 | Command | Sandbox | Credential |
 | --- | --- | --- |
@@ -75,32 +59,20 @@ OpenAPI spec
 
 ### Parity tiers
 
-Live parity spends a vendor's rate limit, so each service declares how often it may run, in its
-`package.json` (`scripts/parity-tiers.ts` is the only reader):
+Live runs use up a vendor's rate limit, so each service says in its `package.json` how often it may run:
 
 ```json
-"emulates": { "…": "…", "parityTier": "cold" }
+"emulates": { "parityTier": "cold" }
 ```
 
-| Tier | Runs | Where |
-| --- | --- | --- |
-| `hot` | after each merge to `main` that changes something in the service's dependency graph | [`ci.yml`](../.github/workflows/ci.yml) → [`parity.yml`](../.github/workflows/parity.yml) |
-| `warm` | on a schedule (weekly, Mondays 06:17 UTC) | `schedule:` in `parity.yml` |
-| `cold` | only when dispatched by hand | `bun run parity:remote -- <service>` |
+| Tier | Runs |
+| --- | --- |
+| `hot` | After a merge to `main` that changes the service or a package it depends on. |
+| `warm` | Every Monday at 06:17 UTC. |
+| `cold` | Only by hand. This is the default. |
 
-A hot service runs only when its dependency graph changed: its own package, or any workspace
-package it depends on, directly or transitively (Turborepo's graph, read by
-`scripts/affected.ts`). Modifying emulator A never runs emulator B; modifying `core` runs every hot
-service that depends on it. Edits that cannot change a result (`*.md`, tests) are ignored. Outside
-the graph, `tsconfig.base.json` (a turbo global dependency), `scripts/bundle-service*.ts`,
-`scripts/parity-service.ts` and a `bun.lock` change to an external package or to the root reach every
-hot service; a `bun.lock` change to one workspace's own entry reaches that service; root config,
-workflows and docs reach none. A service lists files it reads beyond its graph in
-`emulates.parityInputs` (junction: `PARITY_FAILURE_SEED_REGISTRY.json`).
+To promote a service, change that value and map its `<SERVICE>_*` secrets in [`parity.yml`](../.github/workflows/parity.yml). Without them the run reports `no credentials`, which is not a pass.
 
-A service with no `parityTier` is cold, and every service starts there. **To promote one, change
-that one value** (`cold` → `warm` → `hot`); no workflow names a service. A manual run takes any
-service whatever its tier, or a whole tier: `bun run parity:remote -- --tier=warm`. Hot and warm
-services need their `<SERVICE>_*` secrets mapped in `parity.yml`'s `env:` first (a service without
-its keys reports `no credentials`, not a pass). `bun run parity:tiers` lists every service with its
-tier; `bun run check:parity-tiers` rejects a value that is not one of the three.
+`bun run parity:tiers` lists every service's tier. `bun run parity:remote -- --tier=warm` runs a whole tier by hand.
+
+Turborepo's graph decides what changed. Docs and tests never trigger a run. If a service reads a file outside its graph, list it in `emulates.parityInputs`.

@@ -1,6 +1,6 @@
-# Set admin controls with request headers
+# Request headers
 
-A request can carry its own [admin controls](../ADMIN_CONTROLS.md) in `x-emulates-*` headers. Nothing needs to be set up first, and a client that can only set default headers still reaches every control.
+Control a single request with an `x-emulates-*` header. There is nothing to set up first.
 
 <!-- search: headers x-emulates request header per-request per request inline control without admin api sdk default headers -->
 
@@ -14,13 +14,6 @@ A request can carry its own [admin controls](../ADMIN_CONTROLS.md) in `x-emulate
 | After the request | `x-emulates-snapshot` |
 | Access | `x-emulates-admin-key` |
 | In process | `runtime.headers(input)` builds and checks them |
-| Admin page | Not a screen. A control header is sent on the vendor request |
-
-## Admin page
-
-The admin page does not attach control headers to a vendor request. Set the header on the request your application sends. **Routes** runs admin routes only.
-
-`x-emulates-restore: <name>` on a vendor request restores that snapshot before the request is handled. The screen for taking and restoring snapshots is [Snapshot and restore](SNAPSHOT_AND_RESTORE.md#admin-page).
 
 ## Every header
 

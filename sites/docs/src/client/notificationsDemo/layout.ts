@@ -1,5 +1,5 @@
 /**
- * How the landing page lays out the notifications UI for the width it has. Full size, the four
+ * How the demo page lays out the notifications UI for the width it has. Full size, the four
  * devices need `GRID_WIDTH` in a row and stand 760px tall, which no section of the page has room
  * for, so they are drawn smaller (`scale`), and below `TABS_BELOW` one at a time.
  *
