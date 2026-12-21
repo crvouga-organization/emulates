@@ -6,7 +6,7 @@ Set, freeze or advance the clock that every emulator timestamp reads from. Expir
 
 ## Interface
 
-| Carrier | How |
+| Where | How |
 | --- | --- |
 | Admin API | `GET /__admin/clock` · `POST /__admin/clock` |
 | Request header | `x-emulates-time: <instant>` · `x-emulates-advance: <duration>` |
@@ -15,19 +15,6 @@ Set, freeze or advance the clock that every emulator timestamp reads from. Expir
 | Admin page | **Clock** at `/__admin/ui#clock` |
 
 An instant is epoch milliseconds or ISO-8601. A duration is milliseconds or a string: `"250ms"`, `"2s"`, `"15m"`, `"1h"`, `"3d"`.
-
-## Admin page
-
-Open `http://localhost:8787/__admin/ui#clock`.
-
-| Control | Does |
-| --- | --- |
-| Freeze clock | `POST /__admin/clock` with `{"freeze": true}` or `{"freeze": false}` |
-| −1h, +1m, +15m, +1h, +1d | `{"advance": <milliseconds>}` |
-| Reset clock | `{"reset": true}` |
-| Set an instant, then Set time | `{"set": "<ISO-8601>"}` |
-| Auto-advance, then Set auto-advance | `{"autoAdvance": "<duration>"}`. `0` turns it off |
-| Virtual time | `PUT /__admin/controls` with `{"virtualTime": true}` or `{"virtualTime": false}`. Waits are spent on this clock |
 
 ## Admin API
 

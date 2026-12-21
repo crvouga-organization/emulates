@@ -2,7 +2,7 @@ import catalog from "virtual:emulates/catalog"
 import type { APIRoute } from "astro"
 import { CATEGORIES, type CategorySlug } from "../lib/categories.ts"
 import { initials } from "../lib/format.ts"
-import { guideCanonicalPath, plainSummary } from "../lib/guides.ts"
+import { plainSummary } from "../lib/guides.ts"
 
 export interface PaletteEntry {
   kind: "service" | "page"
@@ -29,9 +29,11 @@ const interfaceOf = (markdown: string): string =>
   /^## Interface\n([\s\S]*?)(?=^## )/m.exec(markdown)?.[1] ?? ""
 
 const PAGES: [string, string, string][] = [
-  ["/services", "Emulators", "Browse and filter every emulator"],
-  ["/coverage", "Coverage", "Operations emulated per service, and every surface"],
-  ["/docs", "Docs", "Guides for using, testing and contributing"],
+  ["/services", "Emulators", "Every emulator, filterable"],
+  ["/fleet", "Free infra", "Hosted Postgres, S3, email, SMS and payments emulators for toy projects"],
+  ["/examples", "Examples", "Complete apps built on the emulators"],
+  ["/coverage", "Coverage", "Operations emulated per service"],
+  ["/docs", "Docs", "Guides and recipes"],
   ["/llms.txt", "llms.txt", "Index for coding agents"],
   ["/catalog.json", "catalog.json", "Machine-readable catalog"],
 ]
@@ -66,7 +68,7 @@ export const GET: APIRoute = () => {
     // the words people look for it by and the interface it defines, then by what it mentions.
     ...catalog.guides.map((g) => ({
       kind: "page" as const,
-      href: guideCanonicalPath(g.slug),
+      href: `/docs/${g.slug}`,
       name: `docs/${g.slug}`,
       displayName: g.title,
       initials: "",

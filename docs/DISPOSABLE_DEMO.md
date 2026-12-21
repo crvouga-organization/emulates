@@ -1,34 +1,74 @@
-# Deploy a full-stack demo without provisioning separate data services
+# Deploy a demo without a database
 
-Run the database, cache, and object store inside a disposable demo so each visitor starts with fresh data.
+Give every visitor their own database in your server's memory. There is nothing to provision, and nobody can break the demo for the next person.
 
-## Decide who owns the data
+<!-- search: demo deploy no database per visitor session ephemeral sandbox in-memory checkout starter -->
 
-For a single-user browser demo, initialize the emulators in the browser and seed synthetic records when the session starts. For a server demo, scope state to each visitor. A shared process can otherwise expose one visitor’s changes to the next.
+```sh
+npm install emulates
+```
 
-## Keep the demo reproducible
+This handler finds the visitor by cookie, starts them with the same data, and forgets them after an hour. Save it as `demo.ts`:
 
-1. Choose the operations you need from the [service catalog](https://emulates.dev/services). Check support before swapping in a new client.
-2. Put the emulator packages in the demo’s runtime dependencies. Initialize them once per intended session and inject them into the application’s data access layer.
-3. Seed the same small dataset each time. Add a reset action that recreates only that session’s data.
-4. Test with two sessions. Change a record in one, verify the other is unchanged, then restart and confirm the demo returns to its initial state.
+```ts
+import { Database } from "emulates/postgres"
 
-In-memory data can disappear on reload, restart or process eviction. Distinct app instances do not share it. Use persistent infrastructure when the app must retain user data or coordinate writes across instances.
+const LIFETIME = 60 * 60 * 1000
+const visitors = new Map<string, { db: Database; expires: number }>()
 
-[PostgreSQL API and limitations](https://github.com/crvouga-organization/emulates/blob/main/packages/service/postgres/README.md) · [Redis](https://emulates.dev/services/redis) · [S3](https://emulates.dev/services/s3)
+function start() {
+  const db = new Database()
+  db.exec(`
+    CREATE TABLE tasks (id serial PRIMARY KEY, title text NOT NULL);
+    INSERT INTO tasks (title) VALUES ('Try the demo');
+  `)
+  return { db, expires: Date.now() + LIFETIME }
+}
 
-## Bundle the example
+/** Each visitor's own database, found by a cookie and dropped after an hour. */
+export async function handle(request: Request): Promise<Response> {
+  for (const [id, visitor] of visitors) if (visitor.expires < Date.now()) visitors.delete(id)
+  const sent = /(?:^|; )visitor=([^;]+)/.exec(request.headers.get("cookie") ?? "")?.[1]
+  const id = sent && visitors.has(sent) ? sent : crypto.randomUUID()
+  const { pathname } = new URL(request.url)
+  if (!visitors.has(id) || pathname === "/reset") visitors.set(id, start())
+  const db = visitors.get(id)!.db
 
-The [checkout starter](https://github.com/crvouga-organization/emulates/tree/main/scripts/awareness/examples)
-includes the UI, PostgreSQL, Redis, payment API and receipt inbox in one Bun bundle.
-It uses a shared synthetic order per process. Anyone viewing the same instance can reset it.
+  if (request.method === "POST" && pathname === "/tasks") {
+    const { title } = (await request.json()) as { title: string }
+    db.prepare("INSERT INTO tasks (title) VALUES ($1)").run(title)
+  }
+  return Response.json(db.query("SELECT id, title FROM tasks ORDER BY id"), {
+    headers: { "set-cookie": `visitor=${id}; Path=/; HttpOnly; SameSite=Lax` },
+  })
+}
+```
 
-From a built checkout, run
+It takes a `Request` and returns a `Response`, so it works in Bun, Hono, a Next.js route or Node with an adapter:
+
+```ts
+import { handle } from "./demo.ts"
+
+Bun.serve({ port: 3000, fetch: handle })
+```
+
+You can give each visitor other emulators in the same way: put a `createRuntime()` from `emulates/stripe` next to `db`.
+
+## Before you share it
+
+- **Run one instance.** The data lives in one process. A second instance would not know the visitor.
+- **Expect resets.** A restart or a new deploy clears everything.
+- **Use fake data.** Do not ask visitors for anything real.
+
+If visitors can stay on the page, you can skip the server: emulators also run [in the browser](https://emulates.dev/examples/medical-testing).
+
+## A complete example
+
+The [checkout starter](https://github.com/crvouga-organization/emulates/tree/main/scripts/awareness/examples) is a small shop with Postgres, Redis, Stripe and Resend in one file. All its visitors share one order. From a clone, after `bun run setup`:
 
 ```sh
 bun build scripts/awareness/examples/demo.ts --target bun --outfile checkout.mjs
 bun checkout.mjs
 ```
 
-Open `http://127.0.0.1:3000`. Deploy the same file to a Bun host and pass the port and bind
-address as arguments. No separate database or cache server is required.
+If the demo needs URLs that other machines can reach, use [free infra](FREE_INFRA.md).

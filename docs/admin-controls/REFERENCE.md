@@ -104,8 +104,8 @@ curl localhost:8787/__admin
 | `PUT /__admin/state/:collection/:id` | Replace a row | [Journal, metrics and state](JOURNAL_AND_STATE.md#state) |
 | `PATCH /__admin/state/:collection/:id` | Merge into a row | [Journal, metrics and state](JOURNAL_AND_STATE.md#state) |
 | `DELETE /__admin/state/:collection/:id` | Delete a row | [Journal, metrics and state](JOURNAL_AND_STATE.md#state) |
-| `GET /__admin/ui` · `GET /__admin/ui/` | The admin page | [Journal, metrics and state](JOURNAL_AND_STATE.md#the-admin-page) |
-| `GET /__admin/ui/manifest` | The admin page's panels | [Journal, metrics and state](JOURNAL_AND_STATE.md#the-admin-page) |
+| `GET /__admin/ui` · `GET /__admin/ui/` | The admin page | [Journal, metrics and state](JOURNAL_AND_STATE.md#in-the-browser) |
+| `GET /__admin/ui/manifest` | The admin page's panels | [Journal, metrics and state](JOURNAL_AND_STATE.md#in-the-browser) |
 
 An emulator adds its own routes beside these (webhook deliveries, an outbox, vendor-specific switches). `GET /__admin` lists them and the emulator's guide explains them.
 
@@ -175,19 +175,20 @@ Set one with `adminKey` on `createRuntime` or `createServer`, `--admin-key <key>
 
 ## Admin page
 
-`GET /__admin/ui` is the same controls as a page. The hash opens a screen: `http://localhost:8787/__admin/ui#snapshots`. On a narrow window the sidebar collapses to icons; **Jump** (`⌘K` or `Ctrl+K`) searches the names below. The header **Namespace** select is [Namespaces](NAMESPACES.md#admin-page). **Routes** runs any admin route: pick it, fill the path parameters and JSON body, and press Send request.
+`http://localhost:8787/__admin/ui` is the same controls as a page. Add a hash to open one screen. Choose the namespace in the header.
 
 | Sidebar | Hash | Page |
 | --- | --- | --- |
-| Overview | `#overview` | [Reset](RESET.md#admin-page) for Reset namespace. Recent requests are the [journal](JOURNAL_AND_STATE.md#the-admin-page) |
-| State | `#state` | [Journal, metrics and state](JOURNAL_AND_STATE.md#the-admin-page) |
-| Clock | `#clock` | [Clock](CLOCK.md#admin-page) |
-| Latency | `#latency` | [Latency and timeouts](LATENCY_AND_TIMEOUTS.md#admin-page) |
-| Faults | `#faults` | [Faults](FAULTS.md#admin-page) |
-| Snapshot & restore | `#snapshots` | [Snapshot and restore](SNAPSHOT_AND_RESTORE.md#admin-page). **Restore** on a row puts the namespace back |
-| Journal | `#journal` | [Journal, metrics and state](JOURNAL_AND_STATE.md#the-admin-page) |
-| Checkpoints | `#checkpoints` | [Checkpoints and branches](CHECKPOINTS_AND_BRANCHES.md#admin-page). **Restore** here checks out a checkpoint, not a snapshot |
-| Routes | `#routes` | This page. Send `GET /controls`, `PUT /controls`, `POST /snapshots/:id/restore`, or any other admin route |
+| Overview | `#overview` | Clock, seed, record counts and [Reset](RESET.md) |
+| State | `#state` | [Journal, metrics and state](JOURNAL_AND_STATE.md#in-the-browser) |
+| Clock | `#clock` | [Clock](CLOCK.md) |
+| Latency | `#latency` | [Latency and timeouts](LATENCY_AND_TIMEOUTS.md) |
+| Faults | `#faults` | [Faults](FAULTS.md) |
+| Snapshot & restore | `#snapshots` | [Snapshot and restore](SNAPSHOT_AND_RESTORE.md) |
+| Journal | `#journal` | [Journal, metrics and state](JOURNAL_AND_STATE.md#in-the-browser) |
+| Checkpoints | `#checkpoints` | [Checkpoints and branches](CHECKPOINTS_AND_BRANCHES.md). **Restore** here checks out a checkpoint, not a snapshot |
+| Manual controls | `#manual` | [Delay, time out or fail the next request](LATENCY_AND_TIMEOUTS.md#by-hand) |
+| Routes | `#routes` | Sends any admin route |
 
 ## Where the controls apply
 

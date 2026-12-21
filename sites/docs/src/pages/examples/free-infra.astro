@@ -12,7 +12,7 @@ import { ExampleHeader, RunLocally, type ServiceRef } from "../../ui/examples/ex
 import { Section, TextLink } from "../../ui/primitives.tsx"
 
 const example = APP_EXAMPLES.find((e) => e.slug === "free-infra")
-if (!example) throw new Error("free-infra is missing from APP_EXAMPLES")
+if (!example?.runCommand) throw new Error("free-infra is missing from APP_EXAMPLES")
 
 const services: Record<string, ServiceRef> = Object.fromEntries(
   catalog.services.map((s) => [s.name, { name: s.name, displayName: s.displayName }]),
@@ -20,16 +20,16 @@ const services: Record<string, ServiceRef> = Object.fromEntries(
 const runHtml = await highlightSource(example.runCommand, "bash")
 const files = await Promise.all(
   [
-    { name: "app.ts", source: appSource, about: "The app: four SDKs, four URLs." },
+    { name: "app.ts", source: appSource, about: "The app." },
     {
       name: "main.ts",
       source: mainSource,
-      about: "Sign up one user and confirm the phone with the captured code.",
+      about: "Signs up one user and confirms the phone.",
     },
     {
       name: "inbox.ts",
       source: inboxSource,
-      about: "Read the fleet's captured inbox with its admin token.",
+      about: "Reads the messages the fleet captured.",
     },
   ].map(async (file) => ({ ...file, html: await highlightSource(file.source, "ts") })),
 )
@@ -43,9 +43,8 @@ const files = await Promise.all(
   <ExampleHeader example={example} services={services} />
   <div class="max-w-3xl">
     <p class="mt-4 text-sm leading-relaxed text-muted">
-      <code>bun run setup</code> creates a fleet on <TextLink href="/fleet">free infra</TextLink> and writes
-      its URLs to <code>.env.local</code>. Nothing in the app knows it is talking to emulators: swap the four
-      URLs for real ones and it talks to the vendors. The test runs the same code against local emulators.
+      The app does not know it is talking to emulators. Give it real URLs and keys and it talks to the vendors.
+      Its test runs the same code against local emulators.
     </p>
   </div>
   <div class="max-w-3xl">
@@ -55,5 +54,8 @@ const files = await Promise.all(
       </Section>
     ))}
   </div>
+  <p class="max-w-3xl text-sm text-muted">
+    <code>bun run setup</code> in the example's directory creates a <TextLink href="/fleet">hosted fleet</TextLink> and writes its URLs to <code>.env.local</code>.
+  </p>
   <RunLocally runHtml={runHtml} source={`${catalog.repo}/tree/main/${example.packagePath}`} />
 </Base>

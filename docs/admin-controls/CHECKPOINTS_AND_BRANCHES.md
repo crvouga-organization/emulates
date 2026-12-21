@@ -6,7 +6,7 @@ Every successful write checkpoints the [namespace](NAMESPACES.md) it wrote to. R
 
 ## Interface
 
-| Carrier | How |
+| Where | How |
 | --- | --- |
 | Request header | `x-emulates-at: <checkpoint>` · `x-emulates-branch: <name>` |
 | Response header | `x-emulates-checkpoint: <checkpoint>` on every successful write |
@@ -17,19 +17,6 @@ Every successful write checkpoints the [namespace](NAMESPACES.md) it wrote to. R
 A checkpoint holds the namespace's records, its clock and the emulator's random stream. For a named save that also holds faults and latency and can be exported, use a [snapshot](SNAPSHOT_AND_RESTORE.md).
 
 Each automatic checkpoint reads the whole namespace, so a write costs more the more the namespace holds. A long-running mock that never travels back in time can boot with `createRuntime({ checkpointMutations: false })`, or, for any service, with the boot control `adminControls: { checkpointMutations: false }` (a fleet entry's `adminControls` too): writes then record no checkpoint and carry no `x-emulates-checkpoint`, while `runtime.checkpoint()`, `POST /__admin/checkpoints`, branches and checkout still work from the checkpoints taken that way.
-
-## Admin page
-
-Open `http://localhost:8787/__admin/ui#checkpoints`.
-
-| Control | Does |
-| --- | --- |
-| Branch | Which branch the buttons below act on. `main` exists from the start |
-| Create checkpoint | `POST /__admin/checkpoints` for that branch |
-| New branch name, then Create branch | `POST /__admin/branches/<name>` |
-| Restore on a checkpoint row | `POST /__admin/branches/<name>/checkout` with `{"checkpoint": "<id>"}`. Moves that branch to the checkpoint |
-
-This Restore is not [snapshot restore](SNAPSHOT_AND_RESTORE.md#admin-page). A snapshot is a named copy of records, the clock, faults and latency. A checkpoint is the history written after each successful write.
 
 ## Request headers
 

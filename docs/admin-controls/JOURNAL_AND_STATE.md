@@ -16,15 +16,6 @@ Three ways to see what an emulator did and what it holds: the journal, metrics a
 | In process | `runtime.journal` · `runtime.metrics` · `runtime.state(key?)` |
 | Admin page | **Journal**, **State** and **Overview**. The other screens are on their own pages |
 
-## Manual retry verification
-
-**Manual controls** (`/__admin/ui#manual`) combines request targeting, bounded delay/timeout/503
-faults, and a live filtered journal. **Journal** (`/__admin/ui#journal`) also shows attempt counts
-grouped by method, path and operation, with first and latest statuses. Both refresh every
-1.5 seconds and have a Live/Paused switch. A new row after clicking Retry demonstrates another
-request reached the emulator; counts alone cannot distinguish retries from background polling.
-Requests appear when they finish or fail. Status `0` means a dropped connection.
-
 ## The journal
 
 ### `GET /__admin/requests`
@@ -256,17 +247,9 @@ curl -X DELETE localhost:8787/__admin/state/customers/cus_1
 
 A state edit is a write like any other: it files a [checkpoint](CHECKPOINTS_AND_BRANCHES.md). `PUT`, `PATCH` and `DELETE` answer `404` for a row that is not there. To load many rows at once, [import a snapshot document](SNAPSHOT_AND_RESTORE.md#the-snapshot-document).
 
-## The admin page
+## In the browser
 
-`GET /__admin/ui` and `GET /__admin/ui/` serve the page. Open `http://localhost:8787/__admin/ui`. `GET /__admin/ui/manifest` lists the emulator's own panels beside the shared screens. The map of every shared screen is on [Reference](REFERENCE.md#admin-page). **Jump** (`⌘K` or `Ctrl+K`) searches their names.
-
-| Screen | Hash | What you do there |
-| --- | --- | --- |
-| Overview | `#overview` | Service, collection count, record count, clock, seed, virtual time, latency, the latest requests, and [Reset namespace](RESET.md#admin-page) |
-| State | `#state` | Pick a collection. **New record** opens a Record ID and a JSON value (`POST /__admin/state/<collection>`). The edit button replaces a row (`PUT`) or deletes it. Previous and Next page the rows. A SQL emulator tells you to edit rows from its SQL panel |
-| Journal | `#journal` | The latest 1,000 requests. **Clear journal** is `DELETE /__admin/requests` |
-
-Snapshot restore is not on these screens. It is **Snapshot & restore**, [its own page](SNAPSHOT_AND_RESTORE.md#admin-page).
+`http://localhost:8787/__admin/ui` shows the same things. **State** adds, edits and deletes rows. **Journal** lists the latest 1,000 requests and groups repeated ones, so you can see a retry arrive. The [Reference](REFERENCE.md#admin-page) lists every screen.
 
 ## In process
 

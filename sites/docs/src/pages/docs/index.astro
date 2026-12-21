@@ -1,38 +1,22 @@
 ---
 import catalog from "virtual:emulates/catalog"
-import ControlDirectory from "../../components/ControlDirectory.astro"
 import Base from "../../layouts/Base.astro"
-import { plainSummary } from "../../lib/guides.ts"
+import { guideSections, plainSummary } from "../../lib/guides.ts"
 import { breadcrumbNode } from "../../lib/structured-data.ts"
 import type { Guide } from "../../lib/types.ts"
-import { AllGuides, DocsIndexHeader, FeaturedSection, GuideSection } from "../../ui/docs-index.tsx"
-import { summarize } from "../../ui/service-card.tsx"
+import { DocsIndex } from "../../ui/docs-index.tsx"
 
 const link = (g: Guide) => ({ slug: g.slug, title: g.title, summary: plainSummary(g.summary) })
-/** Guides that are a set of pages get a section of their own, one link per page. */
-const sections = catalog.guides
-  .filter((g) => !g.parent)
-  .map((g) => ({ guide: g, pages: catalog.guides.filter((page) => page.parent === g.slug) }))
-  .filter((section) => section.pages.length > 0)
+const sections = guideSections(catalog.guides).map((section) => ({
+  title: section.title,
+  guides: section.guides.map(({ guide, pages }) => ({ ...link(guide), pages: pages.map(link) })),
+}))
 ---
 
 <Base
-  title="Documentation: guides for emulates emulators"
-  description="Guides for emulates emulators: getting started with a first test, fleets, admin controls, notifications, testing for parity and contributing a new emulator."
+  title="Docs"
+  description="Guides and recipes for emulates: a first test, free hosted infra, fleets, admin controls and notifications."
   jsonLd={[breadcrumbNode([{ name: "Docs" }])]}
 >
-  <DocsIndexHeader />
-  <AllGuides guides={catalog.guides.filter((g) => !g.parent).map(link)} />
-  {
-    sections.map(({ guide, pages }) =>
-      guide.slug === "admin-controls" ? (
-        <GuideSection guide={link(guide)} pages={pages.map(link)}>
-          <ControlDirectory />
-        </GuideSection>
-      ) : (
-        <GuideSection guide={link(guide)} pages={pages.map(link)} />
-      ),
-    )
-  }
-  <FeaturedSection services={catalog.services.filter((s) => s.featured).map(summarize)} />
+  <DocsIndex sections={sections} />
 </Base>

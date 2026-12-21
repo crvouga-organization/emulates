@@ -6,16 +6,12 @@ Reset returns a [namespace](NAMESPACES.md) to exactly the state it booted in: re
 
 ## Interface
 
-| Carrier | How |
+| Where | How |
 | --- | --- |
 | Admin API | `POST /__admin/reset` · `POST /__admin/reset?all=1` · `DELETE /__admin/controls` |
 | Request header | `x-emulates-reset: true` |
 | In process | `await runtime.reset(key?)` · `await runtime.reset("*")` |
 | Admin page | **Overview** → Reset namespace |
-
-## Admin page
-
-**Overview** (`/__admin/ui#overview`) ends with **Reset namespace**. It asks for confirmation, then `POST /__admin/reset` for the namespace selected in the header. Other namespaces stay. Nothing on the page resets every namespace; that is `POST /__admin/reset?all=1`.
 
 ## Admin API
 

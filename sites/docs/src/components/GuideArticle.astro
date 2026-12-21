@@ -1,8 +1,8 @@
 ---
 import catalog from "virtual:emulates/catalog"
+import { guideSections } from "../lib/guides.ts"
 import type { Guide } from "../lib/types.ts"
 import { GuideArticle } from "../ui/guide.tsx"
-import ControlDirectory from "./ControlDirectory.astro"
 
 interface Props {
   guide: Guide
@@ -17,34 +17,22 @@ const pagesOf = (slug: string) => guides.filter((g) => g.parent === slug)
 /** A guide and its pages read as one sequence, so each page offers the one before and after. */
 const sequence = parent ? [parent, ...pagesOf(parent.slug)] : [guide, ...pagesOf(guide.slug)]
 const at = sequence.findIndex((g) => g.slug === guide.slug)
-const previous = sequence.length > 1 ? sequence[at - 1] : undefined
-const next = sequence.length > 1 ? sequence[at + 1] : undefined
-const controlsGuide = guide.slug === "admin-controls" || guide.parent === "admin-controls"
-const nav = guides
-  .filter((g) => !g.parent)
-  .map((g) => ({ ...link(g), pages: pagesOf(g.slug).map(link) }))
-const featured = catalog.services
-  .filter((s) => s.featured)
-  .map((s) => ({ name: s.name, displayName: s.displayName }))
+const previous = sequence[at - 1]
+const next = sequence[at + 1]
+const nav = guideSections(guides).map((section) => ({
+  title: section.title,
+  guides: section.guides.map(({ guide: g, pages }) => ({ ...link(g), pages: pages.map(link) })),
+}))
 ---
 
 <GuideArticle
   nav={nav}
-  featured={featured}
   guide={{ slug: guide.slug, title: guide.title, file: guide.file, html: guide.html, toc: guide.toc }}
   parent={parent ? link(parent) : undefined}
   previous={previous ? link(previous) : undefined}
   next={next ? link(next) : undefined}
   repo={repo}
->
-  {controlsGuide && (
-    <Fragment slot="lead">
-      <h2 class="sr-only">Every admin control, by group</h2>
-      <ControlDirectory current={guide.slug} variant={guide.parent ? "strip" : "full"} />
-    </Fragment>
-  )}
-  <slot />
-</GuideArticle>
+/>
 
 <script>
   import "../client/toc.ts"

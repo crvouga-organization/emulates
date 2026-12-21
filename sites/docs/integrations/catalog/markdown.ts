@@ -2,7 +2,7 @@ import { posix } from "node:path"
 import GithubSlugger from "github-slugger"
 import { Marked, type Tokens } from "marked"
 import { createHighlighter, type Highlighter, type ThemedToken } from "shiki"
-import { guideSlug } from "../../src/lib/guides.ts"
+import { guideSlug, isPublished } from "../../src/lib/guides.ts"
 import type { TocEntry } from "../../src/lib/types.ts"
 import { codeFrameHtml } from "../../src/ui/code-frame.ts"
 
@@ -230,7 +230,7 @@ export function rewriteHref(href: string, ctx: LinkContext, mode: "link" | "raw"
   if (service && ctx.services.has(service) && mode === "link") return `/services/${service}${hash}`
   if (mode === "link") {
     const guide = /^docs\/((?:[a-z0-9-]+\/)?[A-Za-z0-9_-]+)\.md$/.exec(resolved)?.[1]
-    if (guide) return `/docs/${guideSlug(guide)}${hash}`
+    if (guide && isPublished(guide)) return `/docs/${guideSlug(guide)}${hash}`
     if (resolved === "README.md") return hash === "#services" ? "/services" : `/${hash}`
     if (resolved === "llms.txt") return "/llms.txt"
   }

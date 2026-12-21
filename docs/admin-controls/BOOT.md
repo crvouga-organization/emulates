@@ -6,19 +6,14 @@ An emulator starts with whatever controls you give it at boot: in code, on the c
 
 ## Interface
 
-| Carrier | How |
+| Where | How |
 | --- | --- |
 | In code | `createRuntime({ seed, adminControls })` · `createServer({ seed, adminControls })` · `idBase` · `settings` |
 | Command line | `serve --admin-controls <json\|file>` and one flag per control |
 | Environment | `EMULATES_ADMIN_CONTROLS` · `EMULATES_SEED` · `EMULATES_ID_BASE` · `EMULATES_SETTINGS` · `EMULATES_ADMIN_KEY` · `EMULATES_ADMIN_PREFIX` |
 | Fleet | `adminControls` in `emulates.json`, for every service or for one |
-| Admin page | Not a screen. Reset returns to whatever boot set |
 
 All of them take the same [control document](CONTROL_DOCUMENT.md).
-
-## Admin page
-
-Boot is how the process starts, so the admin page does not edit it. **Overview** → [Reset namespace](RESET.md#admin-page) returns the selected [namespace](NAMESPACES.md) to that starting point.
 
 ## In code
 

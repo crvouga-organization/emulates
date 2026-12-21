@@ -6,7 +6,7 @@ A namespace is an isolation key that lets parallel test workers share one emulat
 
 ## Interface
 
-| Carrier | How |
+| Where | How |
 | --- | --- |
 | Request header | `x-emulates-namespace: <key>` |
 | Base URL | `<origin>/__admin/ns/<key>/…`, for SDKs that only take a base URL |
@@ -15,13 +15,8 @@ A namespace is an isolation key that lets parallel test workers share one emulat
 | At boot | `adminControls.namespaces` · `adminControls.credentials` |
 | In process | `runtime.instance(key)` · `runtime.namespaces()` · `runtime.dropNamespace(key)` · `runtime.credentials` |
 | Long-running mocks | `createRuntime({ namespaceIdleMs, maxRecords, maxSnapshots })` · `GET /__admin/metrics?resources=1` |
-| Admin page | The header **Namespace** select. There is no Namespaces screen |
 
 A key matches `[A-Za-z0-9_.-]{1,64}`. A request that names none uses `default`, which is a key like any other.
-
-## Admin page
-
-Every screen shares the header **Namespace** select. It lists keys that already hold state and switches the page to that key. It does not create a key: a key appears after something writes to it. Deleting a key is `DELETE /__admin/namespaces/<key>`, from the [Routes](REFERENCE.md#admin-page) screen or the API.
 
 ## Choose the namespace of a request
 

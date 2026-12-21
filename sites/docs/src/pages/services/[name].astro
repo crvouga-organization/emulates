@@ -48,7 +48,7 @@ const siblings = catalog.services
     (a, b) => Number(a.scaffold) - Number(b.scaffold) || Number(b.featured) - Number(a.featured),
   )
   .map(({ name, displayName, parity, scaffold }) => ({ name, displayName, parity, scaffold }))
-const definition = `Written in isomorphic TypeScript: the same package runs in-process in ${RUNTIMES}, with no Docker and no network.${s.kind === "http" && !s.scaffold ? ` Point the ${s.brand.vendor} client your app already uses at it.` : ""}`
+const definition = `Runs in-process in ${RUNTIMES}. No Docker, no network.`
 const comparisonHtml = s.comparison ? inline(s.comparison.text) : null
 const toc = [
   { depth: 2, slug: "quick-start", text: "Install and use" },
@@ -100,7 +100,7 @@ const RECENT_SCRIPT = `try {
         <Section
           id="playground"
           title="Playground"
-          description="Requests go to the real emulator running in this tab. State persists across requests, and the journal shows what it received. A green dot marks operations whose sample succeeds as-is; others need ids from earlier responses."
+          description="The emulator runs in this tab and keeps its state between requests. A green dot marks a sample that works as is. The others need an id from an earlier response."
         >
           <Playground service={s} />
         </Section>
@@ -111,7 +111,7 @@ const RECENT_SCRIPT = `try {
         <Section
           id="playground"
           title="Playground"
-          description="A SQL console on the real engine, running in this tab. Run the snippets in order, or write your own."
+          description="The engine runs in this tab. Run the snippets in order, or write your own."
         >
           <SqlConsole service={s} />
         </Section>
@@ -120,7 +120,7 @@ const RECENT_SCRIPT = `try {
     {s.opsTotal > 0 && <Operations service={s} />}
     <Section id="docs" title="Documentation">
       <p slot="description">
-        The package README, the same file that ships in the npm tarball.{" "}
+        The package README.{" "}
         <TextLink href={s.links.readme} external>Edit on GitHub</TextLink>
       </p>
       <Prose html={s.readme.html} as="article" className="[&_:not(pre)>code]:[overflow-wrap:anywhere]" />

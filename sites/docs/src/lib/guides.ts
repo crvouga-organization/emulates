@@ -1,4 +1,4 @@
-import { GUIDE_CHILDREN, GUIDE_ORDER } from "./content.ts"
+import { GUIDE_CHILDREN, GUIDE_GROUPS, GUIDE_ORDER, REPO_GUIDES } from "./content.ts"
 
 export interface GuideSource {
   /** Path under `docs/` without `.md`: `AUTHORING_A_SERVICE`, `admin-controls/RESET`. */
@@ -23,14 +23,8 @@ export interface GuideInfo {
  */
 export const guideSlug = (file: string): string => file.toLowerCase().replace(/_/g, "-")
 
-/** Guides that also have a top-level page (`src/pages/why.astro`), keyed by slug. */
-const GUIDE_PAGES: Readonly<Record<string, string>> = { why: "/why" }
-
-/**
- * The address search engines should index for a guide. A guide with a top-level page renders
- * at both addresses, so `/docs/<slug>` must point at that page rather than compete with it.
- */
-export const guideCanonicalPath = (slug: string): string => GUIDE_PAGES[slug] ?? `/docs/${slug}`
+/** Whether the site publishes a guide; the rest are read on GitHub (`REPO_GUIDES`). */
+export const isPublished = (file: string): boolean => !REPO_GUIDES.includes(file)
 
 /** The first `# ` heading and the first paragraph after it, as plain one-line text. */
 export function guideInfo({ file, markdown }: GuideSource): GuideInfo {
@@ -59,6 +53,33 @@ export function guideInfo({ file, markdown }: GuideSource): GuideInfo {
     ...(parent !== undefined ? { parent } : {}),
     keywords: /<!--\s*search:\s*([\s\S]*?)-->/.exec(markdown)?.[1]?.trim() ?? "",
   }
+}
+
+export interface GuideSection<T> {
+  title: string
+  guides: { guide: T; pages: T[] }[]
+}
+
+/**
+ * The published guides under the headings of `GUIDE_GROUPS`, each with its own pages: the
+ * sidebar and the docs index. Throws when a guide is in no group, so a new file is placed.
+ */
+export function guideSections<T extends { file: string; slug: string; parent?: string }>(
+  guides: readonly T[],
+): GuideSection<T>[] {
+  const left = new Set(guides.filter((g) => g.parent === undefined).map((g) => g.file))
+  const sections = Object.entries(GUIDE_GROUPS).map(([title, files]) => ({
+    title,
+    guides: files.map((file) => {
+      const guide = guides.find((g) => g.file === file)
+      if (!guide) throw new Error(`GUIDE_GROUPS lists docs/${file}.md, which does not exist`)
+      left.delete(file)
+      return { guide, pages: guides.filter((g) => g.parent === guide.slug) }
+    }),
+  }))
+  if (left.size > 0)
+    throw new Error(`Add ${[...left].join(", ")} to GUIDE_GROUPS or REPO_GUIDES in content.ts`)
+  return sections
 }
 
 /** A summary as plain text, for a card or a search result: its markdown code marks removed. */

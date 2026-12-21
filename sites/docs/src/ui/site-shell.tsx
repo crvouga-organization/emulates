@@ -4,21 +4,17 @@ import type { ReactNode } from "react"
 import { Icon } from "./icon.tsx"
 
 export const SITE_NAV = [
+  { href: "/docs", label: "Docs" },
   { href: "/services", label: "Emulators" },
   { href: "/fleet", label: "Free infra" },
   { href: "/examples", label: "Examples" },
-  { href: "/coverage", label: "Coverage" },
-  { href: "/docs", label: "Guides" },
-  { href: "/docs/admin-controls", label: "Controls" },
-  { href: "/docs/notifications", label: "Notifications" },
-  { href: "/why", label: "Why" },
 ] as const
 
-/** `/docs` prefixes `/docs/admin-controls`, so the longest match is the current section. */
+/** The section a page belongs to. A category is a slice of the emulator catalog. */
 export const currentNav = (path: string): string | undefined =>
-  SITE_NAV.filter((item) => path === item.href || path.startsWith(`${item.href}/`)).sort(
-    (a, b) => b.href.length - a.href.length,
-  )[0]?.href
+  path.startsWith("/categories/") || path === "/coverage"
+    ? "/services"
+    : SITE_NAV.find((item) => path === item.href || path.startsWith(`${item.href}/`))?.href
 
 export type SiteShellProps = {
   /** The page's path, which marks its section in the top bar. */
@@ -69,75 +65,57 @@ const FOOTER_COLUMNS = (repo: string) => [
   {
     title: "Docs",
     links: [
+      { href: "/docs/getting-started", label: "Getting started" },
+      { href: "/docs", label: "All guides" },
       { href: "/services", label: "Emulators" },
-      { href: "/fleet", label: "Free infra" },
-      { href: "/examples", label: "Examples" },
       { href: "/coverage", label: "Coverage" },
-      { href: "/docs", label: "Guides" },
-      { href: "/why", label: "Why emulates" },
-      { href: "/identity", label: "Design system" },
     ],
   },
   {
-    title: "For agents",
+    title: "Free infra",
     links: [
-      { href: "/llms.txt", label: "llms.txt" },
-      { href: "/llms-full.txt", label: "llms-full.txt" },
-      { href: "/catalog.json", label: "catalog.json" },
+      { href: "/fleet", label: "Create a fleet" },
+      { href: "/docs/free-infra", label: "Guide" },
+      { href: "/fleet#funding", label: "Sponsors and costs" },
     ],
   },
   {
     title: "Project",
     links: [
       { href: repo, label: "GitHub", external: true },
-      {
-        href: "https://www.npmjs.com/package/emulates",
-        label: "npm",
-        external: true,
-      },
-      {
-        href: `${repo}/blob/main/docs/AUTHORING_A_SERVICE.md`,
-        label: "Add a service",
-        external: true,
-      },
+      { href: "https://www.npmjs.com/package/emulates", label: "npm", external: true },
+      { href: "/docs/reporting-issues", label: "Report an issue" },
+      { href: "/llms.txt", label: "llms.txt" },
     ],
   },
 ]
 
 function SiteFooter({ repo }: { repo: string }) {
   return (
-    <div className="flex flex-col gap-8 py-6">
-      <div className="grid grid-cols-2 gap-8 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
-        <div className="col-span-2 flex flex-col gap-2 md:col-span-1">
-          <Brand href="/" />
-          <p className="font-medium text-foreground">{EMULATES.tagline}</p>
-          <p>Stateful emulators for the third-party APIs and databases your app depends on.</p>
+    <div className="grid grid-cols-2 gap-8 py-6 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
+      <div className="col-span-2 flex flex-col gap-2 md:col-span-1">
+        <Brand href="/" />
+        <p>{EMULATES.tagline}</p>
+        <p className="text-xs">MIT licensed.</p>
+      </div>
+      {FOOTER_COLUMNS(repo).map((column) => (
+        <div key={column.title}>
+          <h2 className="mb-3 text-sm font-semibold text-foreground">{column.title}</h2>
+          <ul className="m-0 grid list-none gap-2 p-0">
+            {column.links.map((link) => (
+              <li key={link.href}>
+                <Link
+                  href={link.href}
+                  className="text-sm text-muted hover:text-foreground"
+                  {...("external" in link ? { target: "_blank", rel: "noopener" } : {})}
+                >
+                  {link.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
         </div>
-        {FOOTER_COLUMNS(repo).map((column) => (
-          <div key={column.title}>
-            <h2 className="mb-3 text-xs font-semibold tracking-wide text-foreground uppercase">
-              {column.title}
-            </h2>
-            <ul className="m-0 grid list-none gap-2 p-0">
-              {column.links.map((link) => (
-                <li key={link.href}>
-                  <Link
-                    href={link.href}
-                    className="text-sm text-muted hover:text-foreground"
-                    {...("external" in link ? { target: "_blank", rel: "noopener" } : {})}
-                  >
-                    {link.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
-      </div>
-      <div className="flex flex-wrap justify-between gap-2 border-t border-separator pt-4 text-xs">
-        <span>MIT licensed.</span>
-        <span>Every page is generated from the service packages at build time.</span>
-      </div>
+      ))}
     </div>
   )
 }

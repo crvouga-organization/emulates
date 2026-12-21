@@ -6,7 +6,7 @@ A fault makes the emulator fail on purpose: answer `503`, drop the connection, c
 
 ## Interface
 
-| Carrier | How |
+| Where | How |
 | --- | --- |
 | Admin API | `POST /__admin/faults` · `GET /__admin/faults` · `PUT /__admin/faults` · `DELETE /__admin/faults` · `GET /__admin/faults/<id>` · `DELETE /__admin/faults/<id>` · `GET /__admin/faults/presets` · `POST /__admin/faults/presets/<name>` |
 | Request header | `x-emulates-fault: <fault>` |
@@ -14,18 +14,6 @@ A fault makes the emulator fail on purpose: answer `503`, drop the connection, c
 | At boot | `adminControls.faults` · `--fault <fault>` |
 | In process | `runtime.faults` · `runtime.applyPreset()` |
 | Admin page | **Faults** at `/__admin/ui#faults` |
-
-## Admin page
-
-Open `http://localhost:8787/__admin/ui#faults`.
-
-| Control | Does |
-| --- | --- |
-| Add a fault, Fields, then Add fault | `POST /__admin/faults` with the match, schedule and effect fields you filled |
-| Add a fault, JSON, then Add fault | The same call. The textarea accepts every rule field, including ones the field form does not show |
-| Active rules, Remove | `DELETE /__admin/faults/<id>` |
-| Clear all | `DELETE /__admin/faults` for this [namespace](NAMESPACES.md). Rules that apply to every namespace stay |
-| Presets, count, Apply | `POST /__admin/faults` with `{"preset": "<name>"}`. A count retires the preset after that many faults |
 
 ## Quick start
 
