@@ -67,7 +67,7 @@ Implemented in [src/browser.ts](src/browser.ts) and [src/tcp.ts](src/tcp.ts).
   - Non-`POST` methods return `405` (unless header-routed with `x-emulates-fleet` + `x-emulates-service`).
 - `GET /v1/fleets/<id>/status`, `POST /v1/fleets/<id>/reset`, `DELETE /v1/fleets/<id>`:
   - Reject any query parameters with `400` (`code: "unexpected_query"`).
-  - `/status` returns `{ loaded, writes, bytes, namespaces, callsToday, state: "pending" | "active" | "cold" | "archived", retentionDays?, limits, archived? }`.
+  - `/status` returns `{ loaded, writes, bytes, namespaces, callsToday, state: "pending" | "active" | "cold" | "archived", retentionDays, limits, archived? }`.
   - `/reset` on a deep-sleeping fleet for a namespace absent from the archive returns `200 { ok: true }` without waking or deleting the R2 archive.
 - `/v1/fleets/<id>/admin/<service>/<operation>`:
   - Single declarative route registry in `browser.ts`.
@@ -77,7 +77,7 @@ Implemented in [src/browser.ts](src/browser.ts) and [src/tcp.ts](src/tcp.ts).
 - **Health & transparency**: Both `GET` and `HEAD` are supported on `/healthz` and `/v1/transparency`. Revision/TCP capability headers on `/healthz` are sent only when `response.ok`.
 - **CORS / `Origin`**: `fleet.emulates.dev` is server-to-server; browser `Origin` headers other than `https://emulates.dev` receive `403` (`code: "origin_forbidden"`). `OPTIONS` emits `Access-Control-Allow-Methods: GET, HEAD, POST, DELETE, OPTIONS, PUT, PATCH` and `Vary: Origin`.
 - **Header routing**: When both `x-emulates-fleet` and `x-emulates-service` are present (non-WebSocket), requests bypass control-plane paths and route directly to the vendor service (allowing S3 buckets named `v1`, `f`, or `healthz`). S3 response filtering tracks the routed service via an internal `WeakMap<Response, string>` rather than re-parsing URLs.
-- **Activation & negative cache**: `/status`, `/reset`, and `/admin/*/outbox` never materialize unused signed fleets. Any non-404 response on `fleet.emulates.dev` immediately clears the browser-origin `httpMisses` entry.
+- **Activation & negative cache**: `/status`, `/reset`, and `/admin/*/outbox` never materialize unused signed fleets. Any live response on `fleet.emulates.dev` (including emulated vendor 404s without `x-emulates-missing: 1`) immediately clears the browser-origin `httpMisses` entry.
 
 ---
 

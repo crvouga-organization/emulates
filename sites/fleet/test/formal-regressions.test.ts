@@ -554,3 +554,240 @@ test("Archive.promote preserves verified cache when blobs.write fails and openPo
   )
   server.close()
 })
+
+test("Archive thaw and freeze recover cleanly after crash with r2EraseOp on backing state", async () => {
+  const { db: budgetDb, budget, objects, r2Used } = makeBudgetHarness()
+  const { bucket: r2 } = makeMemoryR2()
+  const siblingBytes = 3000
+  const doomedBytes = 1200
+  const eraseOp = "99999999999999999999999999999999"
+  budgetDb.query("INSERT INTO r2_usage (id, bytes) VALUES (1, ?)").run(siblingBytes + doomedBytes)
+
+  // Simulate eraseOp already applied on Budget (R2 deleted), but DO crashed before clearing SQLite.
+  const applyRes = await budget.fetch(
+    new Request("https://fleet.emulates.dev/r2-archive", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ bytes: 0, prev: doomedBytes, permit: false, op: eraseOp }),
+    }),
+  )
+  expect(applyRes.status).toBe(204)
+  expect(r2Used()).toBe(siblingBytes)
+
+  const { db: fleetDb, storage } = makeSqliteStorage()
+  const fleetId = "66666666666666666666666666666666"
+  const payload = new Uint8Array([5, 6, 7, 8])
+  const state: FleetState = {
+    ...initialState(),
+    shard: "tcp-6",
+    backing: "d".repeat(64),
+    r2Bytes: doomedBytes,
+    r2EraseOp: eraseOp,
+    archiveVersion: 2,
+    namespaces: ["default"],
+    sizes: { "default/resend": payload.byteLength },
+    hashes: { "default/resend": null },
+  }
+  fleetDb.exec("CREATE TABLE fleet (admin BLOB, usedAt INTEGER, usage TEXT)")
+  fleetDb
+    .query("INSERT INTO fleet (admin, usedAt, usage) VALUES (?, ?, ?)")
+    .run(new Uint8Array(32), Date.now(), JSON.stringify(state))
+  fleetDb.exec("CREATE TABLE emulates_fleet (name TEXT, part INTEGER, bytes BLOB)")
+  fleetDb
+    .query("INSERT INTO emulates_fleet (name, part, bytes) VALUES (?, 0, ?)")
+    .run("default/resend", payload)
+
+  const archive = new Archive(
+    storage,
+    {
+      FLEET_ARCHIVE: r2,
+      FLEET_RETENTION_DAYS: "forever",
+      ARCHIVE_MIN_BYTES: "1",
+      BUDGET: objects,
+    },
+    fleetId,
+  )
+
+  // First verify thaw() recovers the interrupted remove without double-decrementing sibling usage.
+  await archive.thaw(state)
+  expect(state.backing).toBeUndefined()
+  expect(state.r2Bytes).toBeUndefined()
+  expect(state.r2EraseOp).toBeUndefined()
+  expect(r2Used()).toBe(siblingBytes)
+
+  // Also verify freeze() recovers identically when entered directly before thaw().
+  const freezeState: FleetState = {
+    ...initialState(),
+    shard: "tcp-6",
+    backing: "e".repeat(64),
+    r2Bytes: doomedBytes,
+    r2EraseOp: eraseOp,
+    archiveVersion: 2,
+    namespaces: ["default"],
+    sizes: { "default/resend": payload.byteLength },
+    hashes: { "default/resend": null },
+  }
+  fleetDb.query("UPDATE fleet SET usage=?").run(JSON.stringify(freezeState))
+  const outcome = await archive.freeze(freezeState, new Uint8Array(32).fill(9), Date.now(), true)
+  expect(outcome?.deepSlept).toBe(true)
+  expect(r2Used()).toBeGreaterThan(siblingBytes)
+  const storedAfterFreeze = JSON.parse(
+    (fleetDb.query("SELECT usage FROM fleet").get() as { usage: string }).usage,
+  ) as FleetState
+  expect(storedAfterFreeze.r2EraseOp).toBeUndefined()
+  expect(storedAfterFreeze.r2Bytes).toBe(r2Used() - siblingBytes)
+})
+
+test("openPostgres, Fleet.fetch, and Fleet.alarm recover hot r2EraseOp without freezing or double-decrementing", async () => {
+  const startupFrame = () => {
+    const body = Buffer.from("\0\x03\0\0user\0postgres\0database\0postgres\0\0")
+    const frame = new Uint8Array(body.length + 4)
+    new DataView(frame.buffer).setInt32(0, body.length + 4)
+    frame.set(body, 4)
+    return frame
+  }
+  const seedErased = async (
+    fleetId: string,
+    eraseOp: string,
+    retentionDays: number,
+    usedAt: number,
+  ) => {
+    const { db: budgetDb, budget, objects, r2Used } = makeBudgetHarness()
+    const { bucket: r2 } = makeMemoryR2()
+    const siblingBytes = 3000
+    const doomedBytes = 1200
+    budgetDb.query("INSERT INTO r2_usage (id, bytes) VALUES (1, ?)").run(siblingBytes + doomedBytes)
+    const res = await budget.fetch(
+      new Request("https://fleet.emulates.dev/r2-archive", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ bytes: 0, prev: doomedBytes, permit: false, op: eraseOp }),
+      }),
+    )
+    expect(res.status).toBe(204)
+    expect(r2Used()).toBe(siblingBytes)
+
+    const { db: fleetDb, storage } = makeSqliteStorage()
+    const state: FleetState = {
+      ...initialState(),
+      retentionDays,
+      shard: "tcp-6",
+      backing: "f".repeat(64),
+      r2Bytes: doomedBytes,
+      r2EraseOp: eraseOp,
+      archiveVersion: 2,
+      namespaces: ["default"],
+      sizes: {},
+      hashes: {},
+    }
+    fleetDb.exec("CREATE TABLE fleet (admin BLOB, usedAt INTEGER, usage TEXT)")
+    fleetDb
+      .query("INSERT INTO fleet (admin, usedAt, usage) VALUES (?, ?, ?)")
+      .run(new Uint8Array(32), usedAt, JSON.stringify(state))
+    const ctx = {
+      id: { toString: () => fleetId },
+      storage,
+      waitUntil: () => {},
+      blockConcurrencyWhile: <T>(fn: () => Promise<T>) => fn(),
+      getWebSockets: () => [],
+    } as unknown as DurableObjectState
+    const readPersisted = () =>
+      JSON.parse(
+        (fleetDb.query("SELECT usage FROM fleet").get() as { usage: string }).usage,
+      ) as FleetState
+    return { ctx, objects, r2, r2Used, siblingBytes, readPersisted }
+  }
+
+  // 1. openPostgres (durable.read()) clears r2EraseOp when state.cold is undefined.
+  {
+    const h = await seedErased(
+      "77777777777777777777777777777771",
+      "77777777777777777777777777777771",
+      0,
+      Date.now(),
+    )
+    const archive = new Archive(
+      h.ctx.storage,
+      {
+        FLEET_ARCHIVE: h.r2,
+        FLEET_RETENTION_DAYS: "forever",
+        ARCHIVE_MIN_BYTES: "1",
+        BUDGET: h.objects,
+      },
+      "77777777777777777777777777777771",
+    )
+    const server = await openPostgres(h.ctx, archive)
+    let resolveReply!: () => void
+    const replied = new Promise<void>((resolve) => {
+      resolveReply = resolve
+    })
+    const conn = server.connect({
+      write: () => resolveReply(),
+      end: () => resolveReply(),
+      idle: () => {},
+    })
+    conn.input(startupFrame())
+    await Promise.race([replied, Bun.sleep(2000)])
+    conn.close()
+    server.close()
+    const persisted = h.readPersisted()
+    expect(persisted.r2EraseOp).toBeUndefined()
+    expect(persisted.backing).toBeUndefined()
+    expect(persisted.r2Bytes).toBeUndefined()
+    expect(h.r2Used()).toBe(h.siblingBytes)
+  }
+
+  // 2. Fleet.fetch clears r2EraseOp on a hot HTTP read when state.cold is undefined.
+  {
+    const h = await seedErased(
+      "77777777777777777777777777777772",
+      "77777777777777777777777777777772",
+      0,
+      Date.now(),
+    )
+    const fleet = new Fleet(h.ctx, {
+      BUDGET: h.objects,
+      FLEET_ARCHIVE: h.r2,
+      FLEET_RETENTION_DAYS: "forever",
+      ARCHIVE_MIN_BYTES: "1",
+    })
+    await fleet.fetch(
+      new Request("https://fleet.emulates.dev/emails", {
+        method: "GET",
+        headers: {
+          "x-emulates-service": "resend",
+          "x-emulates-shard": "tcp-6",
+          "x-emulates-source": "0123456789abcdef",
+        },
+      }),
+    )
+    const persisted = h.readPersisted()
+    expect(persisted.r2EraseOp).toBeUndefined()
+    expect(persisted.backing).toBeUndefined()
+    expect(persisted.r2Bytes).toBeUndefined()
+    expect(h.r2Used()).toBe(h.siblingBytes)
+  }
+
+  // 3. Fleet.alarm clears r2EraseOp within the last 24h before expiry without freezing.
+  {
+    const h = await seedErased(
+      "77777777777777777777777777777773",
+      "77777777777777777777777777777773",
+      7,
+      Date.now() - 6.5 * 86_400_000,
+    )
+    const fleet = new Fleet(h.ctx, {
+      BUDGET: h.objects,
+      FLEET_ARCHIVE: h.r2,
+      FLEET_RETENTION_DAYS: "7",
+      ARCHIVE_MIN_BYTES: "1",
+    })
+    await fleet.alarm()
+    const persisted = h.readPersisted()
+    expect(persisted.r2EraseOp).toBeUndefined()
+    expect(persisted.backing).toBeUndefined()
+    expect(persisted.r2Bytes).toBeUndefined()
+    expect(persisted.cold).toBeUndefined()
+    expect(h.r2Used()).toBe(h.siblingBytes)
+  }
+})

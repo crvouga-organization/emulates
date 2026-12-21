@@ -53,6 +53,10 @@ const missing = () =>
 const shardPattern = /^tcp-[a-f0-9]{1,4}$/
 const sourcePattern = /^[a-f0-9]{16}$/
 const opPattern = /^[a-f0-9-]{8,64}$/
+const parseRetention = (raw: string | null) => {
+  const parsed = raw !== null ? Number(raw) : Number.NaN
+  return Number.isSafeInteger(parsed) && parsed >= 0 && parsed <= 3650 ? parsed : 7
+}
 const randomOp = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
     b.toString(16).padStart(2, "0"),
@@ -588,10 +592,16 @@ export class Fleet {
         await this.ctx.storage.setAlarm(Date.now() + 3600000)
         return this.clear(0, usage)
       }
-      if (Number.isFinite(this.archive.min) && !usage.cold && cold > Date.now())
+      if (Number.isFinite(this.archive.min) && !usage.cold && cold > Date.now()) {
+        if (usage.r2Op || usage.r2EraseOp) await this.archive.thaw(usage)
         return this.ctx.storage.setAlarm(permanent ? cold : Math.min(expiry, cold))
+      }
       if (!permanent) await this.ctx.storage.setAlarm(expiry)
-      if (!permanent && expiry - Date.now() < 86400000 && usage.cold !== "pending") return
+      if (!permanent && expiry - Date.now() < 86400000) {
+        if (usage.cold === "pending" || usage.r2Op || usage.r2EraseOp)
+          await this.archive.thaw(usage)
+        return
+      }
       if (this.ctx.getWebSockets().some((socket) => socket.readyState === 1)) {
         if (permanent) await this.ctx.storage.setAlarm(Date.now() + COLD_AFTER)
         return
@@ -746,6 +756,7 @@ export class Fleet {
           namespaces: 0,
           callsToday: 0,
           state: "pending",
+          retentionDays: parseRetention(request.headers.get("x-emulates-retention")),
           limits: FLEET_LIMITS,
         })
       }
@@ -756,12 +767,7 @@ export class Fleet {
         )
       const usage = initialState()
       usage.template = request.headers.get("x-emulates-template") ?? "empty"
-      const retentionRaw = request.headers.get("x-emulates-retention")
-      const retentionParsed = retentionRaw !== null ? Number(retentionRaw) : Number.NaN
-      usage.retentionDays =
-        Number.isSafeInteger(retentionParsed) && retentionParsed >= 0 && retentionParsed <= 3650
-          ? retentionParsed
-          : 7
+      usage.retentionDays = parseRetention(request.headers.get("x-emulates-retention"))
       if (shard && shardPattern.test(shard)) usage.shard = shard
       const refused = await this.cost(
         usage,
@@ -1094,7 +1100,7 @@ export class Fleet {
     let archived: Map<string, Uint8Array> | undefined
     if (deep) {
       archived = deep.parts
-    } else if (usage.cold) {
+    } else if (usage.cold || usage.r2Op || usage.r2EraseOp) {
       try {
         archived = await this.archive.thaw(usage)
       } catch {

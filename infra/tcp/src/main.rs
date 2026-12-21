@@ -139,6 +139,7 @@ fn upstream_error_code_and_message(
 ) -> (&'static str, &'static str) {
     if let tokio_tungstenite::tungstenite::Error::Http(resp) = err {
         match resp.status().as_u16() {
+            401 | 403 => return ("28P01", "password authentication failed"),
             404 => return ("28P01", "fleet not found or expired"),
             429 => return ("53300", "too many connections or hosted limit reached"),
             _ => {}
@@ -624,5 +625,22 @@ mod tests {
         assert_eq!(len + 1, err.len());
         assert_eq!(*err.last().unwrap(), 0);
         assert!(err.windows(5).any(|w| w == b"28P01"));
+    }
+
+    #[test]
+    fn upstream_http_status_maps_to_postgres_sqlstate() {
+        let map_status = |code: u16| {
+            let resp = tokio_tungstenite::tungstenite::http::Response::builder()
+                .status(code)
+                .body(None)
+                .unwrap();
+            let err = tokio_tungstenite::tungstenite::Error::Http(Box::new(resp));
+            upstream_error_code_and_message(&err).0
+        };
+        assert_eq!(map_status(401), "28P01");
+        assert_eq!(map_status(403), "28P01");
+        assert_eq!(map_status(404), "28P01");
+        assert_eq!(map_status(429), "53300");
+        assert_eq!(map_status(503), "53300");
     }
 }

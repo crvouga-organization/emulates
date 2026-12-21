@@ -91,12 +91,14 @@ function findMiseBinary(pkgDir: string, relativePaths: string[]): string | undef
 }
 
 function findTla2Tools(): string | undefined {
+  // biome-ignore lint/suspicious/noUndeclaredEnvVars: standalone formal verification script outside turbo
   const env = process.env.TLA2TOOLS_JAR
   if (env && existsSync(env)) return env
   return findMiseBinary("http-tla2tools", ["tla2tools.jar", "lib/tla2tools.jar"])
 }
 
 function findApalache(): string | undefined {
+  // biome-ignore lint/suspicious/noUndeclaredEnvVars: standalone formal verification script outside turbo
   const env = process.env.APALACHE_MC
   if (env && existsSync(env)) return env
   return findMiseBinary("http-apalache", ["bin/apalache-mc"])

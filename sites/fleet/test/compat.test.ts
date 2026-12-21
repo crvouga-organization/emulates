@@ -781,7 +781,14 @@ test("control-plane API contracts: query validation, header routing, HEAD, statu
     body: "{}",
   })
   expect(ephTrue.status).toBe(201)
-  expect(((await ephTrue.json()) as { retentionDays: number }).retentionDays).toBe(7)
+  const ephFleet = (await ephTrue.json()) as Fleet & { retentionDays: number }
+  expect(ephFleet.retentionDays).toBe(7)
+  const ephPendingStatus = (await (await admin(send, ephFleet, "status")).json()) as {
+    state: string
+    retentionDays: number
+  }
+  expect(ephPendingStatus.state).toBe("pending")
+  expect(ephPendingStatus.retentionDays).toBe(7)
   expect((await send(`${api}/v1/fleets?unknown=1`, { method: "POST" })).status).toBe(400)
   expect((await send(`${api}/v1/fleets?ephemeral=1&ephemeral=0`, { method: "POST" })).status).toBe(
     400,
@@ -811,9 +818,11 @@ test("control-plane API contracts: query validation, header routing, HEAD, statu
   expect((await sendHost(ghHost, "/user")).status).toBe(404)
   const statusPending = (await (await admin(send, fleet, "status")).json()) as {
     state: string
+    retentionDays: number
     limits: { maxBytes: number }
   }
   expect(statusPending.state).toBe("pending")
+  expect(statusPending.retentionDays).toBe(0)
   expect(statusPending.limits.maxBytes).toBe(5_000_000)
 
   // Header routing bypasses /healthz and /v1/fleets and routes directly to S3.
@@ -844,6 +853,15 @@ test("control-plane API contracts: query validation, header routing, HEAD, statu
 
   // httpMisses was immediately cleared when the fleet activated on the API host.
   expect((await sendHost(ghHost, "/meta")).status).toBe(200)
+
+  // Vendor 404 (without x-emulates-missing) that activates a signed fleet also clears httpMisses.
+  const fleet404 = await create(send)
+  const ghHost404 = new URL(fleet404.origins.github).host
+  expect((await sendHost(ghHost404, "/user")).status).toBe(404)
+  const s3Miss = await send(`${fleet404.urls.s3}/missing-bucket/missing-key`)
+  expect(s3Miss.status).toBe(404)
+  expect(s3Miss.headers.get("x-emulates-missing")).toBeNull()
+  expect((await sendHost(ghHost404, "/meta")).status).toBe(200)
 
   // Budget 429 returns consistent JSON + Retry-After.
   const cap0 = await send(`${api}/v1/allowance`, {

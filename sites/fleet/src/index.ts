@@ -960,8 +960,10 @@ async function gateway(request: Request, env: Env): Promise<Response> {
       route.request,
     )
     if (routedService) responseService.set(response, routedService)
+    const isMissing = response.status === 404 && response.headers.get("x-emulates-missing") === "1"
     // Clear browser-origin negative cache as soon as the fleet responds live on the API host.
-    if (response.status !== 404) httpMisses.delete(grant ? `signed-${route.id}` : route.id)
+    if (!isMissing && response.status < 500)
+      httpMisses.delete(grant ? `signed-${route.id}` : route.id)
     // A fleet over its own minute or daily limit says until when. Stop spending
     // shared admission on it until then.
     if (response.headers.get("x-emulates-limit") === "fleet" && !create && !control)
@@ -972,10 +974,9 @@ async function gateway(request: Request, env: Env): Promise<Response> {
       )
     if (httpOpen) {
       httpOpen = false
-      const missing = response.status === 404 && response.headers.get("x-emulates-missing") === "1"
       finishHttp(
         id,
-        missing ? "miss" : response.status >= 500 ? "unknown" : "live",
+        isMissing ? "miss" : response.status >= 500 ? "unknown" : "live",
         60_000,
         httpProbe,
       )

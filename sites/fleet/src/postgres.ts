@@ -196,7 +196,8 @@ export async function openPostgres(
           return decodeImage(raw)
         }
         const state = index()
-        const archived = state.cold ? await archive?.thaw(state) : undefined
+        const archived =
+          state.cold || state.r2Op || state.r2EraseOp ? await archive?.thaw(state) : undefined
         archivedAtOpen = !!archived
         // A pending marker keeps every partition local; only a real cold copy needs R2.
         if (state.cold && state.cold !== "pending" && !archived) throw Error("Archive unavailable")
