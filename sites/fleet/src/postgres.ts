@@ -2,18 +2,9 @@ import type { DurableObjectState } from "@cloudflare/workers-types"
 import { readDurableJournal } from "@crvouga/emulates-core"
 import type { Archive } from "./archive.js"
 import { ALLOCATION_ROWS, JOURNAL_ROWS, rowsFor } from "./meter.js"
-import { bytes, documents, MAX_STATE, readState } from "./state.js"
+import { bytes, CHUNK_BYTES, documents, MAX_STATE, readState } from "./state.js"
 import { shardFor } from "./tcp-budget.js"
 
-function fields(value: unknown, names: string[]) {
-  return (
-    value !== null &&
-    typeof value === "object" &&
-    !Array.isArray(value) &&
-    Object.keys(value).length === names.length &&
-    names.every((name) => Object.hasOwn(value, name))
-  )
-}
 const key = "default/postgres"
 // Frames extend the tail chunk while it stays this small, so one commit rewrites
 // one bounded chunk row plus the fleet row instead of inserting a row per frame.
@@ -76,7 +67,10 @@ export async function openPostgres(
   onWrite?: () => void,
   onFatal?: () => void,
 ) {
-  const { createWireServer } = await import("@crvouga/emulates-service-postgres/transport")
+  const [{ createWireServer }, { Database }] = await Promise.all([
+    import("@crvouga/emulates-service-postgres/transport"),
+    import("@crvouga/emulates-service-postgres"),
+  ])
   const { storage } = ctx
   const blobs = documents(storage)
   let closed = false
@@ -87,9 +81,25 @@ export async function openPostgres(
 
   const hasFleet = () => {
     if (!archive?.enabled) return true
-    const result = storage.sql.exec("SELECT 1 FROM sqlite_master WHERE name='fleet'")
+    const result = storage.sql.exec(
+      "SELECT 1 FROM sqlite_master WHERE type='table' AND name='fleet'",
+    )
     const rows = Array.isArray(result) ? result : result.toArray()
     return rows.length > 0
+  }
+  const nextPart = () => {
+    const exists = storage.sql.exec(
+      "SELECT 1 FROM sqlite_master WHERE type='table' AND name='emulates_fleet'",
+    )
+    const hasTable = (Array.isArray(exists) ? exists : exists.toArray()).length > 0
+    if (!hasTable) return 0
+    const row = storage.sql
+      .exec<{ next: number }>(
+        "SELECT coalesce(max(part) + 1, 0) AS next FROM emulates_fleet WHERE name=?",
+        key,
+      )
+      .toArray()[0]
+    return Number(row?.next ?? 0)
   }
   const index = () =>
     readState(storage.sql.exec<{ usage: string }>("SELECT usage FROM fleet").one().usage)
@@ -97,6 +107,17 @@ export async function openPostgres(
   // SQLite by then. The Durable Object output gate then holds the acknowledgement until
   // the write is confirmed durable. Never buffer an acknowledged frame in memory: an
   // eviction, deploy or crash would silently drop a commit the client saw succeed.
+  const fatalClose = () => {
+    closed = true
+    onFatal?.()
+    ctx.waitUntil(server.close().catch(() => {}))
+  }
+  const runAtomic = <T>(work: () => Promise<T>): Promise<T> => {
+    const promise =
+      typeof ctx.blockConcurrencyWhile === "function" ? ctx.blockConcurrencyWhile(work) : work()
+    ctx.waitUntil(promise.catch(() => {}))
+    return promise
+  }
   const appendFrame = (frame: Uint8Array, nextHash: string) => {
     const combine = tail > 0 && tail + frame.length <= TAIL_MAX_BYTES
     try {
@@ -116,8 +137,14 @@ export async function openPostgres(
           )
           if (!result.toArray().length) throw Error("Missing journal tail")
         } else {
-          storage.sql.exec("INSERT INTO emulates_fleet VALUES(?,?,?)", key, part, data)
+          storage.sql.exec(
+            "INSERT INTO emulates_fleet (name, part, bytes) VALUES (?, ?, ?)",
+            key,
+            part,
+            data,
+          )
         }
+        if (!state.namespaces.includes("default")) state.namespaces.push("default")
         state.sizes[key] = (state.sizes[key] ?? 0) + frame.length
         state.hashes[key] = nextHash
         state.writes++
@@ -132,11 +159,7 @@ export async function openPostgres(
       // and reports it as not persisted. Only a broken journal chain needs every session
       // to reopen from the last durable image.
       const message = error instanceof Error ? error.message : ""
-      if (message === "Stale checkpoint" || message === "Missing journal tail") {
-        closed = true
-        onFatal?.()
-        ctx.waitUntil(server.close().catch(() => {}))
-      }
+      if (message === "Stale checkpoint" || message === "Missing journal tail") fatalClose()
       throw error
     }
     previous = nextHash
@@ -146,7 +169,9 @@ export async function openPostgres(
   }
 
   const server = await createWireServer({
+    database: new Database({ now: "system", random: "os" }),
     databaseName: "postgres",
+    allowDatabaseSelection: true,
     // Logical replication (Zero and other pgoutput subscribers) holds slots in memory: keep a
     // fleet's share small, well under its 5 MB of state. A lost slot means a fresh copy.
     replication: { maxSlots: 2, maxRetainedBytes: 4 * 1024 * 1024 },
@@ -155,16 +180,17 @@ export async function openPostgres(
         if (!hasFleet()) {
           const deep = await archive?.loadDeep()
           if (!deep) throw Error("Missing fleet")
+          if (deep.usage.retentionDays !== 0) deep.usage.retentionDays = 0
           archivedAtOpen = true
-          const raw = deep.parts.get(key)
-          if (!raw && deep.usage.sizes[key] === undefined) {
+          if (deep.usage.sizes[key] === undefined) {
             const { template } = await import("./template.js")
             return new Map([["postgres", await template(deep.usage.template ?? "empty")]])
           }
+          const raw = deep.parts.get(key)
           if (
             !raw ||
             raw.length !== deep.usage.sizes[key] ||
-            (await checksum(raw)) !== deep.usage.hashes[key]
+            (deep.usage.hashes[key] !== null && (await checksum(raw)) !== deep.usage.hashes[key])
           )
             throw Error("Invalid Postgres image")
           return decodeImage(raw)
@@ -174,127 +200,182 @@ export async function openPostgres(
         archivedAtOpen = !!archived
         // A pending marker keeps every partition local; only a real cold copy needs R2.
         if (state.cold && state.cold !== "pending" && !archived) throw Error("Archive unavailable")
-        const raw = archived ? archived.get(key) : blobs.read(key)
-        if (!raw && state.sizes[key] === undefined) {
+        if (state.sizes[key] === undefined) {
           const { template } = await import("./template.js")
           return new Map([["postgres", await template(state.template ?? "empty")]])
         }
-        if (!raw || raw.length !== state.sizes[key] || (await checksum(raw)) !== state.hashes[key])
+        const raw = archived ? archived.get(key) : blobs.read(key)
+        if (
+          !raw ||
+          raw.length !== state.sizes[key] ||
+          (state.hashes[key] !== null && (await checksum(raw)) !== state.hashes[key])
+        )
           throw Error("Invalid Postgres image")
         return decodeImage(raw)
       },
       async write(image: ReadonlyMap<string, Uint8Array>) {
-        const single = image.size === 1 ? image.get("postgres") : undefined
-        const data =
-          single ??
-          new TextEncoder().encode(
-            JSON.stringify({
-              format: "emulates.service-state/v1",
-              version: "0.0.0-development",
-              settings: [],
-              snapshots: {},
-              namespaces: {
-                default: {
-                  format: "emulates.postgres/v1",
-                  databases: [...image].map(([name, value]) => ({ name, bytes: encode(value) })),
-                  clock: { frozen: false, wallOffsetMs: 0 },
-                  faults: {},
+        return runAtomic(async () => {
+          const single = image.size === 1 ? image.get("postgres") : undefined
+          const data =
+            single ??
+            new TextEncoder().encode(
+              JSON.stringify({
+                format: "emulates.service-state/v1",
+                version: "0.0.0-development",
+                settings: [],
+                snapshots: {},
+                namespaces: {
+                  default: {
+                    format: "emulates.postgres/v1",
+                    databases: [...image].map(([name, value]) => ({ name, bytes: encode(value) })),
+                    clock: { frozen: false, wallOffsetMs: 0 },
+                    faults: {},
+                  },
                 },
-              },
-            }),
+              }),
+            )
+          if (data.length > MAX_STATE)
+            throw Object.assign(Error("Fleet storage full"), { code: "ENOSPC" })
+          const hash = await digest(data as Uint8Array<ArrayBuffer>)
+          if (closed) throw Error("Fleet reset")
+          const fleetExists = hasFleet()
+          const deep = fleetExists
+            ? undefined
+            : (archive?.deepState() ?? (await archive?.loadDeep()))
+          if (deep && deep.usage.retentionDays !== 0) deep.usage.retentionDays = 0
+          const before = fleetExists ? index() : deep?.usage
+          if (!before) throw Error("Fleet reset")
+          await charge?.(
+            bytes(before) - (before.sizes[key] ?? 0) + data.length,
+            rowsFor(data.length) + (fleetExists ? 0 : ALLOCATION_ROWS),
           )
-        if (data.length > MAX_STATE)
-          throw Object.assign(Error("Fleet storage full"), { code: "ENOSPC" })
-        const hash = await digest(data as Uint8Array<ArrayBuffer>)
-        if (closed) throw Error("Fleet reset")
-        const fleetExists = hasFleet()
-        const deep = fleetExists ? undefined : (archive?.deepState() ?? (await archive?.loadDeep()))
-        const before = fleetExists ? index() : deep?.usage
-        if (!before) throw Error("Fleet reset")
-        await charge?.(
-          bytes(before) - (before.sizes[key] ?? 0) + data.length,
-          rowsFor(data.length) + (fleetExists ? 0 : ALLOCATION_ROWS),
-        )
-        if (closed) throw Error("Fleet reset")
-        const nextTotal = bytes(before) - (before.sizes[key] ?? 0) + data.length
-        const minArchive = archive?.min ?? Infinity
-        // The alarm re-arms itself from usedAt; each setAlarm is a billed write.
-        if (
-          !fleetExists ||
-          archivedAtOpen ||
-          (bytes(before) < minArchive && nextTotal >= minArchive)
-        ) {
-          const now = Date.now()
-          const nextAlarm = archive
-            ? archive.nextAlarm(now, before, nextTotal)
-            : now + (before.retentionDays || 7) * DAY
-          await storage.setAlarm(nextAlarm)
-        }
-        if (closed) throw Error("Fleet reset")
-        storage.transactionSync(() => {
-          // An HTTP write may have restored the fleet row from the archive while this
-          // commit awaited its charge. Then write on top of that row instead.
-          if (!fleetExists && deep && archive && !hasFleet()) {
-            const state = structuredClone(deep.usage)
+          if (closed) throw Error("Fleet reset")
+          const nextTotal = bytes(before) - (before.sizes[key] ?? 0) + data.length
+          const minArchive = archive?.min ?? Infinity
+          // The alarm re-arms itself from usedAt; each setAlarm is a billed write.
+          if (
+            !fleetExists ||
+            archivedAtOpen ||
+            (bytes(before) < minArchive && nextTotal >= minArchive)
+          ) {
+            const now = Date.now()
+            const nextAlarm = archive
+              ? archive.nextAlarm(now, before, nextTotal)
+              : now + (before.retentionDays || 7) * DAY
+            await storage.setAlarm(nextAlarm)
+          }
+          if (closed) throw Error("Fleet reset")
+          if (fleetExists && before.cold && before.cold !== "pending") {
+            if (!archive) throw Error("Archive unavailable")
+            await archive.thaw(before)
+            if (closed) throw Error("Fleet reset")
+          }
+          let wrote = false
+          let matched = false
+          storage.transactionSync(() => {
+            // An HTTP write may have restored the fleet row from the archive while this
+            // commit awaited its charge. Then write on top of that row instead.
+            if (!fleetExists && deep && archive && !hasFleet()) {
+              const state = structuredClone(deep.usage)
+              if (bytes(state) - (state.sizes[key] ?? 0) + data.length > MAX_STATE)
+                throw Object.assign(Error("Fleet storage full"), { code: "ENOSPC" })
+              storage.sql.exec("CREATE TABLE fleet (admin BLOB, usedAt INTEGER, usage TEXT)")
+              archive.promote(state, key, deep)
+              blobs.write(key, data)
+              if (!state.namespaces.includes("default")) state.namespaces.push("default")
+              state.sizes[key] = data.length
+              state.hashes[key] = hash
+              state.writes++
+              state.r2Bytes = deep.compressedBytes
+              state.archiveVersion = 2
+              state.shard ??= shardFor(ctx.id.toString())
+              storage.sql.exec(
+                "INSERT INTO fleet (admin, usedAt, usage) VALUES (?, ?, ?)",
+                exactBuffer(deep.admin),
+                Date.now(),
+                JSON.stringify(state),
+              )
+              wrote = true
+              return
+            }
+            const state = index()
             if (bytes(state) - (state.sizes[key] ?? 0) + data.length > MAX_STATE)
               throw Object.assign(Error("Fleet storage full"), { code: "ENOSPC" })
-            storage.sql.exec("CREATE TABLE fleet (admin BLOB, usedAt INTEGER, usage TEXT)")
-            archive.promote(state, key, deep)
+            if (state.hashes[key] === hash && !state.cold) {
+              matched = true
+              return
+            }
+            if (state.cold) {
+              if (!archive) throw Error("Archive unavailable")
+              archive.promote(state, key)
+            }
             blobs.write(key, data)
+            if (!state.namespaces.includes("default")) state.namespaces.push("default")
             state.sizes[key] = data.length
             state.hashes[key] = hash
             state.writes++
-            state.r2Bytes = deep.compressedBytes
-            state.archiveVersion = 2
-            state.shard ??= shardFor(ctx.id.toString())
             storage.sql.exec(
-              "INSERT INTO fleet VALUES (?, ?, ?)",
-              exactBuffer(deep.admin),
+              "UPDATE fleet SET usedAt=max(usedAt,?), usage=?",
               Date.now(),
               JSON.stringify(state),
             )
-            return
+            wrote = true
+          })
+          if (wrote) {
+            onWrite?.()
+            previous = hash
+            archivedAtOpen = false
+            tail = 0
+            part = Math.ceil(data.length / CHUNK_BYTES)
+          } else if (matched) {
+            previous = hash
+            archivedAtOpen = false
+            tail = 0
+            part = nextPart()
           }
-          const state = index()
-          if (bytes(state) - (state.sizes[key] ?? 0) + data.length > MAX_STATE)
-            throw Object.assign(Error("Fleet storage full"), { code: "ENOSPC" })
-          if (state.hashes[key] === hash) return
-          if (state.cold) {
-            if (!archive) throw Error("Archive unavailable")
-            archive.promote(state, key)
-          }
-          blobs.write(key, data)
-          state.sizes[key] = data.length
-          state.hashes[key] = hash
-          state.writes++
-          storage.sql.exec(
-            "UPDATE fleet SET usedAt=max(usedAt,?), usage=?",
-            Date.now(),
-            JSON.stringify(state),
-          )
         })
-        onWrite?.()
-        previous = hash
-        archivedAtOpen = false
-        tail = 0
-        part = Math.ceil(data.length / (128 * 1024))
       },
       async append(name: string, frame: Uint8Array) {
-        if (closed) throw Error("Fleet reset")
-        if (name !== "postgres" || !part) return false
-        if (!previous) throw Error("Missing checkpoint")
-        // Too large to append: the engine falls back to a full checkpoint write,
-        // which reports disk_full when the fleet really is out of space.
-        if (bytes(index()) + frame.length > MAX_STATE) return false
-        const hash = await extend(previous, frame)
-        if (closed) throw Error("Fleet reset")
-        await charge?.(bytes(index()) + frame.length, JOURNAL_ROWS)
-        if (closed) throw Error("Fleet reset")
-        const liveState = index()
-        if (liveState.hashes[key] !== previous) throw Error("Stale checkpoint")
-        if (bytes(liveState) + frame.length > MAX_STATE) return false
-        appendFrame(frame, hash)
-        return true
+        return runAtomic(async () => {
+          if (closed) throw Error("Fleet reset")
+          if (name !== "postgres" || !part) return false
+          if (!previous) throw Error("Missing checkpoint")
+          if (!hasFleet()) {
+            fatalClose()
+            throw Error("Fleet reset")
+          }
+          const initialState = index()
+          if (initialState.cold && initialState.cold !== "pending") return false
+          // Too large to append: the engine falls back to a full checkpoint write,
+          // which reports disk_full when the fleet really is out of space.
+          if (bytes(initialState) + frame.length > MAX_STATE) return false
+          const hash = await extend(previous, frame)
+          if (closed) throw Error("Fleet reset")
+          await charge?.(bytes(initialState) + frame.length, JOURNAL_ROWS)
+          if (closed) throw Error("Fleet reset")
+          if (!hasFleet()) {
+            fatalClose()
+            throw Error("Fleet reset")
+          }
+          const liveState = index()
+          if (liveState.cold && liveState.cold !== "pending") return false
+          if (liveState.hashes[key] !== previous) {
+            fatalClose()
+            throw Error("Stale checkpoint")
+          }
+          const prevBytes = bytes(liveState)
+          if (prevBytes + frame.length > MAX_STATE) return false
+          const minArchive = archive?.min ?? Infinity
+          if (prevBytes < minArchive && prevBytes + frame.length >= minArchive) {
+            const now = Date.now()
+            const nextAlarm = archive
+              ? archive.nextAlarm(now, liveState, prevBytes + frame.length)
+              : now + (liveState.retentionDays || 7) * DAY
+            await storage.setAlarm(nextAlarm)
+          }
+          appendFrame(frame, hash)
+          return true
+        })
       },
     },
   })
@@ -380,36 +461,55 @@ function decodeImage(raw: Uint8Array) {
   // Legacy JSON and multi-database images retain their existing reader.
   if (raw[0] !== 123) return new Map([["postgres", raw]])
   const doc = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw))
-  const snapshot = doc.namespaces.default
+  const snapshot = doc?.namespaces?.default
   const prefix =
-    typeof doc.format === "string" && /^([a-z]+)\.service-state\/v1$/.exec(doc.format)?.[1]
-  if (prefix && snapshot?.format === prefix + ".postgres/v1") {
+    typeof doc?.format === "string" && /^([a-z]+)\.service-state\/v1$/.exec(doc.format)?.[1]
+  if (prefix && snapshot?.format === `${prefix}.postgres/v1`) {
     doc.format = "emulates.service-state/v1"
     snapshot.format = "emulates.postgres/v1"
   }
+  const isObj = (v: unknown): v is Record<string, unknown> =>
+    v !== null && typeof v === "object" && !Array.isArray(v)
+  const docKeys = new Set(["format", "version", "namespaces", "settings", "snapshots"])
+  const snapKeys = new Set(["format", "databases", "clock", "faults"])
+  const clockKeys = new Set(["now", "frozen", "wallOffsetMs"])
+  const dbKeys = new Set(["name", "bytes"])
+  const strictBase64 = (s: string) =>
+    s.length % 4 === 0 && /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(s)
   if (
-    !fields(doc, ["format", "version", "namespaces", "settings", "snapshots"]) ||
-    typeof doc.version !== "string" ||
-    !fields(doc.namespaces, ["default"]) ||
-    !fields(snapshot, ["format", "clock", "faults", "databases"]) ||
-    !fields(snapshot.clock, ["frozen", "wallOffsetMs"]) ||
-    snapshot.clock.frozen !== false ||
-    snapshot.clock.wallOffsetMs !== 0 ||
-    !fields(snapshot.faults, []) ||
+    !isObj(doc) ||
+    Object.keys(doc).some((k) => !docKeys.has(k)) ||
     doc.format !== "emulates.service-state/v1" ||
+    (doc.version !== undefined && typeof doc.version !== "string") ||
+    !isObj(doc.namespaces) ||
+    Object.keys(doc.namespaces).length !== 1 ||
+    !isObj(snapshot) ||
+    Object.keys(snapshot).some((k) => !snapKeys.has(k)) ||
     snapshot.format !== "emulates.postgres/v1" ||
+    !isObj(snapshot.clock) ||
+    Object.keys(snapshot.clock).some((k) => !clockKeys.has(k)) ||
+    typeof snapshot.clock.frozen !== "boolean" ||
+    (snapshot.clock.now !== undefined && !Number.isFinite(snapshot.clock.now)) ||
+    (snapshot.clock.wallOffsetMs !== undefined && !Number.isFinite(snapshot.clock.wallOffsetMs)) ||
+    !isObj(snapshot.faults) ||
+    Object.keys(snapshot.faults).length > 0 ||
     !Array.isArray(snapshot.databases) ||
+    snapshot.databases.length === 0 ||
     !Array.isArray(doc.settings) ||
-    doc.settings.length ||
-    !fields(doc.snapshots, [])
+    doc.settings.length > 0 ||
+    !isObj(doc.snapshots) ||
+    Object.keys(doc.snapshots).length > 0
   )
     throw Error("Unsupported Postgres image")
   const result = new Map<string, Uint8Array>()
   for (const db of snapshot.databases) {
     if (
-      !fields(db, ["name", "bytes"]) ||
+      !isObj(db) ||
+      Object.keys(db).some((k) => !dbKeys.has(k)) ||
       typeof db.name !== "string" ||
+      db.name.length === 0 ||
       typeof db.bytes !== "string" ||
+      !strictBase64(db.bytes) ||
       result.has(db.name)
     )
       throw Error("Invalid database")

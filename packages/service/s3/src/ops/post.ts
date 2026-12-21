@@ -614,7 +614,7 @@ export const postHandlers: Handlers = {
       size: version.size,
       ...(version.versionId !== "null" ? { versionId: version.versionId } : {}),
     })
-    const location = `${ctx.url.protocol}//${ctx.url.host}${escapePath(`/${ctx.bucket}/${object}`.replace(/\/+$/, "") || "/")}`
+    const location = `${ctx.url.protocol}//${ctx.url.host}${ctx.basePath ?? ""}${escapePath(`/${ctx.bucket}/${object}`.replace(/\/+$/, "") || "/")}`
     const common: Record<string, string> = {
       etag: `"${version.etag}"`,
       ...(version.versionId !== "null" ? { "x-amz-version-id": version.versionId } : {}),

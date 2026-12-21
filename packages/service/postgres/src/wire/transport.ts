@@ -177,12 +177,16 @@ const assemble = (
   // One verifier per role for this server's lifetime, like pg_authid: PBKDF2 once, HMACs per connection.
   const scramCredentials = new ScramCredentialStore();
   const seed = isSnapshot(options.database) ? options.database.open() : (options.database ?? new Database());
-  const initialName = options.databaseName ?? "postgres";
+  let initialName = options.databaseName ?? "postgres";
   const restored = image ? openImage(image, seed) : null;
   if (restored && !restored.has(initialName)) {
-    throw new Error(
-      `durable storage holds no database "${initialName}" (it has ${[...restored.keys()].sort().join(", ")}); start with that databaseName or an empty storage`,
-    );
+    if (options.allowDatabaseSelection && restored.size > 0) {
+      initialName = [...restored.keys()].sort()[0]!;
+    } else {
+      throw new Error(
+        `durable storage holds no database "${initialName}" (it has ${[...restored.keys()].sort().join(", ")}); start with that databaseName or an empty storage`,
+      );
+    }
   }
   const cluster = new Cluster(restored?.get(initialName) ?? seed, initialName, options.replication);
   for (const [name, database] of restored ?? []) if (name !== initialName) cluster.attach(name, database);
@@ -198,8 +202,8 @@ const assemble = (
 
   const server: WireServer = {
     accept(stream, sleep) {
-      if (sleep && (password !== undefined || !options.databaseName || options.allowDatabaseSelection))
-        throw new Error("Session checkpoints require a trusted single-database transport");
+      if (sleep && (password !== undefined || !options.databaseName))
+        throw new Error("Session checkpoints require a trusted passwordless transport");
       // read before the socket can close: a closed Node socket forgets its addresses
       const addresses = socketAddresses(stream);
       const socket = toSocket(stream);

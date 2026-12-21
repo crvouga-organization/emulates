@@ -1,4 +1,5 @@
 import { getResendStore, type ProviderExpansion } from "@crvouga/emulates-http-provider"
+import { bareAddress } from "./index.js"
 import type { ResendState } from "./state.js"
 
 export function syncToExpanded(state: ResendState, expansion: ProviderExpansion): void {
@@ -41,7 +42,7 @@ export function syncFromExpanded(state: ResendState, expansion: ProviderExpansio
       ...existing,
       id: email.uuid,
       from: email.from,
-      to: email.to,
+      to: email.to.map(bareAddress),
       toHeader: email.to,
       cc: email.cc,
       bcc: email.bcc,

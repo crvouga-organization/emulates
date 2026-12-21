@@ -22,7 +22,7 @@ export type GitHubRuntimeOptions = Pick<
   | "journalSize"
   | "maxCheckpoints"
 > &
-  Pick<GitHubAPIOptions, "fixtures" | "baseUrl" | "tokens">
+  Pick<GitHubAPIOptions, "fixtures" | "baseUrl" | "tokens" | "trackQuota">
 export type GitHubRuntime = ServiceRuntime<GitHubAPI>
 export const createRuntime = (options: GitHubRuntimeOptions = {}): GitHubRuntime => {
   const runtime = createServiceRuntime<GitHubAPI>({
@@ -108,6 +108,7 @@ export const createRuntime = (options: GitHubRuntimeOptions = {}): GitHubRuntime
         ...(options.fixtures ? { fixtures: options.fixtures } : {}),
         ...(options.baseUrl ? { baseUrl: options.baseUrl } : {}),
         ...(options.tokens ? { tokens: options.tokens } : {}),
+        ...(options.trackQuota !== undefined ? { trackQuota: options.trackQuota } : {}),
       }),
   })
 

@@ -33,6 +33,8 @@ export type CoreOptions = {
   credentials: Readonly<Record<string, string>>
   /** `strict`: MinIO's auth exactly. `lenient`: unsigned requests act as the owner. */
   authentication: "strict" | "lenient"
+  /** Minimum size in bytes for non-final multipart upload parts. Default 5 MiB. */
+  minPartSize?: number
   onNotification?: (event: S3Notification) => void
 }
 

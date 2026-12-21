@@ -139,7 +139,7 @@ export class AirtableAPI implements FetchAPI {
     Pick<AirtableAPIOptions, "grants" | "clients" | "codes" | "bases" | "tables" | "records">
   >
   constructor(
-    options: AirtableAPIOptions = {},
+    private readonly options: AirtableAPIOptions = {},
     private readonly namespacePath = "",
   ) {
     const sqlite = bootSqlite(options.sqlite),
@@ -266,7 +266,14 @@ export class AirtableAPI implements FetchAPI {
     const g = this.grant(c)
     if (g instanceof Response) return g
     const base = this.bases.get(String(c.params.baseId))
-    if (!base || !g.baseIds.includes(base.id) || !g.scopes.includes(scope)) return denied()
+    const legacyDefaultRead =
+      !this.options.grants &&
+      g.token === "mock_airtable_token" &&
+      g.userId === "usrSynthetic" &&
+      scope === "data.records:read" &&
+      g.scopes.includes("data.records:write")
+    if (!base || !g.baseIds.includes(base.id) || (!g.scopes.includes(scope) && !legacyDefaultRead))
+      return denied()
     if (scope === "schema.bases:write" && base.permissionLevel !== "create") return denied()
     if (scope === "data.records:write" && !["edit", "create"].includes(base.permissionLevel))
       return denied()
@@ -517,7 +524,15 @@ export class AirtableAPI implements FetchAPI {
     if (!Array.isArray(existing))
       return err(422, "INVALID_VALUE_FOR_COLUMN", `Invalid value for ${field.name}`)
     const key = crypto.randomUUID()
-    const url = `${requestBaseUrl(c.request)}${this.namespacePath}${attachmentPath}/${key}`
+    const rawBase = c.request.headers.get("x-emulates-base-path") ?? ""
+    const mountPrefix =
+      rawBase.startsWith("/") &&
+      !rawBase.includes("..") &&
+      !rawBase.includes("?") &&
+      !rawBase.includes("#")
+        ? rawBase.replace(/\/+$/, "")
+        : ""
+    const url = `${requestBaseUrl(c.request)}${mountPrefix || this.namespacePath}${attachmentPath}/${key}`
     const updated = this.sqlite.transaction(() => {
       const id = this.ids.next("att")
       this.attachments.insert(key, { contentType, file })

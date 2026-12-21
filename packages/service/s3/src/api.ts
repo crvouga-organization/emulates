@@ -70,6 +70,8 @@ export type S3APIOptions = APIOptions & {
    * the path is the key. Default `["localhost"]`; `[]` leaves every request path-style.
    */
   virtualHosts?: readonly string[]
+  /** Minimum size in bytes for non-final multipart upload parts. Default 5 MiB. */
+  minPartSize?: number
   onNotification?: (event: S3Notification) => void
   /** A seeded stream of `[0, 1)` for request and version ids. */
   random?: () => number
@@ -134,6 +136,7 @@ export class S3API {
       region: options.region ?? "us-east-1",
       credentials: options.credentials ?? { fixture: "fixture" },
       authentication: options.authentication ?? "lenient",
+      ...(options.minPartSize !== undefined ? { minPartSize: options.minPartSize } : {}),
       ...(options.onNotification ? { onNotification: options.onNotification } : {}),
     })
     this.ready = this.seed()
@@ -196,12 +199,20 @@ export class S3API {
     const bucket = safeDecode(raw.slice(1, slash < 0 ? undefined : slash))
     const key = slash < 0 ? "" : safeDecode(raw.slice(slash + 1))
     const path = safeDecode(raw)
-    // A rewritten virtual-hosted request was signed without its bucket in the path.
-    const signedPath =
+    const rawBase = request.headers.get("x-emulates-base-path") ?? ""
+    const basePath =
+      rawBase.startsWith("/") &&
+      !rawBase.includes("..") &&
+      !rawBase.includes("?") &&
+      !rawBase.includes("#")
+        ? rawBase.replace(/\/+$/, "")
+        : ""
+    // A rewritten virtual-hosted request was signed without its bucket in the path;
+    // a path-style request behind a proxy prefix was signed with that prefix.
+    const isVirtual =
       virtualBucket(url.host, bases) !== undefined &&
       request.headers.get(VIRTUAL_BUCKET_HEADER) === bucket
-        ? path.slice(bucket.length + 1) || "/"
-        : path
+    const signedPath = isVirtual ? path.slice(bucket.length + 1) || "/" : basePath + path
     const requestId = this.requestId()
     const scope = { bucket: "", key: "" }
     let response: Response
@@ -352,6 +363,14 @@ export class S3API {
       query,
     }
     const { identity, verified } = await this.authenticate(op, auth, signed)
+    const rawBase = request.headers.get("x-emulates-base-path") ?? ""
+    const basePath =
+      rawBase.startsWith("/") &&
+      !rawBase.includes("..") &&
+      !rawBase.includes("?") &&
+      !rawBase.includes("#")
+        ? rawBase.replace(/\/+$/, "")
+        : ""
     const payload = readPayload(request, {
       auth,
       ...(verified ? { verified } : {}),
@@ -369,6 +388,7 @@ export class S3API {
       bucket,
       key,
       path,
+      ...(basePath ? { basePath } : {}),
       op,
       auth,
       identity,

@@ -202,4 +202,23 @@ describe("opt-in seeded credentials", () => {
       (await (await new OAuthAPI(base).fetch(new Request(`${issuer}/jwks`))).json()).keys[0].kid
     expect(await kid()).not.toBe(await kid())
   })
+
+  test("persisted random signing key survives export and restore across fresh instances", async () => {
+    const runtime = createRuntime(base)
+    const { tokens } = await run(runtime)
+    const jwksBefore = await (await runtime.fetch(new Request(`${issuer}/jwks`))).json()
+    const snapshot = runtime.fleetExport(runtime.fleetSnapshot("default", { live: true }))
+    const reopened = createRuntime(base)
+    reopened.fleetRestore(reopened.fleetImport("default", snapshot), "default")
+    const jwksAfter = await (await reopened.fetch(new Request(`${issuer}/jwks`))).json()
+    expect(jwksAfter).toEqual(jwksBefore)
+    await jwtVerify(tokens.id_token, createLocalJWKSet(jwksAfter), {
+      issuer,
+      audience: "app",
+      currentDate: new Date(now),
+    })
+    await reopened.reset()
+    const jwksReset = await (await reopened.fetch(new Request(`${issuer}/jwks`))).json()
+    expect(jwksReset.keys[0].kid).not.toBe(jwksBefore.keys[0].kid)
+  })
 })

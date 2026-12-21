@@ -949,7 +949,16 @@ test("all public runtimes reopen the original production format and migrate inde
     }),
   ).toMatchObject({ data: { [ticket]: { status: "ok" }, ticketELmPmT9CSZmLhC: { status: "ok" } } })
   expect(await verify()).toMatchObject({ success: false, "error-codes": ["timeout-or-duplicate"] })
-  // Airtable supports CreateRecords but no public ListRecords operation.
+  // Airtable v1 default fixture lacked data.records:read; legacy read compatibility keeps ListRecords working.
+  const listedRecords = (await check(
+    "airtable",
+    "/v0/appMockBase/tblMockTable",
+    "mock_airtable_token",
+  )) as {
+    records: { id: string; fields: { Name?: string } }[]
+  }
+  expect(listedRecords.records.map((r) => r.id)).toContain("recdC1KCEKyFFHSiz")
+  expect(listedRecords.records.map((r) => r.id)).toContain(second.id)
   const third = await addRecord("Third")
   expect(third.fields.Name).toBe("Third")
   expect(new Set(["recdC1KCEKyFFHSiz", second.id, third.id]).size).toBe(3)
@@ -1300,10 +1309,10 @@ test("stateless signed grants allocate on first use, reject forgery and cannot r
   const both = await Promise.all([read(first.urls.resend), read(first.urls.resend)])
   expect(both.map((r) => r.status)).toEqual([200, 200])
   expect(await tables()).toHaveLength(1)
-  // The miss is remembered briefly, with the same hint; a fleet already in use answers at once.
-  expect(((await (await discovery()).json()) as { error: string }).error).toContain(
-    "fleet.emulates.dev",
-  )
+  // Activating on the API host immediately clears the origin's negative cache.
+  const firstDiscovery = await discovery()
+  expect(firstDiscovery.status).toBe(200)
+  expect(((await firstDiscovery.json()) as { issuer: string }).issuer).toBe(first.origins.google)
   const used = await create(signed)
   expect((await read(used.urls.resend)).status).toBe(200)
   const issuer = await discover(used.origins.google)
@@ -1876,4 +1885,418 @@ test("a new fleet cannot exist without a storage lease, and existing fleets keep
   expect(await store.exec("SELECT name FROM sqlite_master WHERE name='fleet'")).toHaveLength(0)
   expect((await read(existing)).status).toBe(200)
   expect((await admin(signed, existing, "delete")).status).toBe(200)
+})
+
+test("hosted services support drop-in SDK semantics, admin workflows, and read purity", async () => {
+  const { gzipSync } = await import("node:zlib")
+  const {
+    CompleteMultipartUploadCommand,
+    CreateMultipartUploadCommand,
+    HeadObjectCommand,
+    UploadPartCommand,
+  } = await import("@aws-sdk/client-s3")
+  const fleet = await create(send)
+  const local = (url: string) => origin + url.slice(api.length)
+  const source = "192.0.2.1"
+  const s3 = new S3Client({
+    endpoint: local(fleet.urls.s3),
+    region: "us-east-1",
+    forcePathStyle: true,
+    credentials: { accessKeyId: "fixture", secretAccessKey: "fixture" },
+  })
+  s3.middlewareStack.add(
+    (next) => (args) => {
+      ;(args.request as { headers: Record<string, string> }).headers["x-test-source"] = source
+      return next(args)
+    },
+    { step: "build" },
+  )
+  // Cold HEAD on missing key does not flush a snapshot.
+  const head404 = await send(`${fleet.urls.s3}/dropin/nope`, { method: "HEAD" })
+  expect(head404.status).toBe(404)
+  expect(((await (await admin(send, fleet, "status")).json()) as { writes: number }).writes).toBe(0)
+  await s3.send(new CreateBucketCommand({ Bucket: "dropin" }))
+
+  // ContentEncoding gzip and encoded %25 key work; HeadObject preserves ContentLength.
+  await s3.send(
+    new PutObjectCommand({
+      Bucket: "dropin",
+      Key: "100%report.txt",
+      Body: new Uint8Array([10, 20, 30, 40]),
+      ContentType: "text/plain",
+      ContentEncoding: "gzip",
+    }),
+  )
+  const head = await s3.send(new HeadObjectCommand({ Bucket: "dropin", Key: "100%report.txt" }))
+  expect(head.ContentLength).toBe(4)
+  expect(head.ContentEncoding).toBe("gzip")
+
+  // aws-chunked streaming upload succeeds through the hosted gateway.
+  const chunkedBody = "5\r\nhello\r\n0\r\n\r\n"
+  const chunkedPut = await send(`${fleet.urls.s3}/dropin/streamed.txt`, {
+    method: "PUT",
+    headers: {
+      authorization: "AWS4-HMAC-SHA256 Credential=fixture",
+      "content-encoding": "aws-chunked",
+      "x-amz-content-sha256": "STREAMING-UNSIGNED-PAYLOAD-TRAILER",
+      "x-amz-decoded-content-length": "5",
+      "content-type": "text/plain",
+    },
+    body: chunkedBody,
+  })
+  expect(chunkedPut.status).toBe(200)
+  expect(await (await send(`${fleet.urls.s3}/dropin/streamed.txt`)).text()).toBe("hello")
+
+  // V4 presigned GetObject URL signed against /f/<id>/s3/... with fixture/fixture verifies.
+  const { createHmac: hmacSign } = await import("node:crypto")
+  const hmac = (key: string | Buffer, data: string) => hmacSign("sha256", key).update(data).digest()
+  const presignUrl = new URL(`${fleet.urls.s3}/dropin/streamed.txt`)
+  const amzDate = new Date()
+    .toISOString()
+    .replace(/[-:]/g, "")
+    .replace(/\.\d+Z$/, "Z")
+  const dateStamp = amzDate.slice(0, 8)
+  const scope = `${dateStamp}/us-east-1/s3/aws4_request`
+  presignUrl.searchParams.set("X-Amz-Algorithm", "AWS4-HMAC-SHA256")
+  presignUrl.searchParams.set("X-Amz-Credential", `fixture/${scope}`)
+  presignUrl.searchParams.set("X-Amz-Date", amzDate)
+  presignUrl.searchParams.set("X-Amz-Expires", "300")
+  presignUrl.searchParams.set("X-Amz-SignedHeaders", "host")
+  const sortedQuery = [...presignUrl.searchParams.entries()]
+    .sort(([a, av], [b, bv]) => (a === b ? av.localeCompare(bv) : a.localeCompare(b)))
+    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+    .join("&")
+  const canonical = [
+    "GET",
+    presignUrl.pathname,
+    sortedQuery,
+    `host:${presignUrl.host}\n`,
+    "host",
+    "UNSIGNED-PAYLOAD",
+  ].join("\n")
+  const stringToSign = [
+    "AWS4-HMAC-SHA256",
+    amzDate,
+    scope,
+    createHash("sha256").update(canonical).digest("hex"),
+  ].join("\n")
+  const kDate = hmac("AWS4fixture", dateStamp)
+  const kRegion = hmac(kDate, "us-east-1")
+  const kService = hmac(kRegion, "s3")
+  const kSigning = hmac(kService, "aws4_request")
+  presignUrl.searchParams.set(
+    "X-Amz-Signature",
+    hmacSign("sha256", kSigning).update(stringToSign).digest("hex"),
+  )
+  const presignedGet = await send(presignUrl.toString())
+  expect(presignedGet.status).toBe(200)
+  expect(await presignedGet.text()).toBe("hello")
+
+  // Small multipart upload (2 parts < 5 MiB) works end-to-end and returns application/xml.
+  const mpu = await s3.send(new CreateMultipartUploadCommand({ Bucket: "dropin", Key: "big.bin" }))
+  const p1 = await s3.send(
+    new UploadPartCommand({
+      Bucket: "dropin",
+      Key: "big.bin",
+      UploadId: mpu.UploadId,
+      PartNumber: 1,
+      Body: "hello ",
+    }),
+  )
+  const p2 = await s3.send(
+    new UploadPartCommand({
+      Bucket: "dropin",
+      Key: "big.bin",
+      UploadId: mpu.UploadId,
+      PartNumber: 2,
+      Body: "world",
+    }),
+  )
+  const completed = await s3.send(
+    new CompleteMultipartUploadCommand({
+      Bucket: "dropin",
+      Key: "big.bin",
+      UploadId: mpu.UploadId,
+      MultipartUpload: {
+        Parts: [
+          { PartNumber: 1, ETag: p1.ETag },
+          { PartNumber: 2, ETag: p2.ETag },
+        ],
+      },
+    }),
+  )
+  expect(completed.Location).toContain(`/f/${fleet.id}/s3/dropin/big.bin`)
+  const merged = await s3.send(new GetObjectCommand({ Bucket: "dropin", Key: "big.bin" }))
+  expect(await merged.Body?.transformToString()).toBe("hello world")
+
+  // ListBuckets returns application/xml while uploaded XML stays text/plain.
+  const bucketsRes = await send(`${fleet.urls.s3}/`)
+  expect(bucketsRes.headers.get("content-type")).toBe("application/xml")
+  await s3.send(
+    new PutObjectCommand({
+      Bucket: "dropin",
+      Key: "evil.xml",
+      Body: "<svg onload=alert(1)/>",
+      ContentType: "application/xml",
+    }),
+  )
+  expect((await send(`${fleet.urls.s3}/dropin/evil.xml`)).headers.get("content-type")).toBe(
+    "text/plain",
+  )
+
+  // Turnstile token issuance -> siteverify -> attempts.
+  const issued = await send(`${endpoint}/${fleet.id}/admin/turnstile/issue`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${fleet.adminToken}`, "content-type": "application/json" },
+    body: JSON.stringify({ hostname: "app.example.test" }),
+  })
+  expect(issued.status).toBe(200)
+  const { token: tsToken } = (await issued.json()) as { token: string }
+  const verified = await send(`${fleet.urls.turnstile}/turnstile/v0/siteverify`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ secret: "mock_secret", response: tsToken }),
+  })
+  expect(await verified.json()).toMatchObject({ success: true })
+  const attempts = await send(`${endpoint}/${fleet.id}/admin/turnstile/attempts`, {
+    headers: { authorization: `Bearer ${fleet.adminToken}` },
+  })
+  expect(attempts.status).toBe(200)
+
+  // Slack outbox works and expanded GET does not trigger snapshot rewrites.
+  expect(
+    (
+      await send(`${fleet.urls.slack}/api/chat.postMessage`, {
+        method: "POST",
+        headers: { authorization: "Bearer xoxb-test", "content-type": "application/json" },
+        body: JSON.stringify({ channel: "C123", text: "Hello outbox" }),
+      })
+    ).status,
+  ).toBe(200)
+  const slackOutbox = await send(`${endpoint}/${fleet.id}/admin/slack/outbox`, {
+    headers: { authorization: `Bearer ${fleet.adminToken}` },
+  })
+  expect(slackOutbox.status).toBe(200)
+  const slackMsgs = (await slackOutbox.json()) as { messages: { text?: string }[] }
+  expect(slackMsgs.messages.some((m) => m.text === "Hello outbox")).toBe(true)
+  const beforeSlackGet = ((await (await admin(send, fleet, "status")).json()) as { writes: number })
+    .writes
+  expect(
+    (
+      await send(`${fleet.urls.slack}/api/conversations.list`, {
+        headers: { authorization: "Bearer xoxb-test" },
+      })
+    ).status,
+  ).toBe(200)
+  expect(((await (await admin(send, fleet, "status")).json()) as { writes: number }).writes).toBe(
+    beforeSlackGet,
+  )
+
+  // Stripe Checkout Session completion + Idempotent-Replayed + zero-write GET 404.
+  const csRes = await send(`${fleet.urls.stripe}/v1/checkout/sessions`, {
+    method: "POST",
+    headers: {
+      authorization: "Bearer sk_test_emulates",
+      "content-type": "application/x-www-form-urlencoded",
+      "idempotency-key": "cs-idem-1",
+    },
+    body: new URLSearchParams({
+      mode: "payment",
+      success_url: "https://app.example.test/ok",
+      "line_items[0][price_data][currency]": "usd",
+      "line_items[0][price_data][unit_amount]": "500",
+      "line_items[0][price_data][product_data][name]": "Test",
+      "line_items[0][quantity]": "1",
+    }),
+  })
+  expect(csRes.status).toBe(200)
+  const cs = (await csRes.json()) as { id: string }
+  const csReplay = await send(`${fleet.urls.stripe}/v1/checkout/sessions`, {
+    method: "POST",
+    headers: {
+      authorization: "Bearer sk_test_emulates",
+      "content-type": "application/x-www-form-urlencoded",
+      "idempotency-key": "cs-idem-1",
+    },
+    body: new URLSearchParams({
+      mode: "payment",
+      success_url: "https://app.example.test/ok",
+      "line_items[0][price_data][currency]": "usd",
+      "line_items[0][price_data][unit_amount]": "500",
+      "line_items[0][price_data][product_data][name]": "Test",
+      "line_items[0][quantity]": "1",
+    }),
+  })
+  expect(csReplay.headers.get("idempotent-replayed")).toBe("true")
+  const csDone = await send(
+    `${endpoint}/${fleet.id}/admin/stripe/checkout/sessions/${cs.id}/complete`,
+    {
+      method: "POST",
+      headers: { authorization: `Bearer ${fleet.adminToken}`, "content-type": "application/json" },
+      body: JSON.stringify({ email: "buyer@example.test" }),
+    },
+  )
+  expect(csDone.status).toBe(200)
+  expect(await csDone.json()).toMatchObject({ status: "complete", payment_status: "paid" })
+  const beforeStripe404 = (
+    (await (await admin(send, fleet, "status")).json()) as { writes: number }
+  ).writes
+  expect(
+    (
+      await send(`${fleet.urls.stripe}/v1/customers/cus_does_not_exist`, {
+        headers: { authorization: "Bearer sk_test_emulates" },
+      })
+    ).status,
+  ).toBe(404)
+  expect(((await (await admin(send, fleet, "status")).json()) as { writes: number }).writes).toBe(
+    beforeStripe404,
+  )
+
+  // Expo Push gzip request succeeds.
+  const expoBody = gzipSync(JSON.stringify([{ to: "ExpoPushToken[gzip]", title: "Hi" }]))
+  const expoRes = await send(`${fleet.urls["expo-push"]}/--/api/v2/push/send`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "content-encoding": "gzip" },
+    body: expoBody,
+  })
+  expect(expoRes.status).toBe(200)
+
+  // Twilio preserves x-twilio-error-code on errors.
+  const account = `AC${"0".repeat(32)}`
+  const twErr = await send(
+    `${fleet.urls.twilio}/api/2010-04-01/Accounts/${account}/Messages.json`,
+    {
+      method: "POST",
+      headers: {
+        authorization: `Basic ${btoa(`${account}:fixture-token`)}`,
+        "content-type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({ To: "bad", From: "+15005550001", Body: "x" }),
+    },
+  )
+  expect(twErr.status).toBeGreaterThanOrEqual(400)
+  expect(twErr.headers.get("x-twilio-error-code")).toBeTruthy()
+
+  // YouTube read performs 0 snapshot writes.
+  const beforeYt = ((await (await admin(send, fleet, "status")).json()) as { writes: number })
+    .writes
+  expect(
+    (await send(`${fleet.urls.youtube}/youtube/v3/search?part=snippet&q=a&key=mock_youtube_key`))
+      .status,
+  ).toBe(200)
+  expect(((await (await admin(send, fleet, "status")).json()) as { writes: number }).writes).toBe(
+    beforeYt,
+  )
+
+  // GitHub browser origin supports PUT, PATCH, DELETE and encoded %2F refs.
+  const ghVisit = (path: string, init: RequestInit = {}) => {
+    const headers = new Headers(init.headers)
+    headers.set("x-test-host", new URL(fleet.origins.github).host)
+    headers.set("x-test-source", source)
+    return fetch(origin + path, { ...init, headers, redirect: "manual" })
+  }
+  const ghCallback = "https://app.example.test/gh-callback"
+  const ghBack = await ghVisit("/login/oauth/callback", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      login: "admin",
+      redirect_uri: ghCallback,
+      scope: "repo",
+      state: "g2",
+      client_id: "Iv1.fixture",
+    }).toString(),
+  })
+  expect(ghBack.status).toBe(302)
+  const ghCode = new URL(ghBack.headers.get("location") ?? "").searchParams.get("code") ?? ""
+  const ghExchanged = (await (
+    await ghVisit("/login/oauth/access_token", {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify({ client_id: "Iv1.fixture", client_secret: "fixture", code: ghCode }),
+    })
+  ).json()) as { access_token: string }
+  const ghAuth = {
+    authorization: `Bearer ${ghExchanged.access_token}`,
+    "content-type": "application/json",
+  }
+  const seedRepo = await send(`${endpoint}/${fleet.id}/admin/github/repositories`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${fleet.adminToken}`, "content-type": "application/json" },
+    body: JSON.stringify({ owner: "admin", name: "demo", defaultBranch: "main" }),
+  })
+  expect(seedRepo.status).toBe(201)
+  const putFile = await ghVisit("/repos/admin/demo/contents/hello.txt", {
+    method: "PUT",
+    headers: ghAuth,
+    body: JSON.stringify({
+      message: "add hello",
+      content: Buffer.from("hi").toString("base64"),
+    }),
+  })
+  expect(putFile.status).toBe(201)
+  const { content } = (await putFile.json()) as { content: { sha: string } }
+  const patched = await ghVisit("/repos/admin/demo", {
+    method: "PATCH",
+    headers: ghAuth,
+    body: JSON.stringify({ description: "updated via PATCH" }),
+  })
+  expect(patched.status).toBe(200)
+  expect(((await patched.json()) as { description: string }).description).toBe("updated via PATCH")
+  const delFile = await ghVisit("/repos/admin/demo/contents/hello.txt", {
+    method: "DELETE",
+    headers: ghAuth,
+    body: JSON.stringify({ message: "rm hello", sha: content.sha }),
+  })
+  expect(delFile.status).toBe(200)
+  const encodedBranch = await ghVisit("/repos/admin/demo/branches/feat%2Fmissing", {
+    headers: ghAuth,
+  })
+  expect(encodedBranch.status).toBe(404)
+  expect((await encodedBranch.json()) as { message?: string }).toHaveProperty("message")
+
+  // OAuth JWKS signing key persists across DO eviction.
+  const visitGoogle = (path: string) => {
+    const headers = new Headers()
+    headers.set("x-test-host", new URL(fleet.origins.google).host)
+    headers.set("x-test-source", source)
+    return fetch(origin + path, { headers })
+  }
+  const jwks1 = (await (await visitGoogle("/oauth2/v3/certs")).json()) as {
+    keys: { kid: string }[]
+  }
+  await evict(fleet)
+  const jwks2 = (await (await visitGoogle("/oauth2/v3/certs")).json()) as {
+    keys: { kid: string }[]
+  }
+  expect(jwks2.keys[0]?.kid).toBe(jwks1.keys[0]?.kid)
+
+  expect((await admin(send, fleet, "delete")).ok).toBe(true)
+}, 30_000)
+
+test("schema invariants, browser DNS labels, templates order, and signing key rotation", async () => {
+  const { browserServices, browserOrigins } = await import("../src/browser.js")
+  const { issue, signingKeys, templates, verify } = await import("../src/capability.js")
+  const { readState, initialState } = await import("../src/state.js")
+  expect(templates.slice(0, 4)).toEqual(["empty", "extensions", "notes", "demo"])
+  const oldKey = "old-key-material-at-least-32-chars-0001"
+  const newKey = "new-key-material-at-least-32-chars-0002"
+  const oldGrant = await issue(oldKey, false, 0, "forever")
+  const ring = signingKeys(newKey, oldKey)
+  expect((await verify(ring, oldGrant.id))?.id).toBe(oldGrant.id)
+  expect((await verify(ring, oldGrant.database, true))?.database).toBe(oldGrant.database)
+  expect(await verify(newKey, oldGrant.id)).toBeUndefined()
+  const origins = await browserOrigins(oldGrant.id)
+  for (const alias of Object.keys(browserServices)) {
+    const label = new URL(origins[alias as keyof typeof origins]).hostname.split(".")[0] ?? ""
+    expect(label.length).toBeLessThanOrEqual(63)
+  }
+  // Future retention tier and additive fields stay readable.
+  const future = readState(
+    JSON.stringify({ ...initialState(), retentionDays: 30, futureField: "ok" }),
+  ) as Record<string, unknown>
+  expect(future.retentionDays).toBe(30)
+  expect(future.futureField).toBe("ok")
+  // Non-object JSON throws cleanly instead of TypeError.
+  expect(() => readState("null")).toThrow("Invalid hosted fleet index")
 })

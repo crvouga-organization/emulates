@@ -8,7 +8,16 @@ import {
   browserTarget,
   labelPage,
 } from "./browser.js"
-import { authorize, issue, templates, verify } from "./capability.js"
+import {
+  authorize,
+  isFleetId,
+  isSignedId,
+  issuableTemplates,
+  issue,
+  signingKeys,
+  templates,
+  verify,
+} from "./capability.js"
 import { services } from "./fleet.js"
 import { control as negotiate } from "./negotiation.js"
 import { billingStatus, publicSupport, report, sponsorLogin } from "./report.js"
@@ -35,6 +44,7 @@ type Env = {
   SPONSORS_LOGIN?: string
   SPONSORS_WEBHOOK_SECRET?: string
   FLEET_SIGNING_KEY?: string
+  FLEET_PREVIOUS_SIGNING_KEYS?: string
   FLEET_ARCHIVE?: unknown
   FLEET_RETENTION_DAYS?: string
   FLEETS: Objects
@@ -46,7 +56,7 @@ const allNames = Object.keys(services)
 /** Emulators on the API host. Sign-in and GitHub answer only on a fleet's browser origins. */
 const names = allNames.filter((name) => !browserOnly.has(name))
 const namespace = "x-emulates-namespace"
-const idPattern = /^[0-9a-f]{32}(?:[0-9a-f]{32})?$/
+const responseService = new WeakMap<Response, string>()
 let pendingTier: Promise<number> | undefined
 let tierUntil = 0,
   tier = 100
@@ -156,7 +166,7 @@ function giveMiss(map: Map<string, WindowCount>, key: string, until: number) {
 
 // One reservation per unknown id, shared by in-flight callers. A live fleet releases
 // it; a confirmed miss keeps it. Guesses of different ids cannot pass the cap together.
-type Probe = { holds: number; token: boolean; source: string; until: number }
+type Probe = { holds: number; token: boolean; missed: boolean; source: string; until: number }
 const httpProbes = new Map<string, Probe>()
 const httpHits = new Map<string, number>()
 type TcpProbe = {
@@ -165,26 +175,36 @@ type TcpProbe = {
   sourceUntil: number | undefined
   globalUntil: number
   spent: boolean
+  missed: boolean
 }
 const tcpProbes = new Map<string, TcpProbe>()
 const tcpHits = new Map<string, number>()
 
-function beginHttp(id: string, source: string): "cached" | "throttled" | "open" {
-  if (hasActive(httpMisses, id)) return "cached"
-  if (hasActive(httpHits, id)) return "open"
+type GateResult<T> = { status: "cached" | "throttled" } | { status: "open"; probe?: T }
+
+function beginHttp(id: string, source: string): GateResult<Probe> {
+  if (hasActive(httpMisses, id)) return { status: "cached" }
+  if (hasActive(httpHits, id)) return { status: "open" }
   const existing = httpProbes.get(id)
   if (existing) {
     existing.holds++
-    return "open"
+    return { status: "open", probe: existing }
   }
   const until = takeMiss(httpMissSources, source, 16)
-  if (until === undefined) return "throttled"
-  httpProbes.set(id, { holds: 1, token: true, source, until })
-  return "open"
+  if (until === undefined) return { status: "throttled" }
+  const probe: Probe = { holds: 1, token: true, missed: false, source, until }
+  httpProbes.set(id, probe)
+  return { status: "open", probe }
 }
-function finishHttp(id: string, outcome: "miss" | "live" | "unknown", ttl: number) {
+function finishHttp(
+  id: string,
+  outcome: "miss" | "live" | "unknown",
+  ttl: number,
+  ownedProbe?: Probe,
+) {
   const now = Date.now()
-  const probe = httpProbes.get(id)
+  const probe =
+    ownedProbe !== undefined && httpProbes.get(id) === ownedProbe ? ownedProbe : undefined
   const rememberLive = () => {
     if (!hasActive(httpMisses, id)) remember(httpHits, id, now + ttl)
   }
@@ -199,24 +219,32 @@ function finishHttp(id: string, outcome: "miss" | "live" | "unknown", ttl: numbe
   if (outcome === "miss") {
     httpHits.delete(id)
     remember(httpMisses, id, now + ttl)
-    // A confirmed miss keeps the token. A sibling 5xx must not refund it.
+    // A confirmed miss keeps the token. A sibling 5xx or 200 must not refund it.
+    probe.missed = true
     probe.token = false
     if (probe.holds <= 0) httpProbes.delete(id)
     return
   }
-  if (probe.token) {
+  if (outcome === "live") {
+    if (!probe.missed && !hasActive(httpMisses, id)) remember(httpHits, id, now + ttl)
+    if (probe.holds <= 0 && !probe.missed && probe.token) {
+      giveMiss(httpMissSources, probe.source, probe.until)
+      probe.token = false
+    }
+  } else if (probe.holds <= 0 && !probe.missed && probe.token) {
     giveMiss(httpMissSources, probe.source, probe.until)
     probe.token = false
   }
-  if (outcome === "live") rememberLive()
   if (probe.holds <= 0) httpProbes.delete(id)
 }
-function cancelHttp(id: string) {
-  const probe = httpProbes.get(id)
-  if (!probe) return
-  probe.holds--
-  if (probe.holds > 0) return
-  if (probe.token) giveMiss(httpMissSources, probe.source, probe.until)
+function cancelHttp(id: string, ownedProbe?: Probe) {
+  if (ownedProbe === undefined || httpProbes.get(id) !== ownedProbe) return
+  ownedProbe.holds--
+  if (ownedProbe.holds > 0) return
+  if (!ownedProbe.missed && ownedProbe.token) {
+    giveMiss(httpMissSources, ownedProbe.source, ownedProbe.until)
+    ownedProbe.token = false
+  }
   httpProbes.delete(id)
 }
 function releaseTcp(probe: TcpProbe) {
@@ -226,53 +254,59 @@ function releaseTcp(probe: TcpProbe) {
   if (probe.source !== undefined && probe.sourceUntil !== undefined)
     giveMiss(tcpMissSources, probe.source, probe.sourceUntil)
 }
-function beginTcp(id: string, source: string | undefined): "cached" | "throttled" | "open" {
-  if (hasActive(tcpMisses, id)) return "cached"
-  if (hasActive(tcpHits, id)) return "open"
+function beginTcp(id: string, source: string | undefined): GateResult<TcpProbe> {
+  if (hasActive(tcpMisses, id)) return { status: "cached" }
+  if (hasActive(tcpHits, id)) return { status: "open" }
   const existing = tcpProbes.get(id)
   if (existing) {
     existing.holds++
-    return "open"
+    return { status: "open", probe: existing }
   }
   const sourceUntil = source ? takeMiss(tcpMissSources, source, 8) : undefined
-  if (source && sourceUntil === undefined) return "throttled"
+  if (source && sourceUntil === undefined) return { status: "throttled" }
   const globalUntil = takeMiss(tcpMissGlobal, "*", 64)
   if (globalUntil === undefined) {
     if (source && sourceUntil !== undefined) giveMiss(tcpMissSources, source, sourceUntil)
-    return "throttled"
+    return { status: "throttled" }
   }
-  tcpProbes.set(id, { holds: 1, source, sourceUntil, globalUntil, spent: true })
-  return "open"
+  const probe: TcpProbe = { holds: 1, source, sourceUntil, globalUntil, spent: true, missed: false }
+  tcpProbes.set(id, probe)
+  return { status: "open", probe }
 }
-function finishTcp(id: string, outcome: "miss" | "live" | "unknown") {
+function finishTcp(id: string, outcome: "miss" | "live" | "unknown", ownedProbe?: TcpProbe) {
   const now = Date.now()
-  const probe = tcpProbes.get(id)
+  const probe =
+    ownedProbe !== undefined && tcpProbes.get(id) === ownedProbe ? ownedProbe : undefined
   if (!probe) {
     if (outcome === "miss") {
       tcpHits.delete(id)
       remember(tcpMisses, id, now + 300_000)
-    } else if (outcome === "live") remember(tcpHits, id, now + 300_000)
+    } else if (outcome === "live" && !hasActive(tcpMisses, id)) remember(tcpHits, id, now + 300_000)
     return
   }
   probe.holds--
   if (outcome === "miss") {
     tcpHits.delete(id)
     remember(tcpMisses, id, now + 300_000)
-    // A confirmed miss keeps both tokens. A sibling 5xx must not refund them.
+    // A confirmed miss keeps both tokens. A sibling 5xx or 200 must not refund them.
+    probe.missed = true
     probe.spent = false
     if (probe.holds <= 0) tcpProbes.delete(id)
     return
   }
-  releaseTcp(probe)
-  if (outcome === "live" && !hasActive(tcpMisses, id)) remember(tcpHits, id, now + 300_000)
+  if (outcome === "live") {
+    if (!probe.missed && !hasActive(tcpMisses, id)) remember(tcpHits, id, now + 300_000)
+    if (probe.holds <= 0 && !probe.missed) releaseTcp(probe)
+  } else if (probe.holds <= 0 && !probe.missed) {
+    releaseTcp(probe)
+  }
   if (probe.holds <= 0) tcpProbes.delete(id)
 }
-function cancelTcp(id: string) {
-  const probe = tcpProbes.get(id)
-  if (!probe) return
-  probe.holds--
-  if (probe.holds > 0) return
-  releaseTcp(probe)
+function cancelTcp(id: string, ownedProbe?: TcpProbe) {
+  if (ownedProbe === undefined || tcpProbes.get(id) !== ownedProbe) return
+  ownedProbe.holds--
+  if (ownedProbe.holds > 0) return
+  if (!ownedProbe.missed) releaseTcp(ownedProbe)
   tcpProbes.delete(id)
 }
 
@@ -292,7 +326,36 @@ const today = () => Math.floor(Date.now() / 86400000)
 const hex = (bytes: Uint8Array) =>
   Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")
 const token = () => hex(crypto.getRandomValues(new Uint8Array(16)))
-const fail = (status: number) => Response.json({ error: "Request rejected" }, { status })
+const fail = (status: number, error = "Request rejected", code?: string) =>
+  Response.json({ error, ...(code ? { code } : {}) }, { status })
+async function isEmptyOrEmptyObject(request: Request): Promise<boolean> {
+  if (!request.body) return true
+  const raw = await readBounded(request.body, 64, 3000)
+  if (typeof raw === "string") return false
+  const text = (await raw.text()).trim()
+  return text === "" || text === "{}"
+}
+function parseCreateQuery(
+  searchParams: URLSearchParams,
+): { ok: true; ephemeral: boolean; templateName: string } | { ok: false } {
+  const seen = new Set<string>()
+  let ephemeral = false
+  let templateName = "empty"
+  for (const [key, value] of searchParams) {
+    if (seen.has(key)) return { ok: false }
+    seen.add(key)
+    if (key === "ephemeral") {
+      if (value === "1" || value === "true") ephemeral = true
+      else if (value === "0" || value === "false") ephemeral = false
+      else return { ok: false }
+    } else if (key === "template") {
+      templateName = value
+    } else {
+      return { ok: false }
+    }
+  }
+  return { ok: true, ephemeral, templateName }
+}
 let closedUntil = 0
 let cachedReport: { until: number; body: Promise<string> } | undefined
 
@@ -385,6 +448,31 @@ async function admit(env: Env, share: string, source?: string, control = false) 
   return decision
 }
 
+function isBlockedVendorPath(vendorPath: string, service?: string) {
+  if (/^\/[/%]/.test(vendorPath)) return true
+  const forms = [vendorPath]
+  let current = vendorPath
+  for (let i = 0; i < 2; i++) {
+    try {
+      const next = decodeURIComponent(current)
+      if (next === current) break
+      forms.push(next)
+      current = next
+    } catch {
+      if (i === 0) return true
+      break
+    }
+  }
+  for (const form of forms) {
+    if (/(?:^|\/)\.\.(?:\/|$)/.test(form)) return true
+    if (/^\/__admin(?:\/|$)/i.test(form)) return true
+    if (form.startsWith("/_")) {
+      if (!(service === "airtable" && form.startsWith("/__airtable/attachments/"))) return true
+    }
+  }
+  return false
+}
+
 async function readBody(request: Request) {
   if (!request.body) return null
   const limit = 256 * 1024
@@ -393,11 +481,28 @@ async function readBody(request: Request) {
   return data === "oversize" ? false : data
 }
 
+async function readGzipBody(request: Request) {
+  const compressed = await readBody(request)
+  if (compressed === null || compressed === false || compressed === "timeout") return compressed
+  try {
+    const stream = compressed.stream().pipeThrough(new DecompressionStream("gzip"))
+    const data = await readBounded(stream, 256 * 1024, 10_000)
+    return data === "oversize" ? false : data
+  } catch {
+    return "invalid" as const
+  }
+}
+
 async function gateway(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url)
   const { method } = request
   const input = request.headers
-  if (url.pathname === "/v1/sponsors") {
+  const headerRoute =
+    input.get("x-emulates-fleet") !== null &&
+    input.get("x-emulates-service") !== null &&
+    !url.pathname.startsWith("/f/") &&
+    input.get("upgrade")?.toLowerCase() !== "websocket"
+  if (!headerRoute && url.pathname === "/v1/sponsors") {
     const source = sourceOf(input.get("cf-connecting-ip"))
     if (await limited(env.SOURCE_LIMIT, source)) return slow()
     if (
@@ -415,13 +520,21 @@ async function gateway(request: Request, env: Env): Promise<Response> {
     cachedReport = undefined
     return result
   }
-  if (url.pathname === "/v1/transparency" && method === "GET" && url.protocol === "https:") {
+  if (
+    !headerRoute &&
+    url.pathname === "/v1/transparency" &&
+    (method === "GET" || method === "HEAD") &&
+    url.protocol === "https:"
+  ) {
     if (await limited(env.SOURCE_LIMIT, sourceOf(input.get("cf-connecting-ip")))) return slow()
     if (!cachedReport || Date.now() >= cachedReport.until)
       cachedReport = { until: Date.now() + 60000, body: publicReport(env) }
     const current = cachedReport
     try {
-      return new Response(await current.body, { headers: { "content-type": "application/json" } })
+      const body = await current.body
+      return new Response(method === "HEAD" ? null : body, {
+        headers: { "content-type": "application/json" },
+      })
     } catch {
       // Remember a failure briefly too, so an outage never sends every request to the object.
       if (cachedReport === current && current.until > Date.now() + 10_000)
@@ -429,7 +542,7 @@ async function gateway(request: Request, env: Env): Promise<Response> {
       return fail(503)
     }
   }
-  if (url.pathname === "/v1/allowance") {
+  if (!headerRoute && url.pathname === "/v1/allowance") {
     const source = sourceOf(input.get("cf-connecting-ip"))
     if (await limited(env.SOURCE_LIMIT, source)) return slow()
     const value = input.get("x-allowance")
@@ -541,16 +654,18 @@ async function gateway(request: Request, env: Env): Promise<Response> {
     const share = source
       ? await sourceKey(env.FLEET_SIGNING_KEY, String(today()), source)
       : undefined
-    const grant = await verify(env.FLEET_SIGNING_KEY, key, true)
+    const keys = signingKeys(env.FLEET_SIGNING_KEY, env.FLEET_PREVIOUS_SIGNING_KEYS)
+    const grant = await verify(keys, key, true)
     if (!grant && !relayed) return fail(404)
     // An unsigned key cannot be checked at the edge. Accept it only through the relay.
     // Reserve the miss before dialing, or a parallel burst wakes one object per guess.
     let tcpOpen = false
+    let tcpProbe: TcpProbe | undefined
     if (!grant) {
       const gate = beginTcp(key, source)
-      if (gate === "cached") return fail(404)
-      if (gate === "throttled") return slow()
+      if (gate.status !== "open") return gate.status === "cached" ? fail(404) : slow()
       tcpOpen = true
+      tcpProbe = gate.probe
     }
     try {
       const target = grant
@@ -587,23 +702,27 @@ async function gateway(request: Request, env: Env): Promise<Response> {
         finishTcp(
           key,
           response.status === 404 ? "miss" : response.status >= 500 ? "unknown" : "live",
+          tcpProbe,
         )
       }
       return response
     } finally {
-      if (tcpOpen) cancelTcp(key)
+      if (tcpOpen) cancelTcp(key, tcpProbe)
     }
   }
-  if (url.protocol !== "https:" || input.has("upgrade") || input.has("content-encoding"))
-    return fail(400)
+  if (url.protocol !== "https:" || input.has("upgrade")) return fail(400)
   const browser = input.get("origin")
-  if (browser && browser !== "https://emulates.dev") return fail(403)
-  if (method === "OPTIONS") return new Response(null, { status: 204 })
+  if (browser && browser !== "https://emulates.dev")
+    return fail(403, "Browser origins are not allowed on fleet.emulates.dev", "origin_forbidden")
   const source = sourceOf(input.get("cf-connecting-ip"))
   if (await limited(env.SOURCE_LIMIT, source)) return slow()
-  if (method === "GET" && url.pathname === "/healthz") {
+  if (method === "OPTIONS" && !headerRoute) return new Response(null, { status: 204 })
+  if (!headerRoute && (method === "GET" || method === "HEAD") && url.pathname === "/healthz") {
     if (!env.BUDGET || !env.FLEETS) return fail(503)
-    if (Date.now() < healthyUntil) return Response.json({ ok: true })
+    if (Date.now() < healthyUntil)
+      return new Response(method === "HEAD" ? null : JSON.stringify({ ok: true }), {
+        headers: { "content-type": "application/json" },
+      })
     if (Date.now() < unhealthyUntil) return fail(503)
     pendingHealth ??= Promise.all([
       env.BUDGET.getByName("global").fetch(new Request(`${origin}/healthz`)),
@@ -623,33 +742,57 @@ async function gateway(request: Request, env: Env): Promise<Response> {
       .finally(() => {
         pendingHealth = undefined
       })
-    return (await pendingHealth) ? Response.json({ ok: true }) : fail(503)
+    return (await pendingHealth)
+      ? new Response(method === "HEAD" ? null : JSON.stringify({ ok: true }), {
+          headers: { "content-type": "application/json" },
+        })
+      : fail(503)
   }
-  const create = method === "POST" && url.pathname === "/v1/fleets"
-  const control = /^\/v1\/fleets\/([0-9a-f]{32}(?:[0-9a-f]{32})?)(?:\/(reset|status))?$/.exec(
-    url.pathname,
-  )
-  const path = /^\/f\/([0-9a-f]{32}(?:[0-9a-f]{32})?)\/([a-z0-9-]+)(\/.*)?$/.exec(url.pathname)
-  // Owner-only emulator administration: the captured inbox (what an app "sent" through Resend
-  // or Twilio, never delivered), sign-in clients and accounts, and GitHub seeding.
-  const adminPath =
-    /^\/v1\/fleets\/([0-9a-f]{32}(?:[0-9a-f]{32})?)\/admin\/([a-z0-9-]+)\/([a-z]+)$/.exec(
-      url.pathname,
-    )
+  if (!headerRoute && url.pathname === "/v1/fleets" && method !== "POST")
+    return fail(405, "Method not allowed", "method_not_allowed")
+  const create = !headerRoute && method === "POST" && url.pathname === "/v1/fleets"
+  const control = headerRoute
+    ? null
+    : /^\/v1\/fleets\/([^/]+)(?:\/(reset|status))?$/.exec(url.pathname)
+  const path = headerRoute ? null : /^\/f\/([^/]+)\/([a-z0-9-]+)(\/.*)?$/.exec(url.pathname)
+  // Owner-only emulator administration: the captured inbox, sign-in clients and accounts,
+  // Turnstile token issuance, Stripe checkout completion, and GitHub seeding.
+  const adminPath = headerRoute
+    ? null
+    : /^\/v1\/fleets\/([^/]+)\/admin\/([a-z0-9-]+)\/([A-Za-z0-9._/-]+)$/.exec(url.pathname)
+  if (adminPath && (adminPath[3] as string).split("/").includes(".."))
+    return fail(403, "Invalid admin path", "invalid_path")
   const adminCall = adminPath && adminRoute(adminPath[2] as string, adminPath[3] as string)
-  if (adminPath && !adminCall) return fail(404)
-  if (adminCall && !adminCall.methods.includes(method)) return fail(405)
-  const ephemeral = url.searchParams.get("ephemeral") === "1"
+  let ephemeral = false
+  let templateName = "empty"
+  if (create) {
+    if (input.has("content-encoding"))
+      return fail(400, "Content encoding is not allowed", "invalid_encoding")
+    const parsedQuery = parseCreateQuery(url.searchParams)
+    if (!parsedQuery.ok) return fail(400, "Unexpected or invalid query parameter", "invalid_query")
+    ephemeral = parsedQuery.ephemeral
+    templateName = parsedQuery.templateName
+    if (!issuableTemplates.includes(templateName))
+      return fail(400, "Unknown template", "invalid_template")
+    if (!(await isEmptyOrEmptyObject(request)))
+      return fail(400, "Request body must be empty", "invalid_body")
+  }
   if (create && env.FLEET_SIGNING_KEY) {
-    if (request.body && Number(input.get("content-length") ?? 1) > 0) return fail(400)
     if (
       env.CREATE_LIMIT ? await limited(env.CREATE_LIMIT, source) : !countWithin(sources, source, 60)
     )
       return slow()
     const tier = await pressure(env)
-    if (tier <= 10) return fail(429)
-    const template = templates.indexOf(url.searchParams.get("template") ?? "empty")
-    if (template < 0) return fail(400)
+    if (tier <= 10) {
+      const response = fail(429, "New fleet creation is temporarily paused", "creation_paused")
+      response.headers.set(
+        "retry-after",
+        String(Math.max(1, Math.ceil(((today() + 1) * 86_400_000 - Date.now()) / 1000))),
+      )
+      return response
+    }
+    const template = templates.indexOf(templateName)
+    if (template < 0) return fail(400, "Unknown template", "invalid_template")
     const retentionMode: boolean | "forever" =
       !ephemeral && env.FLEET_ARCHIVE
         ? env.FLEET_RETENTION_DAYS === "forever"
@@ -659,10 +802,11 @@ async function gateway(request: Request, env: Env): Promise<Response> {
     const grant = await issue(env.FLEET_SIGNING_KEY, tier <= 25, template, retentionMode)
     return created(env, grant.id, grant.admin, grant.database, grant.days)
   }
-  if (create && url.searchParams.has("template")) return fail(400)
+  if (create && templateName !== "empty") return fail(400, "Unknown template", "invalid_template")
+  if (control && url.search) return fail(400, "Unexpected query parameter", "unexpected_query")
   const headers = new Headers(input)
   const ns = headers.get(namespace) ?? "default"
-  if (!namespacePattern.test(ns)) return fail(400)
+  if (!namespacePattern.test(ns)) return fail(400, "Invalid namespace", "invalid_namespace")
   for (const name of [...headers.keys()]) {
     if (
       name.startsWith("x-emulates-") ||
@@ -674,9 +818,20 @@ async function gateway(request: Request, env: Env): Promise<Response> {
   const id = create
     ? token()
     : (control?.[1] ?? adminPath?.[1] ?? path?.[1] ?? input.get("x-emulates-fleet"))
-  if (!id || !idPattern.test(id)) return fail(404)
-  const grant = id.length === 64 ? await verify(env.FLEET_SIGNING_KEY, id) : undefined
-  if (id.length === 64 && !grant) return fail(404)
+  if (!id || !isFleetId(id)) return fail(404, "Fleet not found", "fleet_not_found")
+  const keys = signingKeys(env.FLEET_SIGNING_KEY, env.FLEET_PREVIOUS_SIGNING_KEYS)
+  const signed = isSignedId(id)
+  const grant = signed ? await verify(keys, id) : undefined
+  if (signed && !grant) return fail(404, "Fleet not found", "fleet_not_found")
+  if (adminPath && !adminCall) return fail(404, "Unknown admin operation", "unknown_admin_route")
+  if (adminCall && !adminCall.methods.includes(method))
+    return fail(405, "Method not allowed", "method_not_allowed")
+  if (adminCall && browserOnly.has(adminCall.service) && ns !== "default")
+    return fail(
+      400,
+      "Browser-origin services only use the default namespace",
+      "namespace_not_supported",
+    )
   if (!create && !control) {
     const known = cachedDenial(fleetDenied, id)
     if (known) return known
@@ -684,19 +839,26 @@ async function gateway(request: Request, env: Env): Promise<Response> {
   // Unsigned ids are unauthenticated. Hold a miss slot before reading the body or
   // touching admission, so parallel guesses cannot all pass a check that increments later.
   const probing = !create && !control && !grant
+  let httpProbe: Probe | undefined
   if (probing) {
     const gate = beginHttp(id, source)
-    if (gate === "cached") return fail(404)
-    if (gate === "throttled") return slow()
+    if (gate.status !== "open") return gate.status === "cached" ? fail(404) : slow()
+    httpProbe = gate.probe
   }
   let httpOpen = probing
   try {
     headers.set("x-emulates-key", id)
     let vendorPath: string
+    let routedService: string | undefined
     let body: BodyInit | null = null
     let adminToken: string | undefined
     if (create || control) {
-      if (request.body && Number(input.get("content-length") ?? 1) > 0) return fail(400)
+      if (control) {
+        if (input.has("content-encoding"))
+          return fail(400, "Content encoding is not allowed", "invalid_encoding")
+        if (request.body && Number(input.get("content-length") ?? 1) > 0)
+          return fail(400, "Request body must be empty", "invalid_body")
+      }
       const op = create ? "create" : (control?.[2] ?? "delete")
       if (
         method !==
@@ -709,7 +871,7 @@ async function gateway(request: Request, env: Env): Promise<Response> {
           } as Record<string, string>
         )[op]
       )
-        return fail(405)
+        return fail(405, "Method not allowed", "method_not_allowed")
       vendorPath = `/__admin/${op}`
       body = null
       if (create) {
@@ -718,14 +880,19 @@ async function gateway(request: Request, env: Env): Promise<Response> {
         headers.set("content-type", "application/json")
       }
     } else if (adminCall) {
+      if (input.has("content-encoding"))
+        return fail(400, "Content encoding is not allowed", "invalid_encoding")
       if (method === "GET") {
-        if (request.body && Number(input.get("content-length") ?? 1) > 0) return fail(400)
+        if (request.body && Number(input.get("content-length") ?? 1) > 0)
+          return fail(400, "Request body must be empty", "invalid_body")
       } else {
         const content = await readBody(request)
         if (content === "timeout") return fail(408)
         if (content === false) return fail(413)
+        if (content instanceof Blob) headers.set("content-length", String(content.size))
         body = content
       }
+      routedService = adminCall.service
       headers.set("x-emulates-service", adminCall.service)
       // Set only here, after every client x-emulates-* header was stripped above.
       headers.set("x-emulates-admin", "1")
@@ -733,13 +900,35 @@ async function gateway(request: Request, env: Env): Promise<Response> {
     } else {
       const service = path?.[2] ?? input.get("x-emulates-service")
       if (!service || !names.includes(service)) return fail(404)
+      routedService = service
       headers.set("x-emulates-service", service)
+      if (path) headers.set("x-emulates-base-path", `/f/${id}/${service}`)
       vendorPath = path ? (path[3] ?? "/") : url.pathname
-      if (/^\/[/%_]/.test(vendorPath) || /%(?:2f|5c|25)/i.test(vendorPath)) return fail(403)
-      const content = await readBody(request)
-      if (content === "timeout") return fail(408)
-      if (content === false) return fail(413)
-      body = content
+      if (isBlockedVendorPath(vendorPath, service)) return fail(403)
+      const encoding = input.get("content-encoding")?.trim().toLowerCase()
+      if (encoding) {
+        if (service === "s3") {
+          const content = await readBody(request)
+          if (content === "timeout") return fail(408)
+          if (content === false) return fail(413)
+          if (content instanceof Blob) headers.set("content-length", String(content.size))
+          body = content
+        } else if (service === "expo-push" && encoding === "gzip") {
+          const content = await readGzipBody(request)
+          if (content === "timeout") return fail(408)
+          if (content === false) return fail(413)
+          if (content === "invalid") return fail(400)
+          headers.delete("content-encoding")
+          if (content instanceof Blob) headers.set("content-length", String(content.size))
+          body = content
+        } else return fail(400)
+      } else {
+        const content = await readBody(request)
+        if (content === "timeout") return fail(408)
+        if (content === false) return fail(413)
+        if (content instanceof Blob) headers.set("content-length", String(content.size))
+        body = content
+      }
     }
     // One key per source and UTC day, shared by every pool that source spends.
     const share = await sourceKey(env.FLEET_SIGNING_KEY, String(today()), source)
@@ -770,6 +959,9 @@ async function gateway(request: Request, env: Env): Promise<Response> {
     const response = await env.FLEETS.getByName(grant ? `signed-${route.id}` : route.id).fetch(
       route.request,
     )
+    if (routedService) responseService.set(response, routedService)
+    // Clear browser-origin negative cache as soon as the fleet responds live on the API host.
+    if (response.status !== 404) httpMisses.delete(grant ? `signed-${route.id}` : route.id)
     // A fleet over its own minute or daily limit says until when. Stop spending
     // shared admission on it until then.
     if (response.headers.get("x-emulates-limit") === "fleet" && !create && !control)
@@ -781,7 +973,12 @@ async function gateway(request: Request, env: Env): Promise<Response> {
     if (httpOpen) {
       httpOpen = false
       const missing = response.status === 404 && response.headers.get("x-emulates-missing") === "1"
-      finishHttp(id, missing ? "miss" : response.status >= 500 ? "unknown" : "live", 60_000)
+      finishHttp(
+        id,
+        missing ? "miss" : response.status >= 500 ? "unknown" : "live",
+        60_000,
+        httpProbe,
+      )
     }
     if (!adminToken || !response.ok) return response
     httpMisses.delete(id)
@@ -795,7 +992,7 @@ async function gateway(request: Request, env: Env): Promise<Response> {
       !ephemeral && env.FLEET_ARCHIVE && env.FLEET_RETENTION_DAYS === "forever" ? 0 : 7,
     )
   } finally {
-    if (httpOpen) cancelHttp(id)
+    if (httpOpen) cancelHttp(id, httpProbe)
   }
 }
 
@@ -842,17 +1039,20 @@ async function browser(
   const url = new URL(request.url)
   const { method } = request
   const input = request.headers
-  if (url.protocol !== "https:" || input.has("upgrade") || input.has("content-encoding"))
-    return fail(400)
-  if (!["GET", "HEAD", "POST", "OPTIONS"].includes(method)) return fail(405)
-  if (/^\/[/%_]/.test(url.pathname) || /%(?:2f|5c|25)/i.test(url.pathname)) return fail(404)
+  if (url.protocol !== "https:" || input.has("upgrade")) return fail(400)
+  const allowedMethods =
+    target.service === "github"
+      ? ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+      : ["GET", "HEAD", "POST", "OPTIONS"]
+  if (!allowedMethods.includes(method)) return fail(405)
+  if (isBlockedVendorPath(url.pathname, target.service)) return fail(404)
   const source = sourceOf(input.get("cf-connecting-ip"))
   if (await limited(env.SOURCE_LIMIT, source)) return slow()
   const known = cachedDenial(fleetDenied, target.object)
   if (known) return known
   const gate = beginHttp(target.object, source)
-  if (gate === "cached") return inactive()
-  if (gate === "throttled") return slow()
+  if (gate.status !== "open") return gate.status === "cached" ? inactive() : slow()
+  const httpProbe = gate.probe
   let httpOpen = true
   try {
     const content = await readBody(request)
@@ -870,6 +1070,8 @@ async function browser(
         !["referer", "forwarded", "content-length", "x-real-ip"].includes(name)
       )
         headers.set(name, value)
+    if (content instanceof Blob && method !== "GET" && method !== "HEAD")
+      headers.set("content-length", String(content.size))
     headers.set("x-emulates-service", target.service)
     headers.set(namespace, "default")
     headers.set("x-emulates-shard", shardFor(target.hash))
@@ -895,6 +1097,7 @@ async function browser(
       target.object,
       missing ? "miss" : response.status >= 500 ? "unknown" : "live",
       10_000,
+      httpProbe,
     )
     if (missing) {
       await response.body?.cancel()
@@ -902,7 +1105,7 @@ async function browser(
     }
     return response
   } finally {
-    if (httpOpen) cancelHttp(target.object)
+    if (httpOpen) cancelHttp(target.object, httpProbe)
   }
 }
 
@@ -926,43 +1129,53 @@ export default {
     const response = await gateway(request, env).catch(() => fail(503))
     if (response.status === 101) return response
     // Never let an emulator serve active content or set cookies on the parent domain.
+    const rawType = response.headers.get("content-type") ?? ""
     const headers = new Headers({
       "cache-control": "private, no-store",
       "referrer-policy": "no-referrer",
       "content-security-policy": "default-src 'none'; sandbox; frame-ancestors 'none'",
       "x-content-type-options": "nosniff",
-      "content-type": response.headers.get("content-type")?.startsWith("application/json")
-        ? "application/json"
-        : "text/plain",
       "access-control-allow-origin": "https://emulates.dev",
-      "access-control-allow-methods": "GET, POST, DELETE, OPTIONS, PUT, PATCH",
+      vary: "Origin",
+      "access-control-allow-methods": "GET, HEAD, POST, DELETE, OPTIONS, PUT, PATCH",
       "access-control-allow-headers":
         "authorization, content-type, x-emulates-namespace, x-emulates-fleet, x-emulates-service",
     })
+    if (response.status !== 204 && response.status !== 304) {
+      headers.set(
+        "content-type",
+        /^application\/(?:[a-z0-9.+-]+\+)?json\b/i.test(rawType)
+          ? "application/json"
+          : "text/plain",
+      )
+    }
     if (url.pathname === "/v1/transparency" && response.ok)
       headers.set("cache-control", "public,max-age=60")
-    if (url.pathname === "/healthz" && env.HOSTED_REVISION)
+    if (url.pathname === "/healthz" && response.ok && env.HOSTED_REVISION)
       headers.set("x-emulates-revision", env.HOSTED_REVISION)
-    if (url.pathname === "/healthz" && env.TCP_ENABLED === "1") {
+    if (url.pathname === "/healthz" && response.ok && env.TCP_ENABLED === "1") {
       headers.set("x-emulates-tcp", "enabled")
       for (const name of tcpServices.keys()) headers.set(`x-emulates-${name}`, "enabled")
     }
-    for (const key of ["retry-after", "request-id", "stripe-version", "x-request-id"]) {
+    for (const key of [
+      "retry-after",
+      "request-id",
+      "stripe-version",
+      "x-request-id",
+      "idempotent-replayed",
+      "stripe-should-retry",
+      "x-twilio-error-code",
+    ]) {
       const value = response.headers.get(key)
       if (value) headers.set(key, value)
     }
+    const isS3 = response.status !== 101 && responseService.get(response) === "s3"
     // Object storage answers in headers: ETags for multipart uploads, ranges, metadata and the
     // stored content type. Anything a browser could run stays text/plain under the sandbox.
-    if (
-      response.status !== 101 &&
-      (/^\/f\/[0-9a-f]{32}(?:[0-9a-f]{32})?\/s3(?:\/|$)/.test(url.pathname) ||
-        (!url.pathname.startsWith("/v1/") &&
-          !url.pathname.startsWith("/f/") &&
-          request.headers.get("x-emulates-service") === "s3"))
-    ) {
+    if (isS3) {
       for (const [key, value] of response.headers) {
         if (
-          /^(?:etag|last-modified|content-range|accept-ranges|content-disposition|content-language|expires)$/.test(
+          /^(?:etag|last-modified|content-range|accept-ranges|content-disposition|content-language|content-length|content-md5|content-encoding|location|vary|expires|x-minio-error-code|x-minio-error-desc)$/.test(
             key,
           ) ||
           (key.startsWith("x-amz-") && key !== "x-amz-website-redirect-location")
@@ -970,8 +1183,27 @@ export default {
           headers.set(key, value)
       }
       const type = response.headers.get("content-type")?.toLowerCase() ?? ""
-      if (type && !/html|xml|svg|javascript|ecmascript|wasm|multipart|pdf|xsl/.test(type))
+      if (
+        (type && !/html|xml|svg|javascript|ecmascript|wasm|multipart|pdf|xsl/.test(type)) ||
+        (type.startsWith("application/xml") &&
+          ((request.method !== "GET" && request.method !== "HEAD") ||
+            !response.headers.has("etag")))
+      )
         headers.set("content-type", type)
+    } else if (response.status !== 101) {
+      // Preserve safe non-active binary download headers (Twilio WAV recordings, Airtable/Resend/Slack attachments).
+      const type = response.headers.get("content-type")?.toLowerCase() ?? ""
+      if (
+        /^(?:audio\/(?:x-wav|wav|mpeg|mp4|ogg)|image\/(?:png|jpeg|gif|webp)|application\/octet-stream)\b/.test(
+          type,
+        )
+      ) {
+        headers.set("content-type", type)
+        for (const key of ["content-length", "content-disposition"]) {
+          const value = response.headers.get(key)
+          if (value) headers.set(key, value)
+        }
+      }
     }
     return new Response(response.body, { status: response.status, headers })
   },

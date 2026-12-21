@@ -74,6 +74,8 @@ export type S3RuntimeOptions = {
    * the path is the key. Default `["localhost"]`; `[]` leaves every request path-style.
    */
   virtualHosts?: readonly string[]
+  /** Minimum size in bytes for non-final multipart upload parts. Default 5 MiB. */
+  minPartSize?: number
   webhooks?: {
     endpoints?: WebhookEndpoint[]
     retryDelaysMs?: readonly number[]
@@ -191,6 +193,7 @@ export const createRuntime = (options: S3RuntimeOptions = {}): S3Runtime => {
         ...(options.authentication ? { authentication: options.authentication } : {}),
         ...(options.region ? { region: options.region } : {}),
         ...(options.virtualHosts ? { virtualHosts: options.virtualHosts } : {}),
+        ...(options.minPartSize !== undefined ? { minPartSize: options.minPartSize } : {}),
         onNotification: (event) =>
           hub.publish({
             namespace,

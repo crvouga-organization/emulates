@@ -43,6 +43,8 @@ export const GITHUB_API_VERSION = "2026-03-10"
 export type GitHubAPIOptions = APIOptions &
   Pick<ProviderOptions, "tokens" | "baseUrl" | "publicNamespace" | "adminPrefix" | "random"> & {
     fixtures?: GitHubSeedConfig
+    /** When false, skip persisting per-request rate-limit counters so GET/HEAD stay write-free. */
+    trackQuota?: boolean
   }
 export type GitHubFixtures = GitHubSeedConfig
 export type PreparedGitHubFixtures = {
@@ -107,6 +109,7 @@ export class GitHubAPI implements FetchAPI {
     })
     this.protocol = createGitHubPlugin({
       strictTokens: options.tokens !== undefined || options.fixtures?.tokens !== undefined,
+      ...(options.trackQuota !== undefined ? { trackQuota: options.trackQuota } : {}),
       native: (request) =>
         this.expansion.handles(request) ? undefined : this.service.fetch(request),
     })

@@ -1,3 +1,4 @@
+import { CHUNK_BYTES } from "./state.js"
 import type { Objects } from "./tcp-budget.js"
 
 const origin = "https://fleet.emulates.dev"
@@ -20,7 +21,7 @@ export type ChargeResult =
 // A changed document rewrites at most every 128 KiB chunk, plus its index and the
 // fleet row. Deleting a row later is billed as a write too, so pay for it now.
 // Conservative: unchanged chunks are not actually written.
-export const rowsFor = (bytes: number) => 2 * Math.ceil(bytes / 131_072) + 2
+export const rowsFor = (bytes: number) => 2 * Math.ceil(bytes / CHUNK_BYTES) + 2
 // One journal frame: its row now and on deletion, the fleet row and the index.
 export const JOURNAL_ROWS = 4
 // A new fleet: its table, its row, its alarm, and their deletion at expiry.
@@ -216,13 +217,27 @@ export async function r2Account(
   bytes: number,
   prev: number,
   permit: boolean,
+  op?: string,
 ): Promise<Outcome> {
   const response = await ask(
     budget,
     shard,
     "/r2-archive",
     undefined,
-    JSON.stringify({ bytes, prev, permit }),
+    JSON.stringify({ bytes, prev, permit, ...(op ? { op } : {}) }),
+  )
+  if (!response) return "unavailable"
+  if (response.ok) return "ok"
+  return response.status === 429 || response.status === 507 ? "limit" : "unavailable"
+}
+
+export async function r2Revert(budget: Objects, shard: string, op: string): Promise<Outcome> {
+  const response = await ask(
+    budget,
+    shard,
+    "/r2-archive",
+    undefined,
+    JSON.stringify({ revert: op }),
   )
   if (!response) return "unavailable"
   if (response.ok) return "ok"

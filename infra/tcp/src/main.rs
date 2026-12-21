@@ -36,12 +36,10 @@ const MAX_PER_IP: usize = 16;
 const IDLE: Duration = Duration::from_secs(60);
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct Routes {
     listeners: Vec<Listener>,
 }
 #[derive(Deserialize, Clone, PartialEq)]
-#[serde(deny_unknown_fields)]
 struct Listener {
     service: String,
     port: u16,
@@ -78,6 +76,10 @@ enum Command {
     Route(String),
 }
 
+fn parse_gssenc_request(packet: &[u8; 8]) -> bool {
+    u64::from_be_bytes(*packet) == 0x0000_0008_04d2_1630
+}
+
 fn parse_ssl_request(ssl: &[u8; 8]) -> bool {
     u64::from_be_bytes(*ssl) == 0x0000_0008_04d2_162f
 }
@@ -88,23 +90,61 @@ fn parse_startup_len(prefix: &[u8; 4]) -> Option<usize> {
 }
 
 fn validate_startup_body(body: &[u8]) -> bool {
-    body.len() >= 5
-        && u32::from_be_bytes([body[0], body[1], body[2], body[3]]) == 196_608
-        && body.last() == Some(&0)
+    body.len() >= 5 && u16::from_be_bytes([body[0], body[1]]) == 3 && body.last() == Some(&0)
 }
 
-fn parse_password_route(auth: &[u8; 70]) -> Option<&str> {
-    if auth[0] != b'p'
-        || u32::from_be_bytes([auth[1], auth[2], auth[3], auth[4]]) != 69
-        || auth[69] != 0
-    {
+fn parse_password_body(body: &[u8]) -> Option<&str> {
+    if !(33..=129).contains(&body.len()) || body.last() != Some(&0) {
         return None;
     }
-    let route = &auth[5..69];
+    let route = &body[..body.len() - 1];
     route
         .iter()
-        .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        .all(|b| b.is_ascii_alphanumeric() || *b == b'_' || *b == b'-')
         .then(|| std::str::from_utf8(route).unwrap())
+}
+
+fn encode_pg_error(code: &str, message: &str) -> Vec<u8> {
+    let mut fields = Vec::with_capacity(24 + code.len() + message.len());
+    for (tag, val) in [
+        (b'S', "FATAL"),
+        (b'V', "FATAL"),
+        (b'C', code),
+        (b'M', message),
+    ] {
+        fields.push(tag);
+        fields.extend_from_slice(val.as_bytes());
+        fields.push(0);
+    }
+    fields.push(0);
+    let mut frame = Vec::with_capacity(5 + fields.len());
+    frame.push(b'E');
+    frame.extend_from_slice(&((fields.len() + 4) as u32).to_be_bytes());
+    frame.extend_from_slice(&fields);
+    frame
+}
+
+async fn send_pg_error<W: tokio::io::AsyncWrite + Unpin>(
+    writer: &mut W,
+    code: &str,
+    message: &str,
+) {
+    let frame = encode_pg_error(code, message);
+    let _ = writer.write_all(&frame).await;
+    let _ = writer.flush().await;
+}
+
+fn upstream_error_code_and_message(
+    err: &tokio_tungstenite::tungstenite::Error,
+) -> (&'static str, &'static str) {
+    if let tokio_tungstenite::tungstenite::Error::Http(resp) = err {
+        match resp.status().as_u16() {
+            404 => return ("28P01", "fleet not found or expired"),
+            429 => return ("53300", "too many connections or hosted limit reached"),
+            _ => {}
+        }
+    }
+    ("53300", "hosted database temporarily unavailable")
 }
 
 impl Relay {
@@ -113,6 +153,9 @@ impl Relay {
     async fn dial(&self, path: &str, ticket: Option<(&str, IpAddr)>) -> Result<Upstream> {
         let mut request =
             format!("wss://{}:{}/v1/{path}", self.host, self.port).into_client_request()?;
+        request
+            .headers_mut()
+            .insert("x-emulates-relay-version", "1".parse()?);
         if let Some((value, client)) = ticket {
             let headers = request.headers_mut();
             headers.insert("x-emulates-fleet", value.parse()?);
@@ -179,7 +222,18 @@ impl Relay {
         let client = tcp.peer_addr()?.ip();
         let mut ssl = [0u8; 8];
         tcp.read_exact(&mut ssl).await?;
+        if parse_gssenc_request(&ssl) {
+            tcp.write_all(b"N").await?;
+            tcp.flush().await?;
+            tcp.read_exact(&mut ssl).await?;
+        }
         if !parse_ssl_request(&ssl) {
+            send_pg_error(
+                &mut tcp,
+                "28000",
+                "TLS is required (use sslmode=verify-full)",
+            )
+            .await;
             return Err("TLS required".into());
         }
         tcp.write_all(b"S").await?;
@@ -188,23 +242,46 @@ impl Relay {
         let mut secure = tls::Stream::open(tcp, tls::Engine::Server(engine)).await?;
         let mut prefix = [0u8; 4];
         secure.read_exact(&mut prefix).await?;
-        let length = parse_startup_len(&prefix).ok_or("Startup size")?;
+        let Some(length) = parse_startup_len(&prefix) else {
+            send_pg_error(&mut secure, "08P01", "invalid startup packet length").await;
+            return Err("Startup size".into());
+        };
         let mut body = vec![0u8; length - 4];
         secure.read_exact(&mut body).await?;
         if !validate_startup_body(&body) {
+            send_pg_error(&mut secure, "08P01", "unsupported protocol version").await;
             return Err("Startup".into());
         }
         secure.write_all(&[82, 0, 0, 0, 8, 0, 0, 0, 3]).await?;
         secure.flush().await?;
-        let mut auth = [0u8; 70];
-        secure.read_exact(&mut auth).await?;
-        let route = parse_password_route(&auth)
-            .ok_or("Authentication")?
-            .to_owned();
+        let mut auth_head = [0u8; 5];
+        secure.read_exact(&mut auth_head).await?;
+        let auth_len =
+            u32::from_be_bytes([auth_head[1], auth_head[2], auth_head[3], auth_head[4]]) as usize;
+        if auth_head[0] != b'p' || !(5..=1024).contains(&auth_len) {
+            send_pg_error(&mut secure, "28P01", "password authentication failed").await;
+            return Err("Authentication".into());
+        }
+        let mut auth_body = vec![0u8; auth_len - 4];
+        secure.read_exact(&mut auth_body).await?;
+        let Some(route) = parse_password_body(&auth_body).map(str::to_owned) else {
+            send_pg_error(&mut secure, "28P01", "password authentication failed").await;
+            return Err("Authentication".into());
+        };
         let mut startup = Vec::with_capacity(length);
         startup.extend_from_slice(&prefix);
         startup.extend_from_slice(&body);
-        let mut upstream = self.dial("postgres", Some((&route, client))).await?;
+        let mut upstream = match self.dial("postgres", Some((&route, client))).await {
+            Ok(ws) => ws,
+            Err(err) => {
+                let (code, message) = err
+                    .downcast_ref::<tokio_tungstenite::tungstenite::Error>()
+                    .map(upstream_error_code_and_message)
+                    .unwrap_or(("53300", "hosted database temporarily unavailable"));
+                send_pg_error(&mut secure, code, message).await;
+                return Err(err);
+            }
+        };
         upstream.send(Message::binary(startup)).await?;
         Ok((secure, upstream))
     }
@@ -283,7 +360,7 @@ impl Relay {
             tokio::select! {
                 chunk = poll_fn(|cx| {
                     // Scratch space lives only during the poll. Idle tasks retain no read buffer.
-                    let mut scratch = [0; 2048];
+                    let mut scratch = [0; 8192];
                     let mut read = ReadBuf::new(&mut scratch);
                     std::pin::Pin::new(&mut client).poll_read(cx, &mut read).map_ok(|()| read.filled().to_vec())
                 }) => {
@@ -476,15 +553,24 @@ mod tests {
     }
 
     #[test]
-    fn reject_dynamic_destinations() {
-        assert!(serde_json::from_str::<Routes>(
-            r#"{"listeners":[{"service":"echo","port":1234,"url":"wss://example.org"}]}"#
+    fn ignore_unknown_route_fields() {
+        let parsed: Routes = serde_json::from_str(
+            r#"{"future":"v2","listeners":[{"service":"echo","port":1234,"url":"wss://example.org"}]}"#,
         )
-        .is_err());
+        .unwrap();
+        assert_eq!(parsed.listeners.len(), 1);
+        assert_eq!(parsed.listeners[0].service, "echo");
+        assert_eq!(parsed.listeners[0].port, 1234);
     }
 
     #[test]
     fn postgres_handshake_parsers_match_protocol_bounds() {
+        assert!(parse_gssenc_request(
+            &0x0000_0008_04d2_1630u64.to_be_bytes()
+        ));
+        assert!(!parse_gssenc_request(
+            &0x0000_0008_04d2_162fu64.to_be_bytes()
+        ));
         assert!(parse_ssl_request(&0x0000_0008_04d2_162fu64.to_be_bytes()));
         assert!(!parse_ssl_request(&[0; 8]));
 
@@ -496,32 +582,47 @@ mod tests {
         let mut valid_body = Vec::from(196_608u32.to_be_bytes());
         valid_body.extend_from_slice(b"user\0postgres\0\0");
         assert!(validate_startup_body(&valid_body));
+        let mut proto_32 = valid_body.clone();
+        proto_32[3] = 2;
+        assert!(validate_startup_body(&proto_32));
         assert!(!validate_startup_body(&196_608u32.to_be_bytes()));
-        let mut bad_proto = valid_body.clone();
-        bad_proto[3] = 1;
-        assert!(!validate_startup_body(&bad_proto));
+        let mut bad_major = valid_body.clone();
+        bad_major[1] = 2;
+        assert!(!validate_startup_body(&bad_major));
         let mut no_nul = valid_body.clone();
         *no_nul.last_mut().unwrap() = b'x';
         assert!(!validate_startup_body(&no_nul));
 
-        let mut auth = [0u8; 70];
-        auth[0] = b'p';
-        auth[1..5].copy_from_slice(&69u32.to_be_bytes());
-        auth[5..69].fill(b'a');
-        auth[69] = 0;
-        assert_eq!(parse_password_route(&auth), Some("a".repeat(64).as_str()));
+        let mut auth_body = [0u8; 65];
+        auth_body[..64].fill(b'a');
+        auth_body[64] = 0;
+        assert_eq!(
+            parse_password_body(&auth_body),
+            Some("a".repeat(64).as_str())
+        );
+        let mut v2_body = [0u8; 97];
+        v2_body[..96].fill(b'Z');
+        v2_body[10] = b'_';
+        v2_body[11] = b'-';
+        v2_body[96] = 0;
+        assert_eq!(
+            parse_password_body(&v2_body),
+            Some(std::str::from_utf8(&v2_body[..96]).unwrap())
+        );
+        assert_eq!(parse_password_body(&[b'a'; 10]), None);
+        assert_eq!(parse_password_body(&[b'a'; 130]), None);
+        let mut bad_char = auth_body;
+        bad_char[10] = b'/';
+        assert_eq!(parse_password_body(&bad_char), None);
+        let mut bad_nul = auth_body;
+        bad_nul[64] = b'a';
+        assert_eq!(parse_password_body(&bad_nul), None);
 
-        let mut bad_tag = auth;
-        bad_tag[0] = b'q';
-        assert_eq!(parse_password_route(&bad_tag), None);
-        let mut bad_len = auth;
-        bad_len[1..5].copy_from_slice(&70u32.to_be_bytes());
-        assert_eq!(parse_password_route(&bad_len), None);
-        let mut bad_hex = auth;
-        bad_hex[10] = b'G';
-        assert_eq!(parse_password_route(&bad_hex), None);
-        let mut bad_nul = auth;
-        bad_nul[69] = b'a';
-        assert_eq!(parse_password_route(&bad_nul), None);
+        let err = encode_pg_error("28P01", "password authentication failed");
+        assert_eq!(err[0], b'E');
+        let len = u32::from_be_bytes([err[1], err[2], err[3], err[4]]) as usize;
+        assert_eq!(len + 1, err.len());
+        assert_eq!(*err.last().unwrap(), 0);
+        assert!(err.windows(5).any(|w| w == b"28P01"));
     }
 }

@@ -490,4 +490,155 @@ describe("test controls", () => {
     expect((await other.query("SELECT id FROM ledger")).rows).toEqual([{ id: 2 }]);
     expect(await afterRestart(storage, "SELECT id FROM ledger")).toEqual([{ id: 2 }]);
   });
+
+  test("comment-prefixed COMMIT and MERGE persist across restart", async () => {
+    const storage = new MemoryStorage();
+    const server = await start(storage);
+    const client = await connect(server);
+    await client.query("CREATE TABLE items (id int PRIMARY KEY, v text)");
+    await client.query("INSERT INTO items VALUES (1, 'init')");
+    await client.query("BEGIN");
+    await client.query("UPDATE items SET v = 'commented' WHERE id = 1");
+    await client.query("/* traceparent=00-abc */ COMMIT");
+    expect(await afterRestart(storage, "SELECT v FROM items WHERE id = 1")).toEqual([{ v: "commented" }]);
+
+    await client.query(
+      "MERGE INTO items t USING (SELECT 2 AS id, 'merged' AS v) s ON t.id = s.id WHEN NOT MATCHED THEN INSERT (id, v) VALUES (s.id, s.v)",
+    );
+    expect(await afterRestart(storage, "SELECT id, v FROM items ORDER BY id")).toEqual([
+      { id: 1, v: "commented" },
+      { id: 2, v: "merged" },
+    ]);
+  });
+
+  test("failed COMMIT rolls back transactional SET, LISTEN and cursor changes", async () => {
+    const storage = new MemoryStorage();
+    const server = await start(storage);
+    const client = await connect(server);
+    const sender = await connect(server);
+    await client.query("CREATE TABLE ledger (id int)");
+    await client.query("BEGIN");
+    await client.query("INSERT INTO ledger VALUES (1)");
+    await client.query("SET application_name = 'should_rollback'");
+    await client.query("LISTEN failed_ch");
+    storage.failNext = new Error("ENOSPC");
+    await expect(client.query("COMMIT")).rejects.toThrow();
+    expect((await client.query("SHOW application_name")).rows[0]?.application_name).not.toBe("should_rollback");
+    let notified = false;
+    client.on("notification", () => {
+      notified = true;
+    });
+    await sender.query("NOTIFY failed_ch, 'hi'");
+    await client.query("SELECT 1");
+    await settle();
+    expect(notified).toBe(false);
+  });
+});
+
+describe("wire checkpoints and database selection", () => {
+  test("empty IdleState checkpoint is compact and stays backward-compatible with full defaults", async () => {
+    const { createWireServer } = await import("../../src/wire/transport.ts");
+    const wire = await createWireServer({ databaseName: "postgres", allowDatabaseSelection: true });
+    servers.push({
+      connectionString: "",
+      port: 0,
+      close: () => wire.close(),
+    } as PostgresServer);
+    const dial = async (resume?: string) => {
+      let input!: (chunk: Uint8Array) => void;
+      let checkpoint = "";
+      let output = Buffer.alloc(0);
+      let resolveDone!: () => void;
+      const done = () => {
+        resolveDone?.();
+      };
+      const stream = {
+        on(event: string, listener: (...args: never[]) => void) {
+          if (event === "data") input = listener as (chunk: Uint8Array) => void;
+        },
+        write(bytes: Uint8Array) {
+          output = Buffer.concat([output, Buffer.from(bytes)]);
+          if (output.includes(90)) done();
+        },
+        end: done,
+        destroy: done,
+      };
+      void wire.accept(stream, {
+        ...(resume ? { resume } : {}),
+        idle(cp) {
+          checkpoint = cp;
+          done();
+        },
+      });
+      const send = async (sql?: string) => {
+        output = Buffer.alloc(0);
+        const body = Buffer.from(sql === undefined ? "\0\x03\0\0user\0postgres\0database\0postgres\0\0" : `${sql}\0`);
+        const frame = Buffer.alloc(body.length + (sql === undefined ? 4 : 5));
+        if (sql !== undefined) frame[0] = 81;
+        frame.writeInt32BE(body.length + 4, sql === undefined ? 0 : 1);
+        body.copy(frame, frame.length - body.length);
+        await new Promise<void>((resolve) => {
+          resolveDone = resolve;
+          input(frame);
+        });
+        await new Promise((r) => setTimeout(r, 10));
+        return output;
+      };
+      return { send, checkpoint: () => checkpoint };
+    };
+    const first = await dial();
+    await first.send();
+    expect(first.checkpoint().length).toBeLessThan(300);
+    const parsed = JSON.parse(first.checkpoint());
+    expect(parsed.defaults).toEqual([["session_authorization", "postgres"]]);
+    // Legacy full-defaults checkpoint must still restore cleanly on a fresh server.
+    wire.close();
+    const wire2 = await createWireServer({ databaseName: "postgres", allowDatabaseSelection: true });
+    servers.push({
+      connectionString: "",
+      port: 0,
+      close: () => wire2.close(),
+    } as PostgresServer);
+    const dialOn = async (target: typeof wire2, resume?: string) => {
+      let input!: (chunk: Uint8Array) => void;
+      let output = Buffer.alloc(0);
+      let resolveDone!: () => void;
+      const done = () => {
+        resolveDone?.();
+      };
+      const stream = {
+        on(event: string, listener: (...args: never[]) => void) {
+          if (event === "data") input = listener as (chunk: Uint8Array) => void;
+        },
+        write(bytes: Uint8Array) {
+          output = Buffer.concat([output, Buffer.from(bytes)]);
+          if (output.includes(90)) done();
+        },
+        end: done,
+        destroy: done,
+      };
+      void target.accept(stream, {
+        ...(resume ? { resume } : {}),
+        idle: done,
+      });
+      return async (sql: string) => {
+        output = Buffer.alloc(0);
+        const body = Buffer.from(`${sql}\0`);
+        const frame = Buffer.alloc(body.length + 5);
+        frame[0] = 81;
+        frame.writeInt32BE(body.length + 4, 1);
+        body.copy(frame, 5);
+        await new Promise<void>((resolve) => {
+          resolveDone = resolve;
+          input(frame);
+        });
+        await new Promise((r) => setTimeout(r, 10));
+        return output;
+      };
+    };
+    const legacyCheckpoint = JSON.stringify({ ...parsed, defaults: [["application_name", "legacy"]] });
+    const runResumed = await dialOn(wire2, legacyCheckpoint);
+    const out = await runResumed("SHOW application_name");
+    expect(out.toString()).toContain("legacy");
+  });
 });

@@ -283,11 +283,11 @@ export function mountedParticipant<
 >(mounted: T) {
   const adapter = snapshotParticipant({
     create: (namespace: string) => ({ mounted, namespace }),
-    snapshot: ({ mounted: value, namespace }) =>
+    snapshot: ({ mounted: value, namespace }, options) =>
       Object.fromEntries(
         [...value.mounts].map(([path, runtime]) => [
           path,
-          runtime.fleetExport(runtime.fleetSnapshot(namespace)),
+          runtime.fleetExport(runtime.fleetSnapshot(namespace, options)),
         ]),
       ),
     encode: (_value, point) => ({ format: "emulates.mounts/v1", mounts: point }),

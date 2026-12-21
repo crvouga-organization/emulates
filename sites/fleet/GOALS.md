@@ -65,7 +65,9 @@ been rejected or paid for from a pool.
 
 - Ship readers before writers. Keep the pinned fixtures and
   [test/rollback.sh](test/rollback.sh) green. A fleet promised permanent
-  retention keeps that promise across config changes.
+  retention keeps that promise across config changes. Permanent wire, token,
+  archive, SQLite, and Postgres compatibility rules live in
+  [COMPATIBILITY.md](COMPATIBILITY.md).
 - Change a limit in the code, [README.md](README.md), the ceiling model, and the
   agent contract in [docs/FREE_INFRA.md](../../docs/FREE_INFRA.md) together. Run
   `bun run llms:sync` so `llms.txt` matches. Do not leave a number only in prose.

@@ -42,7 +42,12 @@ export function tableChanges(before: DatabaseState, after: DatabaseState): Table
 }
 
 /** Apply concrete tuples/catalog objects, never SQL or volatile expressions, to a new committed view. */
-export function mergeWorkspace(base: DatabaseState, work: DatabaseState, committed: DatabaseState): DatabaseState {
+export function mergeWorkspace(
+  base: DatabaseState,
+  work: DatabaseState,
+  committed: DatabaseState,
+  trackDurability = true,
+): DatabaseState {
   const merged = capture(committed);
   for (const schemaName of new Set([...base.schemas.keys(), ...work.schemas.keys()])) {
     const old = base.schemas.get(schemaName),
@@ -105,6 +110,7 @@ export function mergeWorkspace(base: DatabaseState, work: DatabaseState, committ
     copy.rowXmins = new WeakMap(
       copy.serializationRows().map((row) => [row, after.rowXmins.get(row) ?? current.rowXmins.get(row) ?? 2]),
     );
+    if (trackDurability) copy.inheritDurability(current, removed, added);
     schema.tables.set(table.name, copy);
   }
   if (base.defaultCollation !== work.defaultCollation) merged.defaultCollation = work.defaultCollation;
@@ -125,7 +131,7 @@ export function mergeWorkspace(base: DatabaseState, work: DatabaseState, committ
 
 /** Keep session and transaction metadata while adopting refreshed relational state. */
 export function refreshWorkspace(base: DatabaseState, work: DatabaseState, committed: DatabaseState): DatabaseState {
-  const merged = mergeWorkspace(base, work, committed);
+  const merged = mergeWorkspace(base, work, committed, false);
   work.freezeShared();
   work.schemas = merged.schemas;
   work.catalogExt = merged.catalogExt;

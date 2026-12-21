@@ -21,6 +21,8 @@ export type DurableContext = {
 /** Well under the largest row SQLite storage takes, and cheap to hold twice while copying. */
 const CHUNK_BYTES = 1024 * 1024
 
+const seenStorage = new WeakSet<object>()
+
 /** Fleet storage in a Durable Object's own SQLite database. */
 export function durableObjectStorage(
   storage: Pick<DurableStorage, "sql" | "transactionSync">,
@@ -29,14 +31,22 @@ export function durableObjectStorage(
   if (!Number.isSafeInteger(chunkBytes) || chunkBytes < 1 || chunkBytes > CHUNK_BYTES)
     throw new RangeError("Invalid SQLite chunk size")
   // A pre-existing Durable Object may still use a prefixed v1 table.
-  const previous = [
-    ...storage.sql.exec("SELECT name,sql FROM sqlite_master WHERE type='table'"),
-  ] as { name: string; sql: string }[]
-  const [table] = previous.filter((row) =>
-    row.sql?.endsWith("(name TEXT, part INTEGER, bytes BLOB, PRIMARY KEY (name, part))"),
-  )
-  if (table && /^[a-z]+_fleet$/.test(table.name) && table.name !== "emulates_fleet")
-    storage.sql.exec(`ALTER TABLE ${table.name} RENAME TO emulates_fleet`)
+  if (!seenStorage.has(storage)) {
+    const previous = [
+      ...storage.sql.exec("SELECT name,sql FROM sqlite_master WHERE type='table'"),
+    ] as { name: string; sql: string }[]
+    const [table] = previous.filter((row) =>
+      row.sql?.includes("(name TEXT, part INTEGER, bytes BLOB"),
+    )
+    if (
+      table &&
+      /^[a-z]+_fleet$/.test(table.name) &&
+      table.name !== "emulates_fleet" &&
+      !previous.some((row) => row.name === "emulates_fleet")
+    )
+      storage.sql.exec(`ALTER TABLE ${table.name} RENAME TO emulates_fleet`)
+    seenStorage.add(storage)
+  }
   // Created when used, not once: `deleteAll` drops it.
   const exec = (query: string, ...bindings: (string | number | ArrayBuffer)[]) => {
     storage.sql.exec(
@@ -75,7 +85,7 @@ export function durableObjectStorage(
         exec("DELETE FROM emulates_fleet WHERE name = ? AND part >= ?", name, parts)
         for (let part = 0; part < parts; part++)
           storage.sql.exec(
-            `INSERT INTO emulates_fleet VALUES (?, ?, ?)
+            `INSERT INTO emulates_fleet (name, part, bytes) VALUES (?, ?, ?)
              ON CONFLICT(name, part) DO UPDATE SET bytes = excluded.bytes
              WHERE bytes != excluded.bytes`,
             name,

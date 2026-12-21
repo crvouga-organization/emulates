@@ -174,13 +174,21 @@ const eachClock = (
   change: (clock: Record<string, unknown>) => Record<string, unknown>,
 ): unknown => {
   if (!isRecord(document)) return document
-  const { clock, data } = document
+  const { clock, data, mounts } = document
   return {
     ...document,
     ...(isRecord(clock) && clock.frozen === false ? { clock: change(clock) } : {}),
     // Redis keeps its clock inside its encoded state.
     ...(isRecord(data) && isRecord(data.clock) && data.clock.frozen === false
       ? { data: { ...data, clock: change(data.clock) } }
+      : {}),
+    // Mounted runtimes hold child documents whose running clocks must detach/attach too.
+    ...(document.format === "emulates.mounts/v1" && isRecord(mounts)
+      ? {
+          mounts: Object.fromEntries(
+            Object.entries(mounts).map(([key, child]) => [key, eachClock(child, change)]),
+          ),
+        }
       : {}),
   }
 }

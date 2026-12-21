@@ -54,6 +54,7 @@ export function createRuntime(options: OAuthRuntimeOptions = {}): OAuthRuntime {
     ...(options.adminKey !== undefined ? { adminKey: options.adminKey } : {}),
     ...(options.adminControls !== undefined ? { adminControls: options.adminControls } : {}),
     ...(options.seed !== undefined ? { seed: options.seed } : {}),
+    beforeRestore: (api) => api.resetSignerCache(),
     create: ({ sqlite, namespace, publicNamespace, adminPrefix, clock }) =>
       new OAuthAPI({ ...options, sqlite, namespace, publicNamespace, adminPrefix, now: clock.now }),
     admin: (runtime) => ({
@@ -134,13 +135,14 @@ export function createRuntime(options: OAuthRuntimeOptions = {}): OAuthRuntime {
           ? Response.json(grant)
           : Response.json({ error: "Unknown client or account" }, { status: 404 })
       },
-      "POST /keys/rotate": ({ namespace, body }) => {
+      "POST /keys/rotate": async ({ namespace, body }) => {
         const input = body as { retainPrevious?: unknown } | null
         if (input?.retainPrevious !== undefined && typeof input.retainPrevious !== "boolean")
           return Response.json({ error: "retainPrevious must be boolean" }, { status: 400 })
-        return Response.json(
-          runtime.instance(namespace).rotateSigningKey(input?.retainPrevious !== false),
-        )
+        const api = runtime.instance(namespace)
+        const rotated = api.rotateSigningKey(input?.retainPrevious !== false)
+        await api.flushSigningKeys()
+        return Response.json(rotated)
       },
       "POST /sessions": ({ namespace, body, request }) => {
         const api = runtime.instance(namespace)

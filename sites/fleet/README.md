@@ -1,6 +1,7 @@
 # Hosted fleets
 
 Goals for this service, and the rules for changing it, are in [GOALS.md](GOALS.md).
+Permanent format, token, archive, SQLite, and Postgres compatibility guarantees are specified in [COMPATIBILITY.md](COMPATIBILITY.md).
 For local development, funding, capacity measurements, optional features and rollout, see the [operations guide](OPERATIONS.md).
 
 Open [Create a fleet](https://emulates.dev/fleet/) or use the following Node 22+ script.
@@ -44,12 +45,14 @@ or hyphens. A reset deletes that namespace across all services. GET the same adm
 DELETE removes the entire fleet. The internal admin tree, including its namespace URL aliases,
 is unavailable, with one exception: the captured inbox. Nothing is ever delivered, so email sent
 through Resend and texts and Verify codes sent through Twilio stay in the fleet.
-`GET /v1/fleets/<id>/admin/resend/outbox` and `/admin/twilio/outbox`, with the admin token and
+`GET /v1/fleets/<id>/admin/resend/outbox`, `/admin/twilio/outbox` and `/admin/slack/outbox`, with the admin token and
 an optional namespace header, return them as `{ "messages": [...] }`. Each read is one request
 against the fleet's limits. A namespace that never used the service answers an empty list without
 loading it, and an unused signed grant answers an empty list without being created. The same
 owner-only tree registers sign-in clients and accounts (`/admin/google|oidc/clients|accounts`,
-GET or POST) and seeds GitHub (`POST /admin/github/repositories|scenarios`). Nothing else under
+GET or POST), mints Turnstile tokens (`POST /admin/turnstile/issue`, `GET /admin/turnstile/attempts`),
+completes or expires Stripe Checkout Sessions (`POST /admin/stripe/checkout/sessions/<cs_id>/complete|expire`),
+and seeds GitHub (`POST /admin/github/repositories|scenarios|refs/move`). Nothing else under
 `/__admin` is reachable. Namespace separation is for concurrent tests. Create separate fleets for
 independent trust boundaries.
 
@@ -70,9 +73,9 @@ Pages keep the emulator's own nonce-based policy plus `frame-ancestors 'none'`, 
 every page says it is a test sign-in. Cookies are host-only and `Secure`. `Location`,
 `WWW-Authenticate`, `Link`, GitHub scope and rate-limit headers and the emulator's CORS answers
 pass through; everything else is filtered, nothing is indexed or cached. The OAuth emulator offers
-no password fields and redirects only to a client's exactly registered URIs. Its RS256 key lives
-in memory and rotates when the fleet sleeps. Browser origins share the fleet's limits and
-admission. They ride the `*.emulates.dev/*` route and a proxied wildcard DNS record that
+no password fields, persists its RS256 signing key inside the fleet snapshot across sleep and
+restarts, and redirects only to a client's exactly registered URIs. Browser origins share the
+fleet's limits and admission. They ride the `*.emulates.dev/*` route and a proxied wildcard DNS record that
 [`dns.ts`](dns.ts) keeps in place on deploy (the deploy token needs Zone DNS Edit).
 
 ## Scope and limits
@@ -90,11 +93,12 @@ connections that stream `pgoutput` over CopyBoth. Each fleet holds at most two i
 replication slots of 4 MB retained changes each; eviction drops them. HTTP service paths reject
 upgrades. Redis sockets, Slack Socket Mode, upstream proxying and outbound delivery remain
 unavailable. On the API host, cookies, redirects, active HTML and custom response headers are
-filtered. GitHub webhook deliveries are recorded and listed by the API, never sent. S3 responses keep `ETag`, `Last-Modified`, range,
-`x-amz-*` metadata and stored content types, except types a browser could run, which stay
-`text/plain` under the sandbox policy. Presigned S3 URLs fail because their signature covers the
-unprefixed path, compressed or `aws-chunked` request bodies are refused, and S3 bucket
-notification listeners answer 501. Twilio status callbacks need egress and are never sent.
+filtered. GitHub webhook deliveries are recorded and listed by the API, never sent. S3 responses keep `ETag`, `Last-Modified`, `Content-Length`, `Content-Encoding`, `Content-MD5`,
+`Location`, range, `x-amz-*` metadata, protocol XML `Content-Type`, and safe stored content
+types, except active types on `GetObject`/`HeadObject` (HTML, XML, SVG, JavaScript, WASM, PDF),
+which stay `text/plain` under the sandbox policy. `aws-chunked` streaming uploads, `PostObject`,
+small multipart uploads (no 5 MiB part floor), and V4 presigned URLs signed with `fixture`/`fixture`
+work within the 256 KiB upload cap. S3 bucket notification listeners answer 501. Twilio status callbacks need egress and are never sent.
 Generated vendor links may require rebasing.
 
 | Scope | Fixed limits |

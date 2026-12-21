@@ -15,9 +15,9 @@ Follow this without asking a person to restate it.
 `https://fleet.emulates.dev` only when another machine must open a URL and you
 cannot leave a process running. It is not a production host. There is no signup.
 
-**Create.** `POST https://fleet.emulates.dev/v1/fleets` with an empty body.
-`?ephemeral=1` expires the fleet after seven idle days even when it has data.
-`201` returns JSON:
+**Create.** `POST https://fleet.emulates.dev/v1/fleets` with an empty body (or `{}`).
+`?ephemeral=1` (or `true`) expires the fleet after seven idle days even when it has data.
+Unknown or duplicate query parameters return `400`. `201` returns JSON:
 
 - `id`
 - `adminToken` — bearer token for reset, status, delete, and the inbox. Store it
@@ -28,8 +28,10 @@ cannot leave a process running. It is not a production host. There is no signup.
   its leading slash. A URL that starts with `/` drops the fleet prefix. Keys:
   `airtable`, `expo-push`, `resend`, `s3`, `slack`, `stripe`, `tmdb`,
   `turnstile`, `twilio`, `youtube`.
-- `origins.google`, `origins.oidc`, `origins.github` — sign-in origins. They
-  answer 404 until the first call to a `urls` entry or with the admin token.
+- `origins.google`, `origins.oidc`, `origins.github` — sign-in origins (`default` namespace only).
+  They answer 404 until the first call to a `urls` entry or a non-outbox `/admin/*` call
+  (such as `POST /admin/google/clients` or `POST /admin/github/repositories`).
+  `/status`, `/reset`, and `/admin/*/outbox` do not materialize an unused fleet.
 - `databaseUrl` — Postgres connection string. `tcpUrls.postgres` is the same
   string. TLS is required (`sslmode=verify-full`).
 
@@ -37,28 +39,38 @@ When an SDK must call a path at the domain root, send `x-emulates-fleet: <id>`
 and `x-emulates-service: <service>` to `https://fleet.emulates.dev` instead.
 
 **Point the SDK.** `DATABASE_URL` = `databaseUrl`. S3 `endpoint` = `urls.s3`,
-`forcePathStyle: true`, any credentials, and a `Buffer`, `Uint8Array`, or string
-body (no `aws-chunked`, no presigned URLs). Set `RESEND_BASE_URL` = `urls.resend`
+`forcePathStyle: true`, credentials `fixture`/`fixture` for presigned URLs, and a
+`Buffer`, `Uint8Array`, string, or `aws-chunked` body up to 256 KiB. Set `RESEND_BASE_URL` = `urls.resend`
 before importing that SDK; any `re_…` key works. Rewrite
 `https://<product>.twilio.com/…` to `urls.twilio/<product>/…`. Point a Stripe
 `httpClient` at `urls.stripe`. The OIDC issuer is `origins.google` or
-`origins.oidc`. GitHub's OAuth endpoints and API base are `origins.github`.
+`origins.oidc`. GitHub's OAuth endpoints and API base are `origins.github` (full
+REST: `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`).
 TMDB uses bearer `mock_tmdb_token` and paths under `/3/`. YouTube uses
 `mock_youtube_key` and paths under `/youtube/v3/`.
 
-**Control.** Send `Authorization: Bearer <adminToken>`.
-`POST /v1/fleets/<id>/reset` empties the namespace in `x-emulates-namespace`
-(default `default`, 1–64 characters from `A-Z`, `a-z`, `0-9`, `_`, `.`, `-`).
-`GET /v1/fleets/<id>/status` reads usage. `DELETE /v1/fleets/<id>` removes the
-fleet. `GET /v1/fleets/<id>/admin/resend/outbox` and `/admin/twilio/outbox`
-return `{ "messages": [...] }`. `POST /v1/fleets/<id>/admin/google/clients`
-(or `oidc`) registers a client; `redirectUris` must match exactly.
-`POST /v1/fleets/<id>/admin/github/repositories` seeds GitHub.
+**Control.** Send `Authorization: Bearer <adminToken>`. Control endpoints reject query
+parameters with `400`. `POST /v1/fleets/<id>/reset` empties the namespace in
+`x-emulates-namespace` (default `default`, 1–64 characters from `A-Z`, `a-z`, `0-9`, `_`, `.`, `-`).
+`GET /v1/fleets/<id>/status` reads usage, `state` (`pending`, `active`, `cold`, `archived`),
+`retentionDays`, and `limits`. `DELETE /v1/fleets/<id>` removes the fleet.
+`GET /v1/fleets/<id>/admin/resend/outbox`, `/admin/twilio/outbox`, and
+`/admin/slack/outbox` return `{ "messages": [...] }`.
+`POST /v1/fleets/<id>/admin/turnstile/issue` mints a synthetic Turnstile token
+(`GET .../attempts` lists checks).
+`POST /v1/fleets/<id>/admin/stripe/checkout/sessions/<cs_id>/complete` (or `/expire`)
+completes or expires a Stripe Checkout Session.
+`POST /v1/fleets/<id>/admin/google/clients` (or `oidc`) registers a client (`default`
+namespace only); `redirectUris` must match exactly.
+`POST /v1/fleets/<id>/admin/github/repositories` (or `scenarios`, `refs/move`) seeds GitHub
+(`default` namespace only).
 
 **Stop.** One fleet allows 120 requests a minute, 2,000 a UTC day, 20 namespaces,
 and 5 MB of state. Uploads are at most 256 KiB. Responses are at most 1 MiB.
-A `429` includes `Retry-After` in seconds. A missing fleet is `404`. Do not
-guess ids. A slow upload is `408`. A large upload is `413`. Nothing is
+`fleet.emulates.dev` is server-to-server and rejects third-party browser `Origin` headers with `403`.
+Error responses are JSON `{ "error": "...", "code": "..." }`.
+A timed `429` includes `Retry-After` in seconds. A missing fleet is `404`. Do not
+guess ids. A slow upload is `408`. A large upload is `413`. State full is `507`. Nothing is
 delivered, charged, or posted. Webhooks stay off. Redis is not hosted. Use
 synthetic data only.
 
@@ -158,15 +170,12 @@ const object = await s3.send(new GetObjectCommand({ Bucket: "uploads", Key: "hel
 console.log(await object.Body.transformToString())
 ```
 
-ETags, ranges, `x-amz-meta-*` metadata and stored content types come back as S3 sends them.
-Types a browser could run, such as HTML, SVG and JavaScript, are served as `text/plain`. The
-hosted copy has three gaps:
-
-- Send bodies as a `Buffer`, `Uint8Array` or string of up to 256 KiB. Streaming uploads use
-  `content-encoding: aws-chunked`, which the host refuses.
-- Presigned URLs fail. Their signature covers the path, and the fleet's URL adds a prefix. Serve
-  downloads through the app instead.
-- Bucket notification listeners are refused.
+ETags, ranges, `content-length`, `content-encoding`, `x-amz-meta-*` metadata, protocol XML
+responses, and safe stored content types come back as S3 sends them. Types a browser could run on
+`GetObject`/`HeadObject`, such as HTML, XML, SVG and JavaScript, are served as `text/plain`.
+Streaming `aws-chunked` uploads, small multipart uploads (no 5 MiB part floor), `PostObject`, and
+V4 presigned URLs signed with `fixture`/`fixture` all work within the 256 KiB upload cap. Bucket
+notification listeners are refused.
 
 ## Email with Resend
 
@@ -263,8 +272,8 @@ const config = await client.discovery(new URL(origins.google), "my-app", "fixtur
 
 The chooser offers `test.user@example.test` and `second.user@example.test`. Add others with
 `POST …/admin/google/accounts` and `{ "id", "name", "email" }`; `GET` on either path lists them.
-`oidc` takes the same calls. Signing keys live in memory: when an idle fleet sleeps, its key
-rotates and JWKS follows, so verify each `id_token` against a fresh JWKS rather than a pinned key.
+`oidc` takes the same calls. RS256 signing keys are stored in the fleet snapshot so issued
+`id_token`s stay valid across idle sleep and restarts.
 
 GitHub's origin serves both the OAuth app flow and the REST API, so a token from sign-in works
 on `/user`, `/repos/…` and the rest. Point the OAuth endpoints (`/login/oauth/authorize`,

@@ -10,7 +10,13 @@ export function template(name: string) {
       c.charCodeAt(0),
     )
     const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream("gzip"))
-    saved = new Response(stream).arrayBuffer().then((buffer) => new Uint8Array(buffer))
+    saved = new Response(stream)
+      .arrayBuffer()
+      .then((buffer) => new Uint8Array(buffer))
+      .catch((error) => {
+        cache.delete(name)
+        throw error
+      })
     cache.set(name, saved)
   }
   return saved

@@ -412,7 +412,7 @@ const objectLocation = (ctx: Ctx) => {
   let path = cleanPath(`/${ctx.bucket}/${ctx.key}`)
   if (host.startsWith(`${ctx.bucket}.`) && ctx.url.pathname.split("/")[1] !== ctx.bucket)
     path = cleanPath(`/${ctx.key}`)
-  return `${ctx.url.protocol}//${host}${escapePath(path)}`
+  return `${ctx.url.protocol}//${host}${ctx.basePath ?? ""}${escapePath(path)}`
 }
 
 // ── UploadPart / UploadPartCopy ─────────────────────────────────────────────
@@ -743,7 +743,11 @@ export const multipartHandlers: Handlers = {
         partChecksum = crc
         rawChecksums.push(base64Raw(crc) as Uint8Array)
       }
-      if (index < requested.length - 1 && found.size < MIN_PART_SIZE) fail("EntityTooSmall")
+      if (
+        index < requested.length - 1 &&
+        found.size < (ctx.core.options.minPartSize ?? MIN_PART_SIZE)
+      )
+        fail("EntityTooSmall")
       chunks.push(ctx.core.state.blobs.get(found.blob))
       parts.push({
         number: part.partNumber,

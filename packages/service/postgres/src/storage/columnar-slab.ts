@@ -141,7 +141,7 @@ function readSlabCell(column: SlabColumn, rowIndex: number, intern: readonly str
 
 export function packKindOf(value: Datum): number {
   if (typeof value === "boolean") return PACK_BOOL;
-  if (typeof value === "number") return Number.isInteger(value) ? PACK_INT : PACK_FLOAT;
+  if (typeof value === "number") return Number.isSafeInteger(value) && !Object.is(value, -0) ? PACK_INT : PACK_FLOAT;
   if (typeof value === "bigint") return PACK_INT;
   if (typeof value === "string") return PACK_TEXT_INTERN;
   if (value instanceof Uint8Array) return PACK_BLOB;

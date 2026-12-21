@@ -1,3 +1,5 @@
+import { isSignedId } from "./capability.js"
+
 // Sign-in needs what the API host refuses: pages, redirects and cookies. Each fleet's
 // browser-facing emulators therefore get origins of their own, one per provider:
 //
@@ -62,7 +64,7 @@ const hex = (bytes: Uint8Array) =>
 /** Every browser origin of a fleet, keyed by provider. */
 export async function browserOrigins(id: string) {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(id)))
-  const label = (id.length === 64 ? "s" : "u") + base32(digest)
+  const label = (isSignedId(id) ? "s" : "u") + base32(digest)
   return Object.fromEntries(
     Object.keys(browserServices).map((alias) => [alias, `https://${alias}-${label}.${zone}`]),
   ) as Record<BrowserAlias, string>
@@ -88,41 +90,139 @@ export function browserTarget(hostname: string) {
  * The emulator administration the fleet's admin token may reach from the API host:
  * `/v1/fleets/<id>/admin/<provider>/<operation>`. Everything else under `/__admin` stays private.
  */
-const adminRoutes: Record<string, Record<string, { methods: string[]; path: string }>> = {
-  resend: { outbox: { methods: ["GET"], path: "/__admin/outbox" } },
-  twilio: { outbox: { methods: ["GET"], path: "/__admin/outbox" } },
-  "oauth-google": {
-    clients: { methods: ["GET", "POST"], path: "/__admin/clients" },
-    accounts: { methods: ["GET", "POST"], path: "/__admin/accounts" },
-  },
-  "oauth-oidc": {
-    clients: { methods: ["GET", "POST"], path: "/__admin/clients" },
-    accounts: { methods: ["GET", "POST"], path: "/__admin/accounts" },
-  },
-  github: {
-    repositories: { methods: ["POST"], path: "/__admin/github/repositories" },
-    scenarios: { methods: ["POST"], path: "/__admin/github/scenarios" },
-  },
+const idSeg = "[A-Za-z0-9_-]{1,128}"
+type AdminRouteSpec = {
+  pattern: RegExp
+  internalPattern: RegExp
+  methods: string[]
+  rewrite: (match: RegExpExecArray) => string
+}
+const adminRoutes: Record<string, AdminRouteSpec[]> = {
+  resend: [
+    {
+      pattern: /^outbox$/,
+      internalPattern: /^\/__admin\/outbox$/,
+      methods: ["GET"],
+      rewrite: () => "/__admin/outbox",
+    },
+  ],
+  twilio: [
+    {
+      pattern: /^outbox$/,
+      internalPattern: /^\/__admin\/outbox$/,
+      methods: ["GET"],
+      rewrite: () => "/__admin/outbox",
+    },
+  ],
+  slack: [
+    {
+      pattern: /^outbox$/,
+      internalPattern: /^\/__admin\/outbox$/,
+      methods: ["GET"],
+      rewrite: () => "/__admin/outbox",
+    },
+  ],
+  turnstile: [
+    {
+      pattern: /^issue$/,
+      internalPattern: /^\/__admin\/issue$/,
+      methods: ["POST"],
+      rewrite: () => "/__admin/issue",
+    },
+    {
+      pattern: /^attempts$/,
+      internalPattern: /^\/__admin\/attempts$/,
+      methods: ["GET"],
+      rewrite: () => "/__admin/attempts",
+    },
+  ],
+  stripe: [
+    {
+      pattern: new RegExp(`^checkout/sessions/(${idSeg})/complete$`),
+      internalPattern: new RegExp(`^/__admin/checkout/sessions/${idSeg}/complete$`),
+      methods: ["POST"],
+      rewrite: (match) => `/__admin/checkout/sessions/${match[1]}/complete`,
+    },
+    {
+      pattern: new RegExp(`^checkout/sessions/(${idSeg})/expire$`),
+      internalPattern: new RegExp(`^/__admin/checkout/sessions/${idSeg}/expire$`),
+      methods: ["POST"],
+      rewrite: (match) => `/__admin/checkout/sessions/${match[1]}/expire`,
+    },
+  ],
+  "oauth-google": [
+    {
+      pattern: /^clients$/,
+      internalPattern: /^\/__admin\/clients$/,
+      methods: ["GET", "POST"],
+      rewrite: () => "/__admin/clients",
+    },
+    {
+      pattern: /^accounts$/,
+      internalPattern: /^\/__admin\/accounts$/,
+      methods: ["GET", "POST"],
+      rewrite: () => "/__admin/accounts",
+    },
+  ],
+  "oauth-oidc": [
+    {
+      pattern: /^clients$/,
+      internalPattern: /^\/__admin\/clients$/,
+      methods: ["GET", "POST"],
+      rewrite: () => "/__admin/clients",
+    },
+    {
+      pattern: /^accounts$/,
+      internalPattern: /^\/__admin\/accounts$/,
+      methods: ["GET", "POST"],
+      rewrite: () => "/__admin/accounts",
+    },
+  ],
+  github: [
+    {
+      pattern: /^repositories$/,
+      internalPattern: /^\/__admin\/github\/repositories$/,
+      methods: ["POST"],
+      rewrite: () => "/__admin/github/repositories",
+    },
+    {
+      pattern: /^scenarios$/,
+      internalPattern: /^\/__admin\/github\/scenarios$/,
+      methods: ["POST"],
+      rewrite: () => "/__admin/github/scenarios",
+    },
+    {
+      pattern: /^refs\/move$/,
+      internalPattern: /^\/__admin\/github\/refs\/move$/,
+      methods: ["POST"],
+      rewrite: () => "/__admin/github/refs/move",
+    },
+  ],
 }
 
 /** The admin path a `/v1/fleets/<id>/admin/<name>/<operation>` call reaches, if any. */
 export function adminRoute(name: string, operation: string) {
   const service = (browserServices as Record<string, string>)[name] ?? name
-  const route = adminRoutes[service]?.[operation]
-  return route && { service, ...route }
+  const routes = adminRoutes[service]
+  if (!routes) return
+  for (const route of routes) {
+    const match = route.pattern.exec(operation)
+    if (match) return { service, methods: route.methods, path: route.rewrite(match) }
+  }
+  return
 }
 
 /** Whether a request inside the fleet is one of the admin calls above. */
 export function isAdminCall(service: string, method: string, path: string) {
-  return Object.values(adminRoutes[service] ?? {}).some(
-    (route) => route.path === path && route.methods.includes(method),
+  return (adminRoutes[service] ?? []).some(
+    (route) => route.internalPattern.test(path) && route.methods.includes(method),
   )
 }
 
 const passHeaders =
-  /^(?:location|www-authenticate|link|etag|last-modified|retry-after|x-oauth-scopes|x-accepted-oauth-scopes|x-github-[a-z-]+|x-ratelimit-[a-z-]+|access-control-[a-z-]+)$/
+  /^(?:location|www-authenticate|link|etag|last-modified|retry-after|content-length|content-disposition|vary|x-oauth-scopes|x-accepted-oauth-scopes|x-github-[a-z-]+|x-ratelimit-[a-z-]+|access-control-[a-z-]+)$/
 const pageTypes =
-  /^(?:text\/html|application\/json|text\/plain|application\/x-www-form-urlencoded|text\/javascript|application\/javascript)\b/
+  /^(?:text\/html|application\/json|text\/plain|application\/x-www-form-urlencoded|text\/javascript|application\/javascript|application\/vnd\.github(?:\.[a-z0-9.+-]+)?(?:\+json)?|application\/octet-stream|application\/octocat-stream)\b/i
 
 /**
  * The headers a browser origin answers with. Pages keep their own policy, never frameable;
@@ -161,7 +261,7 @@ export function browserHeaders(response: Response) {
 
 /** Says plainly, on every page, that this is a test sign-in and never a real provider. */
 export function labelPage(response: Response) {
-  if (!/^text\/html\b/.test(response.headers.get("content-type") ?? "")) return response
+  if (!/^text\/html\b/i.test(response.headers.get("content-type") ?? "")) return response
   return new HTMLRewriter()
     .on("body", {
       element(body) {

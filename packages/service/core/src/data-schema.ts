@@ -5,13 +5,15 @@ import { assertSnapshotDocument, ControlError, type SnapshotDocument } from "./c
 type Step = (document: Readonly<SnapshotDocument>) => SnapshotDocument
 type Schema = { current: number; steps: readonly Step[] }
 const baseline: Schema = { current: 1, steps: [] }
+// Hosted sign-in names share the OAuth runtime's schema lineage so bumps stay in lockstep.
+const oauthSchema: Schema = baseline
 const serviceSchemas: Readonly<Record<string, Schema>> = {
   airtable: baseline,
   "expo-push": baseline,
   github: baseline,
-  oauth: baseline,
-  "oauth-google": baseline,
-  "oauth-oidc": baseline,
+  oauth: oauthSchema,
+  "oauth-google": oauthSchema,
+  "oauth-oidc": oauthSchema,
   resend: baseline,
   s3: baseline,
   slack: baseline,
