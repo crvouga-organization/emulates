@@ -5,7 +5,9 @@ import type { Draft } from "./generate.ts"
 /** A guide's text for another site: no search comment, and links that work anywhere. */
 const standalone = (markdown: string) =>
   markdown
-    .replace(/<!--[\s\S]*?-->\n*/g, "")
+    .split("\n\n")
+    .filter((block) => !block.startsWith("<!-- search:"))
+    .join("\n\n")
     .replace(
       /\]\((?!https?:|#)([^)#]+)\.md(#[^)]*)?\)/g,
       (_, path: string, anchor = "") =>
