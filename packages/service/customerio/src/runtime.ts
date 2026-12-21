@@ -22,6 +22,7 @@ import {
   CustomerIoAPI,
   customerIoCredential,
   type ReportInput,
+  type TrackCredentials,
 } from "./index.js"
 import {
   DELIVERY_STATES,
@@ -223,6 +224,8 @@ export type CustomerIoRuntimeOptions = {
   onLog?: (entry: RequestLog) => void
   messages?: readonly TransactionalMessage[]
   settings?: Partial<Settings>
+  /** Allowed Track v1 Basic credential pairs. Defaults to any pair with two non-empty parts. */
+  trackCredentials?: readonly TrackCredentials[]
   /**
    * Where reporting events go (`POST /v1/customer-io/reporting-webhook`), signed with
    * `secret` (the app's `CUSTOMERIO_REPORTING_WEBHOOK_SIGNING_KEY`, 32+ characters).
@@ -522,6 +525,7 @@ export const createRuntime = (options: CustomerIoRuntimeOptions = {}): CustomerI
         now: clock.now,
         ...(options.wallClock ? { wallClock: options.wallClock } : {}),
         ...(options.messages ? { messages: options.messages } : {}),
+        ...(options.trackCredentials ? { trackCredentials: options.trackCredentials } : {}),
         ...(options.settings ? { settings: options.settings } : {}),
         onReport: (event) =>
           hub.publish({

@@ -4,8 +4,8 @@ info:
   description: |
     The Google Maps Platform surface our member app calls: Places Autocomplete, Place Details
     and Find Place From Text (the legacy JSON web services), the Geocoding API, and the Maps
-    JavaScript API loader (`/maps/api/js?libraries=places`). Every web-service answer is HTTP 200
-    with Google's `status` field; the emulator resolves addresses from a QA corpus.
+    JavaScript API loader (`/maps/api/js?libraries=places`), plus Places API (New) v1 address
+    autocomplete and details. The emulator resolves addresses from a QA corpus.
   version: "1"
   x-emulates-upstream:
     note: >-
@@ -15,6 +15,109 @@ info:
 servers:
   - url: https://maps.googleapis.com
 paths:
+  /v1/places:autocomplete:
+    servers:
+      - url: https://places.googleapis.com
+    post:
+      operationId: PlacesV1Autocomplete
+      x-emulates:
+        supported: true
+        parity:
+          enabled: false
+          reason: "Documented Places v1 address subset with deterministic corpus matching; see README."
+      parameters:
+        - $ref: "#/components/parameters/PlacesV1Key"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [input]
+              additionalProperties: false
+              properties:
+                input: { type: string, minLength: 1 }
+                sessionToken: { type: string, pattern: '^[a-zA-Z0-9_-]{1,36}$' }
+                includedRegionCodes:
+                  type: array
+                  maxItems: 15
+                  items: { type: string, pattern: '^[a-zA-Z]{2}$' }
+                includedPrimaryTypes:
+                  type: array
+                  maxItems: 5
+                  items: { type: string, enum: [street_address, premise, subpremise] }
+      responses:
+        "200":
+          description: Up to five corpus address predictions. Empty results omit suggestions.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  suggestions:
+                    type: array
+                    maxItems: 5
+                    items:
+                      type: object
+                      required: [placePrediction]
+                      properties:
+                        placePrediction:
+                          $ref: "#/components/schemas/PlacesV1Prediction"
+        default:
+          $ref: "#/components/responses/PlacesV1Error"
+  /v1/places/{id}:
+    servers:
+      - url: https://places.googleapis.com
+    get:
+      operationId: PlacesV1Details
+      x-emulates:
+        supported: true
+        parity:
+          enabled: false
+          reason: "Documented Places v1 field-mask subset over emulator place IDs; see README."
+      parameters:
+        - $ref: "#/components/parameters/PlacesV1Key"
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: sessionToken
+          in: query
+          schema: { type: string }
+        - name: X-Goog-FieldMask
+          in: header
+          description: Required unless fields or $fields is supplied. Supports addressComponents, formattedAddress, id, name, or *.
+          schema: { type: string }
+        - name: fields
+          in: query
+          schema: { type: string }
+        - name: $fields
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Place with only its requested fields.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string }
+                  name: { type: string }
+                  formattedAddress: { type: string }
+                  addressComponents:
+                    type: array
+                    items:
+                      type: object
+                      required: [longText, shortText, types]
+                      properties:
+                        longText: { type: string }
+                        shortText: { type: string }
+                        types:
+                          type: array
+                          items: { type: string }
+        default:
+          $ref: "#/components/responses/PlacesV1Error"
   /maps/api/place/autocomplete/json:
     get:
       operationId: PlaceAutocomplete
@@ -297,7 +400,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/GoogleApiError"
 components:
+  responses:
+    PlacesV1Error:
+      description: A Places v1 JSON error.
+      content:
+        application/json:
+          schema:
+            type: object
   parameters:
+    PlacesV1Key:
+      name: X-Goog-Api-Key
+      in: header
+      description: Maps Platform API key. May also be provided as the key query parameter.
+      schema: { type: string }
     Key:
       name: key
       in: query
@@ -316,6 +431,30 @@ components:
         type: string
         format: uuid
   schemas:
+    PlacesV1Prediction:
+      type: object
+      required: [place, placeId, text, structuredFormat, types]
+      properties:
+        place: { type: string }
+        placeId: { type: string }
+        text:
+          $ref: "#/components/schemas/PlacesV1Text"
+        structuredFormat:
+          type: object
+          required: [mainText, secondaryText]
+          properties:
+            mainText:
+              $ref: "#/components/schemas/PlacesV1Text"
+            secondaryText:
+              $ref: "#/components/schemas/PlacesV1Text"
+        types:
+          type: array
+          items: { type: string }
+    PlacesV1Text:
+      type: object
+      required: [text]
+      properties:
+        text: { type: string }
     Status:
       type: string
       enum:

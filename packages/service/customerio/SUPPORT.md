@@ -1,13 +1,15 @@
-# Customer.io CDP + App API (emulates subset) — operation support
+# Customer.io CDP, Track v1 and App API (emulates subset) — operation support
 
 Generated from `openapi.yaml`; do not edit by hand.
 
-- operations in spec: **45**
-- supported by the emulator: **45**
-- parity enabled: **45**
+- operations in spec: **47**
+- supported by the emulator: **47**
+- parity enabled: **47**
 
 | operationId | route | emulator | parity | notes |
 | --- | --- | --- | --- | --- |
+| `TrackUpsertCustomer` | `PUT /api/v1/customers/{identifier}` | ✅ supported | ⚠️ unsafe (opt-in) | Best guess from the Track v1 reference, not oracle-verified (#1296). |
+| `TrackCustomerEvent` | `POST /api/v1/customers/{identifier}/events` | ✅ supported | ⚠️ unsafe (opt-in) | Best guess from the Track v1 reference, not oracle-verified (#1296). |
 | `ListMessages` | `GET /v1/messages` | ✅ supported | ✅ | Based on the Customer.io App API v1 reference, not live verified. |
 | `TransactionalMessages` | `GET /v1/transactional/{transactional_id}/messages` | ✅ supported | ✅ | Based on the Customer.io App API v1 reference, not live verified. |
 | `GetArchivedMessage` | `GET /v1/messages/{message_id}/archived_message` | ✅ supported | ✅ | Based on the Customer.io App API v1 reference, not live verified. |

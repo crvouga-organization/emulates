@@ -196,3 +196,194 @@ test("served HTTP propagates quota, invalid schema and other presets", async () 
     await server.close()
   }
 })
+
+const recordsPath = "/v0/appMockBase/tblMockTable"
+
+test("created records can be read by ID and listed using a URL-encoded table name", async () => {
+  const api = new AirtableAPI()
+  const seeded = api.tables.get("tblMockTable")
+  if (!seeded) throw new Error("Expected the default table")
+  api.tables.update(seeded.id, { ...seeded, name: "Form results" })
+  const c = client((r) => api.fetch(r), base)
+  const response = await c.request(recordsPath, { fields: { fldMockName: "Example" } })
+  expect(response.status).toBe(200)
+  const record = await response.json()
+  expect(typeof record.id).toBe("string")
+  expect(typeof record.createdTime).toBe("string")
+  expect(record.fields).toEqual({ Name: "Example" })
+  for (const table of [recordsPath, "/v0/appMockBase/Form%20results"]) {
+    expect(await (await c.request(`${table}/${record.id}`)).json()).toEqual(record)
+    expect(await (await c.request(table)).json()).toEqual({ records: [record] })
+  }
+})
+
+test("PATCH merges only supplied fields and rejects invalid patches atomically", async () => {
+  const api = new AirtableAPI()
+  const c = client((r) => api.fetch(r), base)
+  await c.request("/v0/meta/bases/appMockBase/tables/tblMockTable/fields", {
+    name: "Notes",
+    type: "multilineText",
+  })
+  const original = await (
+    await c.request(recordsPath, { fields: { Name: "Before", Notes: "Keep" } })
+  ).json()
+  const path = `${recordsPath}/${original.id}`
+  const updated = { ...original, fields: { Name: "After", Notes: "Keep" } }
+  expect(
+    await (await c.request(path, { fields: { fldMockName: "After" } }, "PATCH")).json(),
+  ).toEqual(updated)
+  expect(
+    (await c.request(path, { fields: { Name: "Discard", Missing: "" } }, "PATCH")).status,
+  ).toBe(422)
+  expect(await (await c.request(path)).json()).toEqual(updated)
+  expect(await (await c.request(path, { fields: { Notes: "" } }, "PATCH")).json()).toEqual({
+    ...updated,
+    fields: { Name: "After" },
+  })
+})
+
+test("list supports simple field equality and explicitly rejects other formulas", async () => {
+  const api = new AirtableAPI()
+  const c = client((r) => api.fetch(r), base)
+  const created = await (await c.request(recordsPath, { fields: { Name: "Example" } })).json()
+  const other = await (await c.request(recordsPath, { fields: { Name: "Other" } })).json()
+  const firstPage = await (await c.request(`${recordsPath}?pageSize=1`)).json()
+  expect(firstPage).toEqual({ records: [created], offset: created.id })
+  expect(
+    await (await c.request(`${recordsPath}?pageSize=1&offset=${firstPage.offset}`)).json(),
+  ).toEqual({ records: [other] })
+  const list = (formula: string) =>
+    c.request(`${recordsPath}?${new URLSearchParams({ filterByFormula: formula })}`)
+  expect(await (await list('{Name} = "Example"')).json()).toEqual({ records: [created] })
+  expect((await list("TRUE()")).status).toBe(422)
+})
+
+test("GET and PATCH of an unknown record return 404 without creating anything", async () => {
+  const api = new AirtableAPI()
+  const c = client((r) => api.fetch(r), base)
+  const path = `${recordsPath}/recMissing`
+  expect((await c.request(path)).status).toBe(404)
+  expect((await c.request(path, { fields: { Name: "No insert" } }, "PATCH")).status).toBe(404)
+  expect(api.records.list()).toEqual([])
+})
+
+test("attachment uploads by field ID and name append and expose the exact bytes in their namespace", async () => {
+  const runtime = createRuntime()
+  const root = `${base}/__admin/ns/attachments`
+  const c = client((r) => runtime.fetch(r), root)
+  const record = await (await c.request(recordsPath, { fields: { Name: "Example" } })).json()
+  const upload = (field: string, filename: string, file: string) =>
+    c.request(`/v0/appMockBase/${record.id}/${field}/uploadAttachment`, {
+      filename,
+      contentType: "text/plain",
+      file,
+    })
+  const first = await upload("fldMockAttachments", "first.txt", "YQ==")
+  expect(first.status).toBe(200)
+  const initial = await first.json()
+  expect(initial).toMatchObject({
+    id: record.id,
+    createdTime: record.createdTime,
+    fields: {
+      fldMockAttachments: [
+        {
+          id: expect.any(String),
+          filename: "first.txt",
+          type: "text/plain",
+          size: 1,
+          url: expect.any(String),
+        },
+      ],
+    },
+  })
+  const second = await upload("Attachments", "second.txt", "AP8=")
+  expect(second.status).toBe(200)
+  const appended = (await second.json()).fields.fldMockAttachments
+  expect(appended).toHaveLength(2)
+  expect(appended[0]).toEqual(initial.fields.fldMockAttachments[0])
+  for (const [attachment, bytes] of [
+    [appended[0], [97]],
+    [appended[1], [0, 255]],
+  ] as const) {
+    const download = await runtime.fetch(new Request(attachment.url))
+    expect(download.status).toBe(200)
+    expect([...new Uint8Array(await download.arrayBuffer())]).toEqual([...bytes])
+  }
+  expect(await (await c.request(`${recordsPath}/${record.id}`)).json()).toMatchObject({
+    fields: { Name: "Example", Attachments: appended },
+  })
+  await runtime.fetch(new Request(`${root}/__admin/reset`, { method: "POST" }))
+  expect((await runtime.fetch(new Request(appended[0].url))).status).toBe(404)
+})
+
+test("attachment uploads reject missing records, wrong field types, and malformed bytes", async () => {
+  const api = new AirtableAPI()
+  const c = client((r) => api.fetch(r), base)
+  const record = await (await c.request(recordsPath, { fields: { Name: "Example" } })).json()
+  const valid = { filename: "sample.txt", contentType: "text/plain", file: "YQ==" }
+  for (const [id, field, payload, status, error] of [
+    ["recMissing", "Attachments", valid, 404, "NOT_FOUND"],
+    [record.id, "Name", valid, 422, "INVALID_VALUE_FOR_COLUMN"],
+    [record.id, "Attachments", { ...valid, file: "%invalid%" }, 422, "INVALID_REQUEST_UNKNOWN"],
+  ] as const) {
+    const response = await c.request(`/v0/appMockBase/${id}/${field}/uploadAttachment`, payload)
+    expect(response.status).toBe(status)
+    expect(await response.json()).toMatchObject({
+      error: { type: error, message: expect.any(String) },
+    })
+  }
+  expect(await (await c.request(`${recordsPath}/${record.id}`)).json()).toEqual(record)
+})
+
+test("linked record arrays preserve order and invalid links reject the entire batch", async () => {
+  const api = new AirtableAPI({
+    tables: [
+      {
+        id: "tblParent",
+        baseId: "appMockBase",
+        name: "Parents",
+        primaryFieldId: "fldParentName",
+        fields: [{ id: "fldParentName", name: "Name", type: "singleLineText" }],
+        views: [],
+      },
+      {
+        id: "tblChild",
+        baseId: "appMockBase",
+        name: "Children",
+        primaryFieldId: "fldChildName",
+        fields: [
+          { id: "fldChildName", name: "Name", type: "singleLineText" },
+          {
+            id: "fldLink",
+            name: "Parent",
+            type: "multipleRecordLinks",
+            options: { linkedTableId: "tblParent" },
+          },
+        ],
+        views: [],
+      },
+    ],
+  })
+  const c = client((r) => api.fetch(r), base)
+  const parent = "/v0/appMockBase/tblParent"
+  const child = "/v0/appMockBase/tblChild"
+  const one = await (await c.request(parent, { fields: { Name: "One" } })).json()
+  const two = await (await c.request(parent, { fields: { Name: "Two" } })).json()
+  const response = await c.request(child, { fields: { Name: "Single", Parent: [one.id] } })
+  expect(response.status).toBe(200)
+  const single = await response.json()
+  expect(single.fields.Parent).toEqual([one.id])
+  const multiple = await (
+    await c.request(child, { fields: { Name: "Multiple", fldLink: [two.id, one.id] } })
+  ).json()
+  expect(multiple.fields.Parent).toEqual([two.id, one.id])
+  expect(await (await c.request(`${child}/${multiple.id}`)).json()).toEqual(multiple)
+  for (const invalid of [one.id, [123], ["recMissing"], [single.id]]) {
+    const failure = await c.request(child, {
+      records: [{ fields: { Parent: [one.id] } }, { fields: { Parent: invalid } }],
+    })
+    expect(failure.status).toBe(422)
+    expect(await failure.json()).toMatchObject({ error: { type: "INVALID_VALUE_FOR_COLUMN" } })
+  }
+  expect(api.records.list()).toHaveLength(4)
+})

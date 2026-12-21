@@ -376,11 +376,15 @@ export const parseStreetInCity = (
 }
 
 /** Place Autocomplete over the corpus: synthesized first, then matching rows. */
-export const autocomplete = (input: string, rows: readonly CorpusAddress[]): Place[] => {
+export const autocomplete = (
+  input: string,
+  rows: readonly CorpusAddress[],
+  { synthesizeMissing = true } = {},
+): Place[] => {
   const wanted = tokens(input).filter((t) => !IGNORED.has(t))
   if (wanted.length === 0) return []
   const out: Place[] = []
-  const synth = parseStreetInCity(input, rows)
+  const synth = synthesizeMissing ? parseStreetInCity(input, rows) : undefined
   if (synth) {
     const exact = rows.find(
       (row) =>

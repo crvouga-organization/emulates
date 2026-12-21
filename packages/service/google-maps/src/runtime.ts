@@ -14,19 +14,26 @@ import { GOOGLE_MAPS_NAMESPACE, GoogleMapsAPI, keyCredential } from "./index.js"
 import type { Settings } from "./state.js"
 import { DPV_CODES, GRANULARITIES, NEXT_ACTIONS, type ValidationOverrides } from "./validation.js"
 
-const WEB_SERVICES = ["PlaceAutocomplete", "PlaceDetails", "Geocode", "FindPlaceFromText"] as const
+const AUTOCOMPLETE_OPERATIONS = ["PlaceAutocomplete", "PlacesV1Autocomplete"] as const
+const WEB_SERVICES = [
+  ...AUTOCOMPLETE_OPERATIONS,
+  "PlaceDetails",
+  "PlacesV1Details",
+  "Geocode",
+  "FindPlaceFromText",
+] as const
 
 const everyWebService = (rule: Record<string, unknown>) =>
   WEB_SERVICES.map((operationId) => ({ operationId, ...rule }))
 
 /**
  * Every named Google misbehaviour our consumer branches on, switched on with
- * `POST /__admin/faults {"preset": "<name>", "count"?: n}`. Google answers these with HTTP 200
- * and a non-OK `status`, which is what our client's consecutive-failure counter reads.
+ * `POST /__admin/faults {"preset": "<name>", "count"?: n}`. Legacy Places uses HTTP 200
+ * status payloads. Places v1 translates those preset effects to its own response format.
  */
 export const GOOGLE_MAPS_PRESETS: Record<string, FaultPreset> = {
   over_query_limit: {
-    description: "Every web-service call answers status OVER_QUERY_LIMIT (HTTP 200)",
+    description: "Places and Geocoding answer OVER_QUERY_LIMIT (legacy) or HTTP 429 (Places v1)",
     rules: everyWebService({ effect: "google_status", params: { status: "OVER_QUERY_LIMIT" } }),
   },
   request_denied: {
@@ -50,13 +57,11 @@ export const GOOGLE_MAPS_PRESETS: Record<string, FaultPreset> = {
   autocomplete_over_query_limit: {
     description:
       "Only Place Autocomplete answers OVER_QUERY_LIMIT (the manual-entry fallback path)",
-    rules: [
-      {
-        operationId: "PlaceAutocomplete",
-        effect: "google_status",
-        params: { status: "OVER_QUERY_LIMIT" },
-      },
-    ],
+    rules: AUTOCOMPLETE_OPERATIONS.map((operationId) => ({
+      operationId,
+      effect: "google_status",
+      params: { status: "OVER_QUERY_LIMIT" },
+    })),
   },
   server_error: {
     description: "Every web-service call answers HTTP 500 (our client counts !res.ok as a failure)",

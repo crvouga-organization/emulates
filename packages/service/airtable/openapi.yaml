@@ -749,7 +749,8 @@
         "x-emulates": {
           "parity": {
             "safe": false
-          }
+          },
+          "reason": "Seeded links preserve ID order; local target validation is a best guess, not oracle-verified."
         },
         "responses": {
           "200": {
@@ -949,6 +950,105 @@
                 }
               }
             }
+          }
+        },
+        "description": "Create records with typed cells. Linked-record values are arrays of existing record IDs in the configured linked table."
+      },
+      "get": {
+        "operationId": "ListRecords",
+        "description": "List up to 100 records per page. Formula filtering supports {Field name} = \"literal\". Other formula forms return HTTP 422 (best guess, not oracle-verified).",
+        "x-emulates": {
+          "parity": {
+            "safe": true
+          },
+          "reason": "String equality, local offsets, and formula errors are best guesses, not oracle-verified."
+        },
+        "parameters": [
+          {
+            "name": "baseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "appMockBase"
+            }
+          },
+          {
+            "name": "tableId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "tblMockTable"
+            }
+          },
+          {
+            "name": "filterByFormula",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "returnFieldsByFieldId",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "records"
+                  ],
+                  "properties": {
+                    "records": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Record"
+                      }
+                    },
+                    "offset": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/RecordError"
+          },
+          "403": {
+            "$ref": "#/components/responses/RecordError"
+          },
+          "404": {
+            "$ref": "#/components/responses/RecordError"
+          },
+          "422": {
+            "$ref": "#/components/responses/RecordError"
           }
         }
       }
@@ -1165,6 +1265,353 @@
                   },
                   "scope": {
                     "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v0/{baseId}/{tableId}/{recordId}": {
+      "get": {
+        "operationId": "GetRecord",
+        "description": "Read one record from the selected table.",
+        "x-emulates": {
+          "parity": {
+            "safe": true
+          },
+          "reason": "Table ID or name; missing records return 404 (best guess, not oracle-verified)."
+        },
+        "parameters": [
+          {
+            "name": "baseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "appMockBase"
+            }
+          },
+          {
+            "name": "tableId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "tblMockTable"
+            }
+          },
+          {
+            "name": "recordId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "recSynthetic"
+            }
+          },
+          {
+            "name": "returnFieldsByFieldId",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Record"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/RecordError"
+          },
+          "403": {
+            "$ref": "#/components/responses/RecordError"
+          },
+          "404": {
+            "$ref": "#/components/responses/RecordError"
+          },
+          "422": {
+            "$ref": "#/components/responses/RecordError"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "UpdateRecord",
+        "description": "Merge the supplied fields into an existing record after validating the entire patch.",
+        "x-emulates": {
+          "parity": {
+            "safe": false
+          },
+          "reason": "Partial merge; validation and missing-record errors are best guesses, not oracle-verified."
+        },
+        "parameters": [
+          {
+            "name": "baseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "appMockBase"
+            }
+          },
+          {
+            "name": "tableId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "tblMockTable"
+            }
+          },
+          {
+            "name": "recordId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "recSynthetic"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "fields"
+                ],
+                "properties": {
+                  "fields": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "returnFieldsByFieldId": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Record"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/RecordError"
+          },
+          "403": {
+            "$ref": "#/components/responses/RecordError"
+          },
+          "404": {
+            "$ref": "#/components/responses/RecordError"
+          },
+          "422": {
+            "$ref": "#/components/responses/RecordError"
+          }
+        }
+      }
+    },
+    "/v0/{baseId}/{recordId}/{attachmentFieldIdOrName}/uploadAttachment": {
+      "post": {
+        "operationId": "UploadAttachment",
+        "description": "Append a base64 file up to 5 MB to an attachment cell. Returns fields keyed by ID and emulator-local download URLs. Local URL and error behavior are best guesses, not oracle-verified.",
+        "x-emulates": {
+          "parity": {
+            "safe": false
+          },
+          "reason": "Seeded attachment fields; append and errors are best guesses, not oracle-verified."
+        },
+        "parameters": [
+          {
+            "name": "baseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "appMockBase"
+            }
+          },
+          {
+            "name": "recordId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "recSynthetic"
+            }
+          },
+          {
+            "name": "attachmentFieldIdOrName",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "fldMockAttachments"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "filename",
+                  "contentType",
+                  "file"
+                ],
+                "properties": {
+                  "filename": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "contentType": {
+                    "type": "string",
+                    "maxLength": 255
+                  },
+                  "file": {
+                    "type": "string",
+                    "contentEncoding": "base64"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Record"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/RecordError"
+          },
+          "403": {
+            "$ref": "#/components/responses/RecordError"
+          },
+          "404": {
+            "$ref": "#/components/responses/RecordError"
+          },
+          "422": {
+            "$ref": "#/components/responses/RecordError"
+          }
+        }
+      }
+    },
+    "/__airtable/attachments/{downloadId}": {
+      "get": {
+        "operationId": "DownloadAttachment",
+        "description": "Emulator-only URL for uploaded attachment bytes within the upload namespace.",
+        "x-emulates": {
+          "parity": {
+            "safe": true
+          },
+          "reason": "Emulator-only namespace-local byte downloads."
+        },
+        "parameters": [
+          {
+            "name": "downloadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "00000000-0000-4000-8000-000000000000"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/RecordError"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Record": {
+        "type": "object",
+        "required": [
+          "id",
+          "createdTime",
+          "fields"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "createdTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      }
+    },
+    "responses": {
+      "RecordError": {
+        "description": "Airtable error envelope",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "object",
+                  "required": [
+                    "type",
+                    "message"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
                   }
                 }
               }

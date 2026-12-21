@@ -4,10 +4,10 @@ export const client = (
   base: string,
   token = "mock_airtable_token",
 ) => ({
-  async request(path: string, body?: unknown) {
+  async request(path: string, body?: unknown, method = body === undefined ? "GET" : "POST") {
     return fetcher(
       new Request(`${base}${path}`, {
-        method: body === undefined ? "GET" : "POST",
+        method,
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       }),

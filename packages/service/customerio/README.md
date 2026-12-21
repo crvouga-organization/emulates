@@ -2,16 +2,15 @@
 
 > **Customer.io emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/customerio).
 
-Stateful emulator of **Customer.io** for test suites, serving all three hosts our code talks to from
-one process: the Segment-compatible **CDP** (`identify`, `track`, `batch`, exactly as
+Stateful emulator of **Customer.io** for test suites, serving these APIs from one process: the Segment-compatible **CDP** (`identify`, `track`, `batch`, exactly as
 `@customerio/cdp-analytics-node` posts them), the **App API** transactional sends (email, SMS,
 push, inbox message), message catalog, profile attribute reads with device lists, sender opt-out reconciliation, delivery-status reads, read-only workspace lists and customer exports, and the
-**link-tracking** click endpoint. Sends land in an outbox a suite asserts on (and reads links out
-of); reporting events (`unsubscribed`, `subscribed`, `spammed`, subscription preferences,
+**link-tracking** click endpoint. The **Track v1** API shares profiles and named events with CDP.
+Sends land in an outbox a suite asserts on (and reads links out of). Reporting events (`unsubscribed`, `subscribed`, `spammed`, subscription preferences,
 `clicked`) are posted to our reporting webhook, signed the way Customer.io signs them.
 
 - Operation coverage: [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/customerio/SUPPORT.md)
-- The contract (`openapi.yaml`) is hand-authored from Customer.io's CDP (Segment spec) and App API
+- The contract (`openapi.yaml`) is hand-authored from Customer.io's CDP (Segment spec), Track v1 and App API
   references, trimmed to what our consumers send.
 
 ## Install
@@ -88,6 +87,8 @@ await cio.close()
 
 | Route | Behaviour |
 | --- | --- |
+| `PUT /api/v1/customers/{identifier}` | Track v1, Basic Site ID and Track key. Shallow-merges JSON profile attributes. Returns HTTP 200 with `{}`. |
+| `POST /api/v1/customers/{identifier}/events` | Track v1, same Basic credentials. Records a named event and optional JSON `data` object. Returns HTTP 200 with `{}`. |
 | `POST /v1/identify`, `/v1/track`, `/v1/batch` | CDP, `Authorization: Basic base64(<write key>:)` (else 401 `{error}`). Segment events (`batch` of `identify` / `track`); each needs `userId` or `anonymousId` (else 400 `{error}`, which the SDK does not retry). A batch is validated before any entry is applied. → `{success: true}`. Identify shallow-merges traits; `cio_subscription_preferences.channels` / `.topics` merge one level so omitted keys and explicit `false` remain. Concurrent identifies on one profile are serialized. A repeated `messageId` is recorded as a duplicate and not applied. |
 | `POST /v1/send/email`, `/v1/send/sms`, `/v1/send/inbox_message` | App API, `Authorization: Bearer <app key>` (else 401 `{meta: {error}}`). `{transactional_message_id (id or trigger name, case-insensitive), identifiers: exactly one of id \| email \| cio_id, to?, from?, subject?, message_data?, send_to_unsubscribed?, tracked?, disable_message_retention?, headers?, attachments?}` → `{delivery_id, queued_at}`. Validation errors are 400 `{meta: {error}}`. SMS `to`, when present, must be E.164. With `strictMessages`, an unknown id is 400 `{meta: {error: "transactional_message_id not found"}}`. An `identifiers.id` with no profile creates a minimal one; `to` stays the literal recipient. Accepted sends start `pending` (not delivered). A profile that unsubscribed, or whose email/SMS channel is `false`, gets `suppressed` unless `send_to_unsubscribed` (inbox follows only the unsubscribed flag). `disable_message_retention` drops `message_data` from the outbox unless `retainMessageDataForTests`. `tracked: true` rewrites every URL to `<trackingBase>/click/<linkId>`. There is no send idempotency: a repeat creates another delivery. |
 | `POST /v1/send/push` | App API, Bearer auth as above. `{transactional_message_id, identifiers (exactly one of id \| email \| cio_id), to?, platform?, title?, message?, custom_data?, custom_payload?, custom_device?, sound?, image_url?, link?, send_to_unsubscribed?, disable_message_retention?}` → `{delivery_id, queued_at}`. `to` absent or `all` targets every device on the person, `last_used` the greatest `last_used`, anything else is one token. `platform` other than `all` is 400 (the vendor requires web push for those). `transactional_message_id` lookup, `strictMessages`, profile creation by `identifiers.id`, unsubscribed / `channels.push: false` suppression and `disable_message_retention` follow the email/SMS sends. `custom_device` upserts that device before targets are chosen. The outbox entry has `channel: "push"` and `push: {to, devices, to_on_profile, profile_found, title, message, custom_data, custom_payload, sound, image_url, link}`; `GET /v1/messages/{id}` reads it as `type: "push"` with the tokens as `recipient`. `queue_draft: true` is an explicit 400 (drafts are not modelled). See [Push best guesses](#push-and-devices-best-guess-not-oracle-verified). |
@@ -120,7 +121,7 @@ is the JSON string of subscription preferences. `timestamp` never runs ahead of 
 | --- | --- |
 | `GET /__admin/outbox?to=&recipient=&since=&channel=&transactional_message_id=&userId=&deliveryId=` | Transactional deliveries, oldest first (`GET /__admin/outbox/:id` for one): `channel`, `to`, `identifiers`, `subject`, `messageData`, `links`, `originalLinks`, `tracked`, `state` (`pending` until transitioned, or `suppressed`), `reason`, `metrics`, `clicks`, `attachments` (filenames). `recipient` matches `to`. The journal records method, path, and status, never the body, the API key, or message content. |
 | `POST /__admin/reporting-events` | `{metric, userId? \| email? \| deliveryId?, objectType?, preferences?: {topics?, channels?}}`: apply it to the profile (`unsubscribed`, `subscribed`, `spammed`, `cio_subscription_preferences_changed`) and post the signed event. Any other metric (`delivered`, `opened`, `bounced`, …) is posted as-is. |
-| `GET /__admin/cdp/events?userId=&type=&event=` | CDP calls received (with `duplicate`). |
+| `GET /__admin/cdp/events?userId=&type=&event=` | CDP calls and Track v1 named events (with `duplicate`). |
 | `GET /__admin/profiles`, `GET /__admin/profiles/:id`, `PUT /__admin/profiles/:id` | Profiles (traits, `cioId`, `unsubscribed`, `channelsOff`, `preferences`). PUT merges `{traits?, email?, unsubscribed?, preferences?}`. |
 | `POST /__admin/optouts` | `{customerId, from, optout: boolean, channel?: "sms"\|"whatsapp"}` scripts STOP (`true`) or START (`false`) for an existing person; unknown people are 404. Only that sender/channel changes. Marketing preferences and reporting webhooks stay independent. State participates in namespaces, snapshots, Timeline, clocks and reset. |
 | `POST /__admin/deliveries/:id` | `{"state": "pending"\|"sent"\|"delivered"\|"bounced"\|"dropped"\|"failed"\|"spammed"\|"undeliverable"\|"suppressed"}`. Stamps `metrics[state]` with unix seconds on the namespace clock. `delivered` is success; the failure states are terminal. |
@@ -150,8 +151,30 @@ two namespaces do not, including faults and clock offsets. Resetting one namespa
 ### Namespaces
 
 `x-emulates-namespace`, a `/__admin/ns/<name>` prefix on a host, or by key: the CDP write key (Basic
-username) or the App API key (Bearer) through `PUT /__admin/credentials {"credentials":
+username), the Track Site ID (Basic username), or the App API key (Bearer) through `PUT /__admin/credentials {"credentials":
 {"<key>": "<namespace>"}}`. The click endpoint carries no credential: use the header or prefix.
+
+### Track v1 writes (best guess, not oracle-verified)
+
+Point the Track client at the emulator and send `Authorization: Basic base64(<Site ID>:<Track API key>)`.
+Set `trackCredentials: [{ siteId: "test-site", trackKey: "test-track-key" }]` on
+`createRuntime`, `createServer` or `CustomerIoAPI` to restrict requests to exact pairs.
+By default any Basic pair with a non-empty Site ID and key is accepted. Missing or rejected
+credentials return HTTP 401 with an empty body. This setting applies to Track v1.
+
+URL-encode identifiers in the path. Both routes try the shared profile ID first, then look up
+email-shaped identifiers by email. A new profile uses the decoded identifier as its ID, and
+partial updates preserve omitted attributes. Inspect profiles at `GET /__admin/profiles/{id}`
+and events at `GET /__admin/cdp/events?userId={id}&type=track`. Event names are trimmed and
+the original `data` object appears as `properties`. An event for an unknown ID is logged under
+that ID without creating a profile.
+
+The local subset covers Basic credentials, ID and email lookup, attribute merges and standard named
+events with `name` and optional `data`. It excludes Bearer auth, workspace-specific identifier
+rules, `cio_id` lookup, identifier reassignment, update timestamps, event types and event deduplication.
+Customer.io documents the request shapes and statuses in the Track v1 references.
+[Add or update a customer](https://docs.customer.io/integrations/api/track/identify/)
+· [Track a customer event](https://docs.customer.io/integrations/api/track/track/)
 
 ### Push and devices (best guess, not oracle-verified)
 
@@ -263,7 +286,7 @@ Identify people before adding them to segments.
 - Opt-out writes through the public PUT API, phone identifier workspace configuration, Twilio sender identity casing recovery, and automatic carrier STOP callbacks. Use the admin control to script reconciler state; it does not model carrier delivery enforcement.
 - Rendering: templates are not rendered; the outbox holds `message_data`, not HTML.
 - Dynamic segment rules, journey execution, broadcasts, writes to campaigns / newsletters / snippets / reporting
-  webhooks / sender identities, delivery exports, and the Track API (`track.customer.io`). Campaign,
+  webhooks / sender identities, delivery exports, and Track operations beyond the two v1 write routes. Campaign,
   newsletter and the other workspace lists are read-only seeded content.
 - CDP `page`, `screen`, `group` and `alias` calls (our consumers send none).
 - Push delivery itself (no APNs/FCM calls), push reporting webhooks are not emitted automatically
