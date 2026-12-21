@@ -125,6 +125,7 @@ import type { createRuntime as createTmdb } from "@crvouga/emulates-service-tmdb
 import type { createRuntime as createTurnstile } from "@crvouga/emulates-service-turnstile"
 import type { createRuntime as createTwilio } from "@crvouga/emulates-service-twilio"
 import type { createRuntime as createUnsplash } from "@crvouga/emulates-service-unsplash"
+import type { createRuntime as createUploadPost } from "@crvouga/emulates-service-upload-post"
 import type { createRuntime as createVanta } from "@crvouga/emulates-service-vanta"
 import type { createRuntime as createVercel } from "@crvouga/emulates-service-vercel"
 import type { createRuntime as createVercelBlob } from "@crvouga/emulates-service-vercel-blob"
@@ -231,6 +232,7 @@ export type SurfaceProof = [
   Assert<typeof createEventBridge>,
   Assert<typeof createVibe>,
   Assert<typeof createUnsplash>,
+  Assert<typeof createUploadPost>,
   Assert<typeof createTmdb>,
   Assert<typeof createYoutube>,
   Assert<typeof createMeta>,

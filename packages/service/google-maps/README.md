@@ -215,14 +215,41 @@ records operation, status, the resolved `placeId` and the `sessionToken`, and fo
   `GOOGLE_MAPS_API_KEY` (env / `.env.local`; Address Validation must be enabled on
   the key); exits 2 without it.
 
+### Places API (New) v1 address selection
+
+- Send `POST /v1/places:autocomplete` with `X-Goog-Api-Key` and a JSON body containing
+  `input`, optionally `sessionToken`, `includedRegionCodes` and `includedPrimaryTypes`.
+  Matching returns up to five corpus addresses as `suggestions[].placePrediction`, with a
+  selectable `placeId`, full `text.text` and `structuredFormat` main and secondary text.
+- Send `GET /v1/places/{id}?sessionToken=…` with the same API key and
+  `X-Goog-FieldMask: addressComponents` to select an address. Details returns the masked fields
+  directly, with `longText`, `shortText` and `types` on each component. Details also supports
+  `id`, `name`, `formattedAddress` and `*` over the implemented fields. Missing and unsupported
+  masks return HTTP 400 with a Google-style JSON error. Both operations use the existing key
+  allowlist and accept the `key` query parameter. Session tokens are recorded in the journal.
+- The existing Places fault presets apply to v1. For example, `autocomplete_over_query_limit`
+  produces HTTP 429 with `RESOURCE_EXHAUSTED` on v1 Autocomplete.
+- Corpus matching, primary-type classification and the empty/error payload details are a
+  **best guess, not oracle-verified**. All corpus rows are US `street_address` entries, so primary-type filters
+  containing only `premise` or `subpremise`, non-US region filters, and unmatched inputs yield
+  HTTP 200 with an empty JSON object. v1 Autocomplete matches corpus rows without synthesizing
+  missing streets or units. v1 Autocomplete returns HTTP 400 for unsupported request options
+  or response masks. Other v1 Place fields are outside this subset.
+
+Google references for
+[Autocomplete v1](https://developers.google.com/maps/documentation/places/web-service/reference/rest/v1/places/autocomplete),
+[Place Details v1](https://developers.google.com/maps/documentation/places/web-service/reference/rest/v1/places/get),
+[Details field masks](https://developers.google.com/maps/documentation/places/web-service/place-details#fieldmask)
+and [Place types](https://developers.google.com/maps/documentation/places/web-service/place-types).
+
 ### Deliberately not modelled
 
 - Addresses outside the corpus: only corpus rows and streets synthesized in corpus cities
   resolve. Add more with `PUT /__admin/corpus`.
 - Google's route expansion (`N Central Ave` → long_name `North Central Avenue`): `long_name`
   echoes the corpus spelling so QA's line1 round-trips. Live parity will show this difference.
-- Maps rendering (`google.maps.Map`, markers, tiles, Static Maps), the new Places API
-  (`places.googleapis.com`, `Place` class, `AutocompleteSuggestion`), reverse geocoding
+- Maps rendering (`google.maps.Map`, markers, tiles, Static Maps), other Places API (New) operations and the JavaScript
+  `Place` class and `AutocompleteSuggestion`, reverse geocoding
   (`latlng=`), `locationbias`/`radius`, and billing/quotas beyond the presets.
 - Session-token billing semantics: tokens are accepted and journaled, nothing more.
 - Address Validation beyond `validateAddress`: `provideValidationFeedback`, `previousResponseId`

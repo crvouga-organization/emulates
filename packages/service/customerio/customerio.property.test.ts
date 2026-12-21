@@ -9,8 +9,7 @@ const MOCK_HOST = "mock.customerio.local"
 const now = () => 1_700_000_000_000
 
 /**
- * The CDP host takes `Basic <write key>:` and the App API host `Bearer <app key>`; one parity
- * base URL serves both here, so the credential is chosen per path.
+ * The parity base URL serves CDP, Track v1 and App API, so choose credentials per path.
  */
 const authed = (api: { fetch: (r: Request) => Promise<Response> }) => ({
   fetch: (request: Request) => {
@@ -18,6 +17,8 @@ const authed = (api: { fetch: (r: Request) => Promise<Response> }) => ({
     const path = new URL(request.url).pathname
     if (/^\/v1\/(identify|track|batch)$/.test(path)) {
       headers.set("authorization", `Basic ${btoa("cdp_write_key:")}`)
+    } else if (path.startsWith("/api/v1/customers/")) {
+      headers.set("authorization", `Basic ${btoa("track_site_id:track_api_key")}`)
     } else if (path.startsWith("/v1/")) {
       headers.set("authorization", "Bearer app_api_key")
     }
@@ -46,7 +47,7 @@ describe("CustomerIoAPI", () => {
         includeUnsafe: true,
         numRuns: params.numRuns ?? 100,
         maxCommands: 20,
-        // 45 operations and two lookups that need a sent message or a listed template first: at 25
+        // 47 operations and two lookups that need a sent message or a listed template first: at 25
         // walks an unlucky seed missed one (#819), so walk longer and draw the lookups more often.
         weights: { GetMessage: 4, GetTransactionalMessage: 4 },
         latencyToleranceMs: 10_000,

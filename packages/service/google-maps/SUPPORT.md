@@ -2,12 +2,14 @@
 
 Generated from `openapi.yaml`; do not edit by hand.
 
-- operations in spec: **6**
-- supported by the emulator: **6**
+- operations in spec: **8**
+- supported by the emulator: **8**
 - parity enabled: **5**
 
 | operationId | route | emulator | parity | notes |
 | --- | --- | --- | --- | --- |
+| `PlacesV1Autocomplete` | `POST /v1/places:autocomplete` | ✅ supported | ❌ disabled | Documented Places v1 address subset with deterministic corpus matching; see README. |
+| `PlacesV1Details` | `GET /v1/places/{id}` | ✅ supported | ❌ disabled | Documented Places v1 field-mask subset over emulator place IDs; see README. |
 | `PlaceAutocomplete` | `GET /maps/api/place/autocomplete/json` | ✅ supported | ✅ |  |
 | `PlaceDetails` | `GET /maps/api/place/details/json` | ✅ supported | ✅ |  |
 | `Geocode` | `GET /maps/api/geocode/json` | ✅ supported | ✅ |  |

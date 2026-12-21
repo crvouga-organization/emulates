@@ -15,8 +15,10 @@ import type { Hono } from "hono"
 import type { CorpusAddress } from "./corpus.js"
 import { document, type SupportedOperationId } from "./generated/openapi.js"
 import {
+  addressComponents,
   autocomplete,
   findPlace,
+  formattedAddress,
   geocode,
   geometry,
   normalize,
@@ -146,9 +148,63 @@ const requestJson = (body: OperationContext["body"]): unknown => {
 const text = (value: unknown): string | undefined =>
   typeof value === "string" ? value : Array.isArray(value) ? String(value[0]) : undefined
 
+const PLACES_V1_FIELDS = ["id", "name", "formattedAddress", "addressComponents"]
+const PLACES_V1_PRIMARY_TYPES = ["street_address", "premise", "subpremise"]
+
+const parsePlacesAutocomplete = (value: unknown) => {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new ValidationRequestError("Expected a JSON object.")
+  }
+  const {
+    input,
+    sessionToken,
+    includedRegionCodes = [],
+    includedPrimaryTypes = [],
+    ...extra
+  } = value as Record<string, unknown>
+  if (typeof input !== "string" || !input.trim()) {
+    throw new ValidationRequestError("input must be a non-empty string.")
+  }
+  if (
+    sessionToken !== undefined &&
+    (typeof sessionToken !== "string" || !/^[a-zA-Z0-9_-]{1,36}$/.test(sessionToken))
+  ) {
+    throw new ValidationRequestError(
+      "sessionToken must be a URL-safe string of up to 36 characters.",
+    )
+  }
+  if (
+    !Array.isArray(includedRegionCodes) ||
+    includedRegionCodes.length > 15 ||
+    includedRegionCodes.some((code) => typeof code !== "string" || !/^[a-z]{2}$/i.test(code))
+  ) {
+    throw new ValidationRequestError(
+      "includedRegionCodes must contain up to 15 two-letter region codes.",
+    )
+  }
+  if (
+    !Array.isArray(includedPrimaryTypes) ||
+    includedPrimaryTypes.length > 5 ||
+    includedPrimaryTypes.some((type) => !PLACES_V1_PRIMARY_TYPES.includes(type))
+  ) {
+    throw new ValidationRequestError(
+      "includedPrimaryTypes must contain up to five supported address types.",
+    )
+  }
+  if (Object.keys(extra).length) {
+    throw new ValidationRequestError("Unsupported Autocomplete request field.")
+  }
+  return {
+    input,
+    sessionToken,
+    includedRegionCodes: includedRegionCodes.map((code: string) => code.toLowerCase()),
+    includedPrimaryTypes,
+  }
+}
+
 /**
  * Stateless-over-a-corpus mock of Google Places Autocomplete / Details / Find Place, the
- * Geocoding API and a Maps JavaScript shim. Every answer is HTTP 200 with Google's `status`.
+ * Geocoding API, Address Validation, and a Maps JavaScript shim.
  */
 export class GoogleMapsAPI implements FetchAPI {
   readonly app: Hono
@@ -168,6 +224,8 @@ export class GoogleMapsAPI implements FetchAPI {
       settings: options.settings ?? {},
     })
     const handlers = defineOperations<SupportedOperationId>({
+      PlacesV1Autocomplete: (context) => this.autocompleteV1(context),
+      PlacesV1Details: (context) => this.detailsV1(context),
       PlaceAutocomplete: (context) => this.autocomplete(context),
       PlaceDetails: (context) => this.details(context),
       Geocode: (context) => this.geocode(context),
@@ -222,7 +280,13 @@ export class GoogleMapsAPI implements FetchAPI {
   private gate(context: OperationContext): Response | undefined {
     const operationId = context.operation.operationId
     if (operationId === "MapsJavaScriptApi") return undefined
-    if (operationId === "ValidateAddress") return this.cloudGate(context)
+    if (operationId === "ValidateAddress") {
+      return this.cloudGate(context, "addressvalidation.googleapis.com")
+    }
+    if (operationId === "PlacesV1Autocomplete" || operationId === "PlacesV1Details") {
+      const denied = this.cloudGate(context, "places.googleapis.com")
+      return denied ?? this.placesV1Fault(context)
+    }
     const key = text(context.query.key)
     if (!key) return this.status(operationId, "REQUEST_DENIED", MISSING_KEY_MESSAGE)
     const keys = this.state.current().keys
@@ -241,8 +305,8 @@ export class GoogleMapsAPI implements FetchAPI {
     return undefined
   }
 
-  /** Key check for the Google Cloud-style Address Validation API. */
-  private cloudGate(context: OperationContext): Response | undefined {
+  /** Key check for the Google Cloud-style APIs. */
+  private cloudGate(context: OperationContext, service: string): Response | undefined {
     const key = text(context.query.key) ?? context.request.headers.get("x-goog-api-key")
     if (!key) {
       return apiError({ code: 403, message: MISSING_API_KEY_MESSAGE, status: "PERMISSION_DENIED" })
@@ -258,12 +322,119 @@ export class GoogleMapsAPI implements FetchAPI {
             "@type": "type.googleapis.com/google.rpc.ErrorInfo",
             reason: "API_KEY_INVALID",
             domain: "googleapis.com",
-            metadata: { service: "addressvalidation.googleapis.com" },
+            metadata: { service },
           },
         ],
       })
     }
     return undefined
+  }
+
+  private placesV1Fault(context: OperationContext): Response | undefined {
+    const forced = faultEffect(context.request, "google_status")
+    if (!forced) return undefined
+    const message = typeof forced.error_message === "string" ? forced.error_message : undefined
+    switch (forced.status) {
+      case "ZERO_RESULTS":
+        return context.operation.operationId === "PlacesV1Autocomplete"
+          ? json({})
+          : apiError({ code: 404, message: message ?? "Place not found.", status: "NOT_FOUND" })
+      case "OVER_QUERY_LIMIT":
+        return apiError({
+          code: 429,
+          message: message ?? "Quota exceeded.",
+          status: "RESOURCE_EXHAUSTED",
+        })
+      case "REQUEST_DENIED":
+        return apiError({
+          code: 403,
+          message: message ?? "Request denied.",
+          status: "PERMISSION_DENIED",
+        })
+      default:
+        return apiError({
+          code: 500,
+          message: message ?? "An unknown error occurred.",
+          status: "INTERNAL",
+        })
+    }
+  }
+
+  private autocompleteV1(context: OperationContext): Response {
+    try {
+      if (
+        context.request.headers.has("x-goog-fieldmask") ||
+        context.query.fields !== undefined ||
+        context.query.$fields !== undefined
+      ) {
+        throw new ValidationRequestError("Autocomplete field masks are unsupported.")
+      }
+      const request = parsePlacesAutocomplete(requestJson(context.body))
+      const { input, includedRegionCodes, includedPrimaryTypes, sessionToken } = request
+      const matchesRegion = !includedRegionCodes.length || includedRegionCodes.includes("us")
+      const matchesType =
+        !includedPrimaryTypes.length || includedPrimaryTypes.includes("street_address")
+      const places =
+        matchesRegion && matchesType
+          ? autocomplete(input, this.state.corpus(), { synthesizeMissing: false })
+          : []
+      const suggestions = places.map((place) => {
+        const legacy = prediction(place, input)
+        return {
+          placePrediction: {
+            place: `places/${place.placeId}`,
+            placeId: place.placeId,
+            text: { text: legacy.description },
+            structuredFormat: {
+              mainText: { text: legacy.structured_formatting.main_text },
+              secondaryText: { text: legacy.structured_formatting.secondary_text },
+            },
+            types: ["street_address"],
+          },
+        }
+      })
+      return this.noted(
+        json(suggestions.length ? { suggestions } : {}),
+        context,
+        places[0],
+        sessionToken ?? "",
+      )
+    } catch (error) {
+      if (!(error instanceof ValidationRequestError)) throw error
+      return apiError({ code: 400, message: error.message, status: "INVALID_ARGUMENT" })
+    }
+  }
+
+  private detailsV1(context: OperationContext): Response {
+    const mask =
+      context.request.headers.get("x-goog-fieldmask") ??
+      text(context.query.fields) ??
+      text(context.query.$fields)
+    const fields = mask?.split(",")
+    if (!fields || (mask !== "*" && fields.some((field) => !PLACES_V1_FIELDS.includes(field)))) {
+      return apiError({
+        code: 400,
+        message: "Specify a field mask containing supported Place fields.",
+        status: "INVALID_ARGUMENT",
+      })
+    }
+    const place = placeById(context.params.id ?? "", this.state.corpus())
+    if (!place) return apiError({ code: 404, message: "Place not found.", status: "NOT_FOUND" })
+    const result = {
+      id: place.placeId,
+      name: `places/${place.placeId}`,
+      formattedAddress: formattedAddress(place),
+      addressComponents: addressComponents(place).map(({ long_name, short_name, types }) => ({
+        longText: long_name,
+        shortText: short_name,
+        types,
+      })),
+    }
+    const body =
+      mask === "*"
+        ? result
+        : Object.fromEntries(Object.entries(result).filter(([field]) => fields.includes(field)))
+    return this.noted(json(body), context, place, text(context.query.sessionToken))
   }
 
   private validate(context: OperationContext): Response {
@@ -290,8 +461,12 @@ export class GoogleMapsAPI implements FetchAPI {
     })
   }
 
-  private noted(response: Response, context: OperationContext, place?: Place): Response {
-    const session = text(context.query.sessiontoken)
+  private noted(
+    response: Response,
+    context: OperationContext,
+    place?: Place,
+    session = text(context.query.sessiontoken),
+  ): Response {
     const ids: Record<string, string> = {}
     if (place) ids.placeId = place.placeId
     // The session token is an opaque UUID, not an address: metadata only.

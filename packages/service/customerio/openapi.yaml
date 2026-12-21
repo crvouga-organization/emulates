@@ -1,13 +1,12 @@
 openapi: 3.1.0
 info:
-  title: Customer.io CDP + App API (emulates subset)
+  title: Customer.io CDP, Track v1 and App API (emulates subset)
   description: |
     Stateful emulator subset of Customer.io: the Segment-compatible CDP ingestion endpoints
     (`identify`, `track`, `batch`, as `@customerio/cdp-analytics-node` posts them), the App API
     transactional sends (email, SMS, push, inbox message), transactional-message catalog, profile
     attribute reads (with the device list the CDP device events build), delivery-status reads, and the link-tracking click endpoint. One process
-    serves all three hosts (`cdp.customer.io`, `api.customer.io`, the tracking domain); their
-    paths do not collide.
+    serves the CDP, App API, Track v1 profile and named event writes, and click tracking paths.
   version: "1"
   x-emulates-upstream:
     note: >-
@@ -20,6 +19,58 @@ servers:
   - url: https://api.customer.io
   - url: https://cdp.customer.io
 paths:
+  /api/v1/customers/{identifier}:
+    put:
+      operationId: TrackUpsertCustomer
+      servers:
+        - url: https://track.customer.io
+      security:
+        - trackCredentials: []
+      x-emulates:
+        supported: true
+        reason: "Best guess from the Track v1 reference, not oracle-verified (#1296)."
+        parity: { enabled: true, safe: false }
+      parameters:
+        - { $ref: "#/components/parameters/TrackIdentifier" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200": { $ref: "#/components/responses/TrackAccepted" }
+        "400": { $ref: "#/components/responses/TrackInvalid" }
+        "401": { $ref: "#/components/responses/TrackUnauthorized" }
+  /api/v1/customers/{identifier}/events:
+    post:
+      operationId: TrackCustomerEvent
+      servers:
+        - url: https://track.customer.io
+      security:
+        - trackCredentials: []
+      x-emulates:
+        supported: true
+        reason: "Best guess from the Track v1 reference, not oracle-verified (#1296)."
+        parity: { enabled: true, safe: false }
+      parameters:
+        - { $ref: "#/components/parameters/TrackIdentifier" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              additionalProperties: false
+              properties:
+                name: { type: string, minLength: 1 }
+                data: { type: object, additionalProperties: true }
+      responses:
+        "200": { $ref: "#/components/responses/TrackAccepted" }
+        "400": { $ref: "#/components/responses/TrackInvalid" }
+        "401": { $ref: "#/components/responses/TrackUnauthorized" }
   /v1/messages:
     get:
       operationId: ListMessages
@@ -1344,6 +1395,10 @@ paths:
                 type: string
 components:
   securitySchemes:
+    trackCredentials:
+      type: http
+      scheme: basic
+      description: "`Basic base64(<Site ID>:<Track API key>)`."
     cdpWriteKey:
       type: http
       scheme: basic
@@ -1353,6 +1408,11 @@ components:
       scheme: bearer
       description: "`Bearer <App API key>`."
   parameters:
+    TrackIdentifier:
+      name: identifier
+      in: path
+      required: true
+      schema: { type: string, minLength: 1 }
     PageLimit:
       name: limit
       in: query
@@ -1366,6 +1426,26 @@ components:
       in: query
       schema: { type: string }
   responses:
+    TrackAccepted:
+      description: Accepted
+      content:
+        application/json:
+          schema: { type: object, additionalProperties: false }
+    TrackUnauthorized:
+      description: Missing or invalid Track Basic credentials
+    TrackInvalid:
+      description: Invalid or malformed Track payload
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [meta]
+            properties:
+              meta:
+                type: object
+                required: [error]
+                properties:
+                  error: { type: string }
     Queued:
       description: Queued for delivery
       content:

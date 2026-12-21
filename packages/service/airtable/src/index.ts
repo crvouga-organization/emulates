@@ -1,4 +1,4 @@
-import type { FetchAPI } from "@crvouga/emulates-core"
+import { type FetchAPI, requestBaseUrl } from "@crvouga/emulates-core"
 import {
   type APIOptions,
   annotateResponse,
@@ -88,6 +88,12 @@ const denied = () =>
     "INVALID_PERMISSIONS_OR_MODEL_NOT_FOUND",
     "Invalid permissions, or the requested model was not found.",
   )
+const notFound = () => err(404, "NOT_FOUND", "Not found")
+const invalidRequest = () => err(422, "INVALID_REQUEST_UNKNOWN", "Invalid request")
+const maxAttachmentBytes = 5_000_000
+const attachmentPath = "/__airtable/attachments"
+type AttachmentFile = { contentType: string; file: string }
+
 const oauthError = (error: string) =>
   jsonRes(error === "invalid_client" ? 401 : 400, {
     error,
@@ -122,6 +128,8 @@ export class AirtableAPI implements FetchAPI {
   readonly bases: Collection<Base>
   readonly tables: Collection<Table>
   readonly records: Collection<StoredRecord>
+  private readonly attachments: Collection<AttachmentFile>
+  private readonly sqlite: ReturnType<typeof bootSqlite>
   private readonly initialized: Collection<{ value: boolean }>
   private readonly ids: IdSequence
   private readonly service: Service
@@ -130,9 +138,13 @@ export class AirtableAPI implements FetchAPI {
   private readonly fixtures: Required<
     Pick<AirtableAPIOptions, "grants" | "clients" | "codes" | "bases" | "tables" | "records">
   >
-  constructor(options: AirtableAPIOptions = {}) {
+  constructor(
+    options: AirtableAPIOptions = {},
+    private readonly namespacePath = "",
+  ) {
     const sqlite = bootSqlite(options.sqlite),
       namespace = options.namespace ?? AIRTABLE_NAMESPACE
+    this.sqlite = sqlite
     this.now = options.now ?? Date.now
     this.ids = new IdSequence(sqlite, namespace)
     this.grants = new Collection(sqlite, namespace, "grants")
@@ -141,6 +153,7 @@ export class AirtableAPI implements FetchAPI {
     this.bases = new Collection(sqlite, namespace, "bases")
     this.tables = new Collection(sqlite, namespace, "tables")
     this.records = new Collection(sqlite, namespace, "records")
+    this.attachments = new Collection(sqlite, namespace, "attachments")
     this.initialized = new Collection(sqlite, namespace, "initialized")
     this.pageSize = options.pageSize ?? 1000
     if (!Number.isInteger(this.pageSize) || this.pageSize < 1)
@@ -156,6 +169,7 @@ export class AirtableAPI implements FetchAPI {
           scopes: [
             "schema.bases:read",
             "schema.bases:write",
+            "data.records:read",
             "data.records:write",
             "user.email:read",
           ],
@@ -176,7 +190,10 @@ export class AirtableAPI implements FetchAPI {
           baseId: "appMockBase",
           name: "Submissions",
           primaryFieldId: "fldMockName",
-          fields: [{ id: "fldMockName", name: "Name", type: "singleLineText" }],
+          fields: [
+            { id: "fldMockName", name: "Name", type: "singleLineText" },
+            { id: "fldMockAttachments", name: "Attachments", type: "multipleAttachments" },
+          ],
           views: [],
         },
       ],
@@ -187,7 +204,7 @@ export class AirtableAPI implements FetchAPI {
       sqlite,
       namespace,
       now: this.now,
-      notFound: () => err(404, "NOT_FOUND", "Not found"),
+      notFound,
       onError: (error) => {
         throw error
       },
@@ -198,6 +215,11 @@ export class AirtableAPI implements FetchAPI {
         ListTables: (c) => this.listTables(c),
         CreateField: (c) => this.createField(c),
         CreateRecords: (c) => this.createRecords(c),
+        ListRecords: (c) => this.listRecords(c),
+        GetRecord: (c) => this.getRecord(c),
+        UpdateRecord: (c) => this.updateRecord(c),
+        UploadAttachment: (c) => this.uploadAttachment(c),
+        DownloadAttachment: (c) => this.downloadAttachment(c),
       }),
     })
     this.app = this.service.app
@@ -340,19 +362,191 @@ export class AirtableAPI implements FetchAPI {
     this.tables.update(table.id, { ...table, fields: [...table.fields, field] })
     return annotateResponse(jsonRes(200, field), { ids: { field: field.id, table: table.id } })
   }
-  private validValue(field: Field, value: unknown): boolean {
+  private validValue(table: Table, field: Field, value: unknown): boolean {
     if (value === null) return true
     if (textTypes.has(field.type)) return typeof value === "string"
     if (numberTypes.has(field.type)) return typeof value === "number" && Number.isFinite(value)
     if (field.type === "checkbox") return typeof value === "boolean"
     if (field.type === "date" || field.type === "dateTime")
       return typeof value === "string" && Number.isFinite(Date.parse(value))
+    if (field.type === "multipleRecordLinks") {
+      const linkedTableId = field.options?.linkedTableId
+      const linkedTable =
+        typeof linkedTableId === "string" ? this.tables.get(linkedTableId) : undefined
+      return (
+        linkedTable?.baseId === table.baseId &&
+        Array.isArray(value) &&
+        value.every(
+          (id) => typeof id === "string" && this.records.get(id)?.tableId === linkedTableId,
+        )
+      )
+    }
     const choices = Array.isArray(field.options?.choices) ? field.options.choices : []
     const choice = (v: unknown) =>
       typeof v === "string" && choices.some((c) => object(c) && c.name === v)
     if (field.type === "singleSelect") return choice(value)
     if (field.type === "multipleSelects") return Array.isArray(value) && value.every(choice)
     return false
+  }
+  private recordTable(c: OperationContext, scope: "data.records:read" | "data.records:write") {
+    const a = this.access(c, scope)
+    if (a instanceof Response) return a
+    return this.table(a.base.id, String(c.params.tableId)) ?? denied()
+  }
+  private recordFields(table: Table, input: unknown, existing: Record<string, unknown> = {}) {
+    if (!object(input)) return err(422, "INVALID_REQUEST_UNKNOWN", "Invalid record fields")
+    const fields = new Map(Object.entries(existing))
+    for (const [key, value] of Object.entries(input)) {
+      const field = table.fields.find((f) => f.name === key || f.id === key)
+      if (!field) return err(422, "UNKNOWN_FIELD_NAME", `Unknown field name: ${key}`)
+      if (!this.validValue(table, field, value))
+        return err(422, "INVALID_VALUE_FOR_COLUMN", `Invalid value for ${field.name}`)
+      // Empty cells are omitted in Airtable's response.
+      if (
+        value === null ||
+        value === "" ||
+        value === false ||
+        (Array.isArray(value) && !value.length)
+      )
+        fields.delete(field.name)
+      else fields.set(field.name, value)
+    }
+    return Object.fromEntries(fields)
+  }
+  private recordBody(table: Table, record: StoredRecord, byId: boolean) {
+    const { id, createdTime, fields } = record
+    return {
+      id,
+      createdTime,
+      fields: byId
+        ? Object.fromEntries(
+            Object.entries(fields).map(([name, value]) => [
+              table.fields.find((f) => f.name === name)?.id ?? name,
+              value,
+            ]),
+          )
+        : fields,
+    }
+  }
+  private listRecords(c: OperationContext) {
+    const table = this.recordTable(c, "data.records:read")
+    if (table instanceof Response) return table
+    const query = new URL(c.request.url).searchParams
+    const byId = query.get("returnFieldsByFieldId") === "true"
+    const pageSize = Number(query.get("pageSize") ?? 100)
+    if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) return invalidRequest()
+    let rows = this.records
+      .list({ order: "oldest" })
+      .map((r) => r.value)
+      .filter((r) => r.tableId === table.id)
+    const formula = query.get("filterByFormula")
+    if (formula !== null) {
+      const match = /^\s*\{([^{}]+)\}\s*=\s*"([^"\\]*)"\s*$/.exec(formula)
+      if (!match || !table.fields.some((f) => f.name === match[1]))
+        return err(
+          422,
+          "INVALID_FILTER_BY_FORMULA",
+          "Expected a known field and a double-quoted literal",
+        )
+      const [, name = "", literal] = match
+      rows = rows.filter((r) => Object.hasOwn(r.fields, name) && r.fields[name] === literal)
+    }
+    const cursor = query.get("offset")
+    const start = cursor === null ? 0 : rows.findIndex((r) => r.id === cursor) + 1
+    if (cursor !== null && start === 0) return err(422, "INVALID_OFFSET_VALUE", "Invalid offset")
+    const page = rows.slice(start, start + pageSize)
+    return jsonRes(200, {
+      records: page.map((r) => this.recordBody(table, r, byId)),
+      ...(start + page.length < rows.length ? { offset: page.at(-1)?.id } : {}),
+    })
+  }
+  private getRecord(c: OperationContext) {
+    const table = this.recordTable(c, "data.records:read")
+    if (table instanceof Response) return table
+    const record = this.records.get(String(c.params.recordId))
+    if (!record || record.tableId !== table.id) return notFound()
+    const byId = new URL(c.request.url).searchParams.get("returnFieldsByFieldId") === "true"
+    return jsonRes(200, this.recordBody(table, record, byId))
+  }
+  private updateRecord(c: OperationContext) {
+    const table = this.recordTable(c, "data.records:write")
+    if (table instanceof Response) return table
+    const record = this.records.get(String(c.params.recordId))
+    if (!record || record.tableId !== table.id) return notFound()
+    const body = c.body.kind === "json" ? c.body.value : null
+    if (!object(body) || bodyIssues(c).length) return invalidRequest()
+    const fields = this.recordFields(table, body.fields, record.fields)
+    if (fields instanceof Response) return fields
+    const updated = { ...record, fields }
+    this.records.update(record.id, updated)
+    return jsonRes(200, this.recordBody(table, updated, body.returnFieldsByFieldId === true))
+  }
+  private uploadAttachment(c: OperationContext) {
+    const a = this.access(c, "data.records:write")
+    if (a instanceof Response) return a
+    const record = this.records.get(String(c.params.recordId))
+    const table = record && this.tables.get(record.tableId)
+    if (!record || !table || table.baseId !== a.base.id) return notFound()
+    const selector = c.params.attachmentFieldIdOrName
+    const field = table.fields.find((f) => f.name === selector || f.id === selector)
+    if (!field) return err(422, "UNKNOWN_FIELD_NAME", `Unknown field name: ${selector}`)
+    if (field.type !== "multipleAttachments")
+      return err(422, "INVALID_VALUE_FOR_COLUMN", `Invalid value for ${field.name}`)
+    const body = c.body.kind === "json" ? c.body.value : null
+    if (!object(body) || bodyIssues(c).length) return invalidRequest()
+    const { contentType, file, filename } = body
+    if (
+      typeof filename !== "string" ||
+      !filename ||
+      typeof contentType !== "string" ||
+      contentType.length > 255 ||
+      !/^[!#$%&'*+.\w`|~-]+\/[!#$%&'*+.\w`|~-]+(?:;[ -~]+)?$/.test(contentType) ||
+      typeof file !== "string" ||
+      file.length > 4 * Math.ceil(maxAttachmentBytes / 3) ||
+      !/^[A-Za-z0-9+/]*={0,2}$/.test(file)
+    )
+      return invalidRequest()
+    let size: number
+    try {
+      size = atob(file).length
+    } catch {
+      return invalidRequest()
+    }
+    if (size > maxAttachmentBytes) return invalidRequest()
+    const existing = Object.hasOwn(record.fields, field.name) ? record.fields[field.name] : []
+    if (!Array.isArray(existing))
+      return err(422, "INVALID_VALUE_FOR_COLUMN", `Invalid value for ${field.name}`)
+    const key = crypto.randomUUID()
+    const url = `${requestBaseUrl(c.request)}${this.namespacePath}${attachmentPath}/${key}`
+    const updated = this.sqlite.transaction(() => {
+      const id = this.ids.next("att")
+      this.attachments.insert(key, { contentType, file })
+      const next = {
+        ...record,
+        fields: {
+          ...record.fields,
+          [field.name]: [...existing, { id, filename, type: contentType, size, url }],
+        },
+      }
+      this.records.update(record.id, next)
+      return next
+    })
+    return jsonRes(200, this.recordBody(table, updated, true))
+  }
+  private downloadAttachment(c: OperationContext) {
+    const attachment = this.attachments.get(String(c.params.downloadId))
+    if (!attachment) return notFound()
+    const decoded = atob(attachment.file)
+    const bytes = new Uint8Array(decoded.length)
+    for (let index = 0; index < bytes.length; index++) bytes[index] = decoded.charCodeAt(index)
+    return new Response(bytes, {
+      headers: {
+        "content-type": attachment.contentType,
+        "content-disposition": "attachment",
+        "x-content-type-options": "nosniff",
+        "cache-control": "no-store",
+      },
+    })
   }
   private createRecords(c: OperationContext) {
     const a = this.access(c, "data.records:write")
@@ -368,44 +562,23 @@ export class AirtableAPI implements FetchAPI {
       return err(422, "INVALID_REQUEST_UNKNOWN", "Expected 1 to 10 records")
     const normalized: Record<string, unknown>[] = []
     for (const row of rows) {
-      if (!object(row) || !object(row.fields))
-        return err(422, "INVALID_REQUEST_UNKNOWN", "Invalid record fields")
-      const fields: Record<string, unknown> = {}
-      for (const [key, value] of Object.entries(row.fields)) {
-        const f = table.fields.find((f) => f.name === key || f.id === key)
-        if (!f) return err(422, "UNKNOWN_FIELD_NAME", `Unknown field name: ${key}`)
-        if (!this.validValue(f, value))
-          return err(422, "INVALID_VALUE_FOR_COLUMN", `Invalid value for ${f.name}`)
-        // Empty cells are omitted in Airtable's response.
-        if (
-          value !== null &&
-          value !== "" &&
-          value !== false &&
-          !(Array.isArray(value) && value.length === 0)
-        )
-          fields[f.name] = value
-      }
+      const fields = this.recordFields(table, object(row) ? row.fields : undefined)
+      if (fields instanceof Response) return fields
       normalized.push(fields)
     }
     // Validate every record before writing any state or allocating identifiers.
-    const records = normalized.map((fields) => {
-      const r = {
-        id: this.ids.next("rec"),
-        tableId: table.id,
-        fields,
-        createdTime: new Date(this.now()).toISOString(),
-      }
-      this.records.insert(r.id, r)
-      const output = b.returnFieldsByFieldId
-        ? Object.fromEntries(
-            Object.entries(fields).map(([name, value]) => [
-              table.fields.find((f) => f.name === name)?.id ?? name,
-              value,
-            ]),
-          )
-        : fields
-      return { id: r.id, createdTime: r.createdTime, fields: output }
-    })
+    const records = this.sqlite.transaction(() =>
+      normalized.map((fields) => {
+        const r = {
+          id: this.ids.next("rec"),
+          tableId: table.id,
+          fields,
+          createdTime: new Date(this.now()).toISOString(),
+        }
+        this.records.insert(r.id, r)
+        return this.recordBody(table, r, !!b.returnFieldsByFieldId)
+      }),
+    )
     return annotateResponse(jsonRes(200, single ? records[0] : { records }), {
       ids: Object.fromEntries(records.map((r, i) => [`record${i}`, r.id])),
     })

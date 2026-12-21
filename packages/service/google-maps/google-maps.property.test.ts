@@ -2,14 +2,20 @@ import { describe, expect, test } from "bun:test"
 import { ParityError, parity } from "@crvouga/emulates-parity"
 import { fcParameters } from "@crvouga/emulates-testing"
 import fc from "fast-check"
-import { document, GoogleMapsAPI, supportedOperationIds } from "./src/index.js"
+import { document, GoogleMapsAPI } from "./src/index.js"
 
 const params = fcParameters(process.env)
 const MOCK_HOST = "mock.maps.googleapis.local"
 const now = () => 1_700_000_000_000
 
-/** Every operation the random walks may reach (the JS shim is parity-disabled). */
-const PARITY_OPERATIONS = supportedOperationIds.filter((id) => id !== "MapsJavaScriptApi")
+/** Operations enabled for generated parity walks. Places v1 uses its wire-level acceptance suite. */
+const PARITY_OPERATIONS = [
+  "FindPlaceFromText",
+  "Geocode",
+  "PlaceAutocomplete",
+  "PlaceDetails",
+  "ValidateAddress",
+]
 
 describe("GoogleMapsAPI", () => {
   test(

@@ -2,9 +2,11 @@ import {
   bearerToken,
   type Clock,
   createRuntime as createServiceRuntime,
+  DEFAULT_NAMESPACE,
   type FaultPreset,
   type MockControls,
   type RequestLog,
+  resolveAdminPrefix,
   type ServiceRuntime,
 } from "@crvouga/emulates-service"
 import { document } from "./generated/openapi.js"
@@ -78,6 +80,11 @@ export const createRuntime = (options: AirtableRuntimeOptions = {}): AirtableRun
     ...(options.adminKey ? { adminKey: options.adminKey } : {}),
     ...(options.adminControls !== undefined ? { adminControls: options.adminControls } : {}),
     ...(options.onLog ? { onLog: options.onLog } : {}),
-    create: ({ sqlite, namespace, clock }) =>
-      new AirtableAPI({ ...options, sqlite, namespace, now: clock.now }),
+    create: ({ sqlite, namespace, publicNamespace, clock }) =>
+      new AirtableAPI(
+        { ...options, sqlite, namespace, now: clock.now },
+        publicNamespace === DEFAULT_NAMESPACE
+          ? ""
+          : `${resolveAdminPrefix(options.adminPrefix)}/ns/${encodeURIComponent(publicNamespace)}`,
+      ),
   })

@@ -109,7 +109,11 @@ export type ReportInput = {
   linkId?: string
 }
 
+export type TrackCredentials = { siteId: string; trackKey: string }
+
 export type CustomerIoAPIOptions = APIOptions & {
+  /** Allowed Track v1 Basic credential pairs. Defaults to any pair with two non-empty parts. */
+  trackCredentials?: readonly TrackCredentials[]
   /** The workspace's transactional messages. Default {@link DEFAULT_TRANSACTIONAL_MESSAGES}. */
   messages?: readonly TransactionalMessage[]
   settings?: Partial<Settings>
@@ -123,11 +127,13 @@ export type CustomerIoAPIOptions = APIOptions & {
   publicNamespace?: string
 }
 
-/** The CDP write key (Basic username) or App API key (Bearer): how requests map to namespaces. */
+/** Namespaces route by the Basic username (CDP write key or Track Site ID) or App API key. */
 export const customerIoCredential = (request: Request): string | undefined =>
   basicAuth(request)?.username || bearerToken(request)
 
 const CDP_OPERATIONS = new Set(["CdpIdentify", "CdpTrack", "CdpBatch"])
+
+const TRACK_OPERATIONS = new Set(["TrackUpsertCustomer", "TrackCustomerEvent"])
 
 const APP_OPERATIONS = new Set([
   "GetPeopleEmail",
@@ -415,6 +421,8 @@ export class CustomerIoAPI implements FetchAPI {
       CdpIdentify: (context) => this.enqueue(() => this.cdp(context, "identify")),
       CdpTrack: (context) => this.enqueue(() => this.cdp(context, "track")),
       CdpBatch: (context) => this.enqueue(() => this.cdp(context, "batch")),
+      TrackUpsertCustomer: (context) => this.enqueue(() => this.trackV1(context, "identify")),
+      TrackCustomerEvent: (context) => this.enqueue(() => this.trackV1(context, "track")),
       SendEmail: (context) => this.enqueue(() => this.send(context, "email")),
       SendSms: (context) => this.enqueue(() => this.send(context, "sms")),
       SendPush: (context) => this.enqueue(() => this.sendPush(context)),
@@ -458,6 +466,20 @@ export class CustomerIoAPI implements FetchAPI {
           const key = basicAuth(context.request)?.username
           if (!key || (keys.length > 0 && !keys.includes(key))) {
             return cdpError(401, "Unauthorized")
+          }
+        }
+        if (TRACK_OPERATIONS.has(id)) {
+          const credentials = basicAuth(context.request)
+          if (
+            !credentials?.username ||
+            !credentials.password ||
+            (options.trackCredentials !== undefined &&
+              !options.trackCredentials.some(
+                ({ siteId, trackKey }) =>
+                  siteId === credentials.username && trackKey === credentials.password,
+              ))
+          ) {
+            return new Response(null, { status: 401 })
           }
         }
         if (APP_OPERATIONS.has(id)) {
@@ -542,6 +564,28 @@ export class CustomerIoAPI implements FetchAPI {
     return run
   }
 
+  private trackV1(context: OperationContext, kind: "identify" | "track"): Response {
+    if (context.body.kind !== "json" || !isRecord(context.body.value)) {
+      return appError(400, "Invalid JSON body")
+    }
+    const issue = bodyIssues(context)[0]
+    if (issue) return appError(400, `${issue.path || "body"}: ${issue.message}`)
+    const identifier = context.params.identifier as string
+    const profile =
+      this.state.profile(identifier) ??
+      (identifier.includes("@") ? this.state.profileByEmail(identifier) : undefined)
+    const userId = profile?.id ?? identifier
+    const body = context.body.value
+    if (kind === "identify") {
+      this.mergeProfile(userId, { traits: body })
+    } else {
+      const event = typeof body.name === "string" ? body.name.trim() : ""
+      if (!event) return appError(400, "name must not be blank")
+      this.ingest({ type: "track", userId, event, properties: body.data }, "track")
+    }
+    return jsonRes(200, {})
+  }
+
   // ---------------------------------------------------------------- CDP
 
   private cdp(context: OperationContext, kind: "identify" | "track" | "batch"): Response {
@@ -568,8 +612,8 @@ export class CustomerIoAPI implements FetchAPI {
     })
   }
 
-  /** Apply one CDP event; a repeated `messageId` is recorded as a duplicate and not re-applied. */
-  private ingest(item: Json): string {
+  /** Record an event in the shared log and apply CDP-specific effects for CDP calls. */
+  private ingest(item: Json, source: "cdp" | "track" = "cdp"): string {
     const at = this.iso()
     const messageId =
       typeof item.messageId === "string" && item.messageId
@@ -589,6 +633,7 @@ export class CustomerIoAPI implements FetchAPI {
       duplicate,
     }
     this.state.cdp.insert(duplicate ? `${messageId}#${this.state.cdp.count()}` : messageId, event)
+    if (source === "track") return messageId
     if (!duplicate && event.type === "track") this.applyDeviceEvent(item, event, at)
     if (duplicate || event.type !== "identify") return messageId
     const id = event.userId ?? event.anonymousId ?? ""
