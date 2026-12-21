@@ -12,7 +12,11 @@ type Handshake = Generator<
 >
 
 function* postgres(): Handshake {
-  const ssl = yield 8
+  let ssl = yield 8
+  if (new DataView(ssl.buffer).getBigUint64(0) === 0x0000000804d21630n) {
+    yield Uint8Array.of(78) // 'N': GSSAPI encryption not supported
+    ssl = yield 8
+  }
   if (new DataView(ssl.buffer).getBigUint64(0) !== 0x0000000804d2162fn) throw Error("TLS required")
   yield Uint8Array.of(83)
   yield "tls"
@@ -20,13 +24,17 @@ function* postgres(): Handshake {
   const length = new DataView(prefix.buffer).getUint32(0)
   if (length < 9 || length > 8192) throw Error("Startup size")
   const body = yield length - 4
-  if (new DataView(body.buffer).getUint32(0) !== 196608 || body.at(-1) !== 0) throw Error("Startup")
+  if (new DataView(body.buffer).getUint16(0) !== 3 || body.at(-1) !== 0) throw Error("Startup")
   yield Uint8Array.of(82, 0, 0, 0, 8, 0, 0, 0, 3)
-  const auth = yield 70
-  if (auth[0] !== 112 || new DataView(auth.buffer).getUint32(1) !== 69 || auth[69] !== 0)
-    throw Error("Authentication")
-  const route = new TextDecoder().decode(auth.subarray(5, 69))
-  if (!/^[a-f0-9]{64}$/.test(route)) throw Error("Credential")
+  const authHead = yield 5
+  const authLen = new DataView(authHead.buffer, authHead.byteOffset, authHead.byteLength).getUint32(
+    1,
+  )
+  if (authHead[0] !== 112 || authLen < 37 || authLen > 1024) throw Error("Authentication")
+  const authBody = yield authLen - 4
+  if (authBody.at(-1) !== 0) throw Error("Authentication")
+  const route = new TextDecoder().decode(authBody.subarray(0, authBody.length - 1))
+  if (!/^[A-Za-z0-9_-]{32,128}$/.test(route)) throw Error("Credential")
   const startup = new Uint8Array(length)
   startup.set(prefix)
   startup.set(body, 4)

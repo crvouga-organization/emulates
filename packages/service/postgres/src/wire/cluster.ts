@@ -134,6 +134,13 @@ export class Cluster {
   }
 
   dropDatabase(name: string, requester: Session): void {
+    if (name === this.defaultDatabaseName) {
+      throw new PostgresError(
+        "object_not_in_prerequisite_state",
+        `cannot drop the default database "${name}"`,
+        "55000",
+      );
+    }
     if (name === requester.databaseName || this.activeConnections(name) > 0) {
       throw new PostgresError(
         "object_not_in_prerequisite_state",
@@ -161,6 +168,13 @@ export class Cluster {
   }
 
   renameDatabase(from: string, to: string, requester: Session): void {
+    if (from === this.defaultDatabaseName) {
+      throw new PostgresError(
+        "object_not_in_prerequisite_state",
+        `cannot rename the default database "${from}"`,
+        "55000",
+      );
+    }
     if (this.databases.has(to)) {
       throw new PostgresError("duplicate_object", `database "${to}" already exists`, "42P04");
     }

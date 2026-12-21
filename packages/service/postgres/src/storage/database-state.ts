@@ -188,6 +188,33 @@ export class TableData {
     if (this.durableChanges) this.durableChanges.set(this.durableRowId(row), { row: null, xmin: 0 });
   }
 
+  /** @internal Reattach a committed table's row journal after merging a branched transaction. */
+  inheritDurability(source: TableData, removed: readonly Datum[][], added: readonly Datum[][]): void {
+    if (!source.durableChanges || source.durableUnsafe || !source.durableIds) return;
+    for (const row of removed) if (!source.durableIds.has(row)) return;
+    const addedSet = new Set(added);
+    const nextIds = new WeakMap<Datum[], number>();
+    for (const row of this.serializationRows()) {
+      if (addedSet.has(row)) continue;
+      const existing = source.durableIds.get(row);
+      if (existing === undefined) return;
+      nextIds.set(row, existing);
+    }
+    const nextChanges = source.durableChanges.fork();
+    let nextId = source.durableNextId;
+    for (const row of removed) nextChanges.set(source.durableIds.get(row)!, { row: null, xmin: 0 });
+    for (const row of added) {
+      const id = nextId++;
+      nextIds.set(row, id);
+      nextChanges.set(id, { row, xmin: this.rowXmins.get(row) ?? 2 });
+    }
+    this.durableChanges = nextChanges;
+    this.durableIds = nextIds;
+    this.durableNextId = nextId;
+    this.durableEpoch = source.durableEpoch;
+    this.durableUnsafe = false;
+  }
+
   /** @internal Metadata twin with no visits/copies of existing rows or index entries. */
   emptyForDurability(): TableData {
     const copy = new TableData(this.schema, this.name, this.columns, this.oid, this.temp);

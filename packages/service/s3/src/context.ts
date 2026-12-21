@@ -22,6 +22,8 @@ export type Ctx = {
   key: string
   /** Decoded request path, the `<Resource>` of an error. */
   path: string
+  /** Optional trusted mount prefix (e.g. `/f/<id>/s3`) for generated `Location` URLs. */
+  basePath?: string
   op: Operation
   auth: AuthType
   identity: Identity

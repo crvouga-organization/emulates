@@ -1,7 +1,7 @@
 import type { DurableObjectState } from "@cloudflare/workers-types"
+import { MAX_ARCHIVE_BYTES } from "./archive.js"
 import { METER_BLOCK } from "./meter.js"
 import { INVALIDATION_WINDOW, month } from "./report.js"
-import { MAX_STATE } from "./state.js"
 import {
   ARCHIVE_DAILY_GROWTH,
   ARCHIVE_SOFT_RESERVE,
@@ -69,12 +69,19 @@ export class Budget {
   }
   private rememberAutomatic(automatic: number) {
     if (this.automaticPercent() !== automatic)
-      this.sql.exec("INSERT OR REPLACE INTO allowance VALUES(1,?)", automatic)
+      this.sql.exec(
+        "INSERT INTO allowance (id, percent) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET percent=excluded.percent",
+        automatic,
+      )
     this.applyEffective(automatic)
   }
   private rememberCap(cap: number | undefined) {
     if (cap === undefined) this.sql.exec("DELETE FROM usage_cap WHERE id=1")
-    else this.sql.exec("INSERT OR REPLACE INTO usage_cap VALUES(1,?)", cap)
+    else
+      this.sql.exec(
+        "INSERT INTO usage_cap (id, percent) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET percent=excluded.percent",
+        cap,
+      )
     this.applyEffective(this.automaticPercent())
   }
   private ensureCurrentMonth(now: number) {
@@ -123,7 +130,7 @@ export class Budget {
       if (take + this.credits[kind] < count) return false
       used[kind] += take
       this.sql.exec(
-        "INSERT INTO tcp VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET day=excluded.day,calls=excluded.calls,seconds=excluded.seconds",
+        "INSERT INTO tcp (id, day, calls, seconds) VALUES (1, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET day=excluded.day,calls=excluded.calls,seconds=excluded.seconds",
         day,
         used.calls,
         used.seconds,
@@ -163,7 +170,7 @@ export class Budget {
       const take = Math.min(Math.max(512, count), limit - used)
       if (take + this.rowsCredits < count) return false
       this.sql.exec(
-        "INSERT INTO meters VALUES('rows',?,?) ON CONFLICT(kind) DO UPDATE SET day=excluded.day,n=excluded.n",
+        "INSERT INTO meters (kind, day, n) VALUES ('rows', ?, ?) ON CONFLICT(kind) DO UPDATE SET day=excluded.day,n=excluded.n",
         day,
         used + take,
       )
@@ -176,7 +183,9 @@ export class Budget {
   private canArchivePermit(day: number, kind: "uploads" | "activations") {
     if (this.percent <= 10) return false
     if (day === this.archiveDay && this.archiveCredits[kind] > 0) return true
-    const exists = this.sql.exec("SELECT 1 FROM sqlite_master WHERE name=?", kind).toArray().length
+    const exists = this.sql
+      .exec("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", kind)
+      .toArray().length
     const row = exists
       ? this.sql
           .exec<{ day: number; n: number }>(`SELECT day,n FROM ${kind} WHERE id=1`)
@@ -199,7 +208,7 @@ export class Budget {
       )
       const result = this.sql
         .exec(
-          `INSERT INTO ${kind} VALUES(1,?,15) ON CONFLICT(id) DO UPDATE SET day=excluded.day,n=CASE WHEN day=excluded.day THEN n+15 ELSE 15 END WHERE day<>excluded.day OR n+15<=? RETURNING n`,
+          `INSERT INTO ${kind} (id, day, n) VALUES (1, ?, 15) ON CONFLICT(id) DO UPDATE SET day=excluded.day,n=CASE WHEN day=excluded.day THEN n+15 ELSE 15 END WHERE day<>excluded.day OR n+15<=? RETURNING n`,
           day,
           Math.floor((limit * this.percent) / 100),
         )
@@ -232,7 +241,7 @@ export class Budget {
     if (held) this.sql.exec("UPDATE leases SET bytes=max(0,bytes-?) WHERE day=?", held, prevUntil)
     if (bytes)
       this.sql.exec(
-        "INSERT INTO leases VALUES(?,?) ON CONFLICT(day) DO UPDATE SET bytes=bytes+excluded.bytes",
+        "INSERT INTO leases (day, bytes) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET bytes=bytes+excluded.bytes",
         until,
         bytes,
       )
@@ -248,7 +257,7 @@ export class Budget {
       number,
       number,
     ]
-    if (bytes > STORAGE || prev > STORAGE || (bytes && (until < day || until > day + 64)))
+    if (bytes > STORAGE || prev > STORAGE || (bytes && (until < day || until > day + 400)))
       return new Response(null, { status: 400 })
     if (this.leaseDay !== day) {
       this.leaseDay = day
@@ -305,7 +314,7 @@ export class Budget {
     if (take + credits < count) return false
     if (!commit) return true
     this.sql.exec(
-      "INSERT INTO shares VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET day=excluded.day,n=excluded.n",
+      "INSERT INTO shares (key, day, n) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET day=excluded.day,n=excluded.n",
       key,
       day,
       used + take,
@@ -368,7 +377,12 @@ export class Budget {
     )
     this.sql.exec("CREATE TABLE IF NOT EXISTS leases (day INTEGER PRIMARY KEY, bytes INTEGER)")
     this.sql.exec("CREATE TABLE IF NOT EXISTS r2_usage (id INTEGER PRIMARY KEY, bytes INTEGER)")
+    this.sql.exec(
+      "CREATE TABLE IF NOT EXISTS r2_ops (op TEXT PRIMARY KEY, day INTEGER, delta INTEGER, reverted INTEGER)",
+    )
   }
+
+  private r2OpsDay = -1
 
   async fetch(request: Request) {
     const path = new URL(request.url).pathname
@@ -394,10 +408,16 @@ export class Budget {
     }
     if (request.method === "POST" && path === "/allowance/unavailable") {
       const body = await request.text()
+      let checked: number
+      try {
+        checked = JSON.parse(body).checked
+      } catch {
+        return new Response(null, { status: 400 })
+      }
       // Row 1 remains the last good allowance. Row 2 records diagnostics only.
       this.sql.exec(
-        "INSERT INTO public_report VALUES(2,?,?) ON CONFLICT(id) DO UPDATE SET updated=excluded.updated,data=excluded.data WHERE updated<=excluded.updated",
-        JSON.parse(body).checked,
+        "INSERT INTO public_report (id, updated, data) VALUES (2, ?, ?) ON CONFLICT(id) DO UPDATE SET updated=excluded.updated,data=excluded.data WHERE updated<=excluded.updated",
+        checked,
         body,
       )
       return new Response(null, { status: 204 })
@@ -405,11 +425,16 @@ export class Budget {
     if (request.method === "POST" && /^\/allowance\/(0|10|25|50|100)$/.test(path)) {
       const next = Number(path.slice(11))
       const body = await request.text()
-      const parsed = body ? (JSON.parse(body) as { updated?: number; budget?: unknown }) : undefined
+      let parsed: { updated?: number; budget?: unknown } | undefined
+      try {
+        parsed = body ? (JSON.parse(body) as { updated?: number; budget?: unknown }) : undefined
+      } catch {
+        return new Response(null, { status: 400 })
+      }
       const updated = parsed?.updated ?? Date.now()
       const saved = this.sql
         .exec(
-          "INSERT INTO public_report VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET updated=excluded.updated,data=excluded.data WHERE updated<=excluded.updated RETURNING id",
+          "INSERT INTO public_report (id, updated, data) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET updated=excluded.updated,data=excluded.data WHERE updated<=excluded.updated RETURNING id",
           updated,
           body,
         )
@@ -439,16 +464,17 @@ export class Budget {
     if (path === "/invalidate") {
       this.sql.exec("CREATE TABLE IF NOT EXISTS dirty(id INTEGER PRIMARY KEY, at INTEGER)")
       this.sql.exec(
-        "INSERT INTO dirty VALUES(1,?) ON CONFLICT(id) DO UPDATE SET at=excluded.at WHERE at<excluded.at-?",
+        "INSERT INTO dirty (id, at) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET at=excluded.at WHERE at<excluded.at-?",
         now,
         INVALIDATION_WINDOW,
       )
       return new Response(null, { status: 202 })
     }
     if (path === "/report") {
-      const dirty = this.sql.exec("SELECT name FROM sqlite_master WHERE name='dirty'").toArray()
-        .length
-        ? this.sql.exec<{ at: number }>("SELECT at FROM dirty").toArray()[0]?.at
+      const dirty = this.sql
+        .exec("SELECT name FROM sqlite_master WHERE type='table' AND name='dirty'")
+        .toArray().length
+        ? this.sql.exec<{ at: number }>("SELECT at FROM dirty WHERE id=1").toArray()[0]?.at
         : undefined
       const rows = this.sql
         .exec<{ id: number; updated: number; data: string }>(
@@ -461,10 +487,18 @@ export class Budget {
         this.sql.exec<{ calls: number }>("SELECT calls FROM quota WHERE day=?", day).toArray()[0]
           ?.calls ?? 0
       const cap = this.usageCap()
-      const latest = row?.data ? JSON.parse(row.data) : {}
+      const safeParse = (raw: string | undefined) => {
+        if (!raw) return {}
+        try {
+          return JSON.parse(raw) as Record<string, unknown>
+        } catch {
+          return {}
+        }
+      }
+      const latest = safeParse(row?.data)
       // Sponsorships reconcile independently of the provider billing period.
       // Keep a single top-level snapshot for the gateway privacy filter.
-      const { support, ...billing } = outage ? JSON.parse(outage.data) : {}
+      const { support, ...billing } = outage ? safeParse(outage.data) : {}
       return Response.json({
         ...latest,
         support: outage ? support : latest.support,
@@ -490,10 +524,11 @@ export class Budget {
     const accepted = () =>
       new Response(null, { status: 204, headers: { "x-tier": String(this.percent) } })
     const deny = (until: number, global = false, headers: Record<string, string> = {}) =>
-      new Response(null, {
+      new Response(JSON.stringify({ error: "Rate limit exceeded", code: "rate_limited" }), {
         status: 429,
         headers: {
-          "retry-after": String(Math.ceil((until - now) / 1000)),
+          "content-type": "application/json",
+          "retry-after": String(Math.max(1, Math.ceil((until - now) / 1000))),
           ...(global ? { "closed-until": String(until) } : {}),
           ...headers,
         },
@@ -530,7 +565,7 @@ export class Budget {
             leaseSpec.prev < 0 ||
             leaseSpec.bytes > STORAGE ||
             leaseSpec.prev > STORAGE ||
-            (leaseSpec.bytes > 0 && (leaseSpec.until < day || leaseSpec.until > day + 64))))
+            (leaseSpec.bytes > 0 && (leaseSpec.until < day || leaseSpec.until > day + 400))))
       )
         return new Response(null, { status: 400 })
       return this.storage.transactionSync(() => {
@@ -593,31 +628,86 @@ export class Budget {
       })
     }
     if (request.method === "POST" && path === "/r2-archive") {
-      let body: { bytes: number; prev: number; permit?: boolean }
+      let body: {
+        bytes?: number
+        prev?: number
+        permit?: boolean
+        op?: string
+        revert?: string
+      }
       try {
         body = (await request.json()) as typeof body
       } catch {
         return new Response(null, { status: 400 })
       }
-      const maxArchive = MAX_STATE + 131_072
+      const opPattern = /^[a-f0-9-]{8,64}$/
+      if (this.r2OpsDay !== day) {
+        this.r2OpsDay = day
+        this.sql.exec("DELETE FROM r2_ops WHERE day<?", day - 7)
+      }
+      if (body.revert !== undefined) {
+        const revertOp = body.revert
+        if (typeof revertOp !== "string" || !opPattern.test(revertOp))
+          return new Response(null, { status: 400 })
+        return this.storage.transactionSync(() => {
+          const existing = this.sql
+            .exec<{ delta: number; reverted: number }>(
+              "SELECT delta, reverted FROM r2_ops WHERE op=?",
+              revertOp,
+            )
+            .toArray()[0]
+          if (!existing) {
+            this.sql.exec(
+              "INSERT INTO r2_ops (op, day, delta, reverted) VALUES (?, ?, 0, 1)",
+              revertOp,
+              day,
+            )
+            return accepted()
+          }
+          if (existing.reverted === 1) return accepted()
+          const current = this.r2Used()
+          const next = Math.max(0, current - existing.delta)
+          this.sql.exec(
+            "INSERT INTO r2_usage (id, bytes) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET bytes=excluded.bytes",
+            next,
+          )
+          this.sql.exec("UPDATE r2_ops SET reverted=1 WHERE op=?", revertOp)
+          return accepted()
+        })
+      }
+      if (body.op !== undefined && (typeof body.op !== "string" || !opPattern.test(body.op)))
+        return new Response(null, { status: 400 })
+      const maxArchive = MAX_ARCHIVE_BYTES
       if (
         !Number.isSafeInteger(body.bytes) ||
         !Number.isSafeInteger(body.prev) ||
-        body.bytes < 0 ||
-        body.prev < 0 ||
-        body.bytes > maxArchive ||
-        body.prev > maxArchive
+        (body.bytes as number) < 0 ||
+        (body.prev as number) < 0 ||
+        (body.bytes as number) > maxArchive ||
+        (body.prev as number) > maxArchive
       )
         return new Response(null, { status: 400 })
+      const targetBytes = body.bytes as number
+      const prevBytes = body.prev as number
+      const opKey = body.op
       return this.storage.transactionSync(() => {
-        const growth = body.bytes - body.prev
+        if (opKey !== undefined) {
+          const existing = this.sql
+            .exec<{ reverted: number }>("SELECT reverted FROM r2_ops WHERE op=?", opKey)
+            .toArray()[0]
+          if (existing) {
+            if (existing.reverted === 0) return accepted()
+            return new Response(null, { status: 409 })
+          }
+        }
+        const growth = targetBytes - prevBytes
         if (body.permit && !this.canArchivePermit(day, "uploads"))
           return deny(now + 60000, false, { "x-charge-reason": "archive" })
         if (growth > 0 && this.percent === 0)
           return deny(now + 60000, false, { "x-charge-reason": "r2-storage" })
         const current = this.r2Used()
         const next = Math.max(0, current + growth)
-        if (growth > 0 && body.prev === 0 && next > ARCHIVE_SOFT_RESERVE)
+        if (growth > 0 && prevBytes === 0 && next > ARCHIVE_SOFT_RESERVE)
           return new Response(null, {
             status: 507,
             headers: { "retry-after": "3600", "x-charge-reason": "r2-storage" },
@@ -640,14 +730,21 @@ export class Budget {
         if (body.permit) this.takeArchivePermit(day, "uploads")
         if (nextGrowth !== undefined)
           this.sql.exec(
-            "INSERT INTO meters VALUES('r2_growth',?,?) ON CONFLICT(kind) DO UPDATE SET day=excluded.day,n=excluded.n",
+            "INSERT INTO meters (kind, day, n) VALUES ('r2_growth', ?, ?) ON CONFLICT(kind) DO UPDATE SET day=excluded.day,n=excluded.n",
             day,
             nextGrowth,
           )
         this.sql.exec(
-          "INSERT INTO r2_usage VALUES(1,?) ON CONFLICT(id) DO UPDATE SET bytes=excluded.bytes",
+          "INSERT INTO r2_usage (id, bytes) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET bytes=excluded.bytes",
           next,
         )
+        if (opKey !== undefined)
+          this.sql.exec(
+            "INSERT INTO r2_ops (op, day, delta, reverted) VALUES (?, ?, ?, 0)",
+            opKey,
+            day,
+            next - current,
+          )
         return accepted()
       })
     }
@@ -807,7 +904,7 @@ export class Budget {
       if (
         !this.sql
           .exec(
-            "INSERT INTO sources VALUES(?,?,1) ON CONFLICT(hash) DO UPDATE SET n=n+1 WHERE n<10 RETURNING n",
+            "INSERT INTO sources (hash, hour, n) VALUES (?, ?, 1) ON CONFLICT(hash) DO UPDATE SET n=n+1 WHERE n<10 RETURNING n",
             source,
             hour,
           )
@@ -821,7 +918,7 @@ export class Budget {
     const take = needFromDb > 0 ? (source || used >= cap ? 1 : Math.min(16, cap - used)) : 0
     if (take > 0 || source) {
       this.sql.exec(
-        "INSERT INTO quota VALUES(?,?,?) ON CONFLICT(day) DO UPDATE SET calls=calls+excluded.calls, creates=creates+excluded.creates",
+        "INSERT INTO quota (day, calls, creates) VALUES (?, ?, ?) ON CONFLICT(day) DO UPDATE SET calls=calls+excluded.calls, creates=creates+excluded.creates",
         day,
         take,
         source ? 1 : 0,

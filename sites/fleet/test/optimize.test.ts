@@ -1424,3 +1424,191 @@ test("cloud-init VM hardening bounds disk/kernel growth and stays well under 64 
   ])
     expect(script).toContain(directive)
 })
+
+test("deep-sleep Postgres promotion preserves state.namespaces and handles key rotation", async () => {
+  const { MAX_HEADER } = await import("../src/archive.js")
+  const db = new Database(":memory:")
+  const adminBytes = Buffer.from(createHash("sha256").update("pg-ns-admin").digest())
+  const r2Store = new Map<string, { data: ArrayBuffer; customMetadata?: Record<string, string> }>()
+  const storage = {
+    async sync() {},
+    async setAlarm() {},
+    async deleteAll() {
+      db.run("DROP TABLE IF EXISTS emulates_fleet")
+      db.run("DROP TABLE IF EXISTS fleet")
+    },
+    async deleteAlarm() {},
+    transactionSync<T>(fn: () => T) {
+      return db.transaction(fn)()
+    },
+    sql: {
+      exec(sql: string, ...args: (string | number | ArrayBuffer)[]) {
+        const rows = db
+          .query(sql)
+          .all(...args.map((v) => (typeof v === "object" ? new Uint8Array(v) : v))) as Record<
+          string,
+          unknown
+        >[]
+        return Object.assign(rows, { one: () => rows[0], toArray: () => rows })
+      },
+    },
+  }
+  const ctx = {
+    id: { toString: () => "pg-ns-do-id" },
+    waitUntil() {},
+    storage,
+  } as unknown as DurableObjectState
+  const oldKey = "old-archive-signing-key-at-least-32-chars-aa"
+  const newKey = "new-archive-signing-key-at-least-32-chars-bb"
+  const makeEnv = (primary: string, previous?: string) =>
+    ({
+      ARCHIVE_MIN_BYTES: "1",
+      FLEET_RETENTION_DAYS: "forever",
+      FLEET_SIGNING_KEY: primary,
+      ...(previous ? { FLEET_PREVIOUS_SIGNING_KEYS: previous } : {}),
+      BUDGET: { getByName: () => ({ fetch: async () => new Response(null, { status: 204 }) }) },
+      FLEET_ARCHIVE: {
+        async put(k: string, v: ArrayBuffer, o?: { customMetadata?: Record<string, string> }) {
+          r2Store.set(k, {
+            data: v,
+            ...(o?.customMetadata ? { customMetadata: o.customMetadata } : {}),
+          })
+        },
+        async get(k: string) {
+          const entry = r2Store.get(k)
+          return entry
+            ? {
+                size: entry.data.byteLength,
+                ...(entry.customMetadata ? { customMetadata: entry.customMetadata } : {}),
+                arrayBuffer: async () => entry.data,
+              }
+            : null
+        },
+        async delete(k: string) {
+          r2Store.delete(k)
+        },
+      },
+    }) as unknown as ArchiveEnv
+
+  // Fleet deep-sleeps with ONLY non-default namespace ("app/stripe").
+  db.run("CREATE TABLE fleet (admin BLOB, usedAt INTEGER, usage TEXT)")
+  const appBytes = new TextEncoder().encode('{"ok":true}')
+  documents(storage as never).write("app/stripe", appBytes)
+  const usage = {
+    ...initialState(),
+    retentionDays: 0,
+    namespaces: ["app"],
+    sizes: { "app/stripe": appBytes.length },
+    hashes: { "app/stripe": createHash("sha256").update(appBytes).digest("hex") },
+  }
+  db.run("INSERT INTO fleet (admin, usedAt, usage) VALUES (?, ?, ?)", [
+    adminBytes,
+    Date.now(),
+    JSON.stringify(usage),
+  ])
+  const oldArchive = new Archive(storage as never, makeEnv(oldKey), "pg-ns-do-id")
+  expect((await oldArchive.freeze(usage, adminBytes, Date.now(), true))?.deepSlept).toBe(true)
+  await storage.deleteAll()
+  // Key rotation: new primary key + old key in FLEET_PREVIOUS_SIGNING_KEYS reads archive cleanly.
+  const rotatedArchive = new Archive(storage as never, makeEnv(newKey, oldKey), "pg-ns-do-id")
+  const loaded = await rotatedArchive.loadDeep()
+  expect(loaded?.usage.namespaces).toEqual(["app"])
+  // Archive without matching key fails closed.
+  const wrongArchive = new Archive(storage as never, makeEnv(newKey), "pg-ns-do-id")
+  await expect(wrongArchive.loadDeep()).rejects.toThrow("Archive authenticity mismatch")
+  // Writing via Postgres must add "default" to state.namespaces so readState() stays valid.
+  const pgServer = await openPostgres(ctx, rotatedArchive)
+  let buf = Buffer.alloc(0)
+  let finish: (() => void) | undefined
+  const peer = pgServer.connect({
+    write(b) {
+      buf = Buffer.concat([buf, Buffer.from(b)])
+      if (buf.includes(90)) finish?.()
+    },
+    idle() {},
+    end() {
+      finish?.()
+    },
+  })
+  const sendPg = async (sql?: string, dbName = "postgres") => {
+    buf = Buffer.alloc(0)
+    const body = Buffer.from(
+      sql === undefined ? `\0\x03\0\0user\0postgres\0database\0${dbName}\0\0` : `${sql}\0`,
+    )
+    const frame = Buffer.alloc(body.length + (sql === undefined ? 4 : 5))
+    if (sql !== undefined) frame[0] = 81
+    frame.writeInt32BE(body.length + 4, sql === undefined ? 0 : 1)
+    body.copy(frame, frame.length - body.length)
+    await new Promise<void>((resolve) => {
+      finish = resolve
+      peer.input(frame)
+    })
+    return buf
+  }
+  await sendPg()
+  await sendPg("CREATE TABLE notes (id int)")
+  await sendPg("CREATE DATABASE shadow")
+  peer.close()
+  pgServer.close()
+  const row = db.query("SELECT usage FROM fleet").get() as { usage: string }
+  const after = JSON.parse(row.usage)
+  expect(after.namespaces).toContain("default")
+  expect(after.namespaces).toContain("app")
+  expect(MAX_HEADER).toBe(262_144)
+
+  // Reopen and connect directly to the created shadow database.
+  const reopened = await openPostgres(
+    ctx,
+    new Archive(storage as never, makeEnv(newKey, oldKey), "pg-ns-do-id"),
+  )
+  let shadowBuf = Buffer.alloc(0)
+  let shadowFinish: (() => void) | undefined
+  const shadowPeer = reopened.connect({
+    write(b) {
+      shadowBuf = Buffer.concat([shadowBuf, Buffer.from(b)])
+      if (shadowBuf.includes(90)) shadowFinish?.()
+    },
+    idle() {},
+    end() {
+      shadowFinish?.()
+    },
+  })
+  const runShadow = async (sql?: string) => {
+    shadowBuf = Buffer.alloc(0)
+    const body = Buffer.from(
+      sql === undefined ? "\0\x03\0\0user\0postgres\0database\0shadow\0\0" : `${sql}\0`,
+    )
+    const frame = Buffer.alloc(body.length + (sql === undefined ? 4 : 5))
+    if (sql !== undefined) frame[0] = 81
+    frame.writeInt32BE(body.length + 4, sql === undefined ? 0 : 1)
+    body.copy(frame, frame.length - body.length)
+    await new Promise<void>((resolve) => {
+      shadowFinish = resolve
+      shadowPeer.input(frame)
+    })
+    return shadowBuf
+  }
+  expect((await runShadow()).toString()).not.toContain("does not exist")
+  expect((await runShadow("SELECT current_database()")).toString()).toContain("shadow")
+  shadowPeer.close()
+  reopened.close()
+  db.close()
+})
+
+test("Fleet.alarm returns cleanly on corrupt/future FleetState without throwing", async () => {
+  const fleet = await create(send)
+  const scope = scopeFor(fleet)
+  // Materialize the lazy signed fleet row first.
+  expect(
+    (await send(`${fleet.urls.resend}/emails`, { headers: { authorization: "Bearer re_test" } }))
+      .status,
+  ).toBe(200)
+  const storage = await mf.unsafeGetDurableObjectStorage("fleet", "Fleet", scope)
+  await storage.exec("UPDATE fleet SET usage=?", JSON.stringify({ format: "future/v99" }))
+  await mf.unsafeEvictDurableObject("fleet", "Fleet", scope)
+  expect((await triggerAlarm(scope.name)).status).toBe(200)
+  // Corrupt state stays intact (not deleted) until the owner decides.
+  const rows = await storage.exec("SELECT usage FROM fleet")
+  expect(rows).toHaveLength(1)
+  expect((await admin(send, fleet, "delete")).status).toBe(200)
+})

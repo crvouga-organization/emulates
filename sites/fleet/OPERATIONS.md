@@ -33,7 +33,9 @@ failed tests. Local work incurs no hosted calls or quotas.
    With a key, POST /v1/fleets returns a signed capability without a per-fleet registry,
    alarm or database. The edge checks a cached global mode and a bounded 60/minute
    per-source isolate counter. This burst filter is best effort across isolates.
-   Keep the key stable. Rotation requires a versioned dual-reader transition first.
+   Keep the key stable. To rotate cleanly without invalidating existing signed fleets or R2 v2
+   archives, supply the retired secret(s) in comma-separated `FLEET_PREVIOUS_SIGNING_KEYS` while
+   issuing new tokens and archive MACs under the new `FLEET_SIGNING_KEY`.
    There is no user recovery service for lost credentials.
 3. The signed prefix binds issuance time, a random nonce, retention and template
    (`a3` = 3d limited, `a7` = 7d, `ad` = 45d, `af` = permanent saved state with a 7-day

@@ -45,11 +45,13 @@ export const createRuntime = (options: ExpoPushRuntimeOptions = {}) =>
             req.headers.get("authorization") !== `Bearer ${fixture.token}`
           )
             return error(401, "UNAUTHORIZED")
-          const index = calls.get(path) ?? 0
-          calls.insert(path, index + 1)
-          const fault = (path.endsWith("/send") ? fixture.sendFaults : fixture.receiptFaults)?.[
-            index
-          ]
+          const faults = path.endsWith("/send") ? fixture.sendFaults : fixture.receiptFaults
+          let fault: number | null | undefined
+          if (faults?.length) {
+            const index = calls.get(path) ?? 0
+            calls.insert(path, index + 1)
+            fault = faults[index]
+          }
           if (fault)
             return error(fault, fault === 429 ? "TOO_MANY_REQUESTS" : "SERVICE_UNAVAILABLE")
           const body = await req.json().catch(() => null)

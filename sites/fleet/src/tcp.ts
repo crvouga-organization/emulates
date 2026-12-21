@@ -28,13 +28,17 @@ type TcpService = {
   url(id: string, authority: string): string
 }
 
+const utf8 = new TextEncoder()
+// Permanent v1 Worker -> Relay WebSocket frame/message limit enforced by infra/tcp/src/main.rs.
+export const RELAY_MAX_FRAME_BYTES = 8192
+
 const adapters = new Map<string, TcpService>([
   [
     "postgres",
     {
       open: openPostgres,
       url: (id, authority) =>
-        `postgresql://postgres:${id}@${authority}/postgres?sslmode=verify-full`,
+        `postgresql://postgres:${encodeURIComponent(id)}@${authority}/postgres?sslmode=verify-full`,
     },
   ],
 ])
@@ -73,6 +77,7 @@ type Saved = {
 }
 // source: the 16-hex fair-share key of whoever opened the session, if known.
 type Startup = {
+  v?: 1
   name: string
   shard: string
   created: number
@@ -81,6 +86,39 @@ type Startup = {
   credit?: number
   creditDay?: number
   saved?: Saved
+}
+
+function readAttachment(socket: Socket): Startup | null {
+  try {
+    const raw: unknown = socket.deserializeAttachment()
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null
+    const value = raw as Record<string, unknown>
+    if (value.v !== undefined && value.v !== 1) return null
+    if (
+      typeof value.name !== "string" ||
+      typeof value.shard !== "string" ||
+      !Number.isSafeInteger(value.created) ||
+      typeof value.active !== "boolean"
+    )
+      return null
+    if (value.saved !== undefined) {
+      if (!value.saved || typeof value.saved !== "object" || Array.isArray(value.saved)) return null
+      const s = value.saved as Record<string, unknown>
+      if (
+        !Number.isFinite(s.credit) ||
+        !Number.isSafeInteger(s.day) ||
+        typeof s.checkpoint !== "string" ||
+        !Number.isSafeInteger(s.remaining) ||
+        !Number.isSafeInteger(s.output) ||
+        !Number.isSafeInteger(s.frames) ||
+        !Number.isSafeInteger(s.idle)
+      )
+        return null
+    }
+    return raw as Startup
+  } catch {
+    return null
+  }
 }
 
 // Only pin a Fleet while some adapter has state it cannot restore. A single
@@ -94,6 +132,9 @@ export class TcpSessions {
   shard: string | undefined
   private credit = 0
   private creditDay = -1
+  // Tracks whether this live isolate already owns paidUntil/credit so a sibling socket
+  // waking on the same DO does not overwrite live credit with a stale attachment snapshot.
+  private hasLiveClock = false
   private active() {
     for (const session of this.sessions.values()) if (!session.parked) return true
     return false
@@ -112,9 +153,29 @@ export class TcpSessions {
   }
   private timer?: ReturnType<typeof setTimeout> | undefined
   private generation = 0
+  private waking = false
   private renewal: Promise<number> | undefined
   // A frame can arrive while the shared wakeup is awaiting a reservation.
   // Join that request instead of charging twice or processing unbudgeted input.
+  private clearSavedCredits() {
+    for (const socket of this.ctx.getWebSockets()) {
+      const metadata = readAttachment(socket)
+      if (!metadata) {
+        this.disconnect(socket)
+        continue
+      }
+      if (metadata.saved && metadata.saved.credit > 0) {
+        try {
+          socket.serializeAttachment({
+            ...metadata,
+            saved: { ...metadata.saved, credit: 0 },
+          })
+        } catch {
+          /* bounded attachment */
+        }
+      }
+    }
+  }
   private async cover(shard: string, need = 0) {
     const now = Date.now()
     if (now + need < this.paidUntil) return true
@@ -122,10 +183,13 @@ export class TcpSessions {
     if (this.creditDay === day && this.credit > 0) {
       this.paidUntil = Math.max(this.paidUntil, now + this.credit)
       this.credit = 0
+      this.clearSavedCredits()
       if (now + need < this.paidUntil) return true
     }
     this.credit = 0
     this.creditDay = day
+    this.hasLiveClock = true
+    this.clearSavedCredits()
     this.renewal ??= reserve(this.budget, shard, this.active() ? 15 : 5, this.source)
     const request = this.renewal
     const until = await request
@@ -146,6 +210,11 @@ export class TcpSessions {
   close() {
     this.generation++
     this.renewal = undefined
+    this.paidUntil = 0
+    this.credit = 0
+    this.creditDay = -1
+    this.hasLiveClock = false
+    this.waking = false
     clearTimeout(this.timer)
     this.timer = undefined
     const servers = [...this.servers.values()]
@@ -161,10 +230,11 @@ export class TcpSessions {
     let count = 0
     for (const socket of this.ctx.getWebSockets()) {
       if (socket.readyState !== 1) continue
-      const metadata = socket.deserializeAttachment() as Startup
+      const metadata = readAttachment(socket)
       if (
+        !metadata ||
         now >=
-        (metadata.saved?.idle ?? this.sessions.get(socket)?.idle ?? metadata.created + 60_000)
+          (metadata.saved?.idle ?? this.sessions.get(socket)?.idle ?? metadata.created + 60_000)
       )
         this.disconnect(socket)
       else count++
@@ -173,6 +243,7 @@ export class TcpSessions {
     const { 0: client, 1: socket } = new WebSocketPair()
     this.ctx.acceptWebSocket(socket)
     socket.serializeAttachment({
+      v: 1,
       name,
       shard,
       created: now,
@@ -207,6 +278,10 @@ export class TcpSessions {
           const covered = await this.cover(shard)
           if (generation !== this.generation) return
           if (!covered) return this.close()
+          if (!this.active()) {
+            this.pause()
+            return
+          }
         }
         this.schedule(shard)
       },
@@ -216,7 +291,8 @@ export class TcpSessions {
 
   async message(socket: Socket, data: ArrayBuffer | string) {
     if (typeof data === "string" || data.byteLength > 256 * 1024) return this.disconnect(socket)
-    const metadata = socket.deserializeAttachment() as Startup
+    const metadata = readAttachment(socket)
+    if (!metadata) return this.disconnect(socket)
     const { name, created, shard, active, saved, source } = metadata
     const service = tcpServices.get(name)
     const now = Date.now()
@@ -230,55 +306,91 @@ export class TcpSessions {
     // Invalidate even a partial input before reusing its credit. The current
     // peer is restored from the local copy after the other peers.
     if (saved || !active || metadata.credit)
-      socket.serializeAttachment({ name, shard, created, active: true, source })
+      socket.serializeAttachment({ v: 1, name, shard, created, active: true, source })
     this.source = source
     this.shard = shard
+    const generation = this.generation
     // A single socket can carry the unused slice across hibernation (or initial admission).
     // Consume once, before any await. Never keep a second spendable copy in memory.
     const today = Math.floor(now / 86400000)
     const carryCredit = saved?.credit && saved.day === today ? saved.credit : 0
     const initCredit = metadata.credit && metadata.creditDay === today ? metadata.credit : 0
-    const usableCredit = carryCredit || initCredit
-    if (usableCredit && this.paidUntil <= now && !this.renewal) {
+    if (carryCredit > 0 && !this.hasLiveClock && this.paidUntil <= now && !this.renewal) {
       this.creditDay = today
-      this.credit = usableCredit
+      this.credit = carryCredit
+      this.hasLiveClock = true
+    }
+    if (initCredit > 0) {
+      if (this.paidUntil > now && this.creditDay === today) this.paidUntil += initCredit
+      else if (this.creditDay === today) this.credit += initCredit
+      else {
+        this.creditDay = today
+        this.credit = initCredit
+      }
+      this.hasLiveClock = true
     }
     // The clock stands still while code runs, so pay up front for the most CPU one
     // message may use. Unused time stays on the clock for the next message.
     if (!(await this.cover(shard, MESSAGE_CPU_MS))) return this.close()
+    if (generation !== this.generation || socket.readyState !== 1) return
     this.paidUntil -= MESSAGE_CPU_MS
+    this.waking = true
     try {
       // Restore peers before allocating a new backend ID or inspecting live sessions.
       let server = this.servers.get(name)
       if (!server) {
-        server = await service.open(this.ctx, this.archive, this.charge, this.onWrite, () =>
+        const opened = await service.open(this.ctx, this.archive, this.charge, this.onWrite, () =>
           this.close(),
         )
+        if (generation !== this.generation || socket.readyState !== 1) {
+          opened.close()
+          return
+        }
+        server = opened
         this.servers.set(name, server)
         for (const other of this.ctx.getWebSockets()) {
           if (other === socket || other.readyState !== 1) continue
-          const info = other.deserializeAttachment() as Startup
+          const info = readAttachment(other)
+          if (!info) {
+            this.disconnect(other)
+            continue
+          }
           if (info.name !== name || !info.active) continue
           if (!info.saved || Date.now() >= Math.min(info.saved.idle, info.created + 900_000))
             this.disconnect(other)
-          else this.attach(other, info, server)
+          else {
+            try {
+              this.attach(other, info, server)
+            } catch {
+              this.disconnect(other)
+            }
+          }
         }
       }
-      if (socket.readyState !== 1) return
+      if (generation !== this.generation || socket.readyState !== 1) return
       const session = this.sessions.get(socket) ?? this.attach(socket, metadata, server)
+      this.waking = false
       session.input(data)
       this.schedule(shard)
     } finally {
+      this.waking = false
       this.pause()
     }
   }
 
   private attach(socket: Socket, metadata: Startup, server: Server) {
     const { name, shard, created, saved, source } = metadata
-    const live = { name, shard, created, active: true, source }
-    let remaining = saved?.remaining ?? 1024 * 1024
+    const live: Startup = {
+      v: 1,
+      name,
+      shard,
+      created,
+      active: true,
+      ...(source !== undefined ? { source } : {}),
+    }
+    let remaining = saved?.remaining ?? 4 * 1024 * 1024
     let output = saved?.output ?? 4 * 1024 * 1024
-    let frames = saved?.frames ?? 600
+    let frames = saved?.frames ?? 4000
     const end = () => {
       if (!this.sessions.delete(socket)) return
       connection.close()
@@ -304,10 +416,18 @@ export class TcpSessions {
       ...(saved ? { resume: saved.checkpoint } : {}),
       end,
       idle: (checkpoint) => {
-        if (!this.sessions.has(socket) || checkpoint.length > 1800) return
+        if (!this.sessions.has(socket) || utf8.encode(checkpoint).byteLength > 1536) return
         session.parked = true
-        const credit = this.active() ? 0 : Math.max(0, this.paidUntil - Date.now() - 10)
+        const now = Date.now()
+        const today = Math.floor(now / 86400000)
+        const credit =
+          !this.waking && !this.active() && this.creditDay === today
+            ? this.paidUntil
+              ? Math.max(0, this.paidUntil - now - 10)
+              : this.credit
+            : 0
         try {
+          if (credit > 0) this.clearSavedCredits()
           socket.serializeAttachment({
             ...live,
             saved: {
@@ -325,12 +445,12 @@ export class TcpSessions {
           // Cloudflare caps attachments at 2048 serialized bytes. Pin larger state.
           return
         }
-        if (credit) this.paidUntil = 0
-        this.pause()
+        if (!this.waking) this.pause()
       },
       write: (chunk) => {
         output -= chunk.length
         if (!this.sessions.has(socket) || output < 0) return end()
+        if (chunk.length > 0) session.idle = Math.min(session.expiry, Date.now() + 60_000)
         try {
           for (let i = 0; i < chunk.length; i += 2048)
             socket.send(chunk.subarray(i, i + 2048) as Uint8Array<ArrayBuffer>)

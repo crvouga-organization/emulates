@@ -77,6 +77,8 @@ export type YoutubeRuntimeOptions = {
   apiKeys?: string[]
   /** Units each namespace may spend per Pacific-time day; `null` (default) never runs out. */
   dailyQuota?: number | null
+  /** Persist daily usage counts even when `dailyQuota` is `null`. Default `true`. */
+  trackQuota?: boolean
 }
 export type YoutubeRuntime = ServiceRuntime<YoutubeAPI>
 const quotaUpdate = (body: unknown): { limit?: number | null; used?: number } | string => {
@@ -121,6 +123,7 @@ export const createRuntime = (options: YoutubeRuntimeOptions = {}): YoutubeRunti
         now: clock.now,
         ...(options.apiKeys ? { apiKeys: options.apiKeys } : {}),
         ...(options.dailyQuota !== undefined ? { dailyQuota: options.dailyQuota } : {}),
+        ...(options.trackQuota !== undefined ? { trackQuota: options.trackQuota } : {}),
       }),
     admin: (runtime) => ({
       "GET /quota": ({ namespace }) => jsonRes(200, runtime.instance(namespace).quota()),

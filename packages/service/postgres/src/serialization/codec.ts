@@ -538,6 +538,26 @@ function writeTaggedDatum(
   }
 }
 
+const BIGINT_SQL_TYPES = new Set<string>(["int8", "money", "time", "timestamp", "timestamptz", "xid8"]);
+
+function coerceTypedDatum(value: Datum, type: TypeId): Datum {
+  if (typeof value === "number" && BIGINT_SQL_TYPES.has(type)) return BigInt(value);
+  if (value && typeof value === "object" && "kind" in value) {
+    if (value.kind === "pgarray") {
+      return { ...value, items: value.items.map((item) => coerceTypedDatum(item, value.elem)) };
+    }
+    if (value.kind === "pgrecord") {
+      return {
+        ...value,
+        values: value.values.map((item, idx) =>
+          value.types[idx] !== undefined ? coerceTypedDatum(item, value.types[idx]!) : item,
+        ),
+      };
+    }
+  }
+  return value;
+}
+
 function readTaggedDatum(r: Reader, intern: readonly string[]): Datum {
   const tag = r.u8();
   switch (tag) {
@@ -582,7 +602,7 @@ function readTaggedDatum(r: Reader, intern: readonly string[]): Datum {
       for (let i = 0; i < ndims; i++) lbs.push(r.i32());
       const count = readVarintU32(r);
       const items: Datum[] = [];
-      for (let i = 0; i < count; i++) items.push(readTaggedDatum(r, intern));
+      for (let i = 0; i < count; i++) items.push(coerceTypedDatum(readTaggedDatum(r, intern), elem));
       return { kind: "pgarray", elem, dims, lbs, items } satisfies PgArray;
     }
     case 10: {
@@ -590,7 +610,10 @@ function readTaggedDatum(r: Reader, intern: readonly string[]): Datum {
       const names = readBjv(r, intern) as string[] | null;
       const count = readVarintU32(r);
       const values: Datum[] = [];
-      for (let i = 0; i < count; i++) values.push(readTaggedDatum(r, intern));
+      for (let i = 0; i < count; i++) {
+        const raw = readTaggedDatum(r, intern);
+        values.push(types[i] !== undefined ? coerceTypedDatum(raw, types[i]!) : raw);
+      }
       const rec: PgRecord = names ? { kind: "pgrecord", types, values, names } : { kind: "pgrecord", types, values };
       return rec;
     }
@@ -758,7 +781,7 @@ function readPackedColumn(r: Reader, n: number, intern: readonly string[], type?
     const payload = r.raw(nonNull * width);
     // PGMM v3 shares one integer pack for numbers and bigints. The catalog carries
     // their SQL type, so old snapshots can be decoded without changing the format.
-    const integerBigInt = type !== undefined && ["int8", "money", "time", "timestamp", "timestamptz"].includes(type);
+    const integerBigInt = type !== undefined && BIGINT_SQL_TYPES.has(type);
     return { pack, nullBitmap: bits, payload, integerBigInt };
   }
   if (pack === PACK_TEXT_INTERN) {
@@ -786,7 +809,8 @@ function readPackedColumn(r: Reader, n: number, intern: readonly string[], type?
   const tagged: Datum[] = [];
   for (let i = 0; i < n; i++) {
     if (bits[i >> 3]! & (1 << (i & 7))) continue;
-    tagged.push(readTaggedDatum(r, intern));
+    const item = readTaggedDatum(r, intern);
+    tagged.push(type !== undefined ? coerceTypedDatum(item, type) : item);
   }
   return { pack: PACK_TAGGED, nullBitmap: bits, payload: new Uint8Array(0), tagged };
 }

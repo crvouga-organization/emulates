@@ -1,4 +1,8 @@
-import type { DurableObjectState, WebSocket as Socket } from "@cloudflare/workers-types"
+import type {
+  DurableObjectState,
+  DurableObjectStorage,
+  WebSocket as Socket,
+} from "@cloudflare/workers-types"
 import { createDurableFleet } from "@crvouga/emulates-fleet/cloudflare"
 import {
   Archive,
@@ -14,6 +18,7 @@ import {
   chargeShard,
   LEASE_RETRY,
   lease,
+  r2Revert,
   rowsFor,
   Writes,
   wantLease,
@@ -37,15 +42,42 @@ export { services }
 const DAY = 86_400_000
 const MAX_RESPONSE = 1_048_576
 const MAX_WARM = 4
-const problem = (status: number, error: string) => Response.json({ error }, { status })
+const problem = (status: number, error: string, code?: string) =>
+  Response.json({ error, ...(code ? { code } : {}) }, { status })
 const ok = () => Response.json({ ok: true })
 const missing = () =>
-  new Response(JSON.stringify({ error: "Fleet expired or not found" }), {
+  new Response(JSON.stringify({ error: "Fleet expired or not found", code: "fleet_not_found" }), {
     status: 404,
     headers: { "content-type": "application/json", "x-emulates-missing": "1" },
   })
-const shardPattern = /^tcp-[a-f0-9]$/
+const shardPattern = /^tcp-[a-f0-9]{1,4}$/
 const sourcePattern = /^[a-f0-9]{16}$/
+const opPattern = /^[a-f0-9-]{8,64}$/
+const parseRetention = (raw: string | null) => {
+  const parsed = raw !== null ? Number(raw) : Number.NaN
+  return Number.isSafeInteger(parsed) && parsed >= 0 && parsed <= 3650 ? parsed : 7
+}
+const randomOp = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("")
+const basePathPattern = /^\/f\/[0-9a-f]{32}(?:[0-9a-f]{32})?\/[a-z0-9-]+$/
+const ensureFleetTable = (sql: DurableObjectStorage["sql"]) =>
+  sql.exec("CREATE TABLE IF NOT EXISTS fleet (admin BLOB, usedAt INTEGER, usage TEXT)")
+const mergeLease = (
+  a: { bytes: number; until: number } | undefined,
+  b: { bytes: number; until: number } | undefined,
+) => {
+  if (!a) return b
+  if (!b) return a
+  return { ...a, ...b, bytes: Math.max(a.bytes, b.bytes), until: Math.max(a.until, b.until) }
+}
+const FLEET_LIMITS = {
+  maxBytes: MAX_STATE,
+  maxNamespaces: 20,
+  callsPerMinute: 120,
+  callsPerDay: 2000,
+} as const
 const retryAt = (ms: number, response: Response) => {
   response.headers.set("retry-after", String(Math.max(1, Math.ceil((ms - Date.now()) / 1000))))
   return response
@@ -119,10 +151,10 @@ function open(
       // The public host never serves request logs.
       instance.journal.clear()
       if (!response || response.status >= 500) return { response, change: undefined }
-      // GET may still mutate records (e.g. Stripe's billing clock). Skip capture only on
-      // reads where the engine positively reports no change, including after hydration.
+      // GET/HEAD/OPTIONS may still mutate records (e.g. Stripe's billing clock). Skip capture
+      // only on reads where the engine positively reports no change, including after hydration.
       if (
-        request.method !== "GET" ||
+        (request.method !== "GET" && request.method !== "HEAD" && request.method !== "OPTIONS") ||
         before === undefined ||
         before !== instance.sqlite?.totalChanges
       )
@@ -250,7 +282,10 @@ export class Fleet {
       return undefined
     }
     if (result.reason === "activate")
-      return problem(429, "Daily extended fleet activation limit reached")
+      return retryAt(
+        (Math.floor(Date.now() / DAY) + 1) * DAY,
+        problem(429, "Daily extended fleet activation limit reached", "activation_limit"),
+      )
     if (result.reason === "r2-storage")
       return retryAt(
         Date.now() + 3_600_000,
@@ -320,7 +355,8 @@ export class Fleet {
       return
     }
     const current = readState(live.usage)
-    if (usage.lease) current.lease = usage.lease
+    const mergedLease = mergeLease(current.lease, usage.lease)
+    if (mergedLease) current.lease = mergedLease
     else delete current.lease
     current.shard ??= usage.shard
     this.ctx.storage.sql.exec("UPDATE fleet SET usage=?", JSON.stringify(current))
@@ -345,7 +381,10 @@ export class Fleet {
   private read() {
     const { sql } = this.ctx.storage
     // A guessed or expired ID must never create a table or alarm.
-    if (!sql.exec("SELECT 1 FROM sqlite_master WHERE name='fleet'").toArray().length) return
+    if (
+      !sql.exec("SELECT 1 FROM sqlite_master WHERE type='table' AND name='fleet'").toArray().length
+    )
+      return
     return sql
       .exec<{ admin: ArrayBuffer; usedAt: number; usage: string }>(
         "SELECT admin, usedAt, usage FROM fleet",
@@ -368,29 +407,79 @@ export class Fleet {
     const row = this.read()
     // Unknown metadata must not block owner deletion. Retire locally before
     // removing a cold copy, so a failed remote delete can only be retried.
-    const pending = Boolean(remote) || (!!row && /"(cold|backing)"\s*:/.test(row.usage))
-    const r2Bytes = remote?.bytes ?? meta?.r2Bytes ?? 0
+    let pending = Boolean(remote)
+    let revertOp = meta?.r2Op && opPattern.test(meta.r2Op) ? meta.r2Op : undefined
+    let eraseOp = meta?.r2EraseOp && opPattern.test(meta.r2EraseOp) ? meta.r2EraseOp : undefined
+    let rawR2Bytes = 0
+    if (row) {
+      try {
+        const parsed = JSON.parse(row.usage) as unknown
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          const rec = parsed as Record<string, unknown>
+          if (!pending)
+            pending = Boolean(
+              rec.cold ||
+                rec.backing ||
+                (typeof rec.r2Bytes === "number" &&
+                  Number.isSafeInteger(rec.r2Bytes) &&
+                  rec.r2Bytes > 0) ||
+                rec.r2EraseOp,
+            )
+          if (!revertOp && typeof rec.r2Op === "string" && opPattern.test(rec.r2Op))
+            revertOp = rec.r2Op
+          if (!eraseOp && typeof rec.r2EraseOp === "string" && opPattern.test(rec.r2EraseOp))
+            eraseOp = rec.r2EraseOp
+          if (
+            typeof rec.r2Bytes === "number" &&
+            Number.isSafeInteger(rec.r2Bytes) &&
+            rec.r2Bytes > 0
+          )
+            rawR2Bytes = rec.r2Bytes
+        } else if (!pending) {
+          pending = true
+        }
+      } catch {
+        if (!pending) pending = true
+      }
+    }
+    if (revertOp) pending = true
+    const r2Bytes = remote?.bytes ?? meta?.r2Bytes ?? rawR2Bytes
+    if (pending && r2Bytes > 0 && !eraseOp) eraseOp = randomOp()
     const shard = remote?.shard ?? meta?.shard ?? shardFor(this.ctx.id.toString())
-    if (until > Date.now() || pending) {
-      await storage.setAlarm(pending ? Date.now() + 3600000 : until)
+    if (until > Date.now() || pending || revertOp) {
+      await storage.setAlarm(pending || revertOp ? Date.now() + 3600000 : until)
       storage.transactionSync(() => {
         storage.sql.exec("DROP TABLE IF EXISTS emulates_fleet")
         storage.sql.exec("DROP TABLE IF EXISTS fleet")
         storage.sql.exec("DROP TABLE IF EXISTS retired")
         storage.sql.exec(
-          "CREATE TABLE retired(until INTEGER, pending INTEGER, bytes INTEGER, shard TEXT)",
+          "CREATE TABLE retired(until INTEGER, pending INTEGER, bytes INTEGER, shard TEXT, op TEXT, revertOp TEXT)",
         )
         storage.sql.exec(
-          "INSERT INTO retired VALUES(?,?,?,?)",
+          "INSERT INTO retired (until, pending, bytes, shard, op, revertOp) VALUES (?, ?, ?, ?, ?, ?)",
           until,
           Number(pending),
           r2Bytes,
           shard,
+          eraseOp ?? null,
+          revertOp ?? null,
         )
       })
-      if (pending) {
+      if (pending || revertOp) {
         await storage.sync()
-        await this.finishDeletion({ until, pending: 1 }, r2Bytes, shard)
+        await this.finishDeletion(
+          {
+            until,
+            pending: Number(pending),
+            hasBytes: true,
+            hasOp: true,
+            hasRevertOp: true,
+            ...(eraseOp ? { op: eraseOp } : {}),
+            ...(revertOp ? { revertOp } : {}),
+          },
+          r2Bytes,
+          shard,
+        )
       }
     } else {
       await storage.deleteAll()
@@ -398,38 +487,74 @@ export class Fleet {
     }
   }
   private async finishDeletion(
-    row: { until: number; pending: number },
+    row: {
+      until: number
+      pending: number
+      hasBytes?: boolean
+      hasOp?: boolean
+      hasRevertOp?: boolean
+      op?: string
+      revertOp?: string
+    },
     r2Bytes = 0,
     shard?: string,
   ) {
     const storage = this.ctx.storage
+    if (row.revertOp) {
+      await storage.setAlarm(Date.now() + 3600000)
+      const rv = await r2Revert(
+        this.budget,
+        shard ?? shardFor(this.ctx.id.toString()),
+        row.revertOp,
+      )
+      if (rv !== "ok") throw Error("R2 accounting unavailable")
+      if (row.hasRevertOp) storage.sql.exec("UPDATE retired SET revertOp=NULL")
+      await storage.sync()
+    }
     if (row.pending) {
       await storage.setAlarm(Date.now() + 3600000)
-      await this.archive.erase(r2Bytes, shard)
-      storage.sql.exec("UPDATE retired SET pending=0")
+      await this.archive.erase(r2Bytes, shard, row.op)
+      if (row.hasBytes && row.hasOp)
+        storage.sql.exec("UPDATE retired SET pending=0, bytes=0, op=NULL")
+      else if (row.hasBytes) storage.sql.exec("UPDATE retired SET pending=0, bytes=0")
+      else storage.sql.exec("UPDATE retired SET pending=0")
+      await storage.sync()
     }
     if (row.until > Date.now()) await storage.setAlarm(row.until)
     else await this.clear()
   }
   private retired() {
     const { sql } = this.ctx.storage
-    if (!sql.exec("SELECT 1 FROM sqlite_master WHERE name='retired'").toArray().length) return
+    if (
+      !sql.exec("SELECT 1 FROM sqlite_master WHERE type='table' AND name='retired'").toArray()
+        .length
+    )
+      return
     const row = sql
       .exec<{
         until: number
         pending: number
         bytes?: number | null
         shard?: string | null
+        op?: string | null
+        revertOp?: string | null
       }>("SELECT * FROM retired")
       .one()
     return {
       until: Number(row.until),
       pending: Number(row.pending),
+      hasBytes: Object.hasOwn(row, "bytes"),
+      hasOp: Object.hasOwn(row, "op"),
+      hasRevertOp: Object.hasOwn(row, "revertOp"),
       ...(typeof row.bytes === "number" && Number.isSafeInteger(row.bytes) && row.bytes > 0
         ? { bytes: row.bytes }
         : {}),
       ...(typeof row.shard === "string" && shardPattern.test(row.shard)
         ? { shard: row.shard }
+        : {}),
+      ...(typeof row.op === "string" && opPattern.test(row.op) ? { op: row.op } : {}),
+      ...(typeof row.revertOp === "string" && opPattern.test(row.revertOp)
+        ? { revertOp: row.revertOp }
         : {}),
     }
   }
@@ -444,7 +569,13 @@ export class Fleet {
         if (retired) await this.finishDeletion(retired, retired.bytes ?? 0, retired.shard)
         return
       }
-      const usage = readState(row.usage)
+      let usage: FleetState
+      try {
+        usage = readState(row.usage)
+      } catch {
+        // Keep unreadable future or corrupt state intact; owner DELETE remains available.
+        return
+      }
       const usedAt = this.syncCounts(usage, row.usedAt, Date.now())
       const shard = usage.shard ?? shardFor(this.ctx.id.toString())
       const permanent = this.isPermanent(usage)
@@ -461,10 +592,16 @@ export class Fleet {
         await this.ctx.storage.setAlarm(Date.now() + 3600000)
         return this.clear(0, usage)
       }
-      if (Number.isFinite(this.archive.min) && !usage.cold && cold > Date.now())
+      if (Number.isFinite(this.archive.min) && !usage.cold && cold > Date.now()) {
+        if (usage.r2Op || usage.r2EraseOp) await this.archive.thaw(usage)
         return this.ctx.storage.setAlarm(permanent ? cold : Math.min(expiry, cold))
+      }
       if (!permanent) await this.ctx.storage.setAlarm(expiry)
-      if (!permanent && expiry - Date.now() < 86400000 && usage.cold !== "pending") return
+      if (!permanent && expiry - Date.now() < 86400000) {
+        if (usage.cold === "pending" || usage.r2Op || usage.r2EraseOp)
+          await this.archive.thaw(usage)
+        return
+      }
       if (this.ctx.getWebSockets().some((socket) => socket.readyState === 1)) {
         if (permanent) await this.ctx.storage.setAlarm(Date.now() + COLD_AFTER)
         return
@@ -547,8 +684,13 @@ export class Fleet {
       const admin = await digest(adminToken)
       await this.schedule(now, usage)
       storage.transactionSync(() => {
-        sql.exec("CREATE TABLE fleet (admin BLOB, usedAt INTEGER, usage TEXT)")
-        sql.exec("INSERT INTO fleet VALUES (?, ?, ?)", admin.buffer, now, JSON.stringify(usage))
+        ensureFleetTable(sql)
+        sql.exec(
+          "INSERT INTO fleet (admin, usedAt, usage) VALUES (?, ?, ?)",
+          admin.buffer,
+          now,
+          JSON.stringify(usage),
+        )
       })
       return ok()
     }
@@ -556,12 +698,7 @@ export class Fleet {
     const owner = request.headers.get("x-emulates-owner")
     const isRetired = Boolean(this.retired())
     let deep: DeepArchive | undefined
-    if (
-      !row &&
-      !isRetired &&
-      this.archive.enabled &&
-      (Boolean(owner) || this.archive.permanentMode || !request.headers.has("upgrade"))
-    ) {
+    if (!row && !isRetired && this.archive.enabled) {
       try {
         deep = await this.archive.loadDeep()
       } catch {
@@ -612,15 +749,25 @@ export class Fleet {
           return ok()
         }
         if (pathname === "/__admin/reset") return ok()
-        return Response.json({ loaded: [], writes: 0, bytes: 0, namespaces: 0, callsToday: 0 })
+        return Response.json({
+          loaded: [],
+          writes: 0,
+          bytes: 0,
+          namespaces: 0,
+          callsToday: 0,
+          state: "pending",
+          retentionDays: parseRetention(request.headers.get("x-emulates-retention")),
+          limits: FLEET_LIMITS,
+        })
       }
       if (Number(request.headers.get("x-emulates-tier") ?? 100) <= 10)
-        return problem(429, "New fleets paused")
+        return retryAt(
+          (Math.floor(now / DAY) + 1) * DAY,
+          problem(429, "New fleets paused", "new_fleets_paused"),
+        )
       const usage = initialState()
       usage.template = request.headers.get("x-emulates-template") ?? "empty"
-      const retention = request.headers.get("x-emulates-retention")
-      usage.retentionDays =
-        retention === "0" ? 0 : retention === "45" ? 45 : retention === "3" ? 3 : 7
+      usage.retentionDays = parseRetention(request.headers.get("x-emulates-retention"))
       if (shard && shardPattern.test(shard)) usage.shard = shard
       const refused = await this.cost(
         usage,
@@ -634,8 +781,13 @@ export class Fleet {
       const admin = await digest(owner)
       await this.schedule(now, usage)
       storage.transactionSync(() => {
-        sql.exec("CREATE TABLE fleet (admin BLOB, usedAt INTEGER, usage TEXT)")
-        sql.exec("INSERT INTO fleet VALUES (?, ?, ?)", admin.buffer, now, JSON.stringify(usage))
+        ensureFleetTable(sql)
+        sql.exec(
+          "INSERT INTO fleet (admin, usedAt, usage) VALUES (?, ?, ?)",
+          admin.buffer,
+          now,
+          JSON.stringify(usage),
+        )
       })
       row = this.read()
     }
@@ -651,21 +803,61 @@ export class Fleet {
         // Give the stored bytes back now. A failure only waits for the lease to end.
         let meta: FleetState | undefined
         let releaseShard: string | undefined
+        let fallbackRemote: { bytes: number; shard?: string } | undefined
         try {
           meta = row ? readState(row.usage) : deep?.usage
           const held = meta?.lease
-          releaseShard = shard && shardPattern.test(shard) ? shard : meta?.shard
+          releaseShard = meta?.shard ?? (shard && shardPattern.test(shard) ? shard : undefined)
           if (held && releaseShard && shardPattern.test(releaseShard))
             await lease(this.budget, releaseShard, undefined, held, "release", Date.now())
         } catch {
-          /* bookkeeping only */
+          // Recover accounting metadata defensively if row.usage is a corrupt or future format.
+          if (row) {
+            try {
+              const raw = JSON.parse(row.usage) as Record<string, unknown>
+              const rawShard =
+                typeof raw.shard === "string" && shardPattern.test(raw.shard)
+                  ? raw.shard
+                  : shard && shardPattern.test(shard)
+                    ? shard
+                    : undefined
+              const rawR2 =
+                typeof raw.r2Bytes === "number" &&
+                Number.isSafeInteger(raw.r2Bytes) &&
+                raw.r2Bytes > 0
+                  ? raw.r2Bytes
+                  : 0
+              releaseShard = rawShard
+              if (rawR2 > 0 || raw.cold || raw.backing)
+                fallbackRemote = { bytes: rawR2, ...(rawShard ? { shard: rawShard } : {}) }
+              const rawLease = raw.lease as Record<string, unknown> | undefined
+              if (
+                rawLease &&
+                typeof rawLease === "object" &&
+                Number.isSafeInteger(rawLease.bytes) &&
+                Number.isSafeInteger(rawLease.until) &&
+                rawShard
+              ) {
+                await lease(
+                  this.budget,
+                  rawShard,
+                  undefined,
+                  { bytes: Number(rawLease.bytes), until: Number(rawLease.until) },
+                  "release",
+                  Date.now(),
+                ).catch(() => {})
+              }
+            } catch {
+              /* fall through to clear() */
+            }
+          }
         }
         await this.clear(
           until,
           meta,
           deep
             ? { bytes: deep.compressedBytes, ...(releaseShard ? { shard: releaseShard } : {}) }
-            : undefined,
+            : fallbackRemote,
         )
         return ok()
       }
@@ -726,7 +918,7 @@ export class Fleet {
       }
     }
     const blobs = documents(storage)
-    const activeShard = shard && shardPattern.test(shard) ? shard : usage.shard
+    const activeShard = usage.shard ?? (shard && shardPattern.test(shard) ? shard : undefined)
     if (name === null) {
       if (pathname === "/__admin/status" && request.method === "GET") {
         const callsToday = usage.daily
@@ -742,6 +934,9 @@ export class Fleet {
           bytes: bytes(usage),
           namespaces: usage.namespaces.length,
           callsToday,
+          state: deep ? "archived" : usage.cold && usage.cold !== "pending" ? "cold" : "active",
+          retentionDays: usage.retentionDays ?? 7,
+          limits: FLEET_LIMITS,
           ...(deep ? { archived: true } : {}),
         })
       }
@@ -755,6 +950,11 @@ export class Fleet {
         }
       const prefix = `${namespace}/`
       if (deep) {
+        if (
+          !deep.usage.namespaces.includes(namespace) &&
+          !Object.keys(deep.usage.sizes).some((k) => k.startsWith(prefix))
+        )
+          return ok()
         const nextUsage = structuredClone(deep.usage)
         for (const key of Object.keys(nextUsage.sizes)) {
           if (!key.startsWith(prefix)) continue
@@ -778,12 +978,13 @@ export class Fleet {
         if (refused) return refused
         await this.schedule(now, nextUsage)
         storage.transactionSync(() => {
-          sql.exec("CREATE TABLE fleet (admin BLOB, usedAt INTEGER, usage TEXT)")
+          if (this.read()) return
+          ensureFleetTable(sql)
           for (const [key, data] of deep.parts) {
             if (!key.startsWith(prefix)) blobs.write(key, data)
           }
           sql.exec(
-            "INSERT INTO fleet VALUES (?, ?, ?)",
+            "INSERT INTO fleet (admin, usedAt, usage) VALUES (?, ?, ?)",
             exactBuffer(deep.admin),
             now,
             JSON.stringify(nextUsage),
@@ -810,6 +1011,7 @@ export class Fleet {
           delete usage.hashes[key]
         }
         usage.namespaces = usage.namespaces.filter((n) => n !== namespace)
+        if (activeShard && !usage.shard) usage.shard = activeShard
         save()
       })
       if (await this.renew(usage, activeShard ?? null, source)) save()
@@ -825,7 +1027,11 @@ export class Fleet {
     if (
       !tcp &&
       (!Object.hasOwn(services, name) ||
-        (pathname.startsWith("/_") && !adminCall) ||
+        ((pathname === "/__admin" ||
+          pathname.startsWith("/__admin/") ||
+          (pathname.startsWith("/_") &&
+            !(name === "airtable" && pathname.startsWith("/__airtable/attachments/")))) &&
+          !adminCall) ||
         request.headers.has("upgrade"))
     )
       return problem(404, "Unknown service path")
@@ -838,6 +1044,7 @@ export class Fleet {
       return problem(501, "S3 bucket notification listeners are not supported on hosted fleets")
     if (
       name === "stripe" &&
+      !adminCall &&
       (!/^\/v1\/[a-z0-9_]+(?:\/|$)/.test(pathname) || pathname.startsWith("/v1/webhook_endpoints"))
     )
       return problem(403, "Only Stripe API calls without webhook registration are supported")
@@ -893,7 +1100,7 @@ export class Fleet {
     let archived: Map<string, Uint8Array> | undefined
     if (deep) {
       archived = deep.parts
-    } else if (usage.cold) {
+    } else if (usage.cold || usage.r2Op || usage.r2EraseOp) {
       try {
         archived = await this.archive.thaw(usage)
       } catch {
@@ -901,9 +1108,12 @@ export class Fleet {
       }
     }
     const headers = new Headers(request.headers)
+    const trustedBasePath = headers.get("x-emulates-base-path")
     for (const header of [...headers.keys()])
       if (header.startsWith("x-emulates-")) headers.delete(header)
     if (adminCall) headers.delete("authorization")
+    if (trustedBasePath && basePathPattern.test(trustedBasePath))
+      headers.set("x-emulates-base-path", trustedBasePath)
     headers.set("x-emulates-service", name)
     const key = `${namespace}/${name}`
     let entry = this.warm.get(key)
@@ -996,12 +1206,12 @@ export class Fleet {
       try {
         if (change || !row) {
           storage.transactionSync(() => {
-            if (!row && deep && change) {
-              sql.exec("CREATE TABLE fleet (admin BLOB, usedAt INTEGER, usage TEXT)")
+            if (!row && deep && change && !this.read()) {
+              ensureFleetTable(sql)
               this.archive.promote(usage, key, deep)
               blobs.write(key, change.data)
               sql.exec(
-                "INSERT INTO fleet VALUES (?, ?, ?)",
+                "INSERT INTO fleet (admin, usedAt, usage) VALUES (?, ?, ?)",
                 exactBuffer(deep.admin),
                 now,
                 JSON.stringify(usage),
@@ -1016,7 +1226,31 @@ export class Fleet {
                 savedAt: now,
               }
             } else {
-              if (change) {
+              // Re-read the live row so a concurrent Postgres commit's partition/lease is preserved.
+              const liveRow = this.read()
+              if (liveRow && change) {
+                const live = readState(liveRow.usage)
+                this.archive.promote(live, key)
+                blobs.write(key, change.data)
+                live.sizes[key] = change.data.length
+                live.hashes[key] = change.hash
+                live.writes++
+                if (!live.namespaces.includes(namespace)) live.namespaces.push(namespace)
+                if (activeShard && !live.shard) live.shard = activeShard
+                const mergedLease = mergeLease(live.lease, usage.lease)
+                if (mergedLease) live.lease = mergedLease
+                if (usage.day >= live.day) {
+                  live.daily =
+                    usage.day === live.day ? Math.max(live.daily, usage.daily) : usage.daily
+                  live.day = usage.day
+                }
+                if (usage.minute >= live.minute) {
+                  live.calls =
+                    usage.minute === live.minute ? Math.max(live.calls, usage.calls) : usage.calls
+                  live.minute = usage.minute
+                }
+                usage = live
+              } else if (change) {
                 this.archive.promote(usage, key)
                 blobs.write(key, change.data)
               }

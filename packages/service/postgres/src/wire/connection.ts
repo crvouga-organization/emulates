@@ -213,6 +213,44 @@ export type ConnectionOptions = {
   addresses?: SocketAddresses | null;
 };
 
+const stripLeadingSqlComments = (sql: string): string => {
+  let i = 0;
+  const len = sql.length;
+  while (i < len) {
+    const ch = sql.charCodeAt(i);
+    if (ch <= 32) {
+      i++;
+      continue;
+    }
+    if (ch === 45 && i + 1 < len && sql.charCodeAt(i + 1) === 45) {
+      const nl = sql.indexOf("\n", i + 2);
+      i = nl < 0 ? len : nl + 1;
+      continue;
+    }
+    if (ch === 47 && i + 1 < len && sql.charCodeAt(i + 1) === 42) {
+      let depth = 1;
+      i += 2;
+      while (i < len && depth > 0) {
+        if (sql.charCodeAt(i) === 47 && i + 1 < len && sql.charCodeAt(i + 1) === 42) {
+          depth++;
+          i += 2;
+        } else if (sql.charCodeAt(i) === 42 && i + 1 < len && sql.charCodeAt(i + 1) === 47) {
+          depth--;
+          i += 2;
+        } else i++;
+      }
+      continue;
+    }
+    break;
+  }
+  return sql.slice(i).trimEnd();
+};
+
+const normalizeWireSql = (sql: string): string => {
+  const stripped = stripLeadingSqlComments(sql);
+  return stripped.endsWith(";") ? stripped.slice(0, -1).trimEnd() : stripped;
+};
+
 const TX_CONTROL = /^(begin|start\s+transaction|commit|end|rollback|abort|savepoint|release)\b/i;
 const COMMIT = /^(commit|end)\b/i;
 const LISTEN = /^listen\s+("?)([A-Za-z_][\w$]*)\1\s*$/i;
@@ -327,7 +365,7 @@ const mutatesDatabase = (sql: string): boolean =>
 
 /** Statements that cannot change what a snapshot of the database holds. */
 const NEVER_WRITES = new Set(["show", "set", "reset", "transaction", "no_op", "prepare", "deallocate"]);
-const WRITE_NODES = new Set(["insert", "update", "delete"]);
+const WRITE_NODES = new Set(["insert", "update", "delete", "merge"]);
 
 /**
  * Whether a query tree holds a data-modifying statement, or names something that can run one:
@@ -495,19 +533,76 @@ export class Connection implements Session {
   ) {
     this.database = cluster.db;
     this.databaseName = cluster.defaultDatabaseName;
-    const saved: IdleState | undefined = options.sleep?.resume ? JSON.parse(options.sleep.resume) : undefined;
-    this.pid = saved?.pid ?? cluster.newPid();
-    this.secret = saved?.secret ?? crypto.getRandomValues(new Int32Array(1))[0]!;
-    if (saved) {
-      if (saved.version !== 1 || saved.database !== this.databaseName || cluster.sessions.has(this.pid))
+    const saved: unknown = options.sleep?.resume ? JSON.parse(options.sleep.resume) : undefined;
+    let validated: IdleState | undefined;
+    if (saved !== undefined) {
+      const isRec = (v: unknown): v is Record<string, unknown> =>
+        v !== null && typeof v === "object" && !Array.isArray(v);
+      const allowedKeys = new Set([
+        "version",
+        "database",
+        "pid",
+        "secret",
+        "user",
+        "settings",
+        "removed",
+        "defaults",
+        "prepared",
+        "sequences",
+        "last",
+      ]);
+      const isPairArray = (v: unknown): v is [string, string][] =>
+        Array.isArray(v) &&
+        v.every((item) => Array.isArray(item) && item.length === 2 && typeof item[0] === "string" && typeof item[1] === "string");
+      const isLastValid = (v: unknown): v is DatabaseState["lastSequence"] =>
+        v === null ||
+        (isRec(v) &&
+          Object.keys(v).length === 2 &&
+          typeof v.schema === "string" &&
+          typeof v.name === "string");
+      const isPreparedArray = (v: unknown): v is Prepared[] =>
+        Array.isArray(v) &&
+        v.every((item) => isRec(item) && typeof item.name === "string" && typeof item.sql === "string");
+      if (
+        !isRec(saved) ||
+        Object.keys(saved).some((k) => !allowedKeys.has(k)) ||
+        saved.version !== 1 ||
+        typeof saved.database !== "string" ||
+        !Number.isSafeInteger(saved.pid) ||
+        !Number.isSafeInteger(saved.secret) ||
+        typeof saved.user !== "string" ||
+        !isPairArray(saved.settings) ||
+        !Array.isArray(saved.removed) ||
+        !saved.removed.every((item) => typeof item === "string") ||
+        !isPairArray(saved.defaults) ||
+        !isPreparedArray(saved.prepared) ||
+        !isPairArray(saved.sequences) ||
+        !isLastValid(saved.last)
+      )
         throw Error("Invalid wire checkpoint");
-      this.user = saved.user;
-      this.settings = new Map([...saved.defaults, ...saved.settings]);
-      for (const key of saved.removed) this.settings.delete(key);
-      this.settingDefaults = new Map(saved.defaults);
-      for (const item of saved.prepared) this.prepared.set(item.name, item);
-      for (const [key, value] of saved.sequences) this.sequenceCurrval.set(key, BigInt(value));
-      this.lastSequence = saved.last;
+      validated = saved as unknown as IdleState;
+    }
+    this.pid = validated?.pid ?? cluster.newPid();
+    this.secret = validated?.secret ?? crypto.getRandomValues(new Int32Array(1))[0]!;
+    if (validated) {
+      const targetDb = this.cluster.getDatabase(validated.database);
+      if (
+        !targetDb ||
+        (this.options.database !== undefined && validated.database !== this.options.database) ||
+        cluster.sessions.has(this.pid)
+      )
+        throw Error("Invalid wire checkpoint");
+      this.database = targetDb;
+      this.databaseName = validated.database;
+      this.user = validated.user;
+      const defaults = new Map(this.database.state.settings);
+      for (const [key, value] of validated.defaults) defaults.set(key, value);
+      this.settingDefaults = defaults;
+      this.settings = new Map([...defaults, ...validated.settings]);
+      for (const key of validated.removed) this.settings.delete(key);
+      for (const item of validated.prepared) this.prepared.set(item.name, item);
+      for (const [key, value] of validated.sequences) this.sequenceCurrval.set(key, BigInt(value));
+      this.lastSequence = validated.last;
       this.started = true;
       this.frames.resume();
     }
@@ -583,7 +678,8 @@ export class Connection implements Session {
       user: this.user,
       settings: [...this.settings].filter(([key, value]) => this.settingDefaults.get(key) !== value),
       removed: [...this.settingDefaults.keys()].filter((key) => !this.settings.has(key)),
-      defaults: [...this.settingDefaults],
+      defaults: [...this.settingDefaults].filter(([key, value]) => this.database.state.settings.get(key) !== value),
+      // Includes the unnamed statement: nearly every driver leaves one behind, and may Bind it again.
       prepared: [...this.prepared.values()],
       sequences: [...this.sequenceCurrval].map(([key, value]) => [key, String(value)]),
       last: this.lastSequence,
@@ -874,9 +970,13 @@ export class Connection implements Session {
     // PostgreSQL applies the packet's run-time parameters after authentication: the `options`
     // switches, then the parameters sent by name. A bad one ends the connection with FATAL.
     const settings = new Map(this.database.state.settings);
+    const loginRole = this.database.state.catalogExt.roles.get(this.user);
+    if (loginRole) settings.set("session_authorization", this.user);
     try {
       const applied = applyStartupSettings(startupSettings(parameters), settings);
-      this.settingDefaults = new Map([...this.database.state.settings, ...applied]);
+      const defaults = new Map([...this.database.state.settings, ...applied]);
+      if (loginRole) defaults.set("session_authorization", this.user);
+      this.settingDefaults = defaults;
     } catch (error) {
       if (!(error instanceof StartupError)) throw error;
       const { code, message, ...extra } = error.fields;
@@ -896,7 +996,7 @@ export class Connection implements Session {
       TimeZone: setting("timezone", "UTC"),
       integer_datetimes: "on",
       standard_conforming_strings: setting("standard_conforming_strings", "on"),
-      is_superuser: "on",
+      is_superuser: loginRole ? (loginRole.superuser ? "on" : "off") : "on",
       session_authorization: this.user,
       default_transaction_read_only: setting("default_transaction_read_only", "off"),
       in_hot_standby: "off",
@@ -1024,7 +1124,8 @@ export class Connection implements Session {
   }
 
   private async executeInner(text: string, params: BindValue[]): Promise<Outcome> {
-    const control = TX_CONTROL.test(text);
+    const wire = normalizeWireSql(text);
+    const control = TX_CONTROL.test(wire);
     if (this.aborted && !control) {
       throw pgError(
         "internal",
@@ -1032,20 +1133,20 @@ export class Connection implements Session {
         "25P02",
       );
     }
-    const listen = LISTEN.exec(text);
+    const listen = LISTEN.exec(wire);
     if (listen) return this.listen(listen[2] as string);
-    const unlisten = UNLISTEN.exec(text);
+    const unlisten = UNLISTEN.exec(wire);
     if (unlisten) return this.unlisten((unlisten[1] as string).replaceAll('"', ""));
-    const notify = NOTIFY.exec(text);
+    const notify = NOTIFY.exec(wire);
     if (notify) {
       this.pendingNotifies.push({ channel: notify[2] as string, payload: (notify[3] ?? "").replaceAll("''", "'") });
       if (!this.inTransaction) this.flushNotifies();
       return command("NOTIFY");
     }
-    if (isClusterDdl(text)) {
-      return this.cluster.durability ? this.durableClusterDdl(text) : this.executeClusterDdl(text);
+    if (isClusterDdl(wire)) {
+      return this.cluster.durability ? this.durableClusterDdl(wire) : this.executeClusterDdl(wire);
     }
-    const importSnapshot = SET_TRANSACTION_SNAPSHOT.exec(text);
+    const importSnapshot = SET_TRANSACTION_SNAPSHOT.exec(wire);
     if (importSnapshot) return this.setTransactionSnapshot((importSnapshot[1] as string).replaceAll("''", "'"));
     for (;;) {
       if (this.cancelled) throw pgError("internal", "canceling statement due to user request", "57014");
@@ -1066,9 +1167,9 @@ export class Connection implements Session {
       const replicationMark = this.replicationBuffer.mark();
       this.sequenceCursor = 0;
       try {
-        const undo = this.durableUndo(text, control);
-        const outcome = this.runStatement(text, params, control);
-        const commit = undo ? await this.persist(text, [this.database], undo) : null;
+        const undo = this.durableUndo(wire, control);
+        const outcome = this.runStatement(wire, params, control);
+        const commit = undo ? await this.persist(wire, [this.database], undo) : null;
         // committed (and persisted): its changes go to the replication log, in commit order
         if (!this.inTransaction) this.publishReplication();
         if (!control && !this.inTransaction) recordTransaction(this.database.state, true);
@@ -1101,7 +1202,24 @@ export class Connection implements Session {
     if (control) {
       if (!COMMIT.test(text) || this.aborted || !this.transaction?.writes) return null;
     } else if (this.transaction !== null || !mayCommitWrite(this.database, text)) return null;
-    return this.checkpoint(this.database);
+    const baseUndo = this.checkpoint(this.database);
+    if (!control) return baseUndo;
+    const prevSettings = new Map(this.settings);
+    const prevCursors = new Map(this.cursors);
+    const prevListens = [...this.cluster.listeners.entries()]
+      .filter(([, set]) => set.has(this))
+      .map(([channel]) => channel);
+    return () => {
+      baseUndo();
+      this.settings = prevSettings;
+      this.cursors = prevCursors;
+      for (const set of this.cluster.listeners.values()) set.delete(this);
+      for (const channel of prevListens) {
+        const set = this.cluster.listeners.get(channel) ?? new Set<Session>();
+        set.add(this);
+        this.cluster.listeners.set(channel, set);
+      }
+    };
   }
 
   /** What a transaction's BEGIN captures and its ROLLBACK restores, for a commit already applied. */
@@ -2511,11 +2629,12 @@ export class Connection implements Session {
     const paramOids: number[] = [];
     for (let i = 0; i < count; i++) paramOids.push(body.i32());
     const text = sql.trim();
+    const wire = normalizeWireSql(text);
     const started = performance.now();
     try {
-      if (text !== "" && !LISTEN.test(text) && !UNLISTEN.test(text) && !NOTIFY.test(text) && !TX_CONTROL.test(text)) {
+      if (wire !== "" && !LISTEN.test(wire) && !UNLISTEN.test(wire) && !NOTIFY.test(wire) && !TX_CONTROL.test(wire)) {
         // Syntax is checked now (a parse error belongs to Parse), the statement runs at Execute.
-        if (!isClusterDdl(text)) this.database.prepare(text);
+        if (!isClusterDdl(wire)) this.database.prepare(text);
       }
       if (name !== "" && this.prepared.has(name)) {
         throw pgError("internal", `prepared statement "${name}" already exists`, "42P05");
@@ -2700,9 +2819,10 @@ export class Connection implements Session {
     this.write(backend.closeComplete());
   }
 
-  private sync(): void {
+  private async sync(): Promise<void> {
     this.skipUntilSync = false;
     if (!this.inTransaction) this.portals.clear();
+    await this.acknowledged();
     this.readyForQuery();
   }
 }

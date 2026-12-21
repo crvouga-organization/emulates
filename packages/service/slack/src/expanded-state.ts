@@ -9,12 +9,21 @@ import type { SlackMessage, SlackState } from "./state.js"
 export function syncToExpanded(state: SlackState, expansion: ProviderExpansion): void {
   const ss = getSlackStore(expansion.store)
   const settings = state.current()
-  expansion.store.meta.insert("native-slack-actor", {
-    app_id: settings.appId,
-    bot_id: settings.botId,
-  })
+  const actor = expansion.store.meta.get("native-slack-actor") as
+    | { app_id?: string; bot_id?: string }
+    | undefined
+  if (actor?.app_id !== settings.appId || actor?.bot_id !== settings.botId)
+    expansion.store.meta.insert("native-slack-actor", {
+      app_id: settings.appId,
+      bot_id: settings.botId,
+    })
   const team = ss.teams.all()[0]
-  if (team)
+  if (
+    team &&
+    (team.team_id !== settings.teamId ||
+      team.name !== settings.teamName ||
+      team.domain !== settings.teamDomain)
+  )
     ss.teams.update(team.id, {
       team_id: settings.teamId,
       name: settings.teamName,
@@ -206,17 +215,19 @@ export function syncFromExpanded(state: SlackState, expansion: ProviderExpansion
   }
   for (const user of ss.users.all()) {
     if (user.team_id !== settings.teamId) continue
+    const existing = state.users.get(user.user_id)
     const value = {
       id: user.user_id,
       name: user.name,
       real_name: user.real_name,
-      email: user.email,
+      email: user.email || existing?.email || null,
       is_bot: user.is_bot,
       deleted: user.deleted,
-      tz: "UTC",
+      tz: existing?.tz ?? "UTC",
     }
-    if (state.users.has(value.id)) state.users.update(value.id, value)
-    else state.users.insert(value.id, value)
+    if (existing) {
+      if (JSON.stringify(existing) !== JSON.stringify(value)) state.users.update(value.id, value)
+    } else state.users.insert(value.id, value)
   }
   for (const file of ss.files.all()) {
     if (file.deleted) {

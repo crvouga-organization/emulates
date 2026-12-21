@@ -1,6 +1,7 @@
 import type { DurableObjectStorage, R2Bucket } from "@cloudflare/workers-types"
 import { readBounded } from "./body.js"
-import { r2Account } from "./meter.js"
+import { signingKeys } from "./capability.js"
+import { r2Account, r2Revert } from "./meter.js"
 import { bytes, documents, type FleetState, MAX_STATE, readState } from "./state.js"
 import { type Objects, shardFor } from "./tcp-budget.js"
 
@@ -9,6 +10,7 @@ export type ArchiveEnv = {
   ARCHIVE_MIN_BYTES?: string
   FLEET_RETENTION_DAYS?: string
   FLEET_SIGNING_KEY?: string
+  FLEET_PREVIOUS_SIGNING_KEYS?: string
   BUDGET: Objects
 }
 
@@ -21,8 +23,8 @@ export function archiveRetryAt(usedAt: number, now: number, id: string) {
   return Math.floor((Math.floor(now / dayMs) + stepDays + spread) * dayMs)
 }
 const MAGIC = [0x4d, 0x42, 0x46, 0x32] as const // "MBF2"
-const MAX_HEADER = 65536
-const MAX_ARCHIVE_BYTES = MAX_STATE + 131_072
+export const MAX_HEADER = 262_144
+export const MAX_ARCHIVE_BYTES = MAX_STATE + 524_288
 const utf8 = new TextEncoder()
 const pairs = Array.from({ length: 256 }, (_, x) => x.toString(16).padStart(2, "0"))
 const toHex = (data: Uint8Array) => {
@@ -41,26 +43,38 @@ const exactBuffer = (data: Uint8Array): ArrayBuffer =>
   data.byteLength === data.buffer.byteLength
     ? data.buffer
     : data.slice().buffer
+const opId = () => toHex(crypto.getRandomValues(new Uint8Array(16)))
 const hash = async (data: ArrayBuffer) =>
   toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", data)))
 const hashBytes = (data: Uint8Array) => hash(exactBuffer(data))
 
-let cachedMac: { secret: string; key: CryptoKey } | undefined
+const cachedMacKeys = new Map<string, CryptoKey>()
+const MAX_CACHED_MAC_KEYS = 64
+
+export async function keyId(secret: string): Promise<string> {
+  return (await hash(exactBuffer(utf8.encode(`fleet-kid-v1/${secret}`)))).slice(0, 8)
+}
+
 async function macFor(secret: string | undefined, id: string, envelopeSha256: string) {
   if (!secret) return undefined
-  if (cachedMac?.secret !== secret) {
-    const key = await crypto.subtle.importKey(
+  let key = cachedMacKeys.get(secret)
+  if (!key) {
+    key = await crypto.subtle.importKey(
       "raw",
       utf8.encode(secret),
       { name: "HMAC", hash: "SHA-256" },
       false,
       ["sign"],
     )
-    cachedMac = { secret, key }
+    if (cachedMacKeys.size >= MAX_CACHED_MAC_KEYS) {
+      const oldest = cachedMacKeys.keys().next().value
+      if (oldest !== undefined) cachedMacKeys.delete(oldest)
+    }
+    cachedMacKeys.set(secret, key)
   }
   const sig = await crypto.subtle.sign(
     "HMAC",
-    cachedMac.key,
+    key,
     utf8.encode(`fleet-archive-v2/${id}/${envelopeSha256}`),
   )
   return toHex(new Uint8Array(sig))
@@ -181,13 +195,34 @@ export class Archive {
     compressed: ArrayBuffer,
     compressedBytes: number,
     meta?: Record<string, string>,
+    expectedDigest?: string,
   ): Promise<DeepArchive> {
+    if (meta?.v !== undefined && meta.v !== "2") throw Error("Unsupported archive version")
+    if (meta?.enc !== undefined && meta.enc !== "gzip")
+      throw Error("Unsupported archive compression")
     const envelopeSha256 = await hash(compressed)
     if (meta?.sha256 && !equalHex(meta.sha256, envelopeSha256))
       throw Error("Archive envelope checksum mismatch")
-    const expectedMac = await macFor(this.env.FLEET_SIGNING_KEY, this.id, envelopeSha256)
-    if (expectedMac && (!meta?.mac || !equalHex(meta.mac, expectedMac)))
-      throw Error("Archive authenticity mismatch")
+    const keys = signingKeys(this.env.FLEET_SIGNING_KEY, this.env.FLEET_PREVIOUS_SIGNING_KEYS)
+    const allowUnsignedPinned = Boolean(expectedDigest && !meta?.mac)
+    if (keys.length > 0 && !allowUnsignedPinned) {
+      if (!meta?.mac) throw Error("Archive authenticity mismatch")
+      const preferred: string[] = []
+      const rest: string[] = []
+      for (const secret of keys) {
+        if (meta.kid && (await keyId(secret)) === meta.kid) preferred.push(secret)
+        else rest.push(secret)
+      }
+      let matched = false
+      for (const secret of [...preferred, ...rest]) {
+        const expectedMac = await macFor(secret, this.id, envelopeSha256)
+        if (expectedMac && equalHex(meta.mac, expectedMac)) {
+          matched = true
+          break
+        }
+      }
+      if (!matched) throw Error("Archive authenticity mismatch")
+    }
     const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip"))
     const blob = await readBounded(stream, MAX_ARCHIVE_BYTES, 5000)
     if (typeof blob === "string") throw Error("Archive invalid")
@@ -212,10 +247,15 @@ export class Archive {
       header.format !== "emulates.fleet-archive/v2" ||
       typeof header.admin !== "string" ||
       (header.admin !== "" && !/^[a-f0-9]{64}$/.test(header.admin)) ||
+      (!expectedDigest && header.admin === "") ||
       !Number.isSafeInteger(header.usedAt) ||
       header.usedAt < 0 ||
+      !header.usage ||
+      typeof header.usage !== "object" ||
+      Array.isArray(header.usage) ||
       typeof header.payloadSha256 !== "string" ||
-      !/^[a-f0-9]{64}$/.test(header.payloadSha256)
+      !/^[a-f0-9]{64}$/.test(header.payloadSha256) ||
+      (expectedDigest !== undefined && header.payloadSha256 !== expectedDigest)
     )
       throw Error("Invalid archive metadata")
     const usage = readState(JSON.stringify(header.usage))
@@ -246,8 +286,12 @@ export class Archive {
     this.deepMissing = false
   }
 
-  async loadDeep(): Promise<DeepArchive | undefined> {
-    if (this.deepCache) return this.deepCache
+  async loadDeep(expectedDigest?: string): Promise<DeepArchive | undefined> {
+    if (this.deepCache) {
+      if (expectedDigest !== undefined && this.deepCache.digest !== expectedDigest)
+        throw Error("Archive checksum mismatch")
+      return this.deepCache
+    }
     if (this.deepMissing || !this.env.FLEET_ARCHIVE) return undefined
     const value = await this.env.FLEET_ARCHIVE.get(this.keyV2)
     if (!value) {
@@ -256,7 +300,7 @@ export class Archive {
     }
     if (value.size > MAX_ARCHIVE_BYTES) throw Error("Archive unavailable")
     const compressed = await value.arrayBuffer()
-    const deep = await this.decodeV2(compressed, value.size, value.customMetadata)
+    const deep = await this.decodeV2(compressed, value.size, value.customMetadata, expectedDigest)
     this.deepCache = deep
     this.deepMissing = false
     return deep
@@ -266,7 +310,7 @@ export class Archive {
     this.storage.sql.exec("UPDATE fleet SET usage=?", JSON.stringify(state))
   }
 
-  async erase(r2Bytes = 0, shard?: string) {
+  async erase(r2Bytes = 0, shard?: string, op?: string) {
     this.cached = undefined
     this.clearDeep()
     if (!this.env.FLEET_ARCHIVE) throw Error("Archive binding required")
@@ -275,26 +319,47 @@ export class Archive {
       this.env.FLEET_ARCHIVE.delete(this.keyV1),
     ])
     if (r2Bytes > 0) {
-      try {
-        await r2Account(this.env.BUDGET, shard ?? shardFor(this.id), 0, r2Bytes, false)
-      } catch {
-        /* bookkeeping only */
-      }
+      const outcome = await r2Account(
+        this.env.BUDGET,
+        shard ?? shardFor(this.id),
+        0,
+        r2Bytes,
+        false,
+        op,
+      )
+      if (outcome !== "ok") throw Error("R2 accounting unavailable")
     }
   }
 
   private async remove(state: FleetState) {
-    if (!state.cold && !state.backing) return
-    await this.erase(state.r2Bytes ?? 0, this.shardOf(state))
+    if (state.r2Op) {
+      const rv = await r2Revert(this.env.BUDGET, this.shardOf(state), state.r2Op)
+      if (rv !== "ok") throw Error("R2 accounting unavailable")
+      delete state.r2Op
+      delete state.r2Pending
+      this.save(state)
+      await this.storage.sync()
+    }
+    if (!state.cold && !state.backing && !state.r2Bytes && !state.r2EraseOp) return
+    if ((state.r2Bytes ?? 0) > 0 && !state.r2EraseOp) {
+      state.r2EraseOp = opId()
+      this.save(state)
+      await this.storage.sync()
+    }
+    await this.erase(state.r2Bytes ?? 0, this.shardOf(state), state.r2EraseOp)
     delete state.cold
     delete state.backing
     delete state.r2Bytes
+    delete state.r2EraseOp
+    delete state.r2Op
+    delete state.r2Pending
     delete state.archiveVersion
     this.save(state)
+    await this.storage.sync()
   }
 
   private async discardBacking(state: FleetState) {
-    if (state.backing) await this.remove(state)
+    if (state.backing || state.r2Op || state.r2EraseOp) await this.remove(state)
   }
 
   async freeze(
@@ -303,7 +368,7 @@ export class Archive {
     usedAt = Date.now(),
     deepSleep = false,
   ): Promise<FreezeOutcome | undefined> {
-    if (state.cold === "pending") await this.remove(state)
+    if (state.cold === "pending" || state.r2Op || state.r2EraseOp) await this.remove(state)
     if (state.cold || !this.env.FLEET_ARCHIVE || bytes(state) < this.min || !bytes(state)) return
     // Check cooldown early before reading SQLite partitions when no verified backing exists.
     if (!state.backing && state.archivedAt && Date.now() - state.archivedAt < 86400000)
@@ -323,25 +388,32 @@ export class Archive {
     if (state.backing === digest) {
       if (state.archiveVersion === 2) {
         this.clearDeep()
-        const verified = await this.loadDeep()
+        const verified = await this.loadDeep(digest)
         if (!verified || verified.digest !== digest) throw Error("Archive verification failed")
-        if (deepSleep) return { deepSlept: true }
-        this.evict(state, digest)
-        return { evicted: true }
-      }
-      if (!deepSleep) {
-        await this.readV1(state, digest)
-        this.evict(state, digest)
-        return { evicted: true }
-      }
+        if (!deepSleep) {
+          this.evict(state, digest)
+          return { evicted: true }
+        }
+        // Only reuse the archive for deep sleep if permanent retention is already recorded in it.
+        if (verified.usage.retentionDays === 0) return { deepSlept: true }
+      } else if (state.archiveVersion === 1 || state.archiveVersion === undefined) {
+        if (!deepSleep) {
+          await this.readV1(state, digest)
+          this.evict(state, digest)
+          return { evicted: true }
+        }
+      } else throw Error("Unsupported archive version")
     }
     if (state.archivedAt && Date.now() - state.archivedAt < 86400000)
       return { retryAt: state.archivedAt + 86400000 }
+    if (deepSleep && adminBytes?.length !== 32) throw Error("Deep sleep requires admin key")
     const wasV1 = state.archiveVersion === 1 || (Boolean(state.backing) && !state.archiveVersion)
     const prevR2 = state.r2Bytes ?? 0
     const archivedAt = Date.now()
+    const shard = this.shardOf(state)
     const cleanUsage: FleetState = {
       ...state,
+      shard,
       archivedAt,
       archiveVersion: 2,
       // Only permanent fleets deep-sleep. Record it in the archive itself so a later
@@ -352,6 +424,9 @@ export class Archive {
     delete cleanUsage.backing
     delete cleanUsage.lease
     delete cleanUsage.r2Bytes
+    delete cleanUsage.r2Op
+    delete cleanUsage.r2Pending
+    delete cleanUsage.r2EraseOp
     const headerBytes = utf8.encode(
       JSON.stringify({
         format: "emulates.fleet-archive/v2",
@@ -361,6 +436,7 @@ export class Archive {
         payloadSha256: digest,
       } satisfies V2Header),
     )
+    if (headerBytes.length > MAX_HEADER) throw Error("Archive header exceeds limit")
     const envelope = new Uint8Array(8 + headerBytes.length + raw.length)
     envelope.set(MAGIC, 0)
     new DataView(envelope.buffer).setUint32(4, headerBytes.length)
@@ -369,27 +445,69 @@ export class Archive {
     const compressed = await new Response(
       new Blob([envelope]).stream().pipeThrough(new CompressionStream("gzip")),
     ).arrayBuffer()
-    const shard = this.shardOf(state)
-    const admission = await r2Account(this.env.BUDGET, shard, compressed.byteLength, prevR2, true)
-    if (admission !== "ok") return { retryAt: archiveRetryAt(usedAt, Date.now(), this.id) }
     const envelopeSha256 = await hash(compressed)
     const mac = await macFor(this.env.FLEET_SIGNING_KEY, this.id, envelopeSha256)
+    const kid =
+      this.env.FLEET_SIGNING_KEY && mac ? await keyId(this.env.FLEET_SIGNING_KEY) : undefined
+    const prevBacking = state.backing
+    const op = opId()
+    // Persist the idempotency token and pending marker before contacting Budget so a
+    // crash between RPC commit and SQLite sync always reverts or reconciles cleanly.
     state.cold = "pending"
+    state.shard = shard
+    state.r2Op = op
+    state.r2Pending = compressed.byteLength
     delete state.backing
     this.save(state)
     await this.storage.sync()
+    const admission = await r2Account(
+      this.env.BUDGET,
+      shard,
+      compressed.byteLength,
+      prevR2,
+      true,
+      op,
+    )
+    if (admission !== "ok") {
+      try {
+        const rv = await r2Revert(this.env.BUDGET, shard, op)
+        if (rv === "ok") {
+          if (prevBacking) state.backing = prevBacking
+          delete state.cold
+          delete state.r2Op
+          delete state.r2Pending
+          this.save(state)
+          await this.storage.sync()
+        }
+      } catch {
+        /* keep pending r2Op so recovery reverts if Budget committed before timeout */
+      }
+      return { retryAt: archiveRetryAt(usedAt, Date.now(), this.id) }
+    }
     try {
       await this.env.FLEET_ARCHIVE.put(this.keyV2, compressed, {
-        customMetadata: { v: "2", sha256: envelopeSha256, ...(mac ? { mac } : {}) },
+        customMetadata: {
+          v: "2",
+          enc: "gzip",
+          sha256: envelopeSha256,
+          ...(mac ? { mac } : {}),
+          ...(kid ? { kid } : {}),
+        },
       })
       this.clearDeep()
-      const verified = await this.loadDeep()
+      const verified = await this.loadDeep(digest)
       if (!verified || verified.digest !== digest) throw Error("Archive verification failed")
     } catch (error) {
       try {
-        await r2Account(this.env.BUDGET, shard, prevR2, compressed.byteLength, false)
+        const rv = await r2Revert(this.env.BUDGET, shard, op)
+        if (rv === "ok") {
+          delete state.r2Op
+          delete state.r2Pending
+          this.save(state)
+          await this.storage.sync()
+        }
       } catch {
-        /* best effort release */
+        /* keep pending r2Op so recovery reverts what was accounted */
       }
       throw error
     }
@@ -403,8 +521,12 @@ export class Archive {
     state.archivedAt = archivedAt
     state.r2Bytes = compressed.byteLength
     state.archiveVersion = 2
+    delete state.r2Op
+    delete state.r2Pending
     if (deepSleep) {
-      delete state.cold
+      // Keep cold="pending" with the committed r2Bytes until deleteAll() runs after lease release.
+      this.save(state)
+      await this.storage.sync()
       return { deepSlept: true }
     }
     this.evict(state, digest)
@@ -417,15 +539,15 @@ export class Archive {
       delete state.backing
       state.cold = digest
       this.save(state)
-      this.storage.sql.exec("DROP TABLE emulates_fleet")
+      this.storage.sql.exec("DROP TABLE IF EXISTS emulates_fleet")
     })
   }
 
   async thaw(state: FleetState) {
-    if (!state.cold) return
-    if (state.cold === "pending") {
-      // An interrupted freeze never removed the local copy, so serve it even while
-      // R2 is down. The marker stays until the alarm or a later access cleans up.
+    if (!state.cold && !state.r2Op && !state.r2EraseOp) return
+    if (state.cold === "pending" || (!state.cold && (state.r2Op || state.r2EraseOp))) {
+      // An interrupted freeze or remove never removed the local copy, so serve it even
+      // while R2 is down. The marker stays until the alarm or a later access cleans up.
       try {
         await this.remove(state)
       } catch {
@@ -433,11 +555,14 @@ export class Archive {
       }
       return
     }
+    if (!state.cold) return
     if (state.archiveVersion === 2) {
-      const deep = await this.loadDeep()
+      const deep = await this.loadDeep(state.cold)
       if (!deep || deep.digest !== state.cold) throw Error("Archive checksum mismatch")
       return deep.parts
     }
+    if (state.archiveVersion !== 1 && state.archiveVersion !== undefined)
+      throw Error("Unsupported archive version")
     if (this.cached?.digest !== state.cold) {
       const raw = await this.readV1(state, state.cold)
       this.cached = { digest: state.cold, parts: this.splitParts(state, raw) }
@@ -462,16 +587,16 @@ export class Archive {
     for (const [name, data] of parts) {
       if (name !== replacing) blobs.write(name, data)
     }
-    this.cached = undefined
-    this.clearDeep()
     const nextBacking = deep ? deep.digest : state.cold
     if (nextBacking !== undefined) state.backing = nextBacking
     else delete state.backing
     delete state.cold
+    this.cached = undefined
+    this.clearDeep()
   }
 
   async forReset(state: FleetState) {
-    if (state.cold) await this.thaw(state)
+    if (state.cold || state.r2Op || state.r2EraseOp) await this.thaw(state)
     if (state.cold) {
       this.storage.transactionSync(() => {
         this.promote(state)

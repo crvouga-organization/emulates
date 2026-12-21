@@ -54,3 +54,5 @@ until a normal save succeeds. Never infer a schema from a package version.
 4. Keep the public allowlist, registry, immutable input fixtures, explicit
    expected schema versions and real API assertions in sync. CI must exercise
    every historical version. Never regenerate an old fixture to make tests pass.
+   For hosted fleet wire, archive, token, SQLite, and Postgres formats, see
+   [`sites/fleet/COMPATIBILITY.md`](../../../sites/fleet/COMPATIBILITY.md).

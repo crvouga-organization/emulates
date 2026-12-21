@@ -57,6 +57,8 @@ export type YoutubeAPIOptions = APIOptions & {
   apiKeys?: string[]
   /** Units a namespace may spend per Pacific-time day; `null` (default) never runs out. */
   dailyQuota?: number | null
+  /** Persist daily usage counts even when `dailyQuota` is `null`. Default `true`. */
+  trackQuota?: boolean
   publicNamespace?: string
   adminPrefix?: string
 }
@@ -218,13 +220,16 @@ const relevance = (query: string[], title: string, description: string): number 
   if (matched * 2 < query.length) return 0
   return score + (normalize(title).join(" ").includes(query.join(" ")) ? query.length * 2 : 0)
 }
-const pacificDay = (now: number): string =>
-  new Intl.DateTimeFormat("en-CA", {
+const pacificDay = (now: number): string => {
+  const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: "America/Los_Angeles",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).format(new Date(now))
+  }).formatToParts(new Date(now))
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? ""
+  return `${get("year")}-${get("month")}-${get("day")}`
+}
 
 export class YoutubeAPI implements FetchAPI {
   readonly app: Hono
@@ -237,12 +242,14 @@ export class YoutubeAPI implements FetchAPI {
   private readonly prefix: string
   private readonly now: () => number
   private readonly defaultLimit: number | null
+  private readonly trackQuota: boolean
   constructor(options: YoutubeAPIOptions = {}) {
     const sqlite = bootSqlite(options.sqlite),
       namespace = options.namespace ?? YOUTUBE_NAMESPACE
     this.prefix = options.adminPrefix ?? "/__admin"
     this.now = options.now ?? Date.now
     this.defaultLimit = options.dailyQuota ?? null
+    this.trackQuota = options.trackQuota ?? true
     const publicNamespace = options.publicNamespace ?? "default"
     this.basePath =
       publicNamespace === "default"
@@ -334,7 +341,8 @@ export class YoutubeAPI implements FetchAPI {
   private charge(cost: number): Response | undefined {
     const state = this.quota()
     if (state.limit !== null && state.used + cost > state.limit) return quotaExceeded()
-    this.usage.insert(state.day, { used: state.used + cost })
+    if (this.trackQuota || state.limit !== null)
+      this.usage.insert(state.day, { used: state.used + cost })
     return undefined
   }
   private thumbs(context: OperationContext) {

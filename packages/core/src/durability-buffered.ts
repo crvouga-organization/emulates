@@ -114,6 +114,7 @@ export function readDurableJournal(bytes: Uint8Array): readonly Uint8Array[] | u
     view.getUint32(4, true) !== 1 ||
     view.getUint32(12, true) !== 0 ||
     view.getUint32(16, true) !== 0 ||
+    view.getUint32(28, true) !== 0 ||
     view.getUint32(24, true) !== checksum(bytes.subarray(0, 24)) ||
     HEADER + checkpointBytes > bytes.length
   )

@@ -2,7 +2,7 @@ import { type APIOptions, bootSqlite, Collection, seedFrom } from "@crvouga/emul
 import { clearNamespace } from "@crvouga/emulates-sqlite"
 import { type BehaviorInput, BehaviorState, type OAuthBehavior } from "./behavior.js"
 import { type CredentialOptions, Credentials } from "./credentials.js"
-import { halfHash, hash, type Signer, verifyAppleSecret } from "./crypto.js"
+import { halfHash, hash, Signer, verifyAppleSecret } from "./crypto.js"
 import { GSI_MESSAGE_TYPE, GSI_REDIRECT_URI, gsiClientScript } from "./gsi.js"
 import type {
   Account,
@@ -155,7 +155,17 @@ export class OAuthAPI {
   private readonly tokens: Collection<Token>
   private readonly sessions: Collection<Session>
   private readonly consents: Collection<{ scope: string }>
+  private readonly signingKeys: Collection<{
+    kid: string
+    privateJwk: JsonWebKey
+    publicJwk: JsonWebKey
+  }>
+  private readonly previousSigningKeys: Collection<{
+    keys: { kid: string; privateJwk: JsonWebKey; publicJwk: JsonWebKey }[]
+  }>
   private signer: Signer
+  private signerPersisted = false
+  private pendingRotation: Promise<void> | undefined
   private readonly credentials: Credentials
   private previousSigners: Signer[] = []
   /** Never published: signs ID tokens for `tokens.idTokenSigningKey: "unpublished"`. */
@@ -194,8 +204,18 @@ export class OAuthAPI {
       options.seed ?? 0,
       options.behavior ?? {},
     )
+    this.signingKeys = new Collection(this.sqlite, this.namespace, "signing_keys")
+    this.previousSigningKeys = new Collection(this.sqlite, this.namespace, "previous_signing_keys")
     this.credentials = new Credentials(this.sqlite, this.namespace, options.seed, options)
-    this.signer = this.credentials.signer()
+    const storedCurrent = !options.signingKeys ? this.signingKeys.get("current") : undefined
+    if (storedCurrent) {
+      this.signer = new Signer(storedCurrent)
+      this.signerPersisted = true
+      const storedPrev = this.previousSigningKeys.get("previous")
+      if (storedPrev) this.previousSigners = storedPrev.keys.map((entry) => new Signer(entry))
+    } else {
+      this.signer = this.credentials.signer()
+    }
     this.seed()
   }
   private seed() {
@@ -316,11 +336,59 @@ export class OAuthAPI {
     this.clients.insert(client.id, structuredClone(client))
     return client
   }
+  private async ensureSignerPersisted(): Promise<void> {
+    if (this.options.signingKeys) return
+    while (this.pendingRotation) await this.pendingRotation
+    const stored = this.signingKeys.get("current")
+    if (stored) {
+      if (stored.kid !== this.signer.kid) this.signer = new Signer(stored)
+      const storedPrev = this.previousSigningKeys.get("previous")
+      this.previousSigners = storedPrev ? storedPrev.keys.map((entry) => new Signer(entry)) : []
+      this.signerPersisted = true
+      return
+    }
+    if (this.signerPersisted) return
+    const active = this.signer
+    const exported = await active.exportJwk()
+    if (this.pendingRotation || this.signer !== active || this.signingKeys.has("current")) return
+    this.signingKeys.insert("current", exported)
+    this.signerPersisted = true
+  }
+  async flushSigningKeys(): Promise<void> {
+    while (this.pendingRotation) await this.pendingRotation
+  }
+  resetSignerCache(): void {
+    this.signerPersisted = false
+    this.pendingRotation = undefined
+    this.previousSigners = []
+    this.unpublishedSigner = undefined
+  }
+  private async persistRotatedKeys(active: Signer, previous: Signer[]): Promise<void> {
+    if (this.options.signingKeys) return
+    const [currentJwk, prevJwks] = await Promise.all([
+      active.exportJwk(),
+      Promise.all(previous.map((s) => s.exportJwk())),
+    ])
+    // Only persist if this rotation is still the active signer.
+    if (this.signer !== active) return
+    if (this.signingKeys.has("current")) this.signingKeys.update("current", currentJwk)
+    else this.signingKeys.insert("current", currentJwk)
+    if (this.previousSigningKeys.has("previous"))
+      this.previousSigningKeys.update("previous", { keys: prevJwks })
+    else this.previousSigningKeys.insert("previous", { keys: prevJwks })
+    this.signerPersisted = true
+  }
   async reset(): Promise<void> {
     clearNamespace(this.sqlite, this.namespace)
     this.behavior.configure(this.options.behavior ?? {})
+    this.signerPersisted = false
+    this.pendingRotation = undefined
     if (this.options.deterministicCredentials || this.options.signingKeys) {
       this.credentials.restart()
+      this.previousSigners = []
+      this.unpublishedSigner = undefined
+      this.signer = this.credentials.signer()
+    } else {
       this.previousSigners = []
       this.unpublishedSigner = undefined
       this.signer = this.credentials.signer()
@@ -343,6 +411,14 @@ export class OAuthAPI {
   rotateSigningKey(retainPrevious = true): { kid: string } {
     this.previousSigners = retainPrevious ? [this.signer, ...this.previousSigners].slice(0, 4) : []
     this.signer = this.credentials.signer()
+    this.signerPersisted = false
+    if (!this.options.signingKeys) {
+      const job = this.persistRotatedKeys(this.signer, this.previousSigners)
+      this.pendingRotation = job
+      void job.finally(() => {
+        if (this.pendingRotation === job) this.pendingRotation = undefined
+      })
+    }
     return { kid: this.signer.kid }
   }
   /**
@@ -419,6 +495,7 @@ export class OAuthAPI {
     const send = this.options.webhooks?.fetch ?? ((r: Request) => fetch(r))
     const deliveries: NotificationDelivery[] = []
     for (const { client, sub, email } of targets) {
+      await this.ensureSignerPersisted()
       const payload = await this.signer.sign({
         iss: iss.replace(/\/$/, ""),
         aud: client.id,
@@ -667,6 +744,7 @@ export class OAuthAPI {
     const iat = Math.floor(this.now() / 1000) + skew
     const unpublished = tokens?.idTokenSigningKey === "unpublished"
     if (unpublished) this.unpublishedSigner ??= this.credentials.unpublishedSigner()
+    else await this.ensureSignerPersisted()
     return ((unpublished && this.unpublishedSigner) || this.signer).sign({
       ...this.profile(account, grant),
       iss: issuer,
@@ -807,12 +885,14 @@ export class OAuthAPI {
                   ...(this.provider === "google" ? ["azp", "hd"] : []),
                 ],
       })
-    if (request.method === "GET" && [paths.jwks, "/jwks"].includes(path))
+    if (request.method === "GET" && [paths.jwks, "/jwks"].includes(path)) {
+      await this.ensureSignerPersisted()
       return json({
         keys: (
           await Promise.all([this.signer, ...this.previousSigners].map((s) => s.jwks()))
         ).flatMap((j) => j.keys),
       })
+    }
     if (
       request.method === "GET" &&
       [

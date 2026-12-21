@@ -665,3 +665,24 @@ test("a versionless minimal v1 seed is independent of package releases and survi
   blobs.set("twilio", encodeState(saved))
   expect(await records(host(storage))).toEqual(["SM2", "SM1"])
 })
+
+test("detachClock and attachClock recurse into emulates.mounts/v1 child documents", async () => {
+  const { detachClock, attachClock } = await import("./src/persistence.js")
+  const now = Date.now()
+  const mounted = {
+    format: "emulates.mounts/v1",
+    mounts: {
+      api: { format: "emulates.snapshot/v1", clock: { frozen: false, now: now + 5000 } },
+    },
+  }
+  const detached = detachClock(mounted) as {
+    mounts: { api: { clock: { frozen: boolean; now?: number; wallOffsetMs: number } } }
+  }
+  expect(detached.mounts.api.clock.now).toBeUndefined()
+  expect(Math.abs(detached.mounts.api.clock.wallOffsetMs - 5000)).toBeLessThanOrEqual(100)
+  const reattached = attachClock(detached) as {
+    mounts: { api: { clock: { frozen: boolean; now?: number; offsetMs?: number } } }
+  }
+  expect(typeof reattached.mounts.api.clock.now).toBe("number")
+  expect(reattached.mounts.api.clock.offsetMs).toBe(detached.mounts.api.clock.wallOffsetMs)
+})

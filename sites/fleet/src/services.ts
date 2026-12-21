@@ -22,11 +22,12 @@ export const services = {
   // authorize page, its cookie and the redirect back work. Webhook deliveries are recorded and
   // readable through the API, never sent: the public host has no egress.
   github: httpEmulator({
+    options: { trackQuota: false },
     version: "0.0.0-development",
     load: () => import("@crvouga/emulates-service-github"),
   }),
-  // Sign in with Google and generic OpenID Connect, each on its own origin per fleet. The
-  // signing key lives in memory: it rotates when the fleet sleeps, and JWKS follows.
+  // Sign in with Google and generic OpenID Connect, each on its own origin per fleet.
+  // RS256 signing keys persist in the fleet snapshot so issued ID tokens survive idle sleep.
   "oauth-google": httpEmulator({
     options: { provider: "google", accounts: testAccounts },
     version: "0.0.0-development",
@@ -42,6 +43,7 @@ export const services = {
     load: () => import("@crvouga/emulates-service-resend"),
   }),
   s3: httpEmulator({
+    options: { minPartSize: 1 },
     version: "0.0.0-development",
     load: () => import("@crvouga/emulates-service-s3"),
   }),
@@ -61,6 +63,7 @@ export const services = {
   }),
   // Trailers and channels that agree with TMDB's YouTube keys, from the same seed.
   youtube: httpEmulator({
+    options: { trackQuota: false },
     version: "0.0.0-development",
     load: () => import("@crvouga/emulates-service-youtube"),
   }),

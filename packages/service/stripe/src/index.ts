@@ -343,7 +343,7 @@ export class StripeAPI implements FetchAPI {
   }
 
   private requestLogUrl() {
-    return `https://dashboard.stripe.com/acct_emulates/test/workbench/logs?object=${this.state.ids.next("req_")}`
+    return `https://dashboard.stripe.com/acct_emulates/test/workbench/logs?object=${this.requestId()}`
   }
 
   private decorate(response: Response, version: string, cors: boolean): Response {
@@ -613,9 +613,13 @@ export class StripeAPI implements FetchAPI {
       )
   }
 
-  async reset(): Promise<void> {
+  resetTick(): void {
     this.lastTick = Number.NEGATIVE_INFINITY
     this.holds.clear()
+  }
+
+  async reset(): Promise<void> {
+    this.resetTick()
     await this.service.reset()
   }
 }

@@ -634,6 +634,10 @@ export const createRuntime = (options: StripeRuntimeOptions = {}): StripeRuntime
     ...(options.adminKey !== undefined ? { adminKey: options.adminKey } : {}),
     ...(options.adminControls !== undefined ? { adminControls: options.adminControls } : {}),
     ...(options.onLog ? { onLog: options.onLog } : {}),
+    beforeRestore: (api) => {
+      api.resetTick()
+      queueMicrotask(syncAll)
+    },
     // A namespace's own clock moving runs that namespace's renewals and expiries at once.
     onClockChange: (namespace) => {
       if (runtimeRef?.namespaces().includes(namespace)) runtimeRef.instance(namespace).tick(true)

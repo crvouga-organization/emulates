@@ -86,7 +86,8 @@ export const SWAP_TABLE = [
   {
     service: "S3 or R2",
     set: "endpoint = urls.s3, forcePathStyle: true",
-    notes: "Any access key. Send Buffer or string bodies up to 256 KiB. No presigned URLs.",
+    notes:
+      "Any access key. Send Buffer, Uint8Array, string, or aws-chunked bodies up to 256 KiB. Presigned URLs work with fixture/fixture.",
   },
   {
     service: "Resend",

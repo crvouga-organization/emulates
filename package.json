@@ -70,6 +70,7 @@
     "github:resolve-issues": "bun scripts/resolve-issues.ts dispatch",
     "verify:junction": "bun run --cwd packages/service/junction verify -- --sample 60 --orders",
     "check:boundaries": "bun scripts/check-boundaries.ts",
+    "check:formal": "bun scripts/check-formal.ts",
     "check:storybook": "bun scripts/check-storybook.ts",
     "check:agents": "bun scripts/agent-commands.ts --check",
     "agents:sync": "bun scripts/agent-commands.ts",

@@ -686,11 +686,17 @@ export class ResendAPI implements FetchAPI {
     }
   }
 
-  private downloadUrl(origin: string, attachmentId: string): string {
-    const prefix =
-      this.publicNamespace && this.publicNamespace !== "default"
-        ? `${this.adminPrefix}/ns/${encodeURIComponent(this.publicNamespace)}`
+  private downloadUrl(origin: string, attachmentId: string, request?: Request): string {
+    const raw = request?.headers.get("x-emulates-base-path") ?? ""
+    const mountPrefix =
+      raw.startsWith("/") && !raw.includes("..") && !raw.includes("?") && !raw.includes("#")
+        ? raw.replace(/\/+$/, "")
         : ""
+    const prefix =
+      mountPrefix ||
+      (this.publicNamespace && this.publicNamespace !== "default"
+        ? `${this.adminPrefix}/ns/${encodeURIComponent(this.publicNamespace)}`
+        : "")
     return `${origin}${prefix}/downloads/inbound/${attachmentId}`
   }
 
@@ -728,7 +734,7 @@ export class ResendAPI implements FetchAPI {
         data: email.attachments.map((attachment) => ({
           ...this.attachmentMeta(attachment),
           size: attachment.size,
-          download_url: this.downloadUrl(context.url.origin, attachment.id),
+          download_url: this.downloadUrl(context.url.origin, attachment.id, context.request),
           expires_at: this.iso(DOWNLOAD_URL_TTL_MS),
         })),
       }),

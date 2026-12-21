@@ -29,6 +29,14 @@ export function filesRoutes(ctx: RouteContext): void {
   const { app, store, webhooks, baseUrl } = ctx;
   const ss = () => getSlackStore(store);
   const serviceBaseUrl = baseUrl.replace(/\/$/, "");
+  const requestRoot = (c: Context) => {
+    const raw = c.req.header("x-emulates-base-path") ?? "";
+    const prefix =
+      raw.startsWith("/") && !raw.includes("..") && !raw.includes("?") && !raw.includes("#")
+        ? raw.replace(/\/+$/, "")
+        : "";
+    return prefix ? `${new URL(c.req.url).origin}${prefix}` : serviceBaseUrl;
+  };
   const getAuthSlackUser = (authUser: { login: string }) =>
     ss().users.findOneBy("user_id", authUser.login) ?? ss().users.findOneBy("name", authUser.login);
   const getAuthUserId = (authUser: { login: string }) => getAuthSlackUser(authUser)?.user_id ?? authUser.login;
@@ -157,7 +165,7 @@ export function filesRoutes(ctx: RouteContext): void {
 
     const team = ss().teams.all()[0];
     const fileId = generateSlackId("F");
-    const uploadUrl = `${serviceBaseUrl}/upload/v1/${fileId}`;
+    const uploadUrl = `${requestRoot(c)}/upload/v1/${fileId}`;
     ss().fileUploadSessions.insert({
       file_id: fileId,
       team_id: team?.team_id ?? "T000000001",
@@ -251,7 +259,7 @@ export function filesRoutes(ctx: RouteContext): void {
         buildSlackFile(session, {
           title: requestedFile.title ?? session.title,
           user: authUserId,
-          baseUrl: serviceBaseUrl,
+          baseUrl: requestRoot(c),
           initialComment,
           threadTs,
         }, store.now),

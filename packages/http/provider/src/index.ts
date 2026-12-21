@@ -163,10 +163,12 @@ export class ProviderAPI {
         this.initialize()
       }
       restoreTokenMap(this.tokenMap, this.store.getData<TokenEntry[]>("tokens") ?? [])
+      const priorTokens = JSON.stringify(serializeTokenMap(this.tokenMap))
       try {
         return await this.activeApp.fetch(request)
       } finally {
-        this.store.setData("tokens", serializeTokenMap(this.tokenMap))
+        const nextTokens = serializeTokenMap(this.tokenMap)
+        if (JSON.stringify(nextTokens) !== priorTokens) this.store.setData("tokens", nextTokens)
         this.store.flush()
       }
     }

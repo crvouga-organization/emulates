@@ -28,6 +28,14 @@ export class Signer {
           ["sign", "verify"],
         )
   }
+  async exportJwk(): Promise<{ kid: string; privateJwk: JsonWebKey; publicJwk: JsonWebKey }> {
+    const pair = await this.pair
+    const [privateJwk, publicJwk] = await Promise.all([
+      crypto.subtle.exportKey("jwk", pair.privateKey),
+      crypto.subtle.exportKey("jwk", pair.publicKey),
+    ])
+    return { kid: this.kid, privateJwk, publicJwk }
+  }
   async jwks() {
     const pair = await this.pair
     return {

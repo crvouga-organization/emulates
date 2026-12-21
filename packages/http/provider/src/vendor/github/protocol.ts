@@ -9,6 +9,8 @@ import { getGitHubStore } from "./store.js";
 export interface GitHubProtocolOptions {
   /** Presence of an explicit token map, even an empty one, disables fallback identities. */
   strictTokens?: boolean;
+  /** When false, skip persisting per-request rate-limit counters so GET/HEAD stay write-free. */
+  trackQuota?: boolean;
   /** Native operations still run behind the same GitHub authentication middleware. */
   native?: (request: Request) => Promise<Response> | undefined;
 }
@@ -32,18 +34,28 @@ const principal = (user?: AuthUser, appId?: number): Principal => user
   : { key: "anonymous", authenticated: false };
 type RateWindow = { reset: number; used: number };
 
-function rateWindow(store: Store, identity: Principal, resource: string): RateWindow {
+function rateWindow(
+  store: Store,
+  identity: Principal,
+  resource: string,
+  persist = true,
+): RateWindow {
   const key = `github:quota:${identity.key}:${resource}`;
   const now = Math.floor(store.now() / 1000);
   const existing = store.meta.get(key) as RateWindow | undefined;
   if (existing && existing.reset > now) return existing;
   const window = { used: 0, reset: now + (resource === "search" ? 60 : 3600) };
-  store.meta.insert(key, window);
+  if (persist) store.meta.insert(key, window);
   return window;
 }
 
-function rateResource(store: Store, identity: Principal, resource: string) {
-  const window = rateWindow(store, identity, resource);
+function rateResource(
+  store: Store,
+  identity: Principal,
+  resource: string,
+  persist = true,
+) {
+  const window = rateWindow(store, identity, resource, persist);
   const limit = resource === "search" ? (identity.authenticated ? 30 : 10)
     : identity.authenticated ? 5000 : 60;
   return { limit, remaining: Math.max(0, limit - window.used), ...window, resource };
@@ -121,12 +133,13 @@ export function createGitHubProtocol(options: GitHubProtocolOptions = {}) {
           result = new Response(null, { status: 304, headers });
         }
       }
+      const persistQuota = options.trackQuota !== false;
       const resource = path.startsWith("/search/") ? "search" : "core";
-      const window = rateWindow(store, identity, resource);
-      if (path !== "/rate_limit" && !(result.status === 304 && identity.authenticated)) {
+      const window = rateWindow(store, identity, resource, persistQuota);
+      if (persistQuota && path !== "/rate_limit" && !(result.status === 304 && identity.authenticated)) {
         store.meta.insert(`github:quota:${identity.key}:${resource}`, { ...window, used: window.used + 1 });
       }
-      const rate = rateResource(store, identity, resource);
+      const rate = rateResource(store, identity, resource, persistQuota);
       for (const [name, value] of Object.entries(rate)) result.headers.set(`x-ratelimit-${name}`, String(value));
       if (request.method === "HEAD" && result.body) return new Response(null, { status: result.status, headers: result.headers });
       return result;
