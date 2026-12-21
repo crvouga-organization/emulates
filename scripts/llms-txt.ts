@@ -165,7 +165,12 @@ const body = [
   "",
   `- [emulates integration skill](${RAW}/.agents/commands/emulates.md): configure SDKs, parallel workers, ephemeral demos, or the hosted fleet.`,
   `- [Getting started](${RAW}/docs/GETTING_STARTED.md): run one emulator in a test, serve it on a port, or mount it in your app.`,
-  `- [Fleets](${RAW}/${FLEET.guide}): configuration, discovery, the controller's routes, archives and the dashboard.`,
+  `- [Fleets](${RAW}/${FLEET.guide}): the dashboard, ports, resets and parallel workers.`,
+  ...GUIDE_CHILDREN.FLEETS.map((name) => {
+    const path = `docs/fleets/${name}.md`
+    const page = guideInfo({ file: name, markdown: readFileSync(join(root, path), "utf8") })
+    return `- [${page.title}](${RAW}/${path}): ${page.summary}`
+  }),
   `- [Notifications](${RAW}/docs/NOTIFICATIONS.md): the devices, the JSON API and the test client.`,
   ...toolingLines,
   "",
@@ -175,7 +180,7 @@ const body = [
   "",
   agentContract(),
   "",
-  `- [Free infra](${RAW}/${FREE_INFRA.guide}): the same contract, plus one SDK example per service, the captured inbox, and the limits.`,
+  `- [Free infra](${RAW}/${FREE_INFRA.guide}): one SDK example per service, the inbox, CI, the limits, and the same contract.`,
   "",
   "## Other ways to run an emulator",
   "",
@@ -189,7 +194,7 @@ const body = [
   "",
   "Every HTTP emulator takes the same controls, and each means the same thing at boot (`createRuntime({ adminControls })`, `serve --admin-controls`), over `/__admin`, and in a request header: isolate state by key (`x-emulates-namespace`), reset to boot (`POST /__admin/reset`), snapshot and restore (`POST /__admin/snapshots`), move the clock (`POST /__admin/clock`, `x-emulates-time`), inject faults (`POST /__admin/faults`, `x-emulates-fault`), and add latency or timeouts (`PUT /__admin/latency`, `x-emulates-delay`, `x-emulates-timeout`). The same seed and the same requests give the same bytes. `GET /__admin` on a running emulator lists every route and header.",
   "",
-  `- [Admin controls](${RAW}/docs/ADMIN_CONTROLS.md): where each control is, the three ways to set one, and what holds for all of them.`,
+  `- [Admin controls](${RAW}/docs/ADMIN_CONTROLS.md): where each control is, and the three ways to set one.`,
   ...GUIDE_CHILDREN.ADMIN_CONTROLS.map((name) => {
     const path = `${ADMIN_CONTROLS.pages}/${name}.md`
     const page = guideInfo({ file: name, markdown: readFileSync(join(root, path), "utf8") })

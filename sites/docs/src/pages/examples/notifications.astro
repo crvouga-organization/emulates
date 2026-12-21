@@ -1,0 +1,28 @@
+---
+import { PageHeader } from "@crvouga/emulates-ui/react"
+import Base from "../../layouts/Base.astro"
+import { breadcrumbNode } from "../../lib/structured-data.ts"
+import { NotificationsDemo } from "../../ui/landing/notifications-demo.tsx"
+import { TextLink } from "../../ui/primitives.tsx"
+---
+
+<Base
+  title="Notifications demo"
+  description="Send a text, an email, a push and a Slack message through the Twilio, Resend, FCM and Slack emulators, and see each one on a device in your browser."
+  jsonLd={[breadcrumbNode([{ name: "Examples", path: "/examples" }, { name: "Notifications demo" }])]}
+>
+  <PageHeader
+    title="Notifications demo"
+    description="The buttons call the Twilio, Resend, FCM and Slack emulators, which run in this tab. The screens show what they received."
+  />
+  <NotificationsDemo />
+  <p class="max-w-3xl text-sm text-muted">
+    To see the same screens for your own app, start a fleet with <code>--dashboard</code>.
+    The <TextLink href="/docs/notifications">notifications guide</TextLink> explains how. For a whole app that sends
+    messages, open the <TextLink href="/examples/medical-testing">Lab ordering example</TextLink>.
+  </p>
+</Base>
+
+<script>
+  import "../../client/notificationsIsland.ts"
+</script>

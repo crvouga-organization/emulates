@@ -34,10 +34,10 @@ const entries: CatalogEntry[] = [...services]
   jsonLd={[breadcrumbNode([{ name: "Emulators" }])]}
 >
   <PageHeader
-    eyebrow="Emulator catalog"
     title={`All ${totals.services} emulators`}
-    description={`${totals.services} emulators, written in isomorphic TypeScript: the same package runs in-process in ${RUNTIMES}. Each one declares the parity it keeps with its vendor. Open one for its install command, a usage example and a live playground backed by the real package.`}
+    description="Open one for its usage example, supported operations and a playground."
   />
+  <p class="mb-6 text-sm"><a class="text-link" href="/coverage">Compare operation coverage</a></p>
   <nav aria-label="Categories" class="mb-6 flex flex-wrap gap-x-4 gap-y-1.5 text-sm">
     {categories.map((c) => <a class="text-link" href={`/categories/${c.slug}`}>{c.label} ({c.count})</a>)}
   </nav>

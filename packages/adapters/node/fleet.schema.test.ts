@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { readFile } from "node:fs/promises"
+import { readdir, readFile } from "node:fs/promises"
 import { createRuntime } from "@crvouga/emulates-service"
 import { startFleet } from "./src/fleet.js"
 import { fleetConfigSchema, validateFleetConfig } from "./src/fleet-schema.js"
@@ -32,7 +32,11 @@ test("public schema and standalone validation reject typos/version errors with f
 })
 
 test("fleet guide configurations validate against the same public schema used by startup (#417)", async () => {
-  const guide = await readFile(new URL("../../../docs/FLEETS.md", import.meta.url), "utf8")
+  const docs = new URL("../../../docs/", import.meta.url)
+  const pages = (await readdir(new URL("fleets/", docs))).map((file) => `fleets/${file}`)
+  const guide = (
+    await Promise.all(["FLEETS.md", ...pages].map((file) => readFile(new URL(file, docs), "utf8")))
+  ).join("\n")
   let checked = 0
   for (const match of guide.matchAll(/```json\n([\s\S]*?)```/g)) {
     const example = JSON.parse(match[1] as string) as { services?: unknown; state?: unknown }
@@ -40,7 +44,7 @@ test("fleet guide configurations validate against the same public schema used by
     expect(validateFleetConfig(example)).toEqual([])
     checked++
   }
-  expect(checked).toBeGreaterThanOrEqual(2)
+  expect(checked).toBeGreaterThanOrEqual(7)
   let listened = false
   await expect(
     startFleet({ schemaVersion: 99, services: { fixture: { port: 0 } } } as never, {

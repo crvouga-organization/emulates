@@ -36,7 +36,7 @@ Run it with `npx vitest run`. Every HTTP emulator works the same way; its packag
 
 ## Several emulators: run a fleet
 
-Use a fleet when your app needs several services. List them in `emulates.json` and start them on separate ports. You can reset or snapshot them together and inspect messages in one dashboard. Use Node 22 or newer.
+A fleet runs several emulators in one process. List them in `emulates.json`; each gets its own port, and one controller resets or snapshots them together. Use Node 22 or newer.
 
 1. Install emulates in your application.
 
@@ -77,7 +77,12 @@ curl -X POST http://127.0.0.1:9000/__admin/fleet/namespaces/default/reset
 
 - [emulates integration skill](https://raw.githubusercontent.com/crvouga-organization/emulates/main/.agents/commands/emulates.md): configure SDKs, parallel workers, ephemeral demos, or the hosted fleet.
 - [Getting started](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/GETTING_STARTED.md): run one emulator in a test, serve it on a port, or mount it in your app.
-- [Fleets](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/FLEETS.md): configuration, discovery, the controller's routes, archives and the dashboard.
+- [Fleets](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/FLEETS.md): the dashboard, ports, resets and parallel workers.
+- [Fleet configuration](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/fleets/CONFIGURATION.md): Every key you can put in `emulates.json`.
+- [Fleet controller](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/fleets/CONTROLLER.md): HTTP routes that act on every emulator in a fleet at once.
+- [Archives and backups](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/fleets/ARCHIVES.md): Save a fleet's state to a file or a bucket, and load it into another fleet.
+- [Fleet Node API](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/fleets/NODE_API.md): Start and drive a fleet from TypeScript.
+- [Run a fleet on Cloudflare](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/fleets/CLOUDFLARE.md): Host emulators in Durable Objects on your own account.
 - [Notifications](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/NOTIFICATIONS.md): the devices, the JSON API and the test client.
 - [emulates/adapter-browser](https://raw.githubusercontent.com/crvouga-organization/emulates/main/packages/adapters/browser/README.md): Browser runtime adapters for examples that run with emulators in a tab.
 - [emulates/fleet](https://raw.githubusercontent.com/crvouga-organization/emulates/main/packages/adapters/fleet/README.md): The `emulates-fleet` CLI and its Node API: start every installed emulator from one `emulates.json`, each on its own port, with one controller, a ready file, a control client, archives and the `--dashboard`. Start here. This is tooling, not a vendor emulator.
@@ -88,7 +93,7 @@ curl -X POST http://127.0.0.1:9000/__admin/fleet/namespaces/default/reset
 
 ## Free infra for side projects
 
-Need URLs instead of an in-process emulator? [emulates.dev/fleet](https://emulates.dev/fleet) hosts PostgreSQL, S3, Resend, Twilio, Stripe, Slack, Airtable, Expo Push and Turnstile for toy projects and CI. It takes one click, with no signup, card or vendor keys. Point the SDKs your app already uses at the URLs. Email and texts land in a captured inbox and are never delivered.
+[emulates.dev/fleet](https://emulates.dev/fleet) hosts the Postgres, S3, Resend, Twilio, Stripe and other emulators for toy projects and CI, with no signup. Point your SDKs at the URLs it gives you. Email and texts go to an inbox you can read and are never delivered.
 
 ### Agent contract
 
@@ -157,10 +162,10 @@ guess ids. A slow upload is `408`. A large upload is `413`. State full is `507`.
 delivered, charged, or posted. Webhooks stay off. Redis is not hosted. Use
 synthetic data only.
 
-Per-service examples are the rest of [this guide](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/FREE_INFRA.md). Changes to the
+Per-service examples are in [this guide](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/FREE_INFRA.md). Changes to the
 host follow [GOALS.md](https://raw.githubusercontent.com/crvouga-organization/emulates/main/sites/fleet/GOALS.md).
 
-- [Free infra](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/FREE_INFRA.md): the same contract, plus one SDK example per service, the captured inbox, and the limits.
+- [Free infra](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/FREE_INFRA.md): one SDK example per service, the inbox, CI, the limits, and the same contract.
 
 ## Other ways to run an emulator
 
@@ -174,20 +179,20 @@ Each service declares its own parity: a short statement of the vendor surface it
 
 Every HTTP emulator takes the same controls, and each means the same thing at boot (`createRuntime({ adminControls })`, `serve --admin-controls`), over `/__admin`, and in a request header: isolate state by key (`x-emulates-namespace`), reset to boot (`POST /__admin/reset`), snapshot and restore (`POST /__admin/snapshots`), move the clock (`POST /__admin/clock`, `x-emulates-time`), inject faults (`POST /__admin/faults`, `x-emulates-fault`), and add latency or timeouts (`PUT /__admin/latency`, `x-emulates-delay`, `x-emulates-timeout`). The same seed and the same requests give the same bytes. `GET /__admin` on a running emulator lists every route and header.
 
-- [Admin controls](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/ADMIN_CONTROLS.md): where each control is, the three ways to set one, and what holds for all of them.
-- [Namespaces: isolate state per test worker](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/admin-controls/NAMESPACES.md): A namespace is an isolation key that lets parallel test workers share one emulator without seeing each other. Each key has its own records, clock, random streams, faults, latency, [journal](JOURNAL_AND_STATE.md), metrics and snapshots.
-- [Reset an emulator to its boot state](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/admin-controls/RESET.md): Reset returns a [namespace](NAMESPACES.md) to exactly the state it booted in: records, ids, clock, seed, faults, latency, snapshots, [journal](JOURNAL_AND_STATE.md) and metrics. A reset namespace cannot be told apart from a new one, which is what makes a test independent of the tests before it.
-- [Snapshot and restore emulator state](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/admin-controls/SNAPSHOT_AND_RESTORE.md): A snapshot is a saved copy of a whole [namespace](NAMESPACES.md). Take one after setting up the state a test needs, and restore it before each test: the namespace goes back to exactly that state, so the requests that follow give the same responses every time.
-- [Freeze and advance the emulator clock](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/admin-controls/CLOCK.md): Set, freeze or advance the clock that every emulator timestamp reads from. Expiries, retry windows and renewals then arrive in milliseconds instead of being waited for.
-- [Checkpoints and branches: read and fork past state](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/admin-controls/CHECKPOINTS_AND_BRANCHES.md): Every successful write checkpoints the [namespace](NAMESPACES.md) it wrote to. Read the namespace as it was at any checkpoint, or branch from one and take a different path, without touching the main line.
-- [Fault injection: make an emulator fail on purpose](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/admin-controls/FAULTS.md): A fault makes the emulator fail on purpose: answer `503`, drop the connection, cut a response off mid-body, or hold it back. It is how a test reaches a vendor's failure modes without the vendor.
-- [Simulate latency and request timeouts](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/admin-controls/LATENCY_AND_TIMEOUTS.md): Make responses slow, or make them never arrive. Latency is how long every request takes; a timeout holds a request and then drops it. With virtual time, the waits are spent on the mock clock and cost no test time.
-- [Seed an emulator for deterministic responses](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/admin-controls/SEED_AND_DETERMINISM.md): Given the same boot controls and the same requests in the same order, an emulator answers the same bytes. That covers ids, timestamps, which requests a fault hits, jitter, and the [journal](JOURNAL_AND_STATE.md). The seed is what fixes every random choice.
-- [Control document: one JSON schema for every control](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/admin-controls/CONTROL_DOCUMENT.md): The control document describes every admin control once, as JSON. The same document boots an emulator, is read and written over the admin API, and is what the request headers stand for. This page is its schema.
-- [Boot an emulator with its starting controls](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/admin-controls/BOOT.md): An emulator starts with whatever controls you give it at boot: in code, on the command line, in the environment or in a [fleet](../FLEETS.md)'s `emulates.json`. That starting point is also what a [reset](RESET.md) returns to.
-- [Set admin controls with request headers](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/admin-controls/REQUEST_HEADERS.md): A request can carry its own [admin controls](../ADMIN_CONTROLS.md) in `x-emulates-*` headers. Nothing needs to be set up first, and a client that can only set default headers still reaches every control.
-- [Request journal, metrics and stored state](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/admin-controls/JOURNAL_AND_STATE.md): Three ways to see what an emulator did and what it holds: the journal, metrics and state. The journal lists every request it received, metrics count them, and state reads and edits the stored rows directly.
-- [Admin controls reference: routes, headers, errors](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/admin-controls/REFERENCE.md): This page lists every admin route, every control header, the error shape and how access is guarded. Each row links to the page that defines it.
+- [Admin controls](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/ADMIN_CONTROLS.md): where each control is, and the three ways to set one.
+- [Namespaces](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/admin-controls/NAMESPACES.md): Let parallel tests share one emulator. Each namespace has its own data, clock, faults, request log and snapshots.
+- [Reset](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/admin-controls/RESET.md): Return a [namespace](NAMESPACES.md) to the state it had at boot, as if it were new.
+- [Snapshot and restore](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/admin-controls/SNAPSHOT_AND_RESTORE.md): Save everything in a [namespace](NAMESPACES.md) and put it back later, for example before each test.
+- [Clock](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/admin-controls/CLOCK.md): Set, freeze or advance the time an emulator uses, so a test does not have to wait for an expiry or a renewal.
+- [Checkpoints and branches](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/admin-controls/CHECKPOINTS_AND_BRANCHES.md): The emulator keeps a checkpoint after every successful write. Read the [namespace](NAMESPACES.md) as it was at any of them, or branch from one and try something else.
+- [Faults](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/admin-controls/FAULTS.md): Make an emulator answer with an error, drop the connection, cut a response short or hold it back.
+- [Latency and timeouts](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/admin-controls/LATENCY_AND_TIMEOUTS.md): Make responses slow, or make them never arrive. With virtual time, your test does not have to wait for them.
+- [Seed and determinism](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/admin-controls/SEED_AND_DETERMINISM.md): With the same seed, the same requests in the same order get the same responses, including ids and timestamps.
+- [Control document](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/admin-controls/CONTROL_DOCUMENT.md): The JSON format that holds every control. You can pass it at boot or send it to a running emulator.
+- [Boot configuration](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/admin-controls/BOOT.md): Start an emulator with its controls already set. A [reset](RESET.md) returns to the same state.
+- [Request headers](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/admin-controls/REQUEST_HEADERS.md): Control a single request with an `x-emulates-*` header. There is nothing to set up first.
+- [Journal, metrics and state](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/admin-controls/JOURNAL_AND_STATE.md): See every request an emulator received, count them, and read or edit the data it holds.
+- [Admin controls reference](https://raw.githubusercontent.com/crvouga-organization/emulates/main/docs/admin-controls/REFERENCE.md): Every admin route and control header, the error format, and how access works.
 
 ## Reporting issues and requesting services
 

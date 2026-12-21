@@ -1,15 +1,12 @@
-# Report an emulator bug or request a new emulator
+# Report a problem or request an emulator
 
-Use a GitHub issue to report a bug, document a difference from the vendor API, or request a missing feature or service.
+Open a GitHub issue when an emulator is wrong, incomplete or missing.
 
-This guide is written for coding agents. Read it top to bottom once, then use
-[Quick reference](#quick-reference) as the checklist every time you file.
+<!-- search: bug report issue github feature request new emulator service parity divergence coding agent template gh issue create -->
 
-An emulator's **oracle** is the thing it must behave like: the vendor's sandbox or test API for an
-HTTP emulator (Stripe test mode, the Junction sandbox, …), the real engine for the database emulators
-(SQLite, PostgreSQL), and a real Medplum server for `medplum`. When your tests show that the emulator
-and its oracle disagree, or the emulator lacks something you need, file an issue. Do not quietly work
-around the emulator in your own project. The issue is how the emulator gets fixed for everyone.
+[Open an issue](https://github.com/crvouga-organization/emulates/issues/new/choose) and pick a form. The most useful thing you can include is what the real API returned next to what the emulator returned.
+
+The rest of this page is for coding agents, which can file issues by themselves with `gh`. It calls the real thing the **oracle**: the vendor's sandbox or test API, or real SQLite and PostgreSQL. If an emulator disagrees with its oracle or lacks something you need, file an issue. Do not quietly work around it in your own project.
 
 ## Quick reference
 

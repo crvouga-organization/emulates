@@ -6,15 +6,14 @@ import Base from "../../layouts/Base.astro"
 import { APP_EXAMPLES } from "../../lib/appExamples.ts"
 import { breadcrumbNode } from "../../lib/structured-data.ts"
 import {
-  MedicalTestingCapabilities,
+  ExampleHeader,
   MedicalTestingHowTo,
-  MedicalTestingIntro,
   RunLocally,
   type ServiceRef,
 } from "../../ui/examples/examples.tsx"
 
 const example = APP_EXAMPLES.find((e) => e.slug === "medical-testing")
-if (!example) throw new Error("medical-testing is missing from APP_EXAMPLES")
+if (!example?.runCommand) throw new Error("medical-testing is missing from APP_EXAMPLES")
 
 const services: Record<string, ServiceRef> = Object.fromEntries(
   catalog.services.map((s) => [s.name, { name: s.name, displayName: s.displayName }]),
@@ -27,8 +26,7 @@ const runHtml = await highlightSource(example.runCommand, "bash")
   description={example.description}
   jsonLd={[breadcrumbNode([{ name: "Examples", path: "/examples" }, { name: example.title }])]}
 >
-  <MedicalTestingIntro example={example} services={services} />
-  <MedicalTestingCapabilities />
+  <ExampleHeader example={example} services={services} />
   <MedicalTestingHowTo />
   <ExampleLauncher element="app-example" example={example.slug} title={example.title} launchLabel="Launch the app" fit="app" />
   <RunLocally runHtml={runHtml} source={`${catalog.repo}/tree/main/${example.packagePath}`} />

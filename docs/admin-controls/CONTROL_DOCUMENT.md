@@ -1,21 +1,17 @@
-# Control document: one JSON schema for every control
+# Control document
 
-The control document describes every admin control once, as JSON. The same document boots an emulator, is read and written over the admin API, and is what the request headers stand for. This page is its schema.
+The JSON format that holds every control. You can pass it at boot or send it to a running emulator.
 
 <!-- search: control document config configuration schema json settings options adminControls all controls at once PUT controls -->
 
 ## Interface
 
-| Carrier | How |
+| Where | How |
 | --- | --- |
 | Admin API | `GET /__admin/controls` · `PUT /__admin/controls` · `DELETE /__admin/controls` |
 | At boot | `adminControls` · `--admin-controls <json\|file>` · `EMULATES_ADMIN_CONTROLS` |
 | In process | `runtime.controls(key?)` · `runtime.configure(document, key?)` |
 | Admin page | **Routes** can send `GET /controls`, `PUT /controls` and `DELETE /controls` |
-
-## Admin page
-
-There is no control-document screen. **Overview** shows the seed, clock, virtual time and latency from the document. **Routes** (`/__admin/ui#routes`) sends `GET /controls`, `PUT /controls` and `DELETE /controls`: choose the route, edit the JSON body, and press Send request.
 
 ## The document
 

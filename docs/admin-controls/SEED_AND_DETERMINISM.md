@@ -1,12 +1,12 @@
-# Seed an emulator for deterministic responses
+# Seed and determinism
 
-Given the same boot controls and the same requests in the same order, an emulator answers the same bytes. That covers ids, timestamps, which requests a fault hits, jitter, and the [journal](JOURNAL_AND_STATE.md). The seed is what fixes every random choice.
+With the same seed, the same requests in the same order get the same responses, including ids and timestamps.
 
 <!-- search: seed deterministic determinism reproducible replay random rng flaky same ids stable repeatable -->
 
 ## Interface
 
-| Carrier | How |
+| Where | How |
 | --- | --- |
 | Admin API | `PUT /__admin/controls {"seed": …}` · `GET /__admin/controls` |
 | Request header | `x-emulates-seed: <seed>` |
@@ -15,10 +15,6 @@ Given the same boot controls and the same requests in the same order, an emulato
 | Admin page | **Overview** shows the seed. No screen edits it |
 
 A seed is a number or a string. A string of digits is that number, so `--seed 7`, `{"seed": 7}` and `x-emulates-seed: 7` are the same seed. The default is `0`.
-
-## Admin page
-
-**Overview** shows the [namespace](NAMESPACES.md)'s seed and does not edit it. Change it with `PUT /__admin/controls` and `{"seed": …}`, from [Routes](REFERENCE.md#admin-page) or the API. [Reset](RESET.md#admin-page) returns the seed to the value the process booted with.
 
 ## The recipe
 
@@ -117,7 +113,7 @@ Because they are separate, adding latency never shifts which requests a fault hi
 
 Id counters restart at 0 on every boot, so by default every boot issues the previous boot's ids, and `seed` does not change that. A consumer whose database outlives the emulator then meets unique-key collisions. The **id base** is a separate, boot-time choice that moves a boot onto its own run of ids:
 
-| Carrier | How |
+| Where | How |
 | --- | --- |
 | In code | `createRuntime({ idBase: 7 })` · `runtime.setIdBase(7)` |
 | Command line | `serve --id-base <n\|boot>` · `EMULATES_ID_BASE` |

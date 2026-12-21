@@ -81,6 +81,11 @@ test("create a fleet, copy its service URLs, then delete it", async () => {
       expect(copied === created.urls[service] && copied.startsWith("https://")).toBe(true)
       expect(page.url() === `${origin}/fleet`).toBe(true)
     }
+    await button("Copy .env").click()
+    await page.getByText(".env copied.", { exact: true }).waitFor()
+    const env = await page.evaluate(() => navigator.clipboard.readText())
+    expect(env.includes(`RESEND_BASE_URL=${created.urls.resend}`)).toBe(true)
+    expect(env.includes(`EMULATES_ADMIN_TOKEN=${created.adminToken}`)).toBe(true)
     page.once("dialog", (dialog) => dialog.accept())
     await button("Delete fleet").click()
     await page.getByText("Fleet deleted.", { exact: true }).waitFor()

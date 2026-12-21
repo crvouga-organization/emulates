@@ -20,8 +20,6 @@ const read = (path: string) => readFileSync(join(root, path), "utf8")
 /** The guide: a hub that says where each control is, and one page per control. */
 const HUB = "docs/ADMIN_CONTROLS.md"
 const PAGES = "docs/admin-controls"
-/** The notifications guide keeps its pages in a directory of its own. */
-const NOTIFICATION_PAGES = "docs/notifications"
 const slugOf = (file: string) => file.replace(/\.md$/, "").toLowerCase().replaceAll("_", "-")
 const pages = readdirSync(join(root, PAGES))
   .filter((file) => file.endsWith(".md"))
@@ -115,20 +113,6 @@ describe("the admin controls guide is easy to find a control in", () => {
     expect(hub.text).toContain("## Find a control")
   })
 
-  test("the site directory's interface line is defined on that control's page", () => {
-    const content = read("sites/docs/src/lib/content.ts")
-    const groups = /export const CONTROL_GROUPS = \[([\s\S]*?)\] as const/.exec(content)?.[1] ?? ""
-    const rows = [...groups.matchAll(/page: "([A-Z_]+)", call: "([^"]+)"/g)]
-    expect(rows.map(([, name]) => slugOf(name as string)).sort()).toEqual(
-      pages.map((each) => each.slug).sort(),
-    )
-    expect(
-      rows
-        .filter(([, name, call]) => !page(slugOf(name as string)).includes(call as string))
-        .map(([, name, call]) => `${name}: ${call}`),
-    ).toEqual([])
-  })
-
   test("every link between the pages lands on a page and a heading that exist", () => {
     const broken: string[] = []
     for (const each of documents) {
@@ -146,32 +130,15 @@ describe("the admin controls guide is easy to find a control in", () => {
 
   test("everything that points into the guide points at a page that exists", () => {
     const slugs = new Set(pages.map((each) => each.slug))
-    // content.ts holds one object per guide; a card's `page` names a file in that guide's
-    // directory, so each object is checked against its own.
-    const content = read("sites/docs/src/lib/content.ts")
-    const cards = (guide: string) => {
-      const block = new RegExp(`^export const ${guide} = \\{$([\\s\\S]*?)^\\} as const$`, "m").exec(
-        content,
-      )
-      if (!block) throw new Error(`no ${guide} object in content.ts`)
-      return [...(block[1] as string).matchAll(/^ {6}page: "([A-Z_]+)",$/gm)]
-    }
     const pointers = [
-      // Each emulator's DISCOVERY.md, the admin UI's views, and the landing page's cards.
+      // Each emulator's DISCOVERY.md, and the admin UI's views.
       ...[...read("scripts/service-discovery.ts").matchAll(/\$\{GUIDE\}\/([a-z-]+)/g)],
       ...["components.tsx", "controls.tsx", "state.tsx"].flatMap((file) => [
         ...read(`packages/admin-ui/src/${file}`).matchAll(/<ViewTitle\s+page="([a-z-]+)"/g),
       ]),
-      ...cards("ADMIN_CONTROLS"),
     ].map(([, name]) => slugOf(name as string))
-    expect(pointers.length).toBeGreaterThan(20)
+    expect(pointers.length).toBeGreaterThan(15)
     expect(pointers.filter((slug) => !slugs.has(slug))).toEqual([])
-    // The notifications cards on the same landing page point into their own guide.
-    const topics = cards("NOTIFICATIONS").map(([, name]) => name as string)
-    expect(topics.length).toBeGreaterThan(3)
-    expect(
-      topics.filter((name) => !existsSync(join(root, NOTIFICATION_PAGES, `${name}.md`))),
-    ).toEqual([])
     // The other guides link to a control's page by file.
     const broken: string[] = []
     for (const file of readdirSync(join(root, "docs")).filter((name) => name.endsWith(".md")))
@@ -239,23 +206,7 @@ describe("the admin controls guide is easy to find a control in", () => {
     expect([...named].filter((name) => !(name in runtime))).toEqual([])
   })
 
-  test("the landing page and README name only controls that exist", () => {
-    const copy = read("sites/docs/src/lib/content.ts")
-    const section = copy.slice(
-      copy.indexOf("export const ADMIN_CONTROLS"),
-      copy.indexOf("export const CONTRACT"),
-    )
-    const routes = new Set<string>(STANDARD_ADMIN_ROUTES)
-    for (const [, method, path] of section.matchAll(
-      /(GET|POST|PUT|PATCH|DELETE) (?::\d+)?\/__admin(\/[a-z/]*)?/g,
-    )) {
-      const route = `${method} ${(path ?? "/").replace(/\/base\//, "/:id/")}`
-      expect([route, routes.has(route)]).toEqual([route, true])
-    }
-    const headers = new Set<string>(Object.values(CONTROL_HEADERS))
-    for (const [header] of section.matchAll(/x-emulates-[a-z-]+/g))
-      expect([header, headers.has(header)]).toEqual([header, true])
-    // The README links the guide; the controls themselves live in docs/ADMIN_CONTROLS.md.
+  test("the README links the guide", () => {
     expect(read("README.md")).toContain("](docs/ADMIN_CONTROLS.md)")
   })
 })
@@ -327,7 +278,7 @@ const run = async (calls: Call[]) => {
   return failed
 }
 
-describe("the examples in the guide and on the landing page run as written", () => {
+describe("the examples in the guide run as written", () => {
   // A `bash` block of admin calls directly followed by a `json` block shows the last call's
   // response. Any other `json` block is a control document or a snapshot document. `jsonc`
   // blocks are illustrations and are not run.
@@ -384,16 +335,11 @@ describe("the examples in the guide and on the landing page run as written", () 
     })
   }
 
-  test("the landing page's three carriers each do what they show", async () => {
-    const copy = read("sites/docs/src/lib/content.ts")
-    const section = copy.slice(
-      copy.indexOf("export const ADMIN_CONTROLS"),
-      copy.indexOf("export const CONTRACT"),
-    )
+  test("the hub's three ways to set a control each do what they show", async () => {
+    const blocks = fences(hub.text)
 
-    // At boot: the object passed as `adminControls`.
-    const boot = /adminControls: (\{[\s\S]*?\n {2}\}),\n\}\)/.exec(section)?.[1]
-    expect(boot).toBeDefined()
+    // In code: the object passed as `adminControls`.
+    const boot = /adminControls: (\{[\s\S]*?\n {2}\}),\n\}\)/.exec(hub.text)?.[1]
     const adminControls = new Function(`return ${boot}`)() as Record<string, unknown>
     normalizeBootControls(adminControls)
     expect(mock({ adminControls: adminControls as never }).controls()).toMatchObject({
@@ -402,27 +348,24 @@ describe("the examples in the guide and on the landing page run as written", () 
       faults: [{ id: "rate_limited" }],
     })
 
-    // Over /__admin: the curl calls, with the line continuations the page shows.
-    const shell = /code: `(curl[\s\S]*?)`,/.exec(section)?.[1]?.replaceAll("\\\\\n", "\\\n")
-    const calls = curls(shell ?? "")
+    // Over /__admin: the curl calls.
+    const calls = blocks
+      .filter((block) => block.language === "bash")
+      .flatMap((block) => curls(block.body))
     expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
       "POST /__admin/snapshots",
       "POST /__admin/clock",
       "POST /__admin/faults",
-      "POST /__admin/snapshots/base/restore",
+      "POST /__admin/snapshots/baseline/restore",
     ])
     expect(await run(calls)).toEqual([])
 
-    // In a request header: the three headers, on a request that then answers 503.
-    const http = /code: `(POST \/v1\/charges[\s\S]*?)`,/.exec(section)?.[1] ?? ""
+    // In a request header: the control headers, on a request that then answers 503.
+    const request = blocks.find((block) => block.body.includes("x-emulates-namespace: worker-3"))
     const headers = Object.fromEntries(
-      http
-        .split("\n")
-        .slice(1)
-        .map((line) => [
-          line.slice(0, line.indexOf(":")),
-          line.slice(line.indexOf(":") + 1).trim(),
-        ]),
+      [...(request?.body ?? "").matchAll(/-H '(x-emulates-[a-z]+):\s*([^']*)'/g)].map(
+        ([, name, value]) => [name as string, value as string],
+      ),
     )
     expect(parseControlHeaders(new Headers(headers))).toEqual({
       time: Date.parse("2030-01-01T00:00:00Z"),

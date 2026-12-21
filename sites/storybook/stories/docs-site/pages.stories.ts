@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/html-vite"
 import { waitFor } from "storybook/test"
 import { CATEGORIES } from "../../../docs/src/lib/categories.js"
+import { GUIDE_CHILDREN, GUIDE_GROUPS } from "../../../docs/src/lib/content.js"
 
 /**
  * The docs site (`sites/docs`, Astro): every page and page template, framed from the site itself.
@@ -18,8 +19,6 @@ export default {
       "sites/docs/src/pages/fleet.astro",
       "sites/docs/src/ui/hosted-fleet.tsx",
       "sites/docs/src/ui/funding.tsx",
-      "sites/docs/src/pages/tour.astro",
-      "sites/docs/src/pages/why.astro",
       "sites/docs/src/pages/coverage.astro",
       "sites/docs/src/pages/identity.astro",
       "sites/docs/src/pages/identity/social-card.astro",
@@ -32,6 +31,8 @@ export default {
       "sites/docs/src/pages/examples/index.astro",
       "sites/docs/src/pages/examples/medical-testing.astro",
       "sites/docs/src/pages/examples/free-infra.astro",
+      "sites/docs/src/pages/examples/notifications.astro",
+      "sites/docs/src/ui/landing/notifications-demo.tsx",
       "sites/docs/src/layouts/Base.astro",
       "sites/docs/src/ui/site-shell.tsx",
       "sites/docs/src/ui/search.tsx",
@@ -56,11 +57,13 @@ const DOCS = (
 ).replace(/\/$/, "")
 
 /** `docs/GETTING_STARTED.md` → `getting-started`, as the docs site names its guides. */
-const GUIDES = Object.keys(import.meta.glob("../../../../docs/*.md"))
-  .map((path) =>
-    (path.split("/").pop() ?? "").replace(/\.md$/, "").toLowerCase().replace(/_/g, "-"),
-  )
-  .sort()
+const slug = (file: string) => file.toLowerCase().replace(/_/g, "-")
+const GUIDES = [
+  ...Object.values(GUIDE_GROUPS).flat(),
+  ...Object.entries(GUIDE_CHILDREN).flatMap(([hub, pages]) =>
+    pages.map((page) => `${hub}/${page}`),
+  ),
+].map(slug)
 
 const SERVICES = Object.keys(import.meta.glob("../../../../packages/service/*/README.md"))
   .map((path) => path.split("/").at(-2) ?? "")
@@ -176,6 +179,7 @@ function fleetState(
             resend: "https://example.invalid/f/example/resend",
             twilio: "https://example.invalid/f/example/twilio",
           },
+          databaseUrl: "postgresql://example:example@example.invalid/app",
         })
       }
       create.click()
@@ -248,13 +252,6 @@ export const FleetOnAPhone: StoryObj = {
   ...fleetState("ready"),
   globals: { viewport: { value: "phone", isRotated: false } },
 }
-export const Tour: StoryObj = at("/tour")
-export const CatalogSection: StoryObj = at("/tour#catalog")
-export const FleetsSection: StoryObj = at("/tour#fleets")
-export const InProcessSection: StoryObj = at("/tour#in-process")
-export const AdminControlsSection: StoryObj = at("/tour#admin-controls")
-export const NotificationsSection: StoryObj = at("/tour#notifications")
-export const Why: StoryObj = at("/why")
 export const Coverage: StoryObj = at("/coverage")
 /** The coverage table sorted by its Operations column, most covered first (`?sort=&dir=`). */
 export const CoverageSorted: StoryObj = at("/coverage?sort=coverage&dir=desc")
@@ -266,7 +263,7 @@ export const Guides: StoryObj = at("/docs")
 
 /** A guide (`docs/*.md` rendered by `docs/[...slug].astro`); pick any guide in Controls. */
 export const Guide: StoryObj<{ guide: string }> = {
-  args: { guide: GUIDES.includes("getting-started") ? "getting-started" : (GUIDES[0] ?? "") },
+  args: { guide: "getting-started" },
   argTypes: { guide: { control: "select", options: GUIDES } },
   render: ({ guide }) => site(`/docs/${guide}`),
 }
@@ -302,6 +299,7 @@ export const SqlService: StoryObj = at("/services/postgres")
 export const Examples: StoryObj = at("/examples")
 export const MedicalTestingExample: StoryObj = at("/examples/medical-testing")
 export const FreeInfraExample: StoryObj = at("/examples/free-infra")
+export const NotificationsExample: StoryObj = at("/examples/notifications")
 
 export const HomeOnAPhone: StoryObj = {
   ...at("/"),
@@ -376,7 +374,7 @@ function budgetState(percent: number, kind = "reported"): StoryObj {
             ?.querySelector("#funding")
             ?.textContent?.includes(
               kind === "offline"
-                ? "Hosting status is unavailable"
+                ? "The current figures are unavailable"
                 : kind === "no-period"
                   ? "when the billing period starts"
                   : kind === "partial"
@@ -400,7 +398,7 @@ export const HostingNoBillingPeriod = budgetState(100, "no-period")
 export const HostingPartialBilling = budgetState(25, "partial")
 export const HostingOffline = budgetState(100, "offline")
 
-function fundingState(state: "active" | "paused" | "stale" | "offline" | "covered"): StoryObj {
+function fundingState(state: "active" | "not-open" | "stale" | "offline" | "covered"): StoryObj {
   return {
     render: () => site("/fleet#funding", false),
     async play({ canvasElement }) {
@@ -428,7 +426,7 @@ function fundingState(state: "active" | "paused" | "stale" | "offline" | "covere
         tcpSeconds: 38400,
       }
       const snapshot =
-        state === "paused"
+        state === "not-open"
           ? {
               ...usage,
               billing: {
@@ -466,7 +464,7 @@ function fundingState(state: "active" | "paused" | "stale" | "offline" | "covere
       await waitFor(() => {
         const panel = frame.contentDocument?.querySelector("#funding")
         const link = panel?.querySelector("a")
-        const enabled = state !== "paused" && state !== "offline"
+        const enabled = state !== "not-open" && state !== "offline"
         if (
           !panel?.textContent.includes(state === "offline" ? "unavailable" : "HTTP calls") ||
           (enabled
@@ -476,7 +474,6 @@ function fundingState(state: "active" | "paused" | "stale" | "offline" | "covere
           panel.textContent.includes("example-fern") !== (state === "active" || state === "covered")
         )
           throw Error("Unexpected funding state")
-        if (state === "covered") panel.querySelector("summary")?.click()
         panel.scrollIntoView({ block: "center" })
       })
     },
@@ -484,7 +481,7 @@ function fundingState(state: "active" | "paused" | "stale" | "offline" | "covere
 }
 
 export const FundingActive = fundingState("active")
-export const FundingPaused = fundingState("paused")
+export const FundingNotOpen = fundingState("not-open")
 export const FundingStale = fundingState("stale")
 export const FundingOffline = fundingState("offline")
 export const FundingCovered = fundingState("covered")

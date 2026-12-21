@@ -24,10 +24,10 @@ const rows: CoverageRow[] = services.map((s) => ({
 }))
 ---
 
-<Base title="Emulator coverage: operations emulated per service" description="Operations emulated and surfaces shipped by every emulates emulator, computed from the packages at build time." jsonLd={[breadcrumbNode([{ name: "Emulators", path: "/services" }, { name: "Coverage" }])]}>
+<Base title="Emulator coverage: operations emulated per service" description="How many operations of each API the emulates emulators support, and whether each has a server and a CLI." jsonLd={[breadcrumbNode([{ name: "Emulators", path: "/services" }, { name: "Coverage" }])]}>
   <PageHeader
     title="Coverage"
-    description={`${totals.services} emulators. Each one declares its own parity, and every emulator is isomorphic: the same package runs in the browser, in a worker, and on a server. Across the ${totals.servicesCounted} with an operation list, ${totals.opsSupported} of ${totals.opsTotal} operations are emulated, computed from each package at build time. Click a column to sort.`}
+    description={`How many of each API's operations are emulated: ${totals.opsSupported} of ${totals.opsTotal} across the ${totals.servicesCounted} emulators with an operation list. Click a column to sort.`}
   />
   <CoverageTable client:load rows={rows} />
   <CoverageLegend />

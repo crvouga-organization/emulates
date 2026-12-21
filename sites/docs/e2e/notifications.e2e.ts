@@ -1,8 +1,8 @@
 /**
- * End-to-end: the technical tour's live notifications demo, on the built site with its real
- * Content-Security-Policy. The demo loads only when its section is near the viewport, boots four
+ * End-to-end: the live notifications demo on /examples/notifications, on the built site with its real
+ * Content-Security-Policy. The demo boots four
  * emulators in the tab and mounts the notifications harness's own UI, so this checks the things a
- * unit test cannot: the lazy load, the devices, autoplay, and that none of it trips the policy.
+ * unit test cannot: the devices, autoplay, and that none of it trips the policy.
  *
  *   bun run build && bun run e2e   # needs Chromium: bunx playwright install chromium
  */
@@ -20,8 +20,11 @@ let headerCsp = ""
 let metaCsp = ""
 const problems: string[] = []
 
-/** A technical tour with the policy's violations and the console's errors collected. */
-const openTour = async (viewport: { width: number; height: number }) => {
+/** A page with the policy's violations and the console's errors collected. */
+const openPage = async (
+  viewport: { width: number; height: number },
+  path = "/examples/notifications",
+) => {
   const context = await browser.newContext({ viewport })
   const opened = await context.newPage()
   await opened.route(`${ORIGIN}/**`, async (route) => {
@@ -42,7 +45,7 @@ const openTour = async (viewport: { width: number; height: number }) => {
       violations.push(`${event.violatedDirective} ${event.blockedURI}`),
     )
   })
-  const response = await opened.goto(`${ORIGIN}/tour`)
+  const response = await opened.goto(`${ORIGIN}${path}`)
   const meta =
     (await opened
       .locator('meta[http-equiv="content-security-policy" i]')
@@ -67,7 +70,7 @@ const demoState = (on: Page) =>
 const scrollToDemo = (on: Page) =>
   on.evaluate(() => {
     const root = document.querySelector("[data-notifications-demo]")
-    if (!root) throw new Error("no notifications demo on the technical tour")
+    if (!root) throw new Error("no notifications demo on the page")
     window.scrollTo({
       top: root.getBoundingClientRect().top + window.scrollY - 80,
       behavior: "instant",
@@ -116,10 +119,10 @@ beforeAll(async () => {
   server = startStaticDocsServer()
   local = server.origin
   browser = await chromium.launch()
-  const tour = await openTour({ width: 1440, height: 900 })
-  page = tour.opened
-  headerCsp = tour.headerCsp
-  metaCsp = tour.metaCsp
+  const demo = await openPage({ width: 1440, height: 900 })
+  page = demo.opened
+  headerCsp = demo.headerCsp
+  metaCsp = demo.metaCsp
 }, 120_000)
 
 afterAll(async () => {
@@ -128,10 +131,8 @@ afterAll(async () => {
 })
 
 test("the lab ordering example opens from its own page and delivers an emulated sign-in email", async () => {
-  const { opened } = await openTour({ width: 390, height: 844 })
+  const { opened } = await openPage({ width: 390, height: 844 }, "/examples/medical-testing")
   try {
-    expect(await opened.locator("app-example").count()).toBe(0)
-    await opened.getByRole("link", { name: "Lab ordering example", exact: true }).click()
     await opened.getByRole("button", { name: "Launch the app", exact: true }).click()
     const workspace = opened.locator("app-example dialog[data-example-modal][open]")
     const app = workspace.locator('section[data-surface="app"]')
@@ -167,7 +168,7 @@ test("the lab ordering example opens from its own page and delivers an emulated 
   }
 }, 90_000)
 
-test("the technical tour keeps its strict policy", () => {
+test("the page keeps its strict policy", () => {
   expect(headerCsp).toContain("frame-ancestors 'self'")
   expect(metaCsp).toContain("script-src 'self'")
   expect(metaCsp).not.toContain("unsafe-eval")
@@ -175,16 +176,8 @@ test("the technical tour keeps its strict policy", () => {
   expect(metaCsp).toContain("connect-src 'self'")
 })
 
-test("the demo waits, with its buttons off, until its section is near the viewport", async () => {
-  await page.waitForTimeout(500)
-  expect((await demoState(page)).state).toBe("idle")
-  expect(await page.locator("[data-notifications-demo] .mb-notifications").count()).toBe(0)
-  expect(await page.locator('[data-demo-action="email"]').isDisabled()).toBe(true)
-})
-
-test("scrolling to the section mounts the harness UI without moving the page", async () => {
+test("opening the page mounts the harness UI in the space kept for it", async () => {
   const before = await page.locator("[data-notifications-demo]").boundingBox()
-  await scrollToDemo(page)
   await ready(page)
   const after = await page.locator("[data-notifications-demo]").boundingBox()
   expect(after?.height).toBe(before?.height as number)
@@ -272,7 +265,7 @@ test("reset empties every emulator and the devices", async () => {
 }, 30_000)
 
 test("a narrow viewport shows one device at a time, and a send brings its tab forward", async () => {
-  const { opened } = await openTour({ width: 390, height: 844 })
+  const { opened } = await openPage({ width: 390, height: 844 })
   try {
     await scrollToDemo(opened)
     await ready(opened)

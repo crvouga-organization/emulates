@@ -1,60 +1,29 @@
-# Why emulates: local emulators of third-party APIs
+# When to use emulates
 
-Test stateful API and database workflows locally with the client your application already uses.
+emulates replaces the outside services in your tests, demos and local development. It does not replace a last check against the real thing.
 
-## Local execution
+<!-- search: why emulates comparison testcontainers localstack msw mocks nock vendor sandbox test mode alternatives when not to use -->
 
-Pass the emulator’s `fetch` handler to your SDK to run a [test in memory](GETTING_STARTED.md).
-If your application expects service URLs, [start a fleet](FLEETS.md) and point each client at its local port.
-Use [admin controls](ADMIN_CONTROLS.md) to reproduce payment declines, rate limits, and repeated webhook deliveries.
+## How it compares
 
-## Stateful emulation
+**Hand-written mocks** return what you told them to. An emulator keeps state: a customer you create appears in the list, a subscription renews when you move the clock, and a webhook arrives signed.
 
-- **Stateful.** A customer you create is there when you list customers. Orders move through their
-  states, subscriptions renew when you move the clock, and webhooks are signed and delivered.
-- **Contract-driven.** Every HTTP emulator is built against a vendored OpenAPI contract, and each
-  package lists the operations it does not emulate yet, with a reason for each gap.
-- **Controllable.** The same admin surface everywhere: reset, snapshot and restore, a controllable
-  clock, named fault presets, a request journal, and isolation by namespace so parallel workers
-  share one process safely.
-- **Isomorphic.** Every emulator is the same package in Node, Bun, browsers, and Workers. The
-  playgrounds on the docs site run that package in your browser tab.
+**Vendor sandboxes** are the vendor's own code, so they are the better judge of what production does. They also need accounts and a network, limit your request rate, and share state between everyone who has the key.
 
-## Verification against contracts and oracles
+**[Testcontainers](https://node.testcontainers.org/)** runs the real database or broker. Use it when a test depends on a specific version, an extension or performance. It needs Docker and takes longer to start.
 
-emulates verifies the supported behavior with
-property-based tests driven by each contract (details in [TESTING.md](TESTING.md)):
+**[LocalStack](https://docs.localstack.cloud/)** covers many more AWS services than emulates does. Use it for workflows that cross several of them.
 
-1. **Self-parity, in CI.** Random stateful walks generated from the OpenAPI spec run against two
-   independent instances. They must agree after every step, and every response must conform to
-   the spec.
-2. **Live parity, with credentials.** The same walks run against the vendor's real sandbox and a
-   fresh emulator. Responses are canonicalized (ids, timestamps, tokens) and diffed, and failures
-   shrink to a minimal reproduction.
-3. **Consumer acceptance.** Each package drives a port of the consuming app's own client and
-   webhook code, and where the app uses the vendor SDK, the SDK is pointed at the emulator.
-
-## Parity
-
-Every service declares its own parity in `package.json` as `emulates.parity`: a short
-statement of the vendor surface it keeps in step. The docs site, `llms.txt` and `catalog.json`
-show that statement, generated from that one field. The current list is the
-[services catalog](https://emulates.dev/services).
-
-## Docs that cannot drift
-
-The [catalog](https://emulates.dev/services) takes service names and parity statements from package metadata
-and operation coverage from the built contracts. The docs build runs the quick start, playground samples,
-and SQL snippets against the packages. See the [design guide](DESIGN.md) for how to update shared copy.
-
-## For coding agents
-
-Start with [`llms.txt`](../llms.txt) for service links and parity statements. The docs site also serves
-individual guides at `/services/<name>.md`, all service guides at `/llms-full.txt`, and metadata at `/catalog.json`.
+You can mix them. A common split is emulators for most tests and a few live tests before a release.
 
 ## When not to use it
 
-- For a final check against the real vendor before a release. Run a small live suite for that.
-  emulates’ own live parity exists for the same reason.
-- For vendor behavior an emulator does not model yet. Each package's README and `SUPPORT.md` say what
-  is deliberately not modelled.
+- **You need to know what the vendor does today.** An emulator can be wrong or out of date. Keep a small live test for the calls you cannot afford to get wrong.
+- **You need something the emulator does not support.** Check its page in the [catalog](https://emulates.dev/services) first. You can [ask for it](REPORTING_ISSUES.md).
+- **You are testing permissions, quotas, delivery or speed.** Emulators do not model those.
+
+## Can I trust it?
+
+Each emulator is built from the vendor's published API contract. CI sends random sequences of requests and fails if a response breaks that contract. Where we have a key for the vendor's sandbox, the same requests go to both and the answers are compared. [Testing](TESTING.md) explains how.
+
+Coverage varies a lot between emulators. Each page lists the operations it supports and the ones it does not, and [coverage](https://emulates.dev/coverage) compares them all.

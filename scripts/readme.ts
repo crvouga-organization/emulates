@@ -17,6 +17,7 @@ import {
   GUIDE_GROUPS,
   IDENTITY,
   MARK_REPO_PATH,
+  REPO_GUIDES,
   RISK_DISCLAIMER,
 } from "../sites/docs/src/lib/content.ts"
 import { guideInfo, sortGuides } from "../sites/docs/src/lib/guides.ts"
@@ -61,18 +62,20 @@ const guides = sortGuides(
 )
 
 const guideLinks = new Map(guides.map((g) => [g.file, `- [${g.title}](docs/${g.file}.md)`]))
-const sections = Object.entries(GUIDE_GROUPS).flatMap(([heading, files]) => [
-  `### ${heading}`,
-  "",
-  ...files.map((file) => {
-    const link = guideLinks.get(file)
-    if (!link) throw new Error(`Missing or duplicate guide: ${file}`)
-    guideLinks.delete(file)
-    return link
-  }),
-  "",
-])
-if (guideLinks.size) sections.push("### Other guides", "", ...guideLinks.values(), "")
+const sections = Object.entries({ ...GUIDE_GROUPS, Maintainers: REPO_GUIDES }).flatMap(
+  ([heading, files]) => [
+    `### ${heading}`,
+    "",
+    ...files.map((file) => {
+      const link = guideLinks.get(file)
+      if (!link) throw new Error(`Missing or duplicate guide: ${file}`)
+      guideLinks.delete(file)
+      return link
+    }),
+    "",
+  ],
+)
+if (guideLinks.size) throw new Error(`Guides in no group: ${[...guideLinks.keys()].join(", ")}`)
 
 const badge = (label: string, message: string | number, color: string) =>
   `https://img.shields.io/badge/${encodeURIComponent(label.replace(/-/g, "--").replace(/ /g, "_"))}-${encodeURIComponent(String(message))}-${color}`
@@ -91,7 +94,7 @@ const body = [
     `[![License](${badge("license", license, "2563eb")})](#license)`,
   ].join(" "),
   "",
-  `[Service catalog](${catalog}) · [Quick start](#quick-start) · [Free infra](#free-infra-for-side-projects) · [Guides](#guides) · [Contributing](#contributing)`,
+  `[Service catalog](${catalog}) · [Quick start](#quick-start) · [Free infra](#free-infra-for-side-projects) · [Docs](#docs) · [Contributing](#contributing)`,
   "",
   "</div>",
   "",
@@ -126,7 +129,7 @@ const body = [
   "",
   `Set \`DATABASE_URL\`, an S3 endpoint, \`RESEND_BASE_URL\` or a Twilio \`httpClient\` and keep the rest of the code. See the [free infra guide](${FREE_INFRA.guide}).`,
   "",
-  "## Guides",
+  "## Docs",
   "",
   ...sections,
   "## For coding agents",

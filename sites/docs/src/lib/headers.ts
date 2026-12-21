@@ -3,6 +3,9 @@
  * build (`dist/_headers` and `dist/_redirects`), plus build-time `<meta>` CSP rewriting.
  */
 
+import { IDENTITY, REPO_GUIDES } from "./content.ts"
+import { guideSlug } from "./guides.ts"
+
 /** Headers every docs response carries alongside Content-Security-Policy. */
 export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
@@ -56,10 +59,26 @@ export const STORYBOOK_CSP = [
   "frame-ancestors 'self'",
 ].join("; ")
 
+const GITHUB_DOCS = `${IDENTITY.home}/blob/main/docs`
+
 /** Permanent redirects emitted to `dist/_redirects` (and configured in Astro for dev). */
 export const DOCS_REDIRECTS: Readonly<Record<string, string>> = {
-  "/docs/infrastructure-mocks": "/docs/infrastructure-emulators",
-  "/docs/infrastructure-mocks.md": "/docs/infrastructure-emulators.md",
+  "/docs/infrastructure-mocks": `${GITHUB_DOCS}/INFRASTRUCTURE_EMULATORS.md`,
+  "/docs/infrastructure-mocks.md": `${GITHUB_DOCS}/INFRASTRUCTURE_EMULATORS.md`,
+  "/docs/emulates-testcontainers-localstack": "/docs/why",
+  "/docs/emulates-testcontainers-localstack.md": "/docs/why.md",
+  "/why": "/docs/why",
+  "/tour": "/docs",
+  // Maintainer notes are read on GitHub.
+  ...Object.fromEntries(
+    REPO_GUIDES.flatMap((file) => {
+      const to = `${GITHUB_DOCS}/${file}.md`
+      return [
+        [`/docs/${guideSlug(file)}`, to],
+        [`/docs/${guideSlug(file)}.md`, to],
+      ]
+    }),
+  ),
   // Category pages live at /categories/<slug>; the bare prefix is the catalog.
   "/categories": "/services",
 }

@@ -44,10 +44,7 @@ export function ExamplesIndex({
 }) {
   return (
     <>
-      <PageHeader
-        title="Examples"
-        description="Small, real apps that compose emulates’ emulators the way you would in production: in one process with no real network, or on one free hosted fleet. Each one is a working app you can run, not a snippet."
-      />
+      <PageHeader title="Examples" description="Working apps built on the emulators." />
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,21rem),1fr))] gap-4">
         {examples.map((example) => (
           <Card key={example.slug} className="h-full">
@@ -69,7 +66,7 @@ export function ExamplesIndex({
                 size="sm"
                 icon="play"
               >
-                {example.action ?? "Live demo"}
+                {example.action ?? "Open demo"}
               </ButtonLink>
               <ButtonLink
                 href={`${repo}/tree/main/${example.packagePath}`}
@@ -87,81 +84,23 @@ export function ExamplesIndex({
   )
 }
 
-const CAPABILITIES = [
-  {
-    title: "Patient workspace",
-    body: "Search the catalog, build an order, pay, track progress, explore biomarker reports, and download records.",
-  },
-  {
-    title: "Clinical review",
-    body: "Inspect all patient reports, compare values and reference ranges, and add a signed, timestamped review.",
-  },
-  {
-    title: "Administration",
-    body: "Manage patient, clinician, and administrator roles with server-enforced permissions and an audit log.",
-  },
-]
-
-/** The lab ordering example's page, above and below its launcher (passed from the page). */
-export function MedicalTestingIntro({
-  example,
-  services,
-}: {
-  example: AppExample
-  services: Record<string, ServiceRef>
-}) {
-  return (
-    <div className="flex max-w-3xl flex-col gap-4">
-      <PageHeader
-        eyebrow={<Link href="/examples">Examples</Link>}
-        title={example.title}
-        description={example.description}
-      />
-      <div className="-mt-2">
-        <ServiceChips names={example.servicesUsed} services={services} />
-      </div>
-      <p className="mt-6 text-sm leading-relaxed text-muted">
-        Everything in the app runs in this browser tab: sign-in by emailed code or Google/Apple
-        OAuth, the shop, the Stripe checkout, the Junction fulfillment, the Postgres-backed order
-        history, and every message it sends through Resend (email), Twilio (SMS, WhatsApp and Verify
-        codes), FCM (push to an iPhone and an Android phone) and Slack (staff alerts). The
-        fullscreen view is one dashboard with three tabs: <strong>Example</strong> is the app,{" "}
-        <strong>Emulators</strong> is one live admin UI for every emulator it talks to, and{" "}
-        <strong>Notifications</strong> shows every message on a phone, a mailbox and a chat window.
-        No server to start, and no real network call to any provider.
-      </p>
-    </div>
-  )
-}
-
-export function MedicalTestingCapabilities() {
-  return (
-    <div className="my-6 grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-4">
-      {CAPABILITIES.map((capability) => (
-        <Card key={capability.title}>
-          <Card.Header>
-            <h2 className="text-base font-semibold text-foreground">{capability.title}</h2>
-          </Card.Header>
-          <Card.Content>
-            <p className="text-sm leading-relaxed text-muted">{capability.body}</p>
-          </Card.Content>
-        </Card>
-      ))}
-    </div>
-  )
-}
-
-/** How to drive the example, above its launcher. */
+/** How to drive the lab ordering example, above its launcher. */
 export function MedicalTestingHowTo() {
   return (
-    <p className="mb-4 max-w-3xl text-sm leading-relaxed text-muted">
-      Pick Ada (patient), Morgan (clinician), or Alex (administrator) on the sign-in screen and ask
-      for a code: the app says where it sent it, and “Open Notifications” takes you to that email.
-      Then pay for a test with Stripe’s test card and watch the receipt, shipping and result updates
-      arrive. Account has the phone verification, the per-channel switches and a “send a test”
-      button for each channel. Ada starts with two fictional reports. Changes last until the example
-      closes; reopening starts a fresh workspace.
-    </p>
+    <div className="my-6 max-w-3xl text-sm leading-relaxed text-muted">
+      <p>
+        The app, its database and every service it calls run in this tab. The window has three tabs:{" "}
+        <strong>Example</strong> is the app, <strong>Emulators</strong> shows the state of each
+        service, and <strong>Notifications</strong> shows the messages the app sent.
+      </p>
+      <ol className="mt-3 list-decimal space-y-1 pl-5">
+        <li>Sign in as Ada, a patient. The code arrives in the Notifications tab.</li>
+        <li>Order a test and pay with Stripe’s test card, 4242 4242 4242 4242.</li>
+        <li>Watch the receipt, shipping and result messages arrive.</li>
+        <li>Sign in as Morgan, a clinician, to review results, or Alex, an administrator.</li>
+      </ol>
+      <p className="mt-3">Closing the example deletes its data.</p>
+    </div>
   )
 }
 
@@ -187,14 +126,11 @@ export function ExampleHeader({
   )
 }
 
-/** The same app as a standalone package with a real dev server. */
+/** The commands that run an example from a clone. */
 export function RunLocally({ runHtml, source }: { runHtml: string; source: string }) {
   return (
     <div className="mt-12 max-w-3xl">
-      <Section
-        title="Run it locally instead"
-        description="This is the exact same code as a standalone app you can clone and run with a real dev server, if you'd rather poke at it outside the browser:"
-      >
+      <Section title="Run it yourself" description="Clone the repository, run bun run setup, then:">
         <div className="flex flex-col items-start gap-4">
           <CodeFrame html={runHtml} label="Shell" icon="terminal" className="w-full" />
           <ButtonLink href={source} size="sm" icon="github" external>
