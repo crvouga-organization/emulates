@@ -267,7 +267,7 @@ test("DROP/RENAME DATABASE postgres fail with 55000 while legacy image missing p
   }
 })
 
-test("IdleState v1 rejects unknown top-level keys and pins unnamed prepared statement", () => {
+test("IdleState v1 rejects unknown top-level keys and saves the unnamed prepared statement", () => {
   const cluster = new Cluster(new Database(), "postgres")
   const badCheckpoint = JSON.stringify({
     version: 1,
@@ -315,11 +315,13 @@ test("IdleState v1 rejects unknown top-level keys and pins unnamed prepared stat
     faults: {},
     sleep: { idle: (cp) => void checkpoints.push(cp) },
   })
-  // Seed unnamed prepared statement "" and verify saveIdle refuses to hibernate away "".
+  // Nearly every driver leaves an unnamed statement behind: it must be saved, not pin the session.
   ;(conn as unknown as { started: boolean; prepared: Map<string, unknown>; saveIdle: (h: { idle(c: string): void }) => void }).started = true
+  ;(conn as unknown as { frames: { resume(): void } }).frames.resume()
   ;(conn as unknown as { prepared: Map<string, unknown> }).prepared.set("", { name: "", sql: "SELECT 1" })
   ;(conn as unknown as { saveIdle: (h: { idle(c: string): void }) => void }).saveIdle({
     idle: (cp) => void checkpoints.push(cp),
   })
-  expect(checkpoints).toHaveLength(0)
+  expect(checkpoints).toHaveLength(1)
+  expect(JSON.parse(checkpoints[0]!).prepared).toEqual([{ name: "", sql: "SELECT 1" }])
 })

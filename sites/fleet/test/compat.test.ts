@@ -20,7 +20,7 @@ import {
   templates,
   verify,
 } from "../src/capability.js"
-import { openPostgres } from "../src/postgres.js"
+import { decodeImage, openPostgres } from "../src/postgres.js"
 import { documents, initialState, readState } from "../src/state.js"
 import { RELAY_MAX_FRAME_BYTES, TcpSessions } from "../src/tcp.js"
 import templatesV1 from "../src/templates-v1.json" with { type: "json" }
@@ -672,6 +672,33 @@ test("hosted Postgres decodeImage fail-closed checks and TcpSessions malformed a
     blockConcurrencyWhile: <T>(fn: () => Promise<T>) => fn(),
   } as unknown as DurableObjectState
   await expect(openPostgres(ctx)).rejects.toThrow("Unsupported Postgres image")
+
+  // Two databases whose document sits just under the storage limit must still reopen.
+  const large = new Uint8Array(3_700_000).fill(7)
+  const nearLimit = (encoded: string) =>
+    new TextEncoder().encode(
+      JSON.stringify({
+        format: "emulates.service-state/v1",
+        version: "0.0.0-development",
+        settings: [],
+        snapshots: {},
+        namespaces: {
+          default: {
+            format: "emulates.postgres/v1",
+            databases: [
+              { name: "postgres", bytes: encoded },
+              { name: "app", bytes: "AA==" },
+            ],
+            clock: { frozen: false, wallOffsetMs: 0 },
+            faults: {},
+          },
+        },
+      }),
+    )
+  const encoded = Buffer.from(large).toString("base64")
+  expect(decodeImage(nearLimit(encoded)).get("postgres")).toEqual(large)
+  for (const bad of ["AAA", "A=A=", "A===", "AA=A", "AA\n="])
+    expect(() => decodeImage(nearLimit(bad))).toThrow("Invalid database")
 
   // Verify hosted openPostgres() uses real wall clock (year >= 2026, not fixed 2000-01-01).
   const clockStore = sqliteFake()

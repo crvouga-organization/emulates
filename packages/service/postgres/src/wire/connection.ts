@@ -664,7 +664,6 @@ export class Connection implements Session {
       this.waitingForLock ||
       this.indexBuild ||
       this.pendingIndex ||
-      this.prepared.has("") ||
       this.prepared.size > 32 ||
       this.sequenceCurrval.size > 32
     )
@@ -680,7 +679,8 @@ export class Connection implements Session {
       settings: [...this.settings].filter(([key, value]) => this.settingDefaults.get(key) !== value),
       removed: [...this.settingDefaults.keys()].filter((key) => !this.settings.has(key)),
       defaults: [...this.settingDefaults].filter(([key, value]) => this.database.state.settings.get(key) !== value),
-      prepared: [...this.prepared.values()].filter((item) => item.name !== ""),
+      // Includes the unnamed statement: nearly every driver leaves one behind, and may Bind it again.
+      prepared: [...this.prepared.values()],
       sequences: [...this.sequenceCurrval].map(([key, value]) => [key, String(value)]),
       last: this.lastSequence,
     };

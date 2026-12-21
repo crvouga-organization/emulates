@@ -141,7 +141,7 @@ Implemented in [src/archive.ts](src/archive.ts).
 - **Default database protection**: `DROP DATABASE postgres` and `ALTER DATABASE postgres RENAME` fail with `55000`; `assemble()` falls back to the first sorted DB when `allowDatabaseSelection` is enabled so pre-existing corrupted images still boot.
 - **Hosted clock & entropy**: Hosted Postgres boots with `new Database({ now: "system", random: "os" })`.
 - **Hibernation checkpoints**:
-  - `IdleState` v1 strictly validates all fields and rejects unknown keys on resume; sessions holding an unnamed `""` prepared statement stay pinned instead of dropping `""`.
+  - `IdleState` v1 strictly validates all fields and rejects unknown keys on resume; `prepared` includes the unnamed `""` statement, so a session that used the extended query protocol still sleeps and can `Bind` it again after waking.
   - `TcpSessions` `Startup` attachments carry `v: 1` (reading `undefined | 1`), validate strictly per socket (closing only a corrupt socket rather than failing `connect()` with `503`), and measure UTF-8 byte length (`<= 1536` bytes) before serializing.
 - **Relay protocol** (`infra/tcp/src/main.rs`):
   - `/v1/tcp/listeners` ignores unknown JSON fields (while keeping strict `service`/`port` validation and hardcoded `self.host:self.port` dialing).

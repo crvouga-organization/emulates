@@ -458,7 +458,7 @@ export async function openPostgres(
   }
 }
 
-function decodeImage(raw: Uint8Array) {
+export function decodeImage(raw: Uint8Array) {
   // Legacy JSON and multi-database images retain their existing reader.
   if (raw[0] !== 123) return new Map([["postgres", raw]])
   const doc = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw))
@@ -475,8 +475,9 @@ function decodeImage(raw: Uint8Array) {
   const snapKeys = new Set(["format", "databases", "clock", "faults"])
   const clockKeys = new Set(["now", "frozen", "wallOffsetMs"])
   const dbKeys = new Set(["name", "bytes"])
-  const strictBase64 = (s: string) =>
-    s.length % 4 === 0 && /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(s)
+  // One character class only: a repeated group overflows V8's regex stack near 4.8 MB, which
+  // would leave a fleet close to its storage limit unable to reopen.
+  const strictBase64 = (s: string) => s.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(s)
   if (
     !isObj(doc) ||
     Object.keys(doc).some((k) => !docKeys.has(k)) ||
