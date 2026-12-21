@@ -554,3 +554,86 @@ test("Archive.promote preserves verified cache when blobs.write fails and openPo
   )
   server.close()
 })
+
+test("Archive thaw and freeze recover cleanly after crash with r2EraseOp on backing state", async () => {
+  const { db: budgetDb, budget, objects, r2Used } = makeBudgetHarness()
+  const { bucket: r2 } = makeMemoryR2()
+  const siblingBytes = 3000
+  const doomedBytes = 1200
+  const eraseOp = "99999999999999999999999999999999"
+  budgetDb.query("INSERT INTO r2_usage (id, bytes) VALUES (1, ?)").run(siblingBytes + doomedBytes)
+
+  // Simulate eraseOp already applied on Budget (R2 deleted), but DO crashed before clearing SQLite.
+  const applyRes = await budget.fetch(
+    new Request("https://fleet.emulates.dev/r2-archive", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ bytes: 0, prev: doomedBytes, permit: false, op: eraseOp }),
+    }),
+  )
+  expect(applyRes.status).toBe(204)
+  expect(r2Used()).toBe(siblingBytes)
+
+  const { db: fleetDb, storage } = makeSqliteStorage()
+  const fleetId = "66666666666666666666666666666666"
+  const payload = new Uint8Array([5, 6, 7, 8])
+  const state: FleetState = {
+    ...initialState(),
+    shard: "tcp-6",
+    backing: "d".repeat(64),
+    r2Bytes: doomedBytes,
+    r2EraseOp: eraseOp,
+    archiveVersion: 2,
+    namespaces: ["default"],
+    sizes: { "default/resend": payload.byteLength },
+    hashes: { "default/resend": null },
+  }
+  fleetDb.exec("CREATE TABLE fleet (admin BLOB, usedAt INTEGER, usage TEXT)")
+  fleetDb
+    .query("INSERT INTO fleet (admin, usedAt, usage) VALUES (?, ?, ?)")
+    .run(new Uint8Array(32), Date.now(), JSON.stringify(state))
+  fleetDb.exec("CREATE TABLE emulates_fleet (name TEXT, part INTEGER, bytes BLOB)")
+  fleetDb
+    .query("INSERT INTO emulates_fleet (name, part, bytes) VALUES (?, 0, ?)")
+    .run("default/resend", payload)
+
+  const archive = new Archive(
+    storage,
+    {
+      FLEET_ARCHIVE: r2,
+      FLEET_RETENTION_DAYS: "forever",
+      ARCHIVE_MIN_BYTES: "1",
+      BUDGET: objects,
+    },
+    fleetId,
+  )
+
+  // First verify thaw() recovers the interrupted remove without double-decrementing sibling usage.
+  await archive.thaw(state)
+  expect(state.backing).toBeUndefined()
+  expect(state.r2Bytes).toBeUndefined()
+  expect(state.r2EraseOp).toBeUndefined()
+  expect(r2Used()).toBe(siblingBytes)
+
+  // Also verify freeze() recovers identically when entered directly before thaw().
+  const freezeState: FleetState = {
+    ...initialState(),
+    shard: "tcp-6",
+    backing: "e".repeat(64),
+    r2Bytes: doomedBytes,
+    r2EraseOp: eraseOp,
+    archiveVersion: 2,
+    namespaces: ["default"],
+    sizes: { "default/resend": payload.byteLength },
+    hashes: { "default/resend": null },
+  }
+  fleetDb.query("UPDATE fleet SET usage=?").run(JSON.stringify(freezeState))
+  const outcome = await archive.freeze(freezeState, new Uint8Array(32).fill(9), Date.now(), true)
+  expect(outcome?.deepSlept).toBe(true)
+  expect(r2Used()).toBeGreaterThan(siblingBytes)
+  const storedAfterFreeze = JSON.parse(
+    (fleetDb.query("SELECT usage FROM fleet").get() as { usage: string }).usage,
+  ) as FleetState
+  expect(storedAfterFreeze.r2EraseOp).toBeUndefined()
+  expect(storedAfterFreeze.r2Bytes).toBe(r2Used() - siblingBytes)
+})

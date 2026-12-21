@@ -368,7 +368,7 @@ export class Archive {
     usedAt = Date.now(),
     deepSleep = false,
   ): Promise<FreezeOutcome | undefined> {
-    if (state.cold === "pending") await this.remove(state)
+    if (state.cold === "pending" || state.r2Op || state.r2EraseOp) await this.remove(state)
     if (state.cold || !this.env.FLEET_ARCHIVE || bytes(state) < this.min || !bytes(state)) return
     // Check cooldown early before reading SQLite partitions when no verified backing exists.
     if (!state.backing && state.archivedAt && Date.now() - state.archivedAt < 86400000)
@@ -406,8 +406,7 @@ export class Archive {
     }
     if (state.archivedAt && Date.now() - state.archivedAt < 86400000)
       return { retryAt: state.archivedAt + 86400000 }
-    if (deepSleep && (!adminBytes || adminBytes.length !== 32))
-      throw Error("Deep sleep requires admin key")
+    if (deepSleep && adminBytes?.length !== 32) throw Error("Deep sleep requires admin key")
     const wasV1 = state.archiveVersion === 1 || (Boolean(state.backing) && !state.archiveVersion)
     const prevR2 = state.r2Bytes ?? 0
     const archivedAt = Date.now()
@@ -545,10 +544,10 @@ export class Archive {
   }
 
   async thaw(state: FleetState) {
-    if (!state.cold) return
-    if (state.cold === "pending") {
-      // An interrupted freeze never removed the local copy, so serve it even while
-      // R2 is down. The marker stays until the alarm or a later access cleans up.
+    if (!state.cold && !state.r2Op && !state.r2EraseOp) return
+    if (state.cold === "pending" || (!state.cold && (state.r2Op || state.r2EraseOp))) {
+      // An interrupted freeze or remove never removed the local copy, so serve it even
+      // while R2 is down. The marker stays until the alarm or a later access cleans up.
       try {
         await this.remove(state)
       } catch {
@@ -556,6 +555,7 @@ export class Archive {
       }
       return
     }
+    if (!state.cold) return
     if (state.archiveVersion === 2) {
       const deep = await this.loadDeep(state.cold)
       if (!deep || deep.digest !== state.cold) throw Error("Archive checksum mismatch")
