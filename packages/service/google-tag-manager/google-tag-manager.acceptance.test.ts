@@ -369,6 +369,79 @@ describe("Google Tag Manager contract, runtime, and HTTP server", () => {
     }
   })
 
+  test("pushes, consent and tag fires keep page order when the first request is the slowest", async () => {
+    const runtime = createRuntime()
+    const fetcher = runtimeFetcher(runtime)
+    const consumer = new GtmConsumer(BASE_URL, fetcher)
+    // Each request reaches the server sooner than the one sent before it.
+    let delay = 60
+    const browser = createSimulatedBrowser(async (input, init) => {
+      delay = Math.max(0, delay - 10)
+      await Bun.sleep(delay)
+      return fetcher(input, init)
+    })
+
+    await consumer.loadContainerInBrowser(browser, DEFAULT_CONTAINER_ID)
+    const dl = browser.window.dataLayer as unknown[]
+    dl.push(["consent", "default", { ad_storage: "denied" }])
+    dl.push(["consent", "update", { ad_storage: "granted" }])
+    dl.push({ event: "purchase" })
+    await browser.window.google_tag_manager?.[DEFAULT_CONTAINER_ID]?.flush()
+
+    const pushes = await consumer.readPushes({ containerId: DEFAULT_CONTAINER_ID })
+    expect(pushes.map((p) => p.sequence)).toEqual([1, 2, 3, 4, 5, 6])
+    expect(pushes.map((p) => p.event)).toEqual([
+      "gtm.js",
+      "gtm.dom",
+      "gtm.load",
+      null,
+      null,
+      "purchase",
+    ])
+    const consent = await consumer.readConsent(DEFAULT_CONTAINER_ID)
+    expect(consent.entries.map((entry) => entry.command)).toEqual(["default", "update"])
+  })
+
+  test("a page that leaves sends every waiting push at once, so none is lost", async () => {
+    const runtime = createRuntime()
+    const fetcher = runtimeFetcher(runtime)
+    const consumer = new GtmConsumer(BASE_URL, fetcher)
+    const sent: Array<string | null> = []
+    // No request ever completes, as when the page unloads before any answer arrives.
+    const browser = createSimulatedBrowser((_input, init) => {
+      sent.push((JSON.parse(String(init?.body)) as { event: string | null }).event)
+      return new Promise<Response>(() => {})
+    })
+
+    await consumer.loadContainerInBrowser(browser, DEFAULT_CONTAINER_ID)
+    const dl = browser.window.dataLayer as unknown[]
+    dl.push({ event: "cta_click" })
+    expect(sent).toEqual(["gtm.js"])
+
+    browser.window.dispatchEvent("pagehide")
+    dl.push({ event: "pushed_while_leaving" })
+    expect(sent).toEqual(["gtm.js", "gtm.dom", "gtm.load", "cta_click", "pushed_while_leaving"])
+  })
+
+  test("a failed request does not stop the pushes after it", async () => {
+    const runtime = createRuntime()
+    const fetcher = runtimeFetcher(runtime)
+    const consumer = new GtmConsumer(BASE_URL, fetcher)
+    let calls = 0
+    const browser = createSimulatedBrowser((input, init) => {
+      calls += 1
+      if (calls === 1) throw new Error("blocked before sending")
+      if (calls === 2) return Promise.reject(new Error("offline"))
+      return fetcher(input, init)
+    })
+
+    await consumer.loadContainerInBrowser(browser, DEFAULT_CONTAINER_ID)
+    await browser.window.google_tag_manager?.[DEFAULT_CONTAINER_ID]?.flush()
+
+    const pushes = await consumer.readPushes({ containerId: DEFAULT_CONTAINER_ID })
+    expect(pushes.map((p) => p.event)).toEqual(["gtm.load"])
+  })
+
   test("served over HTTP via createServer() and plain fetch", async () => {
     const server = await createServer()
     try {

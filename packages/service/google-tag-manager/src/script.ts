@@ -50,7 +50,10 @@ export const renderContainerScript = (
   var gtmRoot = w.google_tag_manager = w.google_tag_manager || {};
   var dl = w[dlName] = w[dlName] || [];
   var dataModel = Object.create(null);
-  var pendingBeacons = [];
+  var waitingBeacons = [];
+  var inFlight = 0;
+  var leaving = false;
+  var flushResolvers = [];
   var firedOncePerPage = Object.create(null);
   var sequence = 0;
   var processing = false;
@@ -161,22 +164,43 @@ export const renderContainerScript = (
     }
   }
 
+  // One request at a time, because the emulator lists pushes in the order they arrive. A page that
+  // is leaving sends the rest at once: anything still waiting when it unloads would be lost.
   function sendBeacon(record) {
+    if (inFlight > 0 && !leaving) waitingBeacons.push(record);
+    else postBeacon(record);
+  }
+
+  function postBeacon(record) {
     var fetcher = typeof w.fetch === "function" ? w.fetch : typeof fetch === "function" ? fetch : null;
     if (!fetcher || !cfg.beaconUrl) return;
+    inFlight += 1;
+    var sent;
     try {
-      var promise = Promise.resolve(
+      sent = Promise.resolve(
         fetcher(cfg.beaconUrl, {
           method: "POST",
           headers: { "content-type": "text/plain; charset=utf-8" },
           body: JSON.stringify(record),
           keepalive: true
         })
-      ).catch(function() {});
-      pendingBeacons.push(promise);
+      );
     } catch (_err) {
       // Never throw from telemetry reporting.
+      sent = Promise.resolve();
     }
+    sent.then(beaconSettled, beaconSettled);
+  }
+
+  function beaconSettled() {
+    inFlight -= 1;
+    if (inFlight > 0) return;
+    if (waitingBeacons.length > 0) {
+      postBeacon(waitingBeacons.shift());
+      return;
+    }
+    var resolvers = flushResolvers.splice(0);
+    for (var i = 0; i < resolvers.length; i++) resolvers[i]();
   }
 
   var instance = {
@@ -202,9 +226,10 @@ export const renderContainerScript = (
       }
     },
     flush: function() {
-      var batch = pendingBeacons.slice();
-      pendingBeacons.length = 0;
-      return Promise.all(batch).then(function() {});
+      return new Promise(function(resolve) {
+        if (inFlight === 0) resolve();
+        else flushResolvers.push(resolve);
+      });
     }
   };
   gtmRoot[id] = instance;
@@ -373,6 +398,11 @@ export const renderContainerScript = (
     };
     w.addEventListener("popstate", onHistory);
     w.addEventListener("hashchange", onHistory);
+    w.addEventListener("pagehide", function() {
+      leaving = true;
+      while (waitingBeacons.length > 0) postBeacon(waitingBeacons.shift());
+    });
+    w.addEventListener("pageshow", function() { leaving = false; });
   }
 })(typeof window !== "undefined" ? window : globalThis, typeof document !== "undefined" ? document : undefined);
 `
