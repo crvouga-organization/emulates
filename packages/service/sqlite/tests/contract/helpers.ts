@@ -102,19 +102,28 @@ export function sequenceParity(
 /**
  * Runs statements of any kind one after the other. Each has to give the same columns and rows, or
  * fail with the same error, and leave the same counters unless `counters` is false.
+ *
+ * `captured` is for what SQLite does differently since a version that the Bun at hand may not have:
+ * the results of the statements from that version, to compare with instead.
  */
-export function scriptParity(name: string, statements: string[], { counters = true } = {}): void {
+export function scriptParity(
+  name: string,
+  statements: string[],
+  { counters = true, captured }: { counters?: boolean; captured?: readonly QueryResult[] } = {},
+): void {
+  if (captured && (counters || captured.length !== statements.length))
+    throw new Error(`Captured results do not fit the script: ${name}`);
   matrixBoth(name, (memory, sqlite) => {
-    const compare = (what: string, sql: string): void => {
-      const { equal, reason } = deepCompareResults(memory.query(sql), sqlite.query(sql), {
+    const compare = (what: string, sql: string, expected = sqlite.query(sql)): void => {
+      const { equal, reason } = deepCompareResults(memory.query(sql), expected, {
         ignoreErrorPhase: true,
         ignoreSession: true,
         ignoreWriteCounters: true,
       });
       expect(equal ? undefined : reason, what).toBeUndefined();
     };
-    for (const sql of statements) {
-      compare(sql, sql);
+    for (const [at, sql] of statements.entries()) {
+      compare(sql, sql, captured?.[at]);
       if (!counters) continue;
       compare(`after ${sql}`, "SELECT changes() AS changes, total_changes() AS total, last_insert_rowid() AS rowid");
     }
