@@ -116,6 +116,21 @@ describe("Database.revision", () => {
     expect(db.revision).toBe(start);
   });
 
+  test("a transaction does not open a checkpoint or a fork to later writes", () => {
+    for (const between of ["BEGIN; COMMIT", "BEGIN; ROLLBACK", "SAVEPOINT s; RELEASE s"]) {
+      const db = new Database();
+      db.exec(`${SETUP} INSERT INTO t VALUES (1, 1, 'kept')`);
+      const before = content(db);
+      const { id } = db.record();
+      const fork = db.snapshot().open();
+      db.exec(between);
+      db.exec("DELETE FROM t; INSERT INTO t VALUES (2, 2, 'later')");
+      expect(content(fork)).toBe(before);
+      db.checkout(id);
+      expect(content(db)).toBe(before);
+    }
+  });
+
   test("two databases never take the same revision for different writes", () => {
     const db = new Database();
     db.exec(SETUP);

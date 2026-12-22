@@ -63,7 +63,7 @@ export function parseI64(bytes: Uint8Array): bigint | null {
 export function parseDouble(text: string): number | null {
   const named = /^([-+]?)inf(?:inity)?$/i.exec(text)
   if (named) return named[1] === "-" ? -Infinity : Infinity
-  return /^[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?$/i.test(text) ? Number(text) : null
+  return /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?$/i.test(text) ? Number(text) : null
 }
 
 export function intReply(value: bigint): number | bigint {

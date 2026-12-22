@@ -118,7 +118,8 @@ function checkedOption(option: Fts5Option, value: string): string {
     case "content_rowid":
       return value;
     case "prefix": {
-      if (!/^ *(\d+( *,? *\d+)* *)?$/.test(value)) throw malformed;
+      // Numbers with spaces or one comma between them.
+      if (!/^[ \d,]*$/.test(value) || /^ *,|, *,|, *$/.test(value)) throw malformed;
       const lengths = value.match(/\d+/g) ?? [];
       if (lengths.some((length) => Number(length) < 1 || Number(length) > 999))
         throw refused("prefix length out of range (max 999)");
