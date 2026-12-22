@@ -30,7 +30,7 @@ const FTS5: ReadonlyMap<string, Create> = new Map<string, Create>([
         remove_diacritics: /^[012]$/,
         tokenchars: /^/,
         separators: /^/,
-        categories: CATEGORIES,
+        categories: { test: (value) => wordsOf(value).every((name) => CATEGORY.test(name)) },
       });
       const { categories, remove_diacritics = 1 } = Object.fromEntries(options);
       return wordTokenizer(inCategories(categories), exceptions(options), folding(Number(remove_diacritics)));
@@ -61,7 +61,10 @@ const FTS5: ReadonlyMap<string, Create> = new Map<string, Create>([
 ]);
 
 /** The options of an FTS5 tokenizer: names, each with a value after it that looks as `known` says. */
-function pairs(args: readonly string[], known: Readonly<Record<string, RegExp>>): [name: string, value: string][] {
+function pairs(
+  args: readonly string[],
+  known: Readonly<Record<string, Pick<RegExp, "test">>>,
+): [name: string, value: string][] {
   return args.flatMap((word, index): [string, string][] => {
     if (index % 2 === 1) return [];
     const name = word.toLowerCase();
@@ -101,16 +104,18 @@ export function fts3Tokenizer([name = "", ...args]: readonly string[]): Tokenize
 
 const isAsciiWord = (character: string): boolean => character > "\u007f" || /[\da-z]/i.test(character);
 
-/** Kinds of characters by the names that Unicode has for them, such as `L* Nd`. */
-const CATEGORIES = /^[ \t]*((C[cfnso*]|L[ultmoC*]|M[nce*]|N[dlo*]|P[cdseifo*]|S[mcko*]|Z[slp*])[^ \t]*[ \t]*)*$/;
+/** Kinds of characters by the names that Unicode has for them, such as `L* Nd`; what follows in the word is ignored. */
+const CATEGORY = /^(?:C[cfnso*]|L[ultmoC*]|M[nce*]|N[dlo*]|P[cdseifo*]|S[mcko*]|Z[slp*])/;
+
+const wordsOf = (categories: string): string[] => categories.split(/[ \t]+/).filter((name) => name !== "");
 
 /** What SQLite has no category for, and takes as parts of words then: the unused, ideographs, and syllables of Hangul. */
 const UNKNOWN = "\\p{Cn}\\p{Unified_Ideograph}\\uac00-\\ud7a3";
 
 function inCategories(categories = "L* N* Co"): (character: string) => boolean {
-  const names = categories.split(/[ \t]+/).filter((name) => name !== "");
+  const names = wordsOf(categories);
   if (names.length === 0) return () => false;
-  const kinds = names.map((name) => `\\p{${name.slice(0, 2).replace("*", "")}}`);
+  const kinds = names.map((name) => `\\p{${name.slice(0, 2).replaceAll("*", "")}}`);
   const pattern = new RegExp(`[${kinds.join("")}${UNKNOWN}]`, "u");
   return (character) => pattern.test(character);
 }

@@ -14,6 +14,8 @@ export class TransactionManager {
   private transactionSnapshot: DatabaseState | null = null;
   private transactionPrngState: bigint | null = null;
   private savepoints: SavepointSnapshot[] = [];
+  /** What this transaction froze for its own snapshots. */
+  private froze: { frozen: boolean }[] = [];
   private startedBySavepoint = false;
   /** Checks that have to pass before the transaction can end, by the schema they are about. */
   private deferred: { schema: string | null; check: (db: DatabaseState) => void }[] = [];
@@ -41,7 +43,7 @@ export class TransactionManager {
     if (this.inTransaction) {
       throw new SqliteError("cannot start a transaction within a transaction", "transaction", "SQLITE_ERROR");
     }
-    this.state.freezeShared();
+    this.froze = this.state.freezeShared();
     this.transactionSnapshot = this.state.cloneShallow();
     this.transactionPrngState = this.prng.getState();
     this.savepoints = [];
@@ -60,7 +62,8 @@ export class TransactionManager {
     this.savepoints = [];
     this.startedBySavepoint = false;
     this.deferred = [];
-    this.state.thawShared();
+    for (const part of this.froze) part.frozen = false;
+    this.froze = [];
   }
 
   rollback(savepoint?: string): void {
@@ -100,13 +103,11 @@ export class TransactionManager {
   }
 
   savepoint(name: string): void {
+    this.froze.push(...this.state.freezeShared());
     if (!this.inTransaction) {
-      this.state.freezeShared();
       this.transactionSnapshot = this.state.cloneShallow();
       this.transactionPrngState = this.prng.getState();
       this.startedBySavepoint = true;
-    } else {
-      this.state.freezeShared();
     }
     this.savepoints.push({
       name,

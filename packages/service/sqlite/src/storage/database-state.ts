@@ -669,16 +669,15 @@ export class DatabaseState {
     return copy;
   }
 
-  freezeShared(): void {
-    for (const table of this.tables.values()) table.freeze();
-    for (const index of this.indexes.values()) index.store.freeze();
-    for (const attached of this.attached.values()) attached.state.freezeShared();
-  }
-
-  thawShared(): void {
-    for (const table of this.tables.values()) table.frozen = false;
-    for (const index of this.indexes.values()) index.store.frozen = false;
-    for (const attached of this.attached.values()) attached.state.thawShared();
+  /**
+   * Have writes copy a table or index first, so that a shallow copy of this state stays as it is.
+   * Gives what was not frozen before: only that may be thawed again, as a snapshot can hold the rest.
+   */
+  freezeShared(): { frozen: boolean }[] {
+    const parts = [...this.tables.values(), ...[...this.indexes.values()].map(({ store }) => store)];
+    const fresh = parts.filter(({ frozen }) => !frozen);
+    for (const part of fresh) part.freeze();
+    return [...fresh, ...[...this.attached.values()].flatMap(({ state }) => state.freezeShared())];
   }
 
   getWritableTable(name: string): Table {
