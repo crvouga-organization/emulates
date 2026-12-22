@@ -13,6 +13,7 @@ import {
   type StripeState,
   seconds,
 } from "./state.js"
+import type { StripeJsSettings } from "./stripe-js-config.js"
 import { type ApiEra, eraOf } from "./version.js"
 
 type RecordValue = Record<string, unknown>
@@ -44,6 +45,10 @@ export type Services = {
   namespacePrefix: string
   /** Public base URL override for hosted pages; defaults to the caller's origin. */
   publicUrl: string | undefined
+  /** API base URL override for Stripe.js `BASE`; defaults to `publicUrl`, then the caller's origin. */
+  apiUrl: string | undefined
+  /** Per-namespace Stripe.js settings (wallets, Link, iframe mode). */
+  stripeJs: StripeJsSettings
   /** Webhook endpoints created or changed through the API (the runtime re-derives fan-out). */
   endpointsChanged?: () => void
 }

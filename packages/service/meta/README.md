@@ -2,9 +2,10 @@
 
 > **Meta emulator** in isomorphic TypeScript: it runs in-process in Node, Bun, browsers, and Workers, with no Docker and no network. Part of [emulates](https://emulates.dev), a catalog of emulators for the services your code depends on. [Docs, operation coverage and a live playground](https://emulates.dev/services/meta).
 
-Stateful Meta Graph v26 emulator for server-side Conversions API events and marketing reporting. It
-preserves privacy-safe hashed user fields, event deduplication, ambiguous writes, Graph errors,
-campaign objects, dated insights, breakdowns, and cursor pagination without contacting Meta.
+Stateful Meta Graph v26 and Meta Pixel emulator for browser pixel events, server-side Conversions
+API events, browser+server deduplication, and marketing reporting. It preserves privacy-safe hashed
+user fields, event deduplication, ambiguous writes, Graph errors, campaign objects, dated insights,
+breakdowns, and cursor pagination without contacting Meta.
 
 ## Install
 
@@ -49,7 +50,9 @@ await server.close()
 
 | Route | Behaviour |
 | --- | --- |
-| `POST /v26.0/:pixelId/events` | Accepts CAPI `data[]` and `test_event_code`; keeps event name/time/id, action source, source URL, hashed user data and custom data. Repeated `event_id` values are acknowledged without a second stored event. Events older than seven days, future events, malformed hashes and invalid bodies receive Graph error envelopes. |
+| `GET /en_US/fbevents.js` | Serves a browser Pixel shim that defines `fbq`, drains any pre-load `fbq.queue` in order, handles `init`, `track`, `trackCustom`, `trackSingle`, `trackSingleCustom`, and `consent` (`revoke` / `grant`), and sends `/tr` beacons to the emulator origin. No OAuth token required. |
+| `GET /tr`, `POST /tr` | Accepts Meta Pixel beacons (`id`, `ev`, `eid`, `dl`, `cd[...]`, `ud[...]`, `fbp`, `fbc`, `ts`, `noscript`), records them with `source: "browser"`, and answers HTTP 200 with a 1×1 transparent `image/gif`. No OAuth token required. |
+| `POST /v26.0/:pixelId/events` | Accepts CAPI `data[]` and `test_event_code`; keeps event name/time/id, action source, source URL, hashed user data and custom data, and records them with `source: "server"`. Repeated server `event_id` values for the same pixel and event name are acknowledged without a second stored event. Events older than seven days, future events, malformed hashes and invalid bodies receive Graph error envelopes. |
 | `GET /v26.0/:accountId/insights` | Filters seeded or admin-inserted insight rows by inclusive JSON `time_range` and paginates with `limit`/`after` (`paging.cursors.after`, and `paging.next` while rows remain). `level` (`account`, `campaign`, `adset`, `ad`) and `time_increment` (`all_days`, `monthly`, or 1–90 days) roll the daily rows up: counts, spend and per-`action_type` actions are summed and purchase ROAS is recomputed. `fields` returns only the listed fields plus `date_start`/`date_stop`; a field outside the insight schema, an unknown `level` or an out-of-range `time_increment` answers Graph error 100. `country` is included when requested as a breakdown. |
 | `GET /v26.0/:objectId` | Reads seeded/admin-inserted campaign, ad-set, or ad records. |
 
@@ -58,9 +61,12 @@ with three dated insight rows from 2026-01-01 through 2026-01-03.
 
 ### Admin and faults
 
-`GET /__admin/events` returns the namespace's privacy-safe stored requests. `GET/PUT
-/__admin/settings` controls `accessTokens` and `maxEventAgeSeconds`. Standard `/__admin/state`
-routes seed or edit `events`, `objects`, and `insights` directly.
+`GET /__admin/events` returns the namespace's received events (`data`, each tagged with `source`:
+`"browser"` or `"server"`, filterable by `pixel_id` and `source`) alongside the 48-hour
+deduplicated view (`deduplicated`, grouping matching `pixelId`, `event_name`, and `event_id` within
+48 hours with combined `sources`). `GET /__admin/events/deduplicated` returns just the deduplicated
+list. `GET/PUT /__admin/settings` controls `accessTokens` and `maxEventAgeSeconds`. Standard
+`/__admin/state` routes seed or edit `events`, `objects`, and `insights` directly.
 
 Presets: `expired_token` (code 190, subcode 463), `rate_limited` (code 4, HTTP 429),
 `user_request_limit` (code 17, subcode 2446079), `ad_account_rate_limit` (code 80004, subcode
@@ -75,8 +81,9 @@ Namespaces use `x-emulates-namespace`, `/__admin/ns/<name>/…`, or credential m
 ## API
 
 The main entry exports `MetaAPI`, `MetaState`, `createRuntime`, `META_NAMESPACE`, `META_PRESETS`,
-`DEFAULT_SETTINGS`, `OAUTH_CODES`, `accessTokenCredential`, the generated `document`, `operationIds`,
-`supportedOperationIds`, and their public option/state/event/insight types.
+`DEFAULT_SETTINGS`, `OAUTH_CODES`, `DEDUPLICATION_WINDOW_SECONDS`, `deduplicateEvents`,
+`PIXEL_GIF`, `buildFbeventsScript`, `accessTokenCredential`, the generated `document`,
+`operationIds`, `supportedOperationIds`, and their public option/state/event/insight types.
 `emulates/meta/server` exports
 `createServer`, `serveTarget`, `DEFAULT_PORT`, and server option/result types.
 
@@ -91,3 +98,5 @@ The main entry exports `MetaAPI`, `MetaState`, `createRuntime`, `META_NAMESPACE`
   best guess from Meta's documentation, not oracle-verified.
 - Graph versions other than `v26.0`.
 - Meta-side probabilistic matching: the emulator records only the supplied synthetic hashed fields.
+- Meta Pixel `/tr` `image/gif` content type and `fbq("consent", "revoke" | "grant")` queue flushing
+  are modelled from Meta's public documentation and are not live-oracle verified.

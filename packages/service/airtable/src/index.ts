@@ -15,6 +15,7 @@ import {
   type Service,
 } from "@crvouga/emulates-service"
 import type { Hono } from "hono"
+import { compileFormula, FormulaError } from "./formula.js"
 import { document, type SupportedOperationId } from "./generated/openapi.js"
 
 export type { OperationId, SupportedOperationId } from "./generated/openapi.js"
@@ -215,6 +216,7 @@ export class AirtableAPI implements FetchAPI {
         ListTables: (c) => this.listTables(c),
         CreateField: (c) => this.createField(c),
         CreateRecords: (c) => this.createRecords(c),
+        UpdateRecords: (c) => this.updateRecords(c),
         ListRecords: (c) => this.listRecords(c),
         GetRecord: (c) => this.getRecord(c),
         UpdateRecord: (c) => this.updateRecord(c),
@@ -369,45 +371,204 @@ export class AirtableAPI implements FetchAPI {
     this.tables.update(table.id, { ...table, fields: [...table.fields, field] })
     return annotateResponse(jsonRes(200, field), { ids: { field: field.id, table: table.id } })
   }
-  private validValue(table: Table, field: Field, value: unknown): boolean {
-    if (value === null) return true
-    if (textTypes.has(field.type)) return typeof value === "string"
-    if (numberTypes.has(field.type)) return typeof value === "number" && Number.isFinite(value)
-    if (field.type === "checkbox") return typeof value === "boolean"
-    if (field.type === "date" || field.type === "dateTime")
-      return typeof value === "string" && Number.isFinite(Date.parse(value))
+  private addPendingChoice(
+    pendingChoices: Map<string, Set<string>>,
+    fieldId: string,
+    choice: string,
+  ) {
+    let set = pendingChoices.get(fieldId)
+    if (!set) {
+      set = new Set()
+      pendingChoices.set(fieldId, set)
+    }
+    set.add(choice)
+  }
+  private applyPendingChoices(table: Table, pendingChoices: Map<string, Set<string>>): Table {
+    if (pendingChoices.size === 0) return table
+    let changed = false
+    const fields = table.fields.map((field) => {
+      const additions = pendingChoices.get(field.id)
+      if (!additions || additions.size === 0) return field
+      const existing = Array.isArray(field.options?.choices) ? [...field.options.choices] : []
+      const names = new Set(
+        existing
+          .filter((c): c is Record<string, unknown> => object(c) && typeof c.name === "string")
+          .map((c) => c.name as string),
+      )
+      for (const name of additions) {
+        if (!names.has(name)) {
+          existing.push({ id: this.ids.next("sel"), name })
+          names.add(name)
+          changed = true
+        }
+      }
+      return { ...field, options: { ...(field.options ?? {}), choices: existing } }
+    })
+    if (!changed) return table
+    const updated = { ...table, fields }
+    this.tables.update(table.id, updated)
+    return updated
+  }
+  private coerceValue(
+    table: Table,
+    field: Field,
+    value: unknown,
+    typecast: boolean,
+    pendingChoices: Map<string, Set<string>>,
+  ): { ok: true; value: unknown } | { ok: false } {
+    if (value === null) return { ok: true, value: null }
+    if (textTypes.has(field.type)) {
+      if (typeof value === "string") return { ok: true, value }
+      if (
+        typecast &&
+        ((typeof value === "number" && Number.isFinite(value)) || typeof value === "boolean")
+      )
+        return { ok: true, value: String(value) }
+      return { ok: false }
+    }
+    if (numberTypes.has(field.type)) {
+      if (typeof value === "number" && Number.isFinite(value)) return { ok: true, value }
+      if (typecast && typeof value === "string") {
+        const trimmed = value.trim()
+        if (!trimmed) return { ok: true, value: null }
+        if (field.type === "percent" && trimmed.endsWith("%")) {
+          const raw = trimmed.slice(0, -1).trim().replaceAll(",", "")
+          const num = Number(raw)
+          return raw !== "" && Number.isFinite(num) ? { ok: true, value: num / 100 } : { ok: false }
+        }
+        const stripped = field.type === "currency" ? trimmed.replace(/^[$€£¥]\s*/, "") : trimmed
+        const cleaned = stripped.replaceAll(",", "")
+        const num = Number(cleaned)
+        return cleaned !== "" && Number.isFinite(num) ? { ok: true, value: num } : { ok: false }
+      }
+      return { ok: false }
+    }
+    if (field.type === "checkbox") {
+      if (typeof value === "boolean") return { ok: true, value }
+      if (typecast) {
+        if (typeof value === "number" && (value === 0 || value === 1))
+          return { ok: true, value: value === 1 }
+        if (typeof value === "string") {
+          const lower = value.trim().toLowerCase()
+          if (lower === "true" || lower === "1" || lower === "yes") return { ok: true, value: true }
+          if (lower === "false" || lower === "0" || lower === "no" || lower === "")
+            return { ok: true, value: false }
+        }
+      }
+      return { ok: false }
+    }
+    if (field.type === "date" || field.type === "dateTime") {
+      if (typeof value === "string") {
+        if (typecast && value.trim() === "") return { ok: true, value: null }
+        return Number.isFinite(Date.parse(value)) ? { ok: true, value } : { ok: false }
+      }
+      if (typecast && typeof value === "number" && Number.isFinite(value)) {
+        const iso = new Date(value).toISOString()
+        return { ok: true, value: field.type === "date" ? iso.slice(0, 10) : iso }
+      }
+      return { ok: false }
+    }
     if (field.type === "multipleRecordLinks") {
       const linkedTableId = field.options?.linkedTableId
       const linkedTable =
         typeof linkedTableId === "string" ? this.tables.get(linkedTableId) : undefined
-      return (
-        linkedTable?.baseId === table.baseId &&
-        Array.isArray(value) &&
-        value.every(
-          (id) => typeof id === "string" && this.records.get(id)?.tableId === linkedTableId,
-        )
-      )
+      if (linkedTable?.baseId !== table.baseId) return { ok: false }
+      if (!typecast) {
+        return Array.isArray(value) &&
+          value.every(
+            (id) => typeof id === "string" && this.records.get(id)?.tableId === linkedTableId,
+          )
+          ? { ok: true, value }
+          : { ok: false }
+      }
+      if (value === "") return { ok: true, value: [] }
+      const rawItems = typeof value === "string" ? [value] : Array.isArray(value) ? value : null
+      if (!rawItems) return { ok: false }
+      const primaryField = linkedTable.fields.find((f) => f.id === linkedTable.primaryFieldId)
+      const linkedRows = this.records
+        .list({ order: "oldest" })
+        .map((r) => r.value)
+        .filter((r) => r.tableId === linkedTableId)
+      const resolved: string[] = []
+      for (const item of rawItems) {
+        if (typeof item !== "string") return { ok: false }
+        if (this.records.get(item)?.tableId === linkedTableId) {
+          resolved.push(item)
+          continue
+        }
+        const matched = primaryField
+          ? linkedRows.find((r) => {
+              const cell = r.fields[primaryField.name]
+              return cell !== undefined && cell !== null && String(cell) === item
+            })
+          : undefined
+        if (!matched) return { ok: false }
+        resolved.push(matched.id)
+      }
+      return { ok: true, value: resolved }
     }
     const choices = Array.isArray(field.options?.choices) ? field.options.choices : []
-    const choice = (v: unknown) =>
-      typeof v === "string" && choices.some((c) => object(c) && c.name === v)
-    if (field.type === "singleSelect") return choice(value)
-    if (field.type === "multipleSelects") return Array.isArray(value) && value.every(choice)
-    return false
+    const hasChoice = (v: string) =>
+      choices.some((c) => object(c) && c.name === v) ||
+      pendingChoices.get(field.id)?.has(v) === true
+    if (field.type === "singleSelect") {
+      if (typeof value !== "string") return { ok: false }
+      if (typecast && value === "") return { ok: true, value: null }
+      if (hasChoice(value)) return { ok: true, value }
+      if (typecast) {
+        this.addPendingChoice(pendingChoices, field.id, value)
+        return { ok: true, value }
+      }
+      return { ok: false }
+    }
+    if (field.type === "multipleSelects") {
+      if (!typecast) {
+        return Array.isArray(value) && value.every((v) => typeof v === "string" && hasChoice(v))
+          ? { ok: true, value }
+          : { ok: false }
+      }
+      const items =
+        typeof value === "string"
+          ? value
+              .split(",")
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : Array.isArray(value)
+            ? value
+            : null
+      if (!items) return { ok: false }
+      const result: string[] = []
+      for (const item of items) {
+        if (typeof item !== "string") return { ok: false }
+        if (!item) continue
+        if (!hasChoice(item)) this.addPendingChoice(pendingChoices, field.id, item)
+        result.push(item)
+      }
+      return { ok: true, value: result }
+    }
+    return { ok: false }
   }
   private recordTable(c: OperationContext, scope: "data.records:read" | "data.records:write") {
     const a = this.access(c, scope)
     if (a instanceof Response) return a
     return this.table(a.base.id, String(c.params.tableId)) ?? denied()
   }
-  private recordFields(table: Table, input: unknown, existing: Record<string, unknown> = {}) {
+  private recordFields(
+    table: Table,
+    input: unknown,
+    existing: Record<string, unknown> = {},
+    typecast = false,
+    pendingChoices: Map<string, Set<string>> = new Map(),
+  ) {
     if (!object(input)) return err(422, "INVALID_REQUEST_UNKNOWN", "Invalid record fields")
     const fields = new Map(Object.entries(existing))
-    for (const [key, value] of Object.entries(input)) {
+    for (const [key, rawValue] of Object.entries(input)) {
       const field = table.fields.find((f) => f.name === key || f.id === key)
       if (!field) return err(422, "UNKNOWN_FIELD_NAME", `Unknown field name: ${key}`)
-      if (!this.validValue(table, field, value))
+      const coerced = this.coerceValue(table, field, rawValue, typecast, pendingChoices)
+      if (!coerced.ok)
         return err(422, "INVALID_VALUE_FOR_COLUMN", `Invalid value for ${field.name}`)
+      const value = coerced.value
       // Empty cells are omitted in Airtable's response.
       if (
         value === null ||
@@ -448,15 +609,17 @@ export class AirtableAPI implements FetchAPI {
       .filter((r) => r.tableId === table.id)
     const formula = query.get("filterByFormula")
     if (formula !== null) {
-      const match = /^\s*\{([^{}]+)\}\s*=\s*"([^"\\]*)"\s*$/.exec(formula)
-      if (!match || !table.fields.some((f) => f.name === match[1]))
-        return err(
-          422,
-          "INVALID_FILTER_BY_FORMULA",
-          "Expected a known field and a double-quoted literal",
+      try {
+        const predicate = compileFormula(
+          formula,
+          table.fields.map((f) => f.name),
         )
-      const [, name = "", literal] = match
-      rows = rows.filter((r) => Object.hasOwn(r.fields, name) && r.fields[name] === literal)
+        rows = rows.filter((r) => predicate(r))
+      } catch (error) {
+        if (error instanceof FormulaError)
+          return err(422, "INVALID_FILTER_BY_FORMULA", error.message)
+        throw error
+      }
     }
     const cursor = query.get("offset")
     const start = cursor === null ? 0 : rows.findIndex((r) => r.id === cursor) + 1
@@ -482,11 +645,139 @@ export class AirtableAPI implements FetchAPI {
     if (!record || record.tableId !== table.id) return notFound()
     const body = c.body.kind === "json" ? c.body.value : null
     if (!object(body) || bodyIssues(c).length) return invalidRequest()
-    const fields = this.recordFields(table, body.fields, record.fields)
+    const pendingChoices = new Map<string, Set<string>>()
+    const fields = this.recordFields(
+      table,
+      body.fields,
+      record.fields,
+      body.typecast === true,
+      pendingChoices,
+    )
     if (fields instanceof Response) return fields
     const updated = { ...record, fields }
-    this.records.update(record.id, updated)
-    return jsonRes(200, this.recordBody(table, updated, body.returnFieldsByFieldId === true))
+    const nextTable = this.sqlite.transaction(() => {
+      const resolvedTable = this.applyPendingChoices(table, pendingChoices)
+      this.records.update(record.id, updated)
+      return resolvedTable
+    })
+    return jsonRes(200, this.recordBody(nextTable, updated, body.returnFieldsByFieldId === true))
+  }
+  private updateRecords(c: OperationContext) {
+    const table = this.recordTable(c, "data.records:write")
+    if (table instanceof Response) return table
+    const body = c.body.kind === "json" ? c.body.value : null
+    if (!object(body) || bodyIssues(c).length) return invalidRequest()
+    const rows = body.records
+    if (!Array.isArray(rows) || !rows.length || rows.length > 10)
+      return err(422, "INVALID_REQUEST_UNKNOWN", "Expected 1 to 10 records")
+    const typecast = body.typecast === true
+    const byId = body.returnFieldsByFieldId === true
+    const pendingChoices = new Map<string, Set<string>>()
+    if (body.performUpsert !== undefined) {
+      if (
+        !object(body.performUpsert) ||
+        !Array.isArray(body.performUpsert.fieldsToMergeOn) ||
+        body.performUpsert.fieldsToMergeOn.length < 1 ||
+        body.performUpsert.fieldsToMergeOn.length > 3 ||
+        !body.performUpsert.fieldsToMergeOn.every((k) => typeof k === "string")
+      )
+        return err(422, "INVALID_REQUEST_UNKNOWN", "Invalid performUpsert configuration")
+      const mergeFields: Field[] = []
+      for (const key of body.performUpsert.fieldsToMergeOn) {
+        const field = table.fields.find((f) => f.name === key || f.id === key)
+        if (!field) return err(422, "UNKNOWN_FIELD_NAME", `Unknown field name: ${key}`)
+        mergeFields.push(field)
+      }
+      const existingRows = this.records
+        .list({ order: "oldest" })
+        .map((r) => r.value)
+        .filter((r) => r.tableId === table.id)
+      const planned: (
+        | { kind: "update"; record: StoredRecord; fields: Record<string, unknown> }
+        | { kind: "create"; fields: Record<string, unknown> }
+      )[] = []
+      const seenMatchedIds = new Set<string>()
+      for (const row of rows) {
+        if (!object(row) || row.id !== undefined)
+          return err(422, "INVALID_REQUEST_UNKNOWN", "Upsert records must not include id")
+        const incoming = this.recordFields(table, row.fields, {}, typecast, pendingChoices)
+        if (incoming instanceof Response) return incoming
+        const matches = existingRows.filter((existing) =>
+          mergeFields.every(
+            (mf) => JSON.stringify(existing.fields[mf.name]) === JSON.stringify(incoming[mf.name]),
+          ),
+        )
+        if (matches.length > 1)
+          return err(
+            422,
+            "INVALID_REQUEST_UNKNOWN",
+            "Multiple records match performUpsert fieldsToMergeOn",
+          )
+        const match = matches[0]
+        if (match) {
+          if (seenMatchedIds.has(match.id))
+            return err(422, "INVALID_REQUEST_UNKNOWN", "Duplicate upsert match in batch")
+          seenMatchedIds.add(match.id)
+          const merged = this.recordFields(
+            table,
+            row.fields,
+            match.fields,
+            typecast,
+            pendingChoices,
+          )
+          if (merged instanceof Response) return merged
+          planned.push({ kind: "update", record: match, fields: merged })
+        } else {
+          planned.push({ kind: "create", fields: incoming })
+        }
+      }
+      const createdRecords: string[] = []
+      const updatedRecords: string[] = []
+      const records = this.sqlite.transaction(() => {
+        const resolvedTable = this.applyPendingChoices(table, pendingChoices)
+        return planned.map((item) => {
+          if (item.kind === "update") {
+            const next = { ...item.record, fields: item.fields }
+            this.records.update(next.id, next)
+            updatedRecords.push(next.id)
+            return this.recordBody(resolvedTable, next, byId)
+          }
+          const created: StoredRecord = {
+            id: this.ids.next("rec"),
+            tableId: table.id,
+            fields: item.fields,
+            createdTime: new Date(this.now()).toISOString(),
+          }
+          this.records.insert(created.id, created)
+          createdRecords.push(created.id)
+          return this.recordBody(resolvedTable, created, byId)
+        })
+      })
+      return jsonRes(200, { records, createdRecords, updatedRecords })
+    }
+    const plannedUpdates: { record: StoredRecord; fields: Record<string, unknown> }[] = []
+    const seenIds = new Set<string>()
+    for (const row of rows) {
+      if (!object(row) || typeof row.id !== "string" || !row.id)
+        return err(422, "INVALID_REQUEST_UNKNOWN", "Expected record id")
+      if (seenIds.has(row.id))
+        return err(422, "INVALID_REQUEST_UNKNOWN", `Duplicate record id: ${row.id}`)
+      seenIds.add(row.id)
+      const record = this.records.get(row.id)
+      if (!record || record.tableId !== table.id) return notFound()
+      const fields = this.recordFields(table, row.fields, record.fields, typecast, pendingChoices)
+      if (fields instanceof Response) return fields
+      plannedUpdates.push({ record, fields })
+    }
+    const records = this.sqlite.transaction(() => {
+      const resolvedTable = this.applyPendingChoices(table, pendingChoices)
+      return plannedUpdates.map(({ record, fields }) => {
+        const next = { ...record, fields }
+        this.records.update(next.id, next)
+        return this.recordBody(resolvedTable, next, byId)
+      })
+    })
+    return jsonRes(200, { records })
   }
   private uploadAttachment(c: OperationContext) {
     const a = this.access(c, "data.records:write")
@@ -575,15 +866,24 @@ export class AirtableAPI implements FetchAPI {
       rows = single ? [{ fields: b.fields }] : b.records
     if (!Array.isArray(rows) || !rows.length || rows.length > 10)
       return err(422, "INVALID_REQUEST_UNKNOWN", "Expected 1 to 10 records")
+    const typecast = b.typecast === true
+    const pendingChoices = new Map<string, Set<string>>()
     const normalized: Record<string, unknown>[] = []
     for (const row of rows) {
-      const fields = this.recordFields(table, object(row) ? row.fields : undefined)
+      const fields = this.recordFields(
+        table,
+        object(row) ? row.fields : undefined,
+        {},
+        typecast,
+        pendingChoices,
+      )
       if (fields instanceof Response) return fields
       normalized.push(fields)
     }
     // Validate every record before writing any state or allocating identifiers.
-    const records = this.sqlite.transaction(() =>
-      normalized.map((fields) => {
+    const records = this.sqlite.transaction(() => {
+      const resolvedTable = this.applyPendingChoices(table, pendingChoices)
+      return normalized.map((fields) => {
         const r = {
           id: this.ids.next("rec"),
           tableId: table.id,
@@ -591,9 +891,9 @@ export class AirtableAPI implements FetchAPI {
           createdTime: new Date(this.now()).toISOString(),
         }
         this.records.insert(r.id, r)
-        return this.recordBody(table, r, !!b.returnFieldsByFieldId)
-      }),
-    )
+        return this.recordBody(resolvedTable, r, !!b.returnFieldsByFieldId)
+      })
+    })
     return annotateResponse(jsonRes(200, single ? records[0] : { records }), {
       ids: Object.fromEntries(records.map((r, i) => [`record${i}`, r.id])),
     })

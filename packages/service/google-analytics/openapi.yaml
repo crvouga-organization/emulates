@@ -1,0 +1,443 @@
+openapi: 3.1.0
+info:
+  title: Google Analytics 4 and Google Ads Browser Tags
+  version: "4"
+  description: >-
+    Google tag (gtag.js), GA4 /g/collect browser collection, GA4 Measurement Protocol
+    (/mp/collect and /debug/mp/collect), and Google Ads conversion pixel hits.
+servers:
+  - url: https://www.google-analytics.com
+components:
+  schemas:
+    ConsentValue:
+      type: string
+      enum: [GRANTED, DENIED, granted, denied]
+    MeasurementProtocolConsent:
+      type: object
+      properties:
+        ad_user_data:
+          $ref: '#/components/schemas/ConsentValue'
+        ad_personalization:
+          $ref: '#/components/schemas/ConsentValue'
+        ad_storage:
+          $ref: '#/components/schemas/ConsentValue'
+        analytics_storage:
+          $ref: '#/components/schemas/ConsentValue'
+    MeasurementProtocolEvent:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          example: purchase
+        params:
+          type: object
+          additionalProperties: true
+          example:
+            currency: USD
+            value: 29.99
+            transaction_id: T_12345
+    MeasurementProtocolPayload:
+      type: object
+      required: [client_id, events]
+      properties:
+        client_id:
+          type: string
+          example: "123456789.1700000000"
+        user_id:
+          type: string
+        timestamp_micros:
+          type: integer
+        non_personalized_ads:
+          type: boolean
+        consent:
+          $ref: '#/components/schemas/MeasurementProtocolConsent'
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/MeasurementProtocolEvent'
+      example:
+        client_id: "123456789.1700000000"
+        events:
+          - name: purchase
+            params:
+              currency: USD
+              value: 29.99
+              transaction_id: T_12345
+    ValidationMessage:
+      type: object
+      required: [fieldPath, description, validationCode]
+      properties:
+        fieldPath:
+          type: string
+        description:
+          type: string
+        validationCode:
+          type: string
+    DebugValidationResponse:
+      type: object
+      required: [validationMessages]
+      properties:
+        validationMessages:
+          type: array
+          items:
+            $ref: '#/components/schemas/ValidationMessage'
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+paths:
+  /gtag/js:
+    get:
+      operationId: GetGtagScript
+      summary: Serve Google tag (gtag.js) script
+      x-emulates:
+        supported: true
+        parity:
+          safe: true
+      parameters:
+        - name: id
+          in: query
+          required: false
+          schema:
+            type: string
+            example: G-DEMO123456
+      responses:
+        '200':
+          description: Executable gtag.js shim
+          content:
+            application/javascript:
+              schema:
+                type: string
+        '503':
+          description: Service unavailable
+          content:
+            text/plain:
+              schema:
+                type: string
+  /g/collect:
+    post:
+      operationId: CollectGA4
+      summary: Collect GA4 browser hit(s) via POST
+      x-emulates:
+        supported: true
+        parity:
+          safe: false
+      parameters:
+        - name: v
+          in: query
+          schema: { type: string, example: "2" }
+        - name: tid
+          in: query
+          schema: { type: string, example: G-DEMO123456 }
+        - name: cid
+          in: query
+          schema: { type: string, example: "123456789.1700000000" }
+        - name: sid
+          in: query
+          schema: { type: string, example: "1700000000" }
+        - name: en
+          in: query
+          schema: { type: string, example: page_view }
+        - name: dl
+          in: query
+          schema: { type: string, example: "https://example.test/" }
+        - name: dt
+          in: query
+          schema: { type: string, example: Home }
+        - name: gcs
+          in: query
+          schema: { type: string, example: G111 }
+        - name: gcd
+          in: query
+          schema: { type: string, example: 13r3r3r3r5 }
+        - name: gclid
+          in: query
+          schema: { type: string }
+        - name: cu
+          in: query
+          schema: { type: string, example: USD }
+        - name: _ga
+          in: query
+          schema: { type: string }
+        - name: _gl
+          in: query
+          schema: { type: string }
+      requestBody:
+        required: false
+        content:
+          text/plain:
+            schema:
+              type: string
+              example: "en=page_view&ep.page_title=Home"
+      responses:
+        '204':
+          description: Hit accepted
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    get:
+      operationId: CollectGA4Get
+      summary: Collect GA4 browser hit via GET
+      x-emulates:
+        supported: true
+        parity:
+          safe: false
+      parameters:
+        - name: v
+          in: query
+          schema: { type: string, example: "2" }
+        - name: tid
+          in: query
+          schema: { type: string, example: G-DEMO123456 }
+        - name: cid
+          in: query
+          schema: { type: string, example: "123456789.1700000000" }
+        - name: sid
+          in: query
+          schema: { type: string, example: "1700000000" }
+        - name: en
+          in: query
+          schema: { type: string, example: page_view }
+        - name: dl
+          in: query
+          schema: { type: string, example: "https://example.test/" }
+        - name: dt
+          in: query
+          schema: { type: string, example: Home }
+        - name: gcs
+          in: query
+          schema: { type: string, example: G111 }
+        - name: gcd
+          in: query
+          schema: { type: string, example: 13r3r3r3r5 }
+        - name: gclid
+          in: query
+          schema: { type: string }
+        - name: cu
+          in: query
+          schema: { type: string, example: USD }
+        - name: _ga
+          in: query
+          schema: { type: string }
+        - name: _gl
+          in: query
+          schema: { type: string }
+      responses:
+        '204':
+          description: Hit accepted
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /mp/collect:
+    post:
+      operationId: CollectMeasurementProtocol
+      summary: Send GA4 Measurement Protocol events
+      x-emulates:
+        supported: true
+        parity:
+          safe: false
+      parameters:
+        - name: measurement_id
+          in: query
+          required: true
+          schema:
+            type: string
+            example: G-DEMO123456
+        - name: api_secret
+          in: query
+          required: true
+          schema:
+            type: string
+            example: demo_secret
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MeasurementProtocolPayload'
+      responses:
+        '204':
+          description: Events accepted
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /debug/mp/collect:
+    post:
+      operationId: DebugMeasurementProtocol
+      summary: Validate GA4 Measurement Protocol events without recording them
+      x-emulates:
+        supported: true
+        parity:
+          safe: true
+      parameters:
+        - name: measurement_id
+          in: query
+          required: true
+          schema:
+            type: string
+            example: G-DEMO123456
+        - name: api_secret
+          in: query
+          required: true
+          schema:
+            type: string
+            example: demo_secret
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MeasurementProtocolPayload'
+      responses:
+        '200':
+          description: Validation result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DebugValidationResponse'
+  /pagead/viewthroughconversion/{id}/:
+    get:
+      operationId: RecordViewthroughConversion
+      summary: Record a Google Ads view-through conversion hit
+      x-emulates:
+        supported: true
+        parity:
+          safe: false
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            pattern: "^[0-9A-Za-z_-]+$"
+            example: "123456789"
+        - name: label
+          in: query
+          schema: { type: string, example: AbCdEfGhIjKl }
+        - name: value
+          in: query
+          schema: { type: string, example: "49.99" }
+        - name: currency_code
+          in: query
+          schema: { type: string, example: USD }
+        - name: gclid
+          in: query
+          schema: { type: string, example: EAIaIQobChMI1234 }
+        - name: oid
+          in: query
+          schema: { type: string, example: ORDER_1 }
+        - name: url
+          in: query
+          schema: { type: string }
+        - name: gcs
+          in: query
+          schema: { type: string }
+        - name: gcd
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: 1x1 transparent GIF
+          content:
+            image/gif:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /pagead/conversion/{id}/:
+    get:
+      operationId: RecordConversion
+      summary: Record a Google Ads conversion hit
+      x-emulates:
+        supported: true
+        parity:
+          safe: false
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            pattern: "^[0-9A-Za-z_-]+$"
+            example: "123456789"
+        - name: label
+          in: query
+          schema: { type: string, example: AbCdEfGhIjKl }
+        - name: value
+          in: query
+          schema: { type: string, example: "49.99" }
+        - name: currency_code
+          in: query
+          schema: { type: string, example: USD }
+        - name: gclid
+          in: query
+          schema: { type: string, example: EAIaIQobChMI1234 }
+        - name: oid
+          in: query
+          schema: { type: string, example: ORDER_1 }
+        - name: url
+          in: query
+          schema: { type: string }
+        - name: gcs
+          in: query
+          schema: { type: string }
+        - name: gcd
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: 1x1 transparent GIF
+          content:
+            image/gif:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'

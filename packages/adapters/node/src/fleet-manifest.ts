@@ -10,6 +10,11 @@ export type EndpointManifest = {
   healthUrl: string
   /** The dashboard's URL, when the fleet serves one. */
   dashboard?: string
+  /** TLS details when HTTP services in the fleet are served over HTTPS. */
+  tls?: {
+    /** PEM-encoded CA certificate shared by the fleet's HTTPS listeners. */
+    ca?: string
+  }
   services: Record<
     string,
     {

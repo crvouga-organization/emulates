@@ -119,7 +119,7 @@ export const tokenFromBody = (body: unknown): string | undefined => {
   return undefined
 }
 
-const ARRAY_PATH = /^\/array\/([^/]+)\/config(\.js)?\/?$/
+const ARRAY_PATH = /^\/array\/([^/]+)\/(config(\.js)?|array\.js)\/?$/
 
 /**
  * The project token a request carries anywhere: the `/array/{token}/config` path, `?token=` /

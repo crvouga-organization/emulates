@@ -145,6 +145,24 @@ function oracleFor(name: string): Discovery["oracle"] {
       command: "bun run --cwd packages/service/upload-post test",
       note: "Offline only. Live scheduling could publish public videos.",
     }
+  if (name === "vercel-ai-gateway")
+    return {
+      kind: "Official documentation and local SDK consumer",
+      command: "bun run --cwd packages/service/vercel-ai-gateway test",
+      note: "Live billed inference is disabled by repository policy. Wire format and error types follow @ai-sdk/gateway documentation.",
+    }
+  if (name === "vercel-botid")
+    return {
+      kind: "Official documentation and local SDK consumer",
+      command: "bun run --cwd packages/service/vercel-botid test",
+      note: "Offline best-guess contract from botid package source and Vercel docs. No public sandbox exists without a deployed Vercel project.",
+    }
+  if (name === "embeds")
+    return {
+      kind: "MDN Window.postMessage reference and local consumer harness",
+      command: "bun run --cwd packages/service/embeds test",
+      note: "Configurable stand-in for small third-party embeds with no single vendor API.",
+    }
   if (name === "openai")
     return {
       kind: "Official documentation and local SDK oracle",

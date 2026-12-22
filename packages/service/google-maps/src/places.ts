@@ -23,6 +23,7 @@ export type Place = {
   county: string
   lat: number
   lng: number
+  routeLongName?: string
 }
 
 export type AddressComponent = { long_name: string; short_name: string; types: string[] }
@@ -79,6 +80,7 @@ const fromRow = (row: CorpusAddress): Place => ({
   county: row.county,
   lat: row.lat,
   lng: row.lng,
+  ...(row.long_name !== undefined ? { routeLongName: row.long_name } : {}),
 })
 
 /** A deterministic offset (±0.009°) so synthesized addresses do not all sit on one point. */
@@ -170,6 +172,69 @@ export const placeById = (placeId: string, rows: readonly CorpusAddress[]): Plac
 
 const STREET_NUMBER = /^([A-Za-z]?\d+[A-Za-z]?(?:-\d+)?)\s+(.+)$/
 
+const DIRECTION_EXPANSIONS: Readonly<Record<string, string>> = {
+  n: "North",
+  s: "South",
+  e: "East",
+  w: "West",
+  ne: "Northeast",
+  nw: "Northwest",
+  se: "Southeast",
+  sw: "Southwest",
+}
+
+const STREET_TYPE_EXPANSIONS: Readonly<Record<string, string>> = {
+  aly: "Alley",
+  av: "Avenue",
+  ave: "Avenue",
+  blvd: "Boulevard",
+  cir: "Circle",
+  ct: "Court",
+  cv: "Cove",
+  dr: "Drive",
+  expy: "Expressway",
+  fwy: "Freeway",
+  hwy: "Highway",
+  ln: "Lane",
+  pkwy: "Parkway",
+  pl: "Place",
+  plz: "Plaza",
+  pt: "Point",
+  rd: "Road",
+  sq: "Square",
+  st: "Street",
+  str: "Street",
+  ter: "Terrace",
+  tpke: "Turnpike",
+  trl: "Trail",
+  xing: "Crossing",
+}
+
+const stripTrailingDot = (token: string) => token.replace(/\.$/, "").toLowerCase()
+
+/**
+ * Expand abbreviated directional prefixes/suffixes and street types in a route name
+ * (e.g. `"N Central Ave"` → `"North Central Avenue"`, `"1st Ave N"` → `"1st Avenue North"`).
+ */
+export const expandRouteName = (route: string): string => {
+  const words = route.trim().split(/\s+/).filter(Boolean)
+  if (words.length <= 1) return route.trim()
+  const out = [...words]
+  const firstDir = DIRECTION_EXPANSIONS[stripTrailingDot(out[0] as string)]
+  if (firstDir) out[0] = firstDir
+  let typeIdx = out.length - 1
+  const lastDir = DIRECTION_EXPANSIONS[stripTrailingDot(out[out.length - 1] as string)]
+  if (lastDir) {
+    out[out.length - 1] = lastDir
+    typeIdx = out.length - 2
+  }
+  if (typeIdx >= 1) {
+    const expandedType = STREET_TYPE_EXPANSIONS[stripTrailingDot(out[typeIdx] as string)]
+    if (expandedType) out[typeIdx] = expandedType
+  }
+  return out.join(" ")
+}
+
 /** Split `line1` into Google's street_number and route. */
 const splitStreet = (line1: string): { number: string | undefined; route: string } => {
   const match = STREET_NUMBER.exec(line1.trim())
@@ -178,12 +243,22 @@ const splitStreet = (line1: string): { number: string | undefined; route: string
     : { number: undefined, route: line1.trim() }
 }
 
-export const addressComponents = (place: Place): AddressComponent[] => {
+export type AddressFormatOptions = {
+  /** Spell out abbreviated directions and street types in route `long_name`. */
+  expandRouteNames?: boolean
+}
+
+export const addressComponents = (
+  place: Place,
+  options?: AddressFormatOptions,
+): AddressComponent[] => {
   const out: AddressComponent[] = []
   if (place.kind === "street_address") {
     const { number, route } = splitStreet(place.line1)
     if (number) out.push({ long_name: number, short_name: number, types: ["street_number"] })
-    out.push({ long_name: route, short_name: route, types: ["route"] })
+    const longRoute =
+      place.routeLongName ?? (options?.expandRouteNames ? expandRouteName(route) : route)
+    out.push({ long_name: longRoute, short_name: route, types: ["route"] })
   } else {
     out.push({ long_name: place.zip, short_name: place.zip, types: ["postal_code"] })
   }
@@ -230,8 +305,11 @@ const placeTypes = (place: Place) =>
   place.kind === "street_address" ? ["street_address"] : ["postal_code"]
 
 /** Every Place Details field, keyed by the `fields` names Google accepts. */
-export const placeResult = (place: Place): Record<string, unknown> => ({
-  address_components: addressComponents(place),
+export const placeResult = (
+  place: Place,
+  options?: AddressFormatOptions,
+): Record<string, unknown> => ({
+  address_components: addressComponents(place, options),
   adr_address:
     place.kind === "street_address"
       ? `<span class="street-address">${place.line1}</span>, <span class="locality">${place.city}</span>, <span class="region">${place.state}</span> <span class="postal-code">${place.zip}</span>, <span class="country-name">USA</span>`
@@ -247,26 +325,58 @@ export const placeResult = (place: Place): Record<string, unknown> => ({
   vicinity: place.city,
 })
 
-/** Google's field names (and the JS API's plural spellings) to result keys. */
-const FIELD_ALIASES: Record<string, string> = {
-  address_component: "address_components",
-  address_components: "address_components",
-  adr_address: "adr_address",
-  formatted_address: "formatted_address",
-  geometry: "geometry",
-  "geometry/location": "geometry",
-  "geometry/viewport": "geometry",
-  name: "name",
-  place_id: "place_id",
-  reference: "reference",
-  type: "types",
-  types: "types",
-  url: "url",
-  utc_offset: "utc_offset",
-  vicinity: "vicinity",
+/** Google's field names (web-service slash paths and JS dot paths) to canonical paths. */
+const FIELD_PATHS: Record<string, readonly string[]> = {
+  address_component: ["address_components"],
+  address_components: ["address_components"],
+  adr_address: ["adr_address"],
+  formatted_address: ["formatted_address"],
+  geometry: ["geometry"],
+  "geometry/location": ["geometry", "location"],
+  "geometry.location": ["geometry", "location"],
+  "geometry/location/lat": ["geometry", "location", "lat"],
+  "geometry.location.lat": ["geometry", "location", "lat"],
+  "geometry/location/lng": ["geometry", "location", "lng"],
+  "geometry.location.lng": ["geometry", "location", "lng"],
+  "geometry/viewport": ["geometry", "viewport"],
+  "geometry.viewport": ["geometry", "viewport"],
+  "geometry/viewport/northeast": ["geometry", "viewport", "northeast"],
+  "geometry.viewport.northeast": ["geometry", "viewport", "northeast"],
+  "geometry/viewport/southwest": ["geometry", "viewport", "southwest"],
+  "geometry.viewport.southwest": ["geometry", "viewport", "southwest"],
+  name: ["name"],
+  place_id: ["place_id"],
+  reference: ["reference"],
+  type: ["types"],
+  types: ["types"],
+  url: ["url"],
+  utc_offset: ["utc_offset"],
+  vicinity: ["vicinity"],
 }
 
-/** Only the requested fields (`fields=address_component,geometry`); every field when absent. */
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+
+const copyPath = (
+  source: Record<string, unknown>,
+  target: Record<string, unknown>,
+  path: readonly string[],
+): void => {
+  const [head, ...rest] = path
+  if (!head || !(head in source)) return
+  const srcVal = source[head]
+  if (rest.length === 0) {
+    target[head] = srcVal
+    return
+  }
+  if (!isPlainObject(srcVal)) return
+  const existing = target[head]
+  const nextTarget = isPlainObject(existing) ? existing : {}
+  target[head] = nextTarget
+  copyPath(srcVal, nextTarget, rest)
+}
+
+/** Only the requested fields (`fields=address_component,geometry/location`); every field when absent. */
 export const pickFields = (
   result: Record<string, unknown>,
   fields: string | undefined,
@@ -281,8 +391,23 @@ export const pickFields = (
     return Object.fromEntries(fallback.map((key) => [key, result[key]]))
   }
   if (requested.includes("*")) return result
-  const keys = new Set(requested.map((f) => FIELD_ALIASES[f]).filter((k): k is string => !!k))
-  return Object.fromEntries(Object.entries(result).filter(([key]) => keys.has(key)))
+  const paths = requested
+    .map((f) => FIELD_PATHS[f])
+    .filter((p): p is readonly string[] => p !== undefined)
+  const out: Record<string, unknown> = {}
+  // Preserve top-level key order from `result` and apply deeper paths after shallower ones
+  // only when a shallower path hasn't already selected the whole subtree.
+  const fullTopKeys = new Set(paths.filter((p) => p.length === 1).map((p) => p[0] as string))
+  for (const [key, value] of Object.entries(result)) {
+    if (fullTopKeys.has(key)) {
+      out[key] = value
+      continue
+    }
+    const nested = paths.filter((p) => p.length > 1 && p[0] === key)
+    if (nested.length === 0) continue
+    for (const path of nested) copyPath(result, out, path)
+  }
+  return out
 }
 
 /** Whether every field named in `fields` is one Google knows (unknown ones are INVALID_REQUEST). */
@@ -290,7 +415,7 @@ export const unknownFields = (fields: string | undefined): string[] =>
   (fields ?? "")
     .split(",")
     .map((f) => f.trim())
-    .filter((f) => f && f !== "*" && !(f in FIELD_ALIASES))
+    .filter((f) => f && f !== "*" && !(f in FIELD_PATHS))
 
 const secondary = (place: Place) => `${place.city}, ${place.state}, USA`
 

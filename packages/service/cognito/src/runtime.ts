@@ -10,18 +10,25 @@ import {
 } from "@crvouga/emulates-service"
 import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import {
+  type CognitoCodeMode,
   type CognitoFixtures,
   redactedAppClient,
   redactedUpstreamProviders,
   redactedUser,
   validateAppClient,
+  validateCodeMode,
   validateCognitoFixtures,
   validateManagedLoginVersion,
   validateUpstreamProviders,
 } from "./fixtures.js"
 import { document } from "./generated/openapi.js"
 import { accessKeyCredential, COGNITO_NAMESPACE, CognitoAPI, type UpstreamFetch } from "./index.js"
-import type { CognitoAppClient, CognitoSeedUser, CognitoUpstreamProvider } from "./state.js"
+import {
+  type CognitoAppClient,
+  type CognitoSeedUser,
+  type CognitoUpstreamProvider,
+  nextAccountKey,
+} from "./state.js"
 
 import { validateTriggerRules } from "./triggers.js"
 
@@ -77,6 +84,8 @@ export type CognitoRuntimeOptions = {
   usernameAttributes?: readonly ("email" | "phone_number")[]
   /** UsernameConfiguration.CaseSensitive (default false). */
   usernameCaseSensitive?: boolean
+  /** How verification and reset codes are produced: `"fixed"` (`123456`/`654321`, default) or `"generated"`. */
+  codes?: CognitoCodeMode
 }
 export type CognitoRuntime = ServiceRuntime<CognitoAPI>
 const json = (body: unknown, status = 200) => Response.json(body, { status })
@@ -98,16 +107,31 @@ const admin = (runtime: CognitoRuntime): AdminRoutes => ({
     },
   ),
   "POST /hosted-ui/next-account": ({ namespace, body }) => {
-    const username = (body as { username?: unknown } | null)?.username
-    if (typeof username !== "string") return adminError("username is required")
+    const input = body as Record<string, unknown> | null
+    if (!input || typeof input !== "object" || Array.isArray(input))
+      return adminError("username is required")
+    for (const key of Object.keys(input))
+      if (!["username", "state", "clientId"].includes(key))
+        return adminError(`${key}: unknown field`)
+    const { username, state, clientId } = input
+    if (typeof username !== "string" || !username) return adminError("username is required")
+    if (state !== undefined && (typeof state !== "string" || !state))
+      return adminError("state must be a nonempty string")
+    if (clientId !== undefined && (typeof clientId !== "string" || !clientId))
+      return adminError("clientId must be a nonempty string")
     const api = runtime.instance(namespace)
     if (!api.pickableUsers().some((user) => user.username === username))
       return adminError(
         "user not found; the picker offers the pool's own (not federated) users",
         404,
       )
-    api.state.nextAccount.insert("next", { username })
-    return json({ username })
+    const pick = {
+      username,
+      ...(state !== undefined ? { state } : {}),
+      ...(clientId !== undefined ? { clientId } : {}),
+    }
+    api.state.nextAccount.insert(nextAccountKey(pick), pick)
+    return json(pick)
   },
   // The hosted UI's namespace settings: managed login version and upstream providers (no secrets out).
   "GET /hosted-ui/settings": ({ namespace }) => {
@@ -217,6 +241,7 @@ const admin = (runtime: CognitoRuntime): AdminRoutes => ({
           username: user.username,
           confirmationCode: user.confirmationCode,
           resetCode: user.resetCode,
+          attributeCode: user.attributeCode,
         })
       : json({ error: { type: "emulates_admin", message: "user not found" } }, 404)
   },
@@ -247,8 +272,13 @@ export const createRuntime = (options: CognitoRuntimeOptions = {}): CognitoRunti
     throw new Error("fixtures.managedLoginVersion and managedLoginVersion cannot both be supplied")
   if (fixtures?.upstreamProviders && options.upstreamProviders)
     throw new Error("fixtures.upstreamProviders and upstreamProviders cannot both be supplied")
+  if (fixtures?.codes !== undefined && options.codes !== undefined)
+    throw new Error("fixtures.codes and codes cannot both be supplied")
   const managedLoginVersion = fixtures?.managedLoginVersion ?? options.managedLoginVersion
   const upstreamProviders = fixtures?.upstreamProviders ?? options.upstreamProviders
+  const codes =
+    fixtures?.codes ??
+    (options.codes !== undefined ? validateCodeMode(options.codes, "codes") : undefined)
   const appClients = (fixtures?.appClients ?? options.appClients)?.map((client, i) =>
     validateAppClient(client, `appClients[${i}]`),
   )
@@ -264,7 +294,7 @@ export const createRuntime = (options: CognitoRuntimeOptions = {}): CognitoRunti
     ...(options.adminControls !== undefined ? { adminControls: options.adminControls } : {}),
     ...(options.onLog ? { onLog: options.onLog } : {}),
     credential: accessKeyCredential,
-    create: ({ sqlite, namespace, publicNamespace, adminPrefix, clock }) =>
+    create: ({ sqlite, namespace, publicNamespace, adminPrefix, clock, rng }) =>
       new CognitoAPI({
         sqlite,
         namespace,
@@ -272,6 +302,7 @@ export const createRuntime = (options: CognitoRuntimeOptions = {}): CognitoRunti
         adminPrefix,
         ...(options.baseUrl ? { baseUrl: options.baseUrl } : {}),
         now: clock.now,
+        rng,
         ...(options.poolId ? { poolId: options.poolId } : {}),
         ...(options.clientId ? { clientId: options.clientId } : {}),
         ...(options.region ? { region: options.region } : {}),
@@ -279,6 +310,7 @@ export const createRuntime = (options: CognitoRuntimeOptions = {}): CognitoRunti
         ...(options.usernameCaseSensitive !== undefined
           ? { usernameCaseSensitive: options.usernameCaseSensitive }
           : {}),
+        ...(codes !== undefined ? { codes } : {}),
         ...((fixtures?.users ?? options.users) ? { users: fixtures?.users ?? options.users } : {}),
         ...(appClients ? { appClients } : {}),
         ...(managedLoginVersion !== undefined ? { managedLoginVersion } : {}),

@@ -1126,6 +1126,7 @@
         "@crvouga/emulates-service-edamam": "workspace:*",
         "@crvouga/emulates-service-elasticsearch": "workspace:*",
         "@crvouga/emulates-service-elevenlabs": "workspace:*",
+        "@crvouga/emulates-service-embeds": "workspace:*",
         "@crvouga/emulates-service-emqx": "workspace:*",
         "@crvouga/emulates-service-eventbridge": "workspace:*",
         "@crvouga/emulates-service-expo-push": "workspace:*",
@@ -1142,8 +1143,11 @@
         "@crvouga/emulates-service-github": "workspace:*",
         "@crvouga/emulates-service-google": "workspace:*",
         "@crvouga/emulates-service-google-ads": "workspace:*",
+        "@crvouga/emulates-service-google-analytics": "workspace:*",
         "@crvouga/emulates-service-google-calendar": "workspace:*",
+        "@crvouga/emulates-service-google-fonts": "workspace:*",
         "@crvouga/emulates-service-google-maps": "workspace:*",
+        "@crvouga/emulates-service-google-tag-manager": "workspace:*",
         "@crvouga/emulates-service-healthie": "workspace:*",
         "@crvouga/emulates-service-hermes": "workspace:*",
         "@crvouga/emulates-service-higgsfield": "workspace:*",
@@ -1222,7 +1226,9 @@
         "@crvouga/emulates-service-upload-post": "workspace:*",
         "@crvouga/emulates-service-vanta": "workspace:*",
         "@crvouga/emulates-service-vercel": "workspace:*",
+        "@crvouga/emulates-service-vercel-ai-gateway": "workspace:*",
         "@crvouga/emulates-service-vercel-blob": "workspace:*",
+        "@crvouga/emulates-service-vercel-botid": "workspace:*",
         "@crvouga/emulates-service-vibe": "workspace:*",
         "@crvouga/emulates-service-vpi": "workspace:*",
         "@crvouga/emulates-service-wholescripts": "workspace:*",
@@ -1539,6 +1545,30 @@
         "@crvouga/emulates-service-sqlite": "workspace:*",
         "@crvouga/emulates-sqlite": "workspace:*",
         "@crvouga/emulates-testing": "workspace:*",
+      },
+    },
+    "packages/service/embeds": {
+      "name": "@crvouga/emulates-service-embeds",
+      "version": "0.0.0-development",
+      "bin": {
+        "emulates-embeds": "./dist/cli.js",
+      },
+      "dependencies": {
+        "@crvouga/emulates-runtime": "workspace:*",
+        "@crvouga/emulates-service-sqlite": "workspace:*",
+      },
+      "devDependencies": {
+        "@crvouga/emulates-adapter-node": "workspace:*",
+        "@crvouga/emulates-core": "workspace:*",
+        "@crvouga/emulates-credentials": "workspace:*",
+        "@crvouga/emulates-openapi": "workspace:*",
+        "@crvouga/emulates-openapi-codegen": "workspace:*",
+        "@crvouga/emulates-openapi-metadata": "workspace:*",
+        "@crvouga/emulates-parity": "workspace:*",
+        "@crvouga/emulates-service": "workspace:*",
+        "@crvouga/emulates-sqlite": "workspace:*",
+        "@crvouga/emulates-testing": "workspace:*",
+        "fast-check": "4.9.0",
       },
     },
     "packages/service/emqx": {
@@ -1982,6 +2012,30 @@
         "google-auth-library": "11.1.0",
       },
     },
+    "packages/service/google-analytics": {
+      "name": "@crvouga/emulates-service-google-analytics",
+      "version": "0.0.0-development",
+      "bin": {
+        "emulates-google-analytics": "./dist/cli.js",
+      },
+      "dependencies": {
+        "@crvouga/emulates-runtime": "workspace:*",
+        "@crvouga/emulates-service-sqlite": "workspace:*",
+      },
+      "devDependencies": {
+        "@crvouga/emulates-adapter-node": "workspace:*",
+        "@crvouga/emulates-core": "workspace:*",
+        "@crvouga/emulates-credentials": "workspace:*",
+        "@crvouga/emulates-openapi": "workspace:*",
+        "@crvouga/emulates-openapi-codegen": "workspace:*",
+        "@crvouga/emulates-openapi-metadata": "workspace:*",
+        "@crvouga/emulates-parity": "workspace:*",
+        "@crvouga/emulates-service": "workspace:*",
+        "@crvouga/emulates-sqlite": "workspace:*",
+        "@crvouga/emulates-testing": "workspace:*",
+        "fast-check": "4.9.0",
+      },
+    },
     "packages/service/google-calendar": {
       "name": "@crvouga/emulates-service-google-calendar",
       "version": "0.0.0-development",
@@ -2011,6 +2065,30 @@
         "google-auth-library": "9.15.0",
       },
     },
+    "packages/service/google-fonts": {
+      "name": "@crvouga/emulates-service-google-fonts",
+      "version": "0.0.0-development",
+      "bin": {
+        "emulates-google-fonts": "./dist/cli.js",
+      },
+      "dependencies": {
+        "@crvouga/emulates-runtime": "workspace:*",
+        "@crvouga/emulates-service-sqlite": "workspace:*",
+      },
+      "devDependencies": {
+        "@crvouga/emulates-adapter-node": "workspace:*",
+        "@crvouga/emulates-core": "workspace:*",
+        "@crvouga/emulates-credentials": "workspace:*",
+        "@crvouga/emulates-openapi": "workspace:*",
+        "@crvouga/emulates-openapi-codegen": "workspace:*",
+        "@crvouga/emulates-openapi-metadata": "workspace:*",
+        "@crvouga/emulates-parity": "workspace:*",
+        "@crvouga/emulates-service": "workspace:*",
+        "@crvouga/emulates-sqlite": "workspace:*",
+        "@crvouga/emulates-testing": "workspace:*",
+        "fast-check": "4.9.0",
+      },
+    },
     "packages/service/google-maps": {
       "name": "@crvouga/emulates-service-google-maps",
       "version": "0.0.0-development",
@@ -2036,6 +2114,29 @@
         "@crvouga/emulates-sqlite": "workspace:*",
         "@crvouga/emulates-testing": "workspace:*",
         "fast-check": "4.9.0",
+      },
+    },
+    "packages/service/google-tag-manager": {
+      "name": "@crvouga/emulates-service-google-tag-manager",
+      "version": "0.0.0-development",
+      "bin": {
+        "emulates-google-tag-manager": "./dist/cli.js",
+      },
+      "dependencies": {
+        "@crvouga/emulates-runtime": "workspace:*",
+        "@crvouga/emulates-service-sqlite": "workspace:*",
+      },
+      "devDependencies": {
+        "@crvouga/emulates-adapter-node": "workspace:*",
+        "@crvouga/emulates-core": "workspace:*",
+        "@crvouga/emulates-credentials": "workspace:*",
+        "@crvouga/emulates-openapi": "workspace:*",
+        "@crvouga/emulates-openapi-codegen": "workspace:*",
+        "@crvouga/emulates-openapi-metadata": "workspace:*",
+        "@crvouga/emulates-parity": "workspace:*",
+        "@crvouga/emulates-service": "workspace:*",
+        "@crvouga/emulates-sqlite": "workspace:*",
+        "@crvouga/emulates-testing": "workspace:*",
       },
     },
     "packages/service/healthie": {
@@ -4230,6 +4331,29 @@
         "@crvouga/emulates-sqlite": "workspace:*",
       },
     },
+    "packages/service/vercel-ai-gateway": {
+      "name": "@crvouga/emulates-service-vercel-ai-gateway",
+      "version": "0.0.0-development",
+      "bin": {
+        "emulates-vercel-ai-gateway": "./dist/cli.js",
+      },
+      "dependencies": {
+        "@crvouga/emulates-runtime": "workspace:*",
+        "@crvouga/emulates-service-sqlite": "workspace:*",
+      },
+      "devDependencies": {
+        "@crvouga/emulates-adapter-node": "workspace:*",
+        "@crvouga/emulates-core": "workspace:*",
+        "@crvouga/emulates-credentials": "workspace:*",
+        "@crvouga/emulates-openapi": "workspace:*",
+        "@crvouga/emulates-openapi-codegen": "workspace:*",
+        "@crvouga/emulates-openapi-metadata": "workspace:*",
+        "@crvouga/emulates-parity": "workspace:*",
+        "@crvouga/emulates-service": "workspace:*",
+        "@crvouga/emulates-sqlite": "workspace:*",
+        "@crvouga/emulates-testing": "workspace:*",
+      },
+    },
     "packages/service/vercel-blob": {
       "name": "@crvouga/emulates-service-vercel-blob",
       "version": "0.0.0-development",
@@ -4257,6 +4381,29 @@
         "@crvouga/emulates-testing": "workspace:*",
         "@vercel/blob": "2.8.0",
         "fast-check": "4.9.0",
+      },
+    },
+    "packages/service/vercel-botid": {
+      "name": "@crvouga/emulates-service-vercel-botid",
+      "version": "0.0.0-development",
+      "bin": {
+        "emulates-vercel-botid": "./dist/cli.js",
+      },
+      "dependencies": {
+        "@crvouga/emulates-runtime": "workspace:*",
+        "@crvouga/emulates-service-sqlite": "workspace:*",
+      },
+      "devDependencies": {
+        "@crvouga/emulates-adapter-node": "workspace:*",
+        "@crvouga/emulates-core": "workspace:*",
+        "@crvouga/emulates-credentials": "workspace:*",
+        "@crvouga/emulates-openapi": "workspace:*",
+        "@crvouga/emulates-openapi-codegen": "workspace:*",
+        "@crvouga/emulates-openapi-metadata": "workspace:*",
+        "@crvouga/emulates-parity": "workspace:*",
+        "@crvouga/emulates-service": "workspace:*",
+        "@crvouga/emulates-sqlite": "workspace:*",
+        "@crvouga/emulates-testing": "workspace:*",
       },
     },
     "packages/service/vibe": {
@@ -4557,6 +4704,7 @@
         "@crvouga/emulates-service-edamam": "workspace:*",
         "@crvouga/emulates-service-elasticsearch": "workspace:*",
         "@crvouga/emulates-service-elevenlabs": "workspace:*",
+        "@crvouga/emulates-service-embeds": "workspace:*",
         "@crvouga/emulates-service-emqx": "workspace:*",
         "@crvouga/emulates-service-eventbridge": "workspace:*",
         "@crvouga/emulates-service-expo-push": "workspace:*",
@@ -4570,8 +4718,11 @@
         "@crvouga/emulates-service-genebygene": "workspace:*",
         "@crvouga/emulates-service-github": "workspace:*",
         "@crvouga/emulates-service-google-ads": "workspace:*",
+        "@crvouga/emulates-service-google-analytics": "workspace:*",
         "@crvouga/emulates-service-google-calendar": "workspace:*",
+        "@crvouga/emulates-service-google-fonts": "workspace:*",
         "@crvouga/emulates-service-google-maps": "workspace:*",
+        "@crvouga/emulates-service-google-tag-manager": "workspace:*",
         "@crvouga/emulates-service-healthie": "workspace:*",
         "@crvouga/emulates-service-hermes": "workspace:*",
         "@crvouga/emulates-service-higgsfield": "workspace:*",
@@ -4647,7 +4798,9 @@
         "@crvouga/emulates-service-unsplash": "workspace:*",
         "@crvouga/emulates-service-upload-post": "workspace:*",
         "@crvouga/emulates-service-vanta": "workspace:*",
+        "@crvouga/emulates-service-vercel-ai-gateway": "workspace:*",
         "@crvouga/emulates-service-vercel-blob": "workspace:*",
+        "@crvouga/emulates-service-vercel-botid": "workspace:*",
         "@crvouga/emulates-service-vibe": "workspace:*",
         "@crvouga/emulates-service-vpi": "workspace:*",
         "@crvouga/emulates-service-wholescripts": "workspace:*",
@@ -4715,6 +4868,7 @@
         "@crvouga/emulates-service-clerk": "workspace:*",
         "@crvouga/emulates-service-cognito": "workspace:*",
         "@crvouga/emulates-service-easypost": "workspace:*",
+        "@crvouga/emulates-service-embeds": "workspace:*",
         "@crvouga/emulates-service-fitbit": "workspace:*",
         "@crvouga/emulates-service-flex": "workspace:*",
         "@crvouga/emulates-service-fullscript": "workspace:*",
@@ -5291,6 +5445,8 @@
 
     "@crvouga/emulates-service-elevenlabs": ["@crvouga/emulates-service-elevenlabs@workspace:packages/service/elevenlabs"],
 
+    "@crvouga/emulates-service-embeds": ["@crvouga/emulates-service-embeds@workspace:packages/service/embeds"],
+
     "@crvouga/emulates-service-emqx": ["@crvouga/emulates-service-emqx@workspace:packages/service/emqx"],
 
     "@crvouga/emulates-service-eventbridge": ["@crvouga/emulates-service-eventbridge@workspace:packages/service/eventbridge"],
@@ -5323,9 +5479,15 @@
 
     "@crvouga/emulates-service-google-ads": ["@crvouga/emulates-service-google-ads@workspace:packages/service/google-ads"],
 
+    "@crvouga/emulates-service-google-analytics": ["@crvouga/emulates-service-google-analytics@workspace:packages/service/google-analytics"],
+
     "@crvouga/emulates-service-google-calendar": ["@crvouga/emulates-service-google-calendar@workspace:packages/service/google-calendar"],
 
+    "@crvouga/emulates-service-google-fonts": ["@crvouga/emulates-service-google-fonts@workspace:packages/service/google-fonts"],
+
     "@crvouga/emulates-service-google-maps": ["@crvouga/emulates-service-google-maps@workspace:packages/service/google-maps"],
+
+    "@crvouga/emulates-service-google-tag-manager": ["@crvouga/emulates-service-google-tag-manager@workspace:packages/service/google-tag-manager"],
 
     "@crvouga/emulates-service-healthie": ["@crvouga/emulates-service-healthie@workspace:packages/service/healthie"],
 
@@ -5491,7 +5653,11 @@
 
     "@crvouga/emulates-service-vercel": ["@crvouga/emulates-service-vercel@workspace:packages/service/vercel"],
 
+    "@crvouga/emulates-service-vercel-ai-gateway": ["@crvouga/emulates-service-vercel-ai-gateway@workspace:packages/service/vercel-ai-gateway"],
+
     "@crvouga/emulates-service-vercel-blob": ["@crvouga/emulates-service-vercel-blob@workspace:packages/service/vercel-blob"],
+
+    "@crvouga/emulates-service-vercel-botid": ["@crvouga/emulates-service-vercel-botid@workspace:packages/service/vercel-botid"],
 
     "@crvouga/emulates-service-vibe": ["@crvouga/emulates-service-vibe@workspace:packages/service/vibe"],
 

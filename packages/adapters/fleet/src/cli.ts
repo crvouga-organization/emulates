@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import type { EventEmitter } from "node:events"
+import { writeFileSync } from "node:fs"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import {
   createInstalledServiceLoader,
@@ -8,6 +9,7 @@ import {
   isDeclaration,
   localFleetConfig,
   parseDeclaration,
+  resolveServeTls,
   runCli,
 } from "@crvouga/emulates-adapter-node"
 import { parse as parseYaml } from "yaml"
@@ -169,6 +171,32 @@ async function main() {
               type: "string",
               description: `Dashboard port (default ${DASHBOARD_PORT}; 0 picks a free one). Implies --dashboard`,
             },
+            tls: {
+              type: "boolean",
+              description:
+                "Serve every HTTP service in the fleet over HTTPS with one shared local CA",
+            },
+            "tls-cert": {
+              type: "string",
+              value: "<pem file>",
+              description: "PEM certificate for HTTPS (implies --tls; requires --tls-key)",
+            },
+            "tls-key": {
+              type: "string",
+              value: "<pem file>",
+              description: "PEM private key for HTTPS (implies --tls; requires --tls-cert)",
+            },
+            "tls-ca": {
+              type: "string",
+              value: "<pem file>",
+              description: "PEM CA certificate to advertise alongside --tls-cert / --tls-key",
+            },
+            "tls-ca-out": {
+              type: "string",
+              value: "<file>",
+              description:
+                "Write the shared PEM CA certificate here (use with NODE_EXTRA_CA_CERTS or browser trust)",
+            },
           },
           async run(values) {
             if (typeof values.config !== "string") throw new Error("--config required")
@@ -188,6 +216,9 @@ async function main() {
                 ...(typeof config.dashboard === "object" ? config.dashboard : {}),
                 ...(dashboardPort !== undefined ? { port: dashboardPort } : {}),
               }
+            const tls = await resolveServeTls(values)
+            const tlsCaOut =
+              typeof values["tls-ca-out"] === "string" ? values["tls-ca-out"] : undefined
             const fleet = await startFleet(config, {
               load: createInstalledServiceLoader({
                 projectRoot:
@@ -196,6 +227,7 @@ async function main() {
                   ([name, entry]) => entry.target ?? name,
                 ),
               }),
+              ...(tls !== undefined ? { tls } : {}),
               ...(typeof values["ready-file"] === "string"
                 ? { readyFile: values["ready-file"] }
                 : {}),
@@ -203,10 +235,12 @@ async function main() {
                 ? { connectionsFile: values["connections-file"] }
                 : {}),
               onReady(manifest) {
+                if (tlsCaOut && manifest.tls?.ca) writeFileSync(tlsCaOut, manifest.tls.ca, "utf8")
                 if (values["ready-json"]) console.log(JSON.stringify(manifest))
                 else {
                   console.log(`fleet ready: ${manifest.adminBase}`)
                   if (manifest.dashboard) console.log(`dashboard:   ${manifest.dashboard}`)
+                  if (tlsCaOut && manifest.tls?.ca) console.log(`tls ca:      ${tlsCaOut}`)
                 }
               },
             })

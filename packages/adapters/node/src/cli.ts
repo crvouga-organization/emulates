@@ -1,5 +1,6 @@
 import type { EventEmitter } from "node:events"
-import { readFile } from "node:fs/promises"
+import { writeFileSync } from "node:fs"
+import { readFile, writeFile } from "node:fs/promises"
 import { type ParseArgsConfig, parseArgs } from "node:util"
 import type {
   MockControls,
@@ -19,6 +20,7 @@ import { type FleetTarget, type ProtocolTarget, startFleet } from "./fleet.js"
 import { createInstalledServiceLoader } from "./fleet-loader.js"
 import { fleetCommands } from "./fleet-tools.js"
 import { type Listening, listen } from "./listen.js"
+import type { TlsOptions } from "./tls.js"
 
 export type CliOption = {
   type: "string" | "boolean"
@@ -281,6 +283,31 @@ const COMMON_SERVE_OPTIONS: Record<string, CliOption> = {
     type: "boolean",
     description: "Emit one public JSON record after fleet readiness",
   },
+  tls: {
+    type: "boolean",
+    description: "Serve over HTTPS with a generated local CA (valid for localhost and 127.0.0.1)",
+  },
+  "tls-cert": {
+    type: "string",
+    value: "<pem file>",
+    description: "PEM certificate for HTTPS (implies --tls; requires --tls-key)",
+  },
+  "tls-key": {
+    type: "string",
+    value: "<pem file>",
+    description: "PEM private key for HTTPS (implies --tls; requires --tls-cert)",
+  },
+  "tls-ca": {
+    type: "string",
+    value: "<pem file>",
+    description: "PEM CA certificate to advertise alongside --tls-cert / --tls-key",
+  },
+  "tls-ca-out": {
+    type: "string",
+    value: "<file>",
+    description:
+      "Write the PEM CA certificate here (use with NODE_EXTRA_CA_CERTS or browser trust)",
+  },
 }
 
 const formatLog = (format: LogFormat) => {
@@ -422,6 +449,36 @@ export const resolveServeControls = async (
   return document as MockControls
 }
 
+/**
+ * Resolve `--tls`, `--tls-cert`, `--tls-key`, `--tls-ca` and `--tls-ca-out` from CLI flags.
+ * Returns `undefined` when TLS was not requested on the command line.
+ */
+export const resolveServeTls = async (values: CliValues): Promise<TlsOptions | undefined> => {
+  const certFile = asString(values["tls-cert"])
+  const keyFile = asString(values["tls-key"])
+  const caFile = asString(values["tls-ca"])
+  const caOut = asString(values["tls-ca-out"])
+  const tlsFlag = values.tls === true
+  // A service with its own secondary `--tls-port` (e.g. mailosaur's CONNECT proxy) uses
+  // `--tls-cert`/`--tls-key` for that port unless `--tls` is also passed for the main listener.
+  if (asString(values["tls-port"]) !== undefined && !tlsFlag && caOut === undefined)
+    return undefined
+  if ((certFile !== undefined) !== (keyFile !== undefined))
+    throw new Error("--tls-cert and --tls-key must be provided together")
+  if (caFile !== undefined && certFile === undefined)
+    throw new Error("--tls-ca requires --tls-cert and --tls-key")
+  if (!tlsFlag && certFile === undefined && caOut === undefined) return undefined
+  if (certFile !== undefined && keyFile !== undefined) {
+    const [cert, key, ca] = await Promise.all([
+      readFile(certFile, "utf8"),
+      readFile(keyFile, "utf8"),
+      caFile !== undefined ? readFile(caFile, "utf8") : Promise.resolve(undefined),
+    ])
+    return { cert, key, ...(ca !== undefined ? { ca } : {}) }
+  }
+  return true
+}
+
 /** A service entry in `emulates.json`. */
 export type ConfigService = {
   upstream?: { baseUrl: string; mode?: "emulated" | "forward" }
@@ -433,6 +490,11 @@ export type ConfigService = {
   protocol?: "http" | "postgres" | "redis"
   port?: number
   host?: string
+  /**
+   * Serve this HTTP service over HTTPS (`https://`). Overrides the fleet-wide `tls` setting
+   * (`false` opts this service out of fleet TLS).
+   */
+  tls?: boolean | { cert?: string; key?: string; ca?: string; hosts?: string[] }
   adminPrefix?: string
   adminKey?: string
   seed?: string
@@ -478,6 +540,11 @@ export type EmulatesConfig = {
    * it; the default port is 8790.
    */
   dashboard?: boolean | { host?: string; port?: number }
+  /**
+   * Serve every HTTP service in the fleet over HTTPS (`https://`), sharing one CA.
+   * `true` generates an in-memory CA for the fleet; `{ cert, key, ca? }` supplies PEM strings.
+   */
+  tls?: boolean | { cert?: string; key?: string; ca?: string; hosts?: string[] }
 }
 
 const loadTarget = (name: string, own: FleetTarget): Promise<FleetTarget> =>
@@ -497,6 +564,8 @@ const start = async (
     idBase?: string
     settings?: Record<string, unknown>
     adminControls?: MockControls
+    tls?: TlsOptions
+    tlsCaOut?: string
     log: LogFormat
   },
 ): Promise<Listening> => {
@@ -514,9 +583,16 @@ const start = async (
     port: config.port,
     host: config.host,
     ...(target.maxBodyBytes !== undefined ? { maxBodyBytes: target.maxBodyBytes } : {}),
+    ...(config.tls !== undefined ? { tls: config.tls } : {}),
   })
+  if (config.tlsCaOut) {
+    const pem = listening.ca ?? listening.cert
+    if (pem) await writeFile(config.tlsCaOut, pem, "utf8")
+  }
   target.listening?.(listening)
   console.log(`${target.name} emulator listening on ${listening.url}`)
+  if (config.tlsCaOut && (listening.ca ?? listening.cert))
+    console.log(`${target.name} tls ca: ${config.tlsCaOut}`)
   console.log(`${target.name} health: GET ${listening.url}${adminPrefix}/health`)
   console.log(
     `${target.name} admin: ${listening.url}${adminPrefix} (${config.adminKey ? "x-emulates-admin-key required" : "open — pass --admin-key to lock"})`,
@@ -601,18 +677,24 @@ export const serveCommand = (target: ServeTarget | ProtocolTarget): CliCommand =
         // The fleet-wide id base: the config's own, else --id-base / EMULATES_ID_BASE.
         const idBase = config.idBase ?? resolveServeIdBase(values)
         if (idBase !== undefined) config.idBase = idBase
+        const tls = await resolveServeTls(values)
+        const tlsCaOut = asString(values["tls-ca-out"])
         const fleet = await startFleet(config, {
           load: (name) => loadTarget(name, target),
           onLog: formatLog(config.log ?? log),
+          ...(tls !== undefined ? { tls } : {}),
           ...(asString(values["ready-file"]) ? { readyFile: asString(values["ready-file"]) } : {}),
           ...(asString(values["connections-file"])
             ? { connectionsFile: asString(values["connections-file"]) }
             : {}),
           onReady: (manifest) => {
+            if (tlsCaOut && manifest.tls?.ca) writeFileSync(tlsCaOut, manifest.tls.ca, "utf8")
             if (values["ready-json"]) console.log(JSON.stringify(manifest))
-            else
+            else {
               for (const [name, endpoint] of Object.entries(manifest.services))
                 console.log(`${name} emulator listening on ${endpoint.url}`)
+              if (tlsCaOut && manifest.tls?.ca) console.log(`tls ca: ${tlsCaOut}`)
+            }
           },
         })
         return signals.untilSignal([fleet])
@@ -635,10 +717,14 @@ export const serveCommand = (target: ServeTarget | ProtocolTarget): CliCommand =
       const adminControls = await resolveServeControls(values)
       const idBase = resolveServeIdBase(values)
       const settings = await resolveServeSettings(target, values)
+      const tls = await resolveServeTls(values)
+      const tlsCaOut = asString(values["tls-ca-out"])
       listening = await start(target, values, {
         ...(adminControls !== undefined ? { adminControls } : {}),
         ...(idBase !== undefined ? { idBase } : {}),
         ...(settings !== undefined ? { settings } : {}),
+        ...(tls !== undefined ? { tls } : {}),
+        ...(tlsCaOut !== undefined ? { tlsCaOut } : {}),
         adminPrefix: resolveAdminPrefix(
           asString(values["admin-prefix"]) ?? process.env.EMULATES_ADMIN_PREFIX,
         ),

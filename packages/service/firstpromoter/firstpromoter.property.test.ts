@@ -13,9 +13,17 @@ const headers = () => ({
   "account-id": "acc_parity",
   "x-api-key": "fp_parity_v1",
 })
-// The legacy v1 routes are parity-disabled for the live oracle (no v1 credentials) but are still
-// walked here, so self-parity and response-schema checks cover them.
-const V1_OPERATIONS = supportedOperationIds.filter((id) => id.startsWith("V1"))
+// The legacy v1 routes and browser tracking routes (/fpr.js, /tr, /rc, /get_details) are
+// parity-disabled for the live api.firstpromoter.com oracle, but are still walked here so
+// self-parity and response-schema checks cover every supported operation.
+const LOCAL_ONLY_OPERATIONS = supportedOperationIds.filter(
+  (id) =>
+    id.startsWith("V1") ||
+    id === "GetFprScript" ||
+    id === "TrackBrowserEvent" ||
+    id === "TrackRepeatClick" ||
+    id === "GetTrackingDetails",
+)
 
 describe("FirstPromoterAPI", () => {
   test(
@@ -40,7 +48,7 @@ describe("FirstPromoterAPI", () => {
           await reference.reset()
         },
         includeUnsafe: true,
-        forceInclude: V1_OPERATIONS,
+        forceInclude: LOCAL_ONLY_OPERATIONS,
         numRuns: params.numRuns ?? 25,
         maxCommands: 20,
         latencyToleranceMs: 10_000,

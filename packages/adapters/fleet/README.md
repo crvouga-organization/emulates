@@ -97,10 +97,16 @@ emulates-fleet fleet doctor --config emulates.json --json    # validate without 
 
 `serve` takes `--config` (required), `--ready-json`, `--ready-file <path>`,
 `--connections-file <path>` (credential-bearing URLs, mode 0600), `--dashboard`,
-`--dashboard-port <n>`, `--project-root <dir>` and `--fleet <slug>`. The directory of a ready or
+`--dashboard-port <n>`, `--tls`, `--tls-cert <pem>`, `--tls-key <pem>`, `--tls-ca <pem>`,
+`--tls-ca-out <path>`, `--project-root <dir>` and `--fleet <slug>`. The directory of a ready or
 connections file must already exist. `EMULATES_ADMIN_KEY` sets the admin key when the
 configuration has none. `fleet control`, `fleet render` and `fleet rehearse` are the other
 management commands; `emulates-fleet <command> --help` lists each one's options.
+
+Passing `--tls` (or `"tls": true` in the fleet configuration, or `startFleet(config, { load, tls: true })`)
+serves every HTTP service in the fleet over `https:` using one shared in-memory CA valid for
+`localhost` and `127.0.0.1`. The shared CA PEM is exposed on `fleet.ca`, in `manifest.tls.ca`, and
+written to `--tls-ca-out <path>` when requested so browsers and `NODE_EXTRA_CA_CERTS` can trust it.
 
 `--dashboard` also serves one page with every emulator's admin UI and the
 [notifications](https://github.com/crvouga-organization/emulates/tree/main/packages/notifications#readme)
@@ -173,7 +179,7 @@ Cloud-only keys (`durability`, `flushIntervalMs`, `webhookOrigins`, `local`, and
 
 ## API
 
-`DASHBOARD_PORT`, `FleetClient`, `FleetClientError`, `FleetClientResponseError`, `FleetInstrumentation`, `FleetObservations`, `FleetRunError`, `NamespacePool`, `RepositoryWriter`, `advertisedHttpBase`, `archiveCompatibility`, `archiveProtector`, `archiveReachability`, `assertArchiveCompatibility`, `assertFleetConfig`, `compactArchive`, `composeFleetSchema`, `createFleetIngress`, `createInstalledServiceLoader`, `diffArchives`, `doctorFleet`, `fileParticipant`, `filesystemConditionalStore`, `filesystemOperationJournal`, `filesystemRepository`, `fleetCommands`, `fleetDashboard`, `fleetConfigSchema`, `incrementalArchive`, `ingressSupport`, `inspectArchive`, `launchFleet`, `listen`, `materializeArchive`, `migrateAndVerify`, `migrateApplicationArchive`, `migrateArchive`, `ownedTransport`, `participantConformance`, `planRestoreBindings`, `providerServeOptions`, `providerServeValues`, `publishIncremental`, `readJsonOption`, `rebaseArchiveNamespace`, `reconcileOperation`, `rehearseFleet`, `renderConnections`, `replayFleetTrace`, `resolveServeControls`, `resolveServeIdBase`, `resolveServeSettings`, `runCli`, `s3ConditionalStore`, `s3Repository`, `serve`, `serveCommand`, `startFleet`, `validateArchive`, `validateFleetConfig`, `withFleetRun`, `writeConnections`.
+`DASHBOARD_PORT`, `FleetClient`, `FleetClientError`, `FleetClientResponseError`, `FleetInstrumentation`, `FleetObservations`, `FleetRunError`, `NamespacePool`, `RepositoryWriter`, `advertisedHttpBase`, `archiveCompatibility`, `archiveProtector`, `archiveReachability`, `assertArchiveCompatibility`, `assertFleetConfig`, `compactArchive`, `composeFleetSchema`, `createFleetIngress`, `createInstalledServiceLoader`, `createTlsAuthority`, `diffArchives`, `doctorFleet`, `fileParticipant`, `filesystemConditionalStore`, `filesystemOperationJournal`, `filesystemRepository`, `fleetCommands`, `fleetDashboard`, `fleetConfigSchema`, `incrementalArchive`, `ingressSupport`, `inspectArchive`, `issueTlsCertificate`, `launchFleet`, `listen`, `materializeArchive`, `migrateAndVerify`, `migrateApplicationArchive`, `migrateArchive`, `ownedTransport`, `participantConformance`, `planRestoreBindings`, `providerServeOptions`, `providerServeValues`, `publishIncremental`, `readJsonOption`, `rebaseArchiveNamespace`, `reconcileOperation`, `rehearseFleet`, `renderConnections`, `replayFleetTrace`, `resolveServeControls`, `resolveServeIdBase`, `resolveServeSettings`, `resolveServeTls`, `resolveTlsCertificate`, `runCli`, `s3ConditionalStore`, `s3Repository`, `serve`, `serveCommand`, `startFleet`, `validateArchive`, `validateFleetConfig`, `withFleetRun`, `writeConnections`.
 
 `emulates.yaml` declarations: `parseDeclaration`, `checkDeclaration`, `DeclarationError`, `isDeclaration`, `declaredFleets`, `localFleetConfig`, `DURABILITY_MODES`, `ACCESS_MODES`, `CLOUD_SERVICE_KEYS`.
 

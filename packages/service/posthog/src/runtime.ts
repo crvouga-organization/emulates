@@ -12,8 +12,18 @@ import {
 } from "@crvouga/emulates-service"
 import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { requestToken } from "./body.js"
+import { stripNamespacePrefix, withCorsHeaders } from "./cors.js"
 import { ACME_FLAG_STATE } from "./flag-state-fixture.js"
-import { adminView, type FlagSpec, flagDetail, normalizeFlagSpecs, parseFlagSpec } from "./flags.js"
+import {
+  adminView,
+  type FlagSpec,
+  flagDetail,
+  normalizeFlagSpecs,
+  parseFlagOverride,
+  parseFlagPatch,
+  parseFlagSpec,
+  parseOverrideTarget,
+} from "./flags.js"
 import { document } from "./generated/openapi.js"
 import { exportFlags, parseFlagImport } from "./import.js"
 import { POSTHOG_NAMESPACE, PostHogAPI } from "./index.js"
@@ -93,6 +103,8 @@ export type PostHogRuntimeOptions = {
   settings?: Partial<Settings>
   /** Resolve named snapshots for the admin import route on a trusted host. */
   readFlagSnapshot?: (name: string) => unknown
+  /** Optional resolver for `/static/*` and `/array/{token}/array.js` (e.g. `posthogDistAssets()`). */
+  readStaticAsset?: (filename: string) => string | undefined
 }
 
 export type PostHogRuntime = ServiceRuntime<PostHogAPI>
@@ -190,6 +202,37 @@ const adminRoutes = (
       if (typeof spec === "string") return adminError(400, spec)
       return json(200, adminView(api(namespace).state.putFlag(params.key as string, spec)))
     },
+    "PATCH /flags/:key": ({ params, body, namespace }) => {
+      const parsed = parseFlagPatch(body)
+      if (typeof parsed === "string") return adminError(400, parsed)
+      const updated = api(namespace).state.patchFlag(params.key as string, parsed.patch, {
+        ...(parsed.clearFilters ? { clearFilters: true } : {}),
+      })
+      return updated ? json(200, adminView(updated)) : adminError(404, `no flag ${params.key}`)
+    },
+    "POST /flags/:key/overrides": ({ params, body, namespace }) => {
+      const override = parseFlagOverride(body)
+      if (typeof override === "string") return adminError(400, override)
+      return json(
+        200,
+        adminView(api(namespace).state.upsertFlagOverride(params.key as string, override)),
+      )
+    },
+    "DELETE /flags/:key/overrides": ({ params, body, url, namespace }) => {
+      const source =
+        body !== undefined
+          ? body
+          : {
+              ...(url.searchParams.has("distinct_id")
+                ? { distinct_id: url.searchParams.get("distinct_id") }
+                : {}),
+              ...(url.searchParams.has("email") ? { email: url.searchParams.get("email") } : {}),
+            }
+      const target = parseOverrideTarget(source)
+      if (typeof target === "string") return adminError(400, target)
+      const updated = api(namespace).state.removeFlagOverride(params.key as string, target)
+      return updated ? json(200, adminView(updated)) : adminError(404, `no flag ${params.key}`)
+    },
     "DELETE /flags/:key": ({ params, namespace }) =>
       api(namespace).state.flags.delete(params.key as string)
         ? json(200, { deleted: params.key })
@@ -263,8 +306,24 @@ const adminRoutes = (
         }),
       })
     },
-    "GET /recordings": ({ namespace }) =>
-      json(200, { count: api(namespace).state.current().recordings }),
+    "GET /recordings": ({ url, namespace }) => {
+      const sessionId = url.searchParams.get("session_id")
+      const distinctId = url.searchParams.get("distinct_id")
+      const instance = api(namespace)
+      return json(200, {
+        count: instance.state.current().recordings,
+        recordings: instance.recordings({
+          ...(sessionId !== null ? { session_id: sessionId } : {}),
+          ...(distinctId !== null ? { distinct_id: distinctId } : {}),
+        }),
+      })
+    },
+    "GET /recordings/:sessionId": ({ params, namespace }) => {
+      const session = api(namespace).recording(params.sessionId as string)
+      return session
+        ? json(200, session)
+        : adminError(404, `no recording ${params.sessionId as string}`)
+    },
     "GET /settings": ({ namespace }) => json(200, api(namespace).state.current()),
     "PUT /settings": ({ body, namespace }) => {
       if (!isRecord(body)) return adminError(400, "expected a JSON object")
@@ -322,6 +381,7 @@ export const createRuntime = (options: PostHogRuntimeOptions = {}): PostHogRunti
         ...(flags ? { flags } : {}),
         ...(options.projects ? { projects: options.projects } : {}),
         ...(options.settings ? { settings: options.settings } : {}),
+        ...(options.readStaticAsset ? { readStaticAsset: options.readStaticAsset } : {}),
       }),
     describe: () => ({ flagsImportedFrom: ACME_FLAG_STATE.generatedAt ?? null }),
     admin: (runtime) => adminRoutes(runtime, options.readFlagSnapshot),
@@ -329,19 +389,19 @@ export const createRuntime = (options: PostHogRuntimeOptions = {}): PostHogRunti
   const inner = runtime.fetch
   // The credential hook is synchronous and PostHog carries its token in the body, so peek at
   // it here (decoding once; the handler reuses the decoded body) before the runtime routes.
+  const adminPrefix = options.adminPrefix ?? "/__admin"
   const fetch = async (request: Request): Promise<Response> => {
     const path = new URL(request.url).pathname
-    if (
-      !request.headers.has(NAMESPACE_HEADER) &&
-      !(
-        path === (options.adminPrefix ?? "/__admin") ||
-        path.startsWith(`${options.adminPrefix ?? "/__admin"}/`)
-      )
-    ) {
-      const token = (await requestToken(request, path)) ?? bearerToken(request)
+    const isAdmin = path === adminPrefix || path.startsWith(`${adminPrefix}/`)
+    const isNamespacePrefixed = path.startsWith(`${adminPrefix}/ns/`)
+    if (!request.headers.has(NAMESPACE_HEADER) && (!isAdmin || isNamespacePrefixed)) {
+      const vendorPath = isNamespacePrefixed ? stripNamespacePrefix(path, adminPrefix) : path
+      const token = (await requestToken(request, vendorPath)) ?? bearerToken(request)
       if (token !== undefined) tokens.set(request, token)
     }
-    return inner(request)
+    const response = await inner(request)
+    if (isAdmin && !isNamespacePrefixed) return response
+    return withCorsHeaders(request, response, stripNamespacePrefix(path, adminPrefix))
   }
   return Object.assign(runtime, { fetch })
 }

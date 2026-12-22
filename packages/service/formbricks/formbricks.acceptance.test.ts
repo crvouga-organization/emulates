@@ -825,6 +825,248 @@ describe("Formbricks acceptance: a consumer app's integration against the mock",
       ]),
     )
   })
+
+  test("v1 client responses: valid submission, legacy environment id, management read, and webhooks (#1312)", async () => {
+    const { send, receive, receiver, deliveries, runtime } = harness()
+    const postV1 = (workspace: string, body: unknown) =>
+      send(
+        new Request(`${APP}/api/v1/client/${workspace}/responses`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+      )
+    const created = await postV1(WORKSPACE_ID, {
+      surveyId: ONBOARDING,
+      finished: true,
+      data: onboardingAnswers({ accountId: "acct_v1", ignored_key: "dropped" }),
+      meta: { url: "https://app.test/signup", source: "web" },
+    })
+    expect(created.status).toBe(200)
+    expect(created.headers.get("access-control-allow-origin")).toBe("*")
+    const createdBody = (await created.json()) as { data: { id: string; quotaFull: boolean } }
+    expect(createdBody.data.id).toMatch(/^c[0-9a-z]{24}$/)
+
+    const fetched = await send(
+      new Request(`${APP}/api/v1/management/responses/${createdBody.data.id}`, {
+        headers: { "x-api-key": "k" },
+      }),
+    )
+    expect(fetched.status).toBe(200)
+    const stored = (await fetched.json()) as { data: Record<string, unknown> }
+    expect(stored.data).toMatchObject({
+      id: createdBody.data.id,
+      surveyId: ONBOARDING,
+      finished: true,
+      data: { ...onboardingAnswers(), accountId: "acct_v1" },
+      meta: { url: "https://app.test/signup", source: "web", userAgent: { device: "desktop" } },
+    })
+
+    // Webhooks fire as they do for v2.
+    await runtime.webhooks.idle()
+    expect(deliveries).toHaveLength(1)
+    expect(await receive()).toEqual([{ status: 200, body: { ok: true } }])
+    expect(receiver.completed).toEqual([
+      { accountId: "acct_v1", surveyId: ONBOARDING, responseId: createdBody.data.id },
+    ])
+
+    // Legacy environment id works in the v1 path.
+    const legacy = await postV1(ENVIRONMENT_ID, {
+      surveyId: NPS,
+      finished: false,
+      data: { nps_score: 10 },
+    })
+    expect(legacy.status).toBe(200)
+    expect(((await legacy.json()) as { data: { id: string } }).data.id).toMatch(/^c[0-9a-z]{24}$/)
+  })
+
+  test("v1 client responses: malformed JSON, validation, survey refusals, userId, and fault presets (#1312)", async () => {
+    const { send, admin, runtime } = harness()
+    const postV1Raw = (workspace: string, rawBody: string, contentType = "application/json") =>
+      send(
+        new Request(`${APP}/api/v1/client/${workspace}/responses`, {
+          method: "POST",
+          headers: { "content-type": contentType },
+          body: rawBody,
+        }),
+      )
+    const postV1 = (workspace: string, body: unknown) =>
+      postV1Raw(workspace, JSON.stringify(body)).then(async (r) => ({
+        status: r.status,
+        cors: r.headers.get("access-control-allow-origin"),
+        body: await r.json(),
+      }))
+
+    // Malformed JSON
+    const malformed = await postV1Raw(WORKSPACE_ID, "{not valid json")
+    expect(malformed.status).toBe(400)
+    expect(malformed.headers.get("access-control-allow-origin")).toBe("*")
+    expect(await malformed.json()).toEqual({
+      code: "bad_request",
+      message: "Malformed JSON input, please check your request body",
+      details: {},
+    })
+
+    // Validation failure stores nothing
+    const invalid = await postV1(WORKSPACE_ID, {
+      surveyId: ONBOARDING,
+      finished: true,
+      data: onboardingAnswers({ work_email: "not-an-email" }),
+    })
+    expect(invalid).toEqual({
+      status: 400,
+      cors: "*",
+      body: {
+        code: "bad_request",
+        message: "Validation failed",
+        details: { "response.data.work_email": "Please enter a valid email address" },
+      },
+    })
+
+    // Unknown survey, foreign workspace survey, paused survey, unknown workspace
+    expect(await postV1(WORKSPACE_ID, { surveyId: MISSING, finished: true, data: {} })).toEqual({
+      status: 404,
+      cors: "*",
+      body: {
+        code: "not_found",
+        message: "Survey not found",
+        details: { resource_id: MISSING, resource_type: "Survey" },
+      },
+    })
+    expect(await postV1(WORKSPACE_ID, { surveyId: EXIT, finished: true, data: {} })).toEqual({
+      status: 403,
+      cors: "*",
+      body: {
+        code: "forbidden",
+        message: "Survey is not accepting submissions",
+        details: { surveyId: EXIT },
+      },
+    })
+    expect(
+      await postV1("cunknownworkspace00000000", { surveyId: NPS, finished: true, data: {} }),
+    ).toMatchObject({ status: 404, cors: "*", body: { message: "Workspace not found" } })
+
+    const other = "cotherworkspace0000000002"
+    await admin("PUT", "/settings", { workspaces: [WORKSPACE_ID, other] })
+    const foreignRes = await send(
+      new Request(`${APP}/api/v1/management/surveys`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-api-key": "k" },
+        body: JSON.stringify({
+          workspaceId: other,
+          name: "Foreign v1 survey",
+          status: "inProgress",
+          questions: [{ id: "q1", type: "openText", headline: { default: "Hi" }, required: false }],
+        }),
+      }),
+    )
+    const { data: foreignSurvey } = (await foreignRes.json()) as { data: { id: string } }
+    expect(
+      await postV1(WORKSPACE_ID, { surveyId: foreignSurvey.id, finished: true, data: {} }),
+    ).toEqual({
+      status: 400,
+      cors: "*",
+      body: {
+        code: "bad_request",
+        message: "Survey is part of another workspace",
+        details: { workspaceId: WORKSPACE_ID },
+      },
+    })
+
+    // userId rejected with 403 when contacts are disabled, invalid type is 400
+    expect(
+      await postV1(WORKSPACE_ID, { surveyId: NPS, finished: true, data: {}, userId: 42 }),
+    ).toMatchObject({
+      status: 400,
+      body: { details: { userId: "Invalid input: expected string, received number" } },
+    })
+    expect(
+      await postV1(WORKSPACE_ID, { surveyId: NPS, finished: true, data: {}, userId: "user-1" }),
+    ).toEqual({
+      status: 403,
+      cors: "*",
+      body: {
+        code: "forbidden",
+        message: "User identification is only available for enterprise users.",
+        details: {},
+      },
+    })
+
+    // Nothing was stored from any of the refusals above.
+    const storedAfterRefusals = (await (await admin("GET", "/responses")).json()) as {
+      responses: unknown[]
+    }
+    expect(storedAfterRefusals.responses).toEqual([])
+
+    // Enabling contacts allows userId and resolves the matching contact.
+    await admin("PUT", "/settings", { contactsEnabled: true })
+    await admin("PUT", "/contacts", [
+      { id: "ccontactv1000000000000001", userId: "user-1", attributes: { plan: "enterprise" } },
+    ])
+    const withUser = await postV1(WORKSPACE_ID, {
+      surveyId: NPS,
+      finished: true,
+      data: { nps_score: 9 },
+      userId: "user-1",
+    })
+    expect(withUser.status).toBe(200)
+    const responseId = (withUser.body as { data: { id: string } }).data.id
+    const fetched = (await (
+      await send(
+        new Request(`${APP}/api/v1/management/responses/${responseId}`, {
+          headers: { "x-api-key": "k" },
+        }),
+      )
+    ).json()) as { data: Record<string, unknown> }
+    expect(fetched.data).toMatchObject({
+      contact: { id: "ccontactv1000000000000001", userId: "user-1" },
+      contactAttributes: { plan: "enterprise", userId: "user-1" },
+    })
+
+    // Existing fault presets apply to v1 response creation and include CORS headers.
+    runtime.applyPreset("rate_limited", "default", { count: 1 })
+    const limited = await postV1(WORKSPACE_ID, { surveyId: NPS, finished: true, data: {} })
+    expect(limited).toMatchObject({ status: 429, cors: "*", body: { code: "too_many_requests" } })
+
+    runtime.applyPreset("server_error", "default", { count: 1 })
+    const err = await postV1(WORKSPACE_ID, { surveyId: NPS, finished: true, data: {} })
+    expect(err).toMatchObject({ status: 500, cors: "*", body: { code: "internal_server_error" } })
+
+    runtime.applyPreset("missing_response_id", "default", { count: 1 })
+    const noId = await postV1(WORKSPACE_ID, { surveyId: NPS, finished: true, data: {} })
+    expect(noId).toEqual({ status: 200, cors: "*", body: { data: { quotaFull: false } } })
+  })
+
+  test("client API CORS preflight (OPTIONS) succeeds on v1 and v2 routes (#1317)", async () => {
+    const { runtime, send } = harness()
+    // Fault presets on POST must not break OPTIONS preflight.
+    runtime.applyPreset("server_error", "default")
+    for (const path of [
+      "/api/v1/client/x/responses",
+      "/api/v2/client/env/responses",
+      "/api/v1/client/x/environment",
+    ]) {
+      const res = await send(
+        new Request(`${APP}${path}`, {
+          method: "OPTIONS",
+          headers: {
+            origin: "https://app.test",
+            "access-control-request-method": "POST",
+            "access-control-request-headers": "content-type",
+          },
+        }),
+      )
+      expect(res.status).toBe(200)
+      expect(res.headers.get("access-control-allow-origin")).toBe("*")
+      expect(res.headers.get("access-control-allow-methods")).toBe(
+        "GET,OPTIONS,PATCH,DELETE,POST,PUT",
+      )
+      expect(res.headers.get("access-control-allow-headers")).toBe(
+        "X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Cache-Control",
+      )
+      expect(res.headers.get("access-control-max-age")).toBe("7200")
+    }
+  })
 })
 
 describe("served over HTTP", () => {

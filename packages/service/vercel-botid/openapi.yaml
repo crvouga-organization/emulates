@@ -1,0 +1,252 @@
+openapi: 3.1.0
+info:
+  title: Vercel BotID API
+  version: "3"
+  description: >-
+    Best-guess contract for Vercel BotID challenge script, proxy routes, and v3 bot verdict
+    checks derived from botid@1.5.11 and public documentation.
+servers:
+  - url: https://api.vercel.com/bot-protection
+security:
+  - VercelOidcToken: []
+components:
+  securitySchemes:
+    VercelOidcToken:
+      type: apiKey
+      in: header
+      name: x-vercel-oidc-token
+      description: Vercel OIDC token authenticating server-side BotID checks
+  schemas:
+    BotCheckRequest:
+      type: object
+      properties:
+        method:
+          type: string
+          examples: ["POST"]
+        path:
+          type: string
+          examples: ["/api/checkout"]
+        url:
+          type: string
+          examples: ["https://app.example.test/api/checkout"]
+        headers:
+          type: object
+          additionalProperties:
+            oneOf:
+              - type: string
+              - type: array
+                items:
+                  type: string
+        ip:
+          type: string
+        userAgent:
+          type: string
+        checkLevel:
+          type: string
+          enum: [basic, deepAnalysis]
+        extraAllowedHosts:
+          type: array
+          items:
+            type: string
+        developmentOptions:
+          type: object
+          additionalProperties: true
+      additionalProperties: true
+    BotCheckResponse:
+      type: object
+      required: [isBot, isVerifiedBot]
+      properties:
+        isBot:
+          type: boolean
+        isVerifiedBot:
+          type: boolean
+        verifiedBotName:
+          type: string
+        verifiedBotCategory:
+          type: string
+        bypassed:
+          type: boolean
+        classificationReason:
+          type: string
+        responseHeadersToSet:
+          type: object
+          additionalProperties:
+            type: string
+    ProxyResponse:
+      type: object
+      required: [ok, path, token]
+      properties:
+        ok:
+          type: boolean
+        path:
+          type: string
+        token:
+          type: string
+          x-emulates-volatile: { kind: token }
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+paths:
+  /v1/challenge:
+    get:
+      operationId: GetChallenge
+      security: []
+      summary: Serve the client-side BotID challenge script
+      x-emulates:
+        supported: true
+        parity:
+          enabled: false
+          reason: JavaScript challenge shim; not compared byte-for-byte with live Kasada script
+      responses:
+        "200":
+          description: Client challenge script
+          content:
+            application/javascript:
+              schema:
+                type: string
+  /v1/proxy/{path}:
+    parameters:
+      - name: path
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: ProxyChallengeGet
+      security: []
+      summary: Proxied BotID challenge GET endpoint
+      x-emulates:
+        supported: true
+        path:
+          parameter: path
+          allowEmpty: true
+        parity:
+          enabled: false
+          reason: Proxied challenge transport depends on browser challenge state
+      responses:
+        "200":
+          description: Proxied challenge asset or token response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProxyResponse"
+            application/javascript:
+              schema:
+                type: string
+    post:
+      operationId: ProxyChallengePost
+      security: []
+      summary: Proxied BotID challenge POST endpoint
+      x-emulates:
+        supported: true
+        path:
+          parameter: path
+          allowEmpty: true
+        parity:
+          enabled: false
+          reason: Proxied challenge exchange depends on browser challenge state
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+          text/plain:
+            schema:
+              type: string
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: Proxied challenge exchange accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProxyResponse"
+    options:
+      operationId: ProxyChallengeOptions
+      security: []
+      summary: CORS preflight for proxied BotID challenge endpoints
+      x-emulates:
+        supported: true
+        path:
+          parameter: path
+          allowEmpty: true
+        parity:
+          enabled: false
+          reason: CORS preflight response
+      responses:
+        "204":
+          description: Preflight accepted
+  /v1/is-bot:
+    post:
+      operationId: CheckBotId
+      summary: Evaluate whether a request came from a bot
+      x-emulates:
+        supported: true
+        parity:
+          enabled: true
+          safe: true
+      parameters:
+        - name: v
+          in: query
+          required: false
+          schema:
+            type: string
+            examples: ["3"]
+          description: BotID protocol version (botid@1.5.11 sends v=3)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BotCheckRequest"
+      responses:
+        "200":
+          description: Bot classification verdict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BotCheckResponse"
+        "400":
+          description: Malformed request body
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or invalid x-vercel-oidc-token header
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"

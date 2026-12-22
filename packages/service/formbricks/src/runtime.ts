@@ -22,6 +22,13 @@ export const WEBHOOK_PATH = "/webhooks/formbricks"
 
 const error = (code: string, message: string) => ({ code, message, details: {} })
 
+const CLIENT_RESPONSE_ROUTE = {
+  method: "POST",
+  pathPattern: "^/api/v[12]/client/[^/]+/responses$",
+}
+
+const CLIENT_CORS = { "access-control-allow-origin": "*" }
+
 /**
  * Every named Formbricks misbehaviour a consumer app may branch on, switched on with
  * `POST /__admin/faults {"preset": "<name>"}` (add `count` to limit it).
@@ -31,8 +38,9 @@ export const FORMBRICKS_PRESETS: Record<string, FaultPreset> = {
     description: "Response creation answers 429 too_many_requests (the client rate limit)",
     rules: [
       {
-        operationId: "CreateClientResponse",
+        ...CLIENT_RESPONSE_ROUTE,
         status: 429,
+        headers: CLIENT_CORS,
         body: error("too_many_requests", "Too many requests, please try again later"),
       },
     ],
@@ -41,15 +49,16 @@ export const FORMBRICKS_PRESETS: Record<string, FaultPreset> = {
     description: "Response creation answers 500 internal_server_error",
     rules: [
       {
-        operationId: "CreateClientResponse",
+        ...CLIENT_RESPONSE_ROUTE,
         status: 500,
+        headers: CLIENT_CORS,
         body: error("internal_server_error", "Internal server error"),
       },
     ],
   },
   missing_response_id: {
     description: "Response creation stores the response but answers without an id",
-    rules: [{ operationId: "CreateClientResponse", effect: "missing_response_id" }],
+    rules: [{ ...CLIENT_RESPONSE_ROUTE, effect: "missing_response_id" }],
   },
   environment_unavailable: {
     description: "The environment state answers 500 (the SDK cannot load surveys)",
@@ -57,6 +66,7 @@ export const FORMBRICKS_PRESETS: Record<string, FaultPreset> = {
       {
         operationId: "GetEnvironmentState",
         status: 500,
+        headers: CLIENT_CORS,
         body: error("internal_server_error", "Internal server error"),
       },
     ],
@@ -84,7 +94,7 @@ export const FORMBRICKS_PRESETS: Record<string, FaultPreset> = {
   },
   connection_drop: {
     description: "Response creation drops the connection (a client timeout path)",
-    rules: [{ operationId: "CreateClientResponse", drop: true }],
+    rules: [{ ...CLIENT_RESPONSE_ROUTE, drop: true }],
   },
   duplicate: {
     description: "The next webhook is delivered twice (receivers should dedupe on webhook-id)",

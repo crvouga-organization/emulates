@@ -17,6 +17,9 @@ const BROWSER_OPS = [
   "GetPortalPage",
   "PostPortalPage",
   "GetStripeJs",
+  "GetStripeJsSlash",
+  "GetStripeJsVersioned",
+  "GetElementsFrame",
   "PostThreeDSecureAuthenticate",
 ]
 

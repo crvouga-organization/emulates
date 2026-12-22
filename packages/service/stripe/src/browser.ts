@@ -18,7 +18,8 @@ import { type PortalMessages, type PortalView, portalContext, portalPage } from 
 import { renderPaymentIntent, renderSetupIntent } from "./render.js"
 import { confirmSetup } from "./setup-intents.js"
 import { type CheckoutSessionRecord, seconds } from "./state.js"
-import { stripeJs } from "./stripe-js.js"
+import { elementsFramePage, stripeJs } from "./stripe-js.js"
+import type { LinkOutcome, StripeJsConfig, WalletOutcome } from "./stripe-js-config.js"
 
 const html = (status: number, body: string) =>
   new Response(`<!doctype html>\n${body}`, {
@@ -234,6 +235,52 @@ export const readCardFields = (
   }
 }
 
+const parseBoolParam = (value: string | null): boolean | undefined =>
+  value === "1" || value === "true" ? true : value === "0" || value === "false" ? false : undefined
+
+const WALLET_OUTCOMES: readonly WalletOutcome[] = ["interactive", "approve", "cancel", "decline"]
+const LINK_OUTCOMES: readonly LinkOutcome[] = ["interactive", "approve", "cancel", "otp_failed"]
+
+const serveStripeJs = (services: Services, context: OperationContext): Response => {
+  const origin = requestInfo(context.request).origin
+  const apiBase = services.apiUrl ?? services.publicUrl ?? `${origin}${services.namespacePrefix}`
+  const q = context.url.searchParams
+  const base = services.stripeJs.get()
+  const applePay = parseBoolParam(q.get("apple_pay"))
+  const googlePay = parseBoolParam(q.get("google_pay"))
+  const link = parseBoolParam(q.get("link"))
+  const iframe = parseBoolParam(q.get("iframe"))
+  const frameOriginParam = q.get("frame_origin")
+  const walletOutcomeParam = q.get("wallet_outcome")
+  const linkOutcomeParam = q.get("link_outcome")
+  const config: StripeJsConfig = {
+    ...base,
+    wallets: {
+      applePay: applePay ?? base.wallets.applePay,
+      googlePay: googlePay ?? base.wallets.googlePay,
+      link: link ?? base.wallets.link,
+    },
+    ...(walletOutcomeParam && WALLET_OUTCOMES.includes(walletOutcomeParam as WalletOutcome)
+      ? { walletOutcome: walletOutcomeParam as WalletOutcome }
+      : {}),
+    ...(linkOutcomeParam && LINK_OUTCOMES.includes(linkOutcomeParam as LinkOutcome)
+      ? { linkOutcome: linkOutcomeParam as LinkOutcome }
+      : {}),
+    iframe: iframe ?? base.iframe,
+    frameOrigin: frameOriginParam ?? base.frameOrigin,
+  }
+  const frameOrigin = config.frameOrigin ?? origin
+  const framePath = `${services.namespacePrefix}/c/elements/frame`
+  return new Response(stripeJs(apiBase, { config, frameOrigin, framePath }), {
+    status: 200,
+    headers: {
+      "content-type": "text/javascript; charset=utf-8",
+      "access-control-allow-origin": "*",
+      "cache-control": "no-store",
+    },
+  })
+}
+
 export const browserHandlers = (services: Services): Record<string, OperationHandler> => ({
   GetCheckoutPage: (context) => {
     const found = sessionScope(services, context)
@@ -328,20 +375,18 @@ export const browserHandlers = (services: Services): Record<string, OperationHan
       throw error
     }
   },
-  GetStripeJs: (context) =>
-    new Response(
-      stripeJs(
-        services.publicUrl ?? `${requestInfo(context.request).origin}${services.namespacePrefix}`,
-      ),
-      {
-        status: 200,
-        headers: {
-          "content-type": "application/javascript; charset=utf-8",
-          "access-control-allow-origin": "*",
-          "cache-control": "no-store",
-        },
+  GetStripeJs: (context) => serveStripeJs(services, context),
+  GetStripeJsSlash: (context) => serveStripeJs(services, context),
+  GetStripeJsVersioned: (context) => serveStripeJs(services, context),
+  GetElementsFrame: () =>
+    new Response(elementsFramePage(), {
+      status: 200,
+      headers: {
+        "content-type": "text/html; charset=utf-8",
+        "access-control-allow-origin": "*",
+        "cache-control": "no-store",
       },
-    ),
+    }),
   PostThreeDSecureAuthenticate: (context) => {
     const id = context.params.intent ?? ""
     const form =

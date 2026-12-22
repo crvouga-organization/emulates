@@ -2,8 +2,8 @@
 
 Generated from `openapi.yaml`; do not edit by hand.
 
-- operations in spec: **141**
-- supported by the emulator: **131**
+- operations in spec: **144**
+- supported by the emulator: **134**
 - parity enabled: **120**
 
 | operationId | route | emulator | parity | notes |
@@ -149,3 +149,6 @@ Generated from `openapi.yaml`; do not edit by hand.
 | `PostWebhookEndpointsWebhookEndpoint` | `POST /v1/webhook_endpoints/{webhook_endpoint}` | ✅ supported | ⚠️ unsafe (opt-in) |  |
 | `DeleteWebhookEndpointsWebhookEndpoint` | `DELETE /v1/webhook_endpoints/{webhook_endpoint}` | ✅ supported | ⚠️ unsafe (opt-in) |  |
 | `GetStripeJs` | `GET /v3` | ✅ supported | ❌ disabled | the Stripe.js stand-in is JavaScript served by the emulator in place of js.stripe.com/v3 |
+| `GetStripeJsSlash` | `GET /v3/` | ✅ supported | ❌ disabled | the Stripe.js stand-in is JavaScript served at /v3/ matching js.stripe.com/v3/ |
+| `GetStripeJsVersioned` | `GET /{train}/stripe.js` | ✅ supported | ❌ disabled | release-train Stripe.js addresses (/clover/stripe.js, /basil/stripe.js, /dahlia/stripe.js, etc.) |
+| `GetElementsFrame` | `GET /c/elements/frame` | ✅ supported | ❌ disabled | the cross-origin Elements iframe document loaded by the Stripe.js stand-in when iframe mode is enabled |

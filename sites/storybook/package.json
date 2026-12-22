@@ -29,6 +29,7 @@
     "@crvouga/emulates-service-clerk": "workspace:*",
     "@crvouga/emulates-service-cognito": "workspace:*",
     "@crvouga/emulates-service-easypost": "workspace:*",
+    "@crvouga/emulates-service-embeds": "workspace:*",
     "@crvouga/emulates-service-fitbit": "workspace:*",
     "@crvouga/emulates-service-flex": "workspace:*",
     "@crvouga/emulates-service-fullscript": "workspace:*",

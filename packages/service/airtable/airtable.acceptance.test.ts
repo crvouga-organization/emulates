@@ -242,7 +242,7 @@ test("PATCH merges only supplied fields and rejects invalid patches atomically",
   })
 })
 
-test("list supports simple field equality and explicitly rejects other formulas", async () => {
+test("list supports formula filtering and rejects invalid or unsupported formulas", async () => {
   const api = new AirtableAPI()
   const c = client((r) => api.fetch(r), base)
   const created = await (await c.request(recordsPath, { fields: { Name: "Example" } })).json()
@@ -255,7 +255,15 @@ test("list supports simple field equality and explicitly rejects other formulas"
   const list = (formula: string) =>
     c.request(`${recordsPath}?${new URLSearchParams({ filterByFormula: formula })}`)
   expect(await (await list('{Name} = "Example"')).json()).toEqual({ records: [created] })
-  expect((await list("TRUE()")).status).toBe(422)
+  expect(await (await list("TRUE()")).json()).toEqual({ records: [created, other] })
+  const unsupported = await list("DATETIME_DIFF(TODAY(), {Name}, 'days')")
+  expect(unsupported.status).toBe(422)
+  expect(await unsupported.json()).toMatchObject({
+    error: {
+      type: "INVALID_FILTER_BY_FORMULA",
+      message: expect.stringContaining("Unsupported formula function"),
+    },
+  })
 })
 
 test("GET and PATCH of an unknown record return 404 without creating anything", async () => {
@@ -386,4 +394,210 @@ test("linked record arrays preserve order and invalid links reject the entire ba
     expect(await failure.json()).toMatchObject({ error: { type: "INVALID_VALUE_FOR_COLUMN" } })
   }
   expect(api.records.list()).toHaveLength(4)
+})
+
+test("typecast coerces values and auto-creates select choices on create, update, and upsert (#1329)", async () => {
+  const airtable = createRuntime({
+    tables: [
+      {
+        id: "tbl1",
+        baseId: "appMockBase",
+        name: "T",
+        primaryFieldId: "fld1",
+        views: [],
+        fields: [
+          { id: "fld1", name: "Name", type: "singleLineText" },
+          {
+            id: "fld2",
+            name: "Stage",
+            type: "singleSelect",
+            options: { choices: [{ name: "A" }] },
+          },
+          { id: "fld3", name: "Score", type: "number", options: { precision: 0 } },
+          {
+            id: "fld4",
+            name: "Tags",
+            type: "multipleSelects",
+            options: { choices: [{ name: "Existing" }] },
+          },
+          { id: "fld5", name: "Done", type: "checkbox" },
+          { id: "fld6", name: "Rate", type: "percent", options: { precision: 2 } },
+          { id: "fld7", name: "Amount", type: "currency", options: { precision: 2 } },
+        ],
+      },
+    ],
+  })
+  const c = client((r) => airtable.fetch(r), base)
+  const path = "/v0/appMockBase/tbl1"
+
+  // Without typecast, new select choice and numeric string are rejected.
+  expect((await c.request(path, { fields: { Name: "n", Stage: "New" } })).status).toBe(422)
+  expect((await c.request(path, { fields: { Name: "n", Score: "12" } })).status).toBe(422)
+
+  // Atomic rollback: if batch fails, new select choice must not be added to schema.
+  expect(
+    (
+      await c.request(path, {
+        records: [
+          { fields: { Name: "ok", Stage: "RolledBack" } },
+          { fields: { Name: "bad", Score: "not-a-number" } },
+        ],
+        typecast: true,
+      })
+    ).status,
+  ).toBe(422)
+  const schemaBefore = (await (await c.request("/v0/meta/bases/appMockBase/tables")).json()) as {
+    tables: { fields: { name: string; options?: { choices?: { name: string }[] } }[] }[]
+  }
+  const stageBefore = schemaBefore.tables[0]?.fields.find((f) => f.name === "Stage")
+  expect(stageBefore?.options?.choices?.map((ch) => ch.name)).toEqual(["A"])
+
+  // Create with typecast: true adds missing select choices and coerces strings.
+  const createdStageRes = await c.request(path, {
+    fields: {
+      Name: "n",
+      Stage: "New",
+      Tags: "Existing, Fresh",
+      Done: "true",
+      Rate: "25%",
+      Amount: "$1,250.50",
+    },
+    typecast: true,
+  })
+  expect(createdStageRes.status).toBe(200)
+  const createdStage = await createdStageRes.json()
+  expect(createdStage.fields).toEqual({
+    Name: "n",
+    Stage: "New",
+    Tags: ["Existing", "Fresh"],
+    Done: true,
+    Rate: 0.25,
+    Amount: 1250.5,
+  })
+
+  const createdScoreRes = await c.request(path, {
+    fields: { Name: "m", Score: "12" },
+    typecast: true,
+  })
+  expect(createdScoreRes.status).toBe(200)
+  const createdScore = await createdScoreRes.json()
+  expect(createdScore.fields).toEqual({ Name: "m", Score: 12 })
+
+  // Newly created choices are persisted in schema and work without typecast afterwards.
+  const schemaAfter = (await (await c.request("/v0/meta/bases/appMockBase/tables")).json()) as {
+    tables: { fields: { name: string; options?: { choices?: { name: string }[] } }[] }[]
+  }
+  const stageAfter = schemaAfter.tables[0]?.fields.find((f) => f.name === "Stage")
+  expect(stageAfter?.options?.choices?.map((ch) => ch.name)).toEqual(["A", "New"])
+  expect((await c.request(path, { fields: { Name: "strict", Stage: "New" } })).status).toBe(200)
+
+  // Single-record PATCH with typecast: true.
+  const patchedRes = await c.request(
+    `${path}/${createdScore.id}`,
+    { fields: { Stage: "PatchedChoice", Score: "42", Done: "1" }, typecast: true },
+    "PATCH",
+  )
+  expect(patchedRes.status).toBe(200)
+  expect((await patchedRes.json()).fields).toEqual({
+    Name: "m",
+    Stage: "PatchedChoice",
+    Score: 42,
+    Done: true,
+  })
+
+  // Batch PATCH (performUpsert) with typecast: true updates existing and creates new.
+  const upsertRes = await c.request(
+    path,
+    {
+      performUpsert: { fieldsToMergeOn: ["Name"] },
+      typecast: true,
+      records: [
+        { fields: { Name: "m", Score: "99", Stage: "UpsertedChoice" } },
+        { fields: { Name: "brand-new", Score: "7", Stage: "CreatedChoice" } },
+      ],
+    },
+    "PATCH",
+  )
+  expect(upsertRes.status).toBe(200)
+  const upserted = await upsertRes.json()
+  expect(upserted.updatedRecords).toEqual([createdScore.id])
+  expect(upserted.createdRecords).toHaveLength(1)
+  expect(upserted.records[0].fields).toEqual({
+    Name: "m",
+    Stage: "UpsertedChoice",
+    Score: 99,
+    Done: true,
+  })
+  expect(upserted.records[1].fields).toEqual({
+    Name: "brand-new",
+    Stage: "CreatedChoice",
+    Score: 7,
+  })
+})
+
+test("filterByFormula evaluates boolean logic, comparisons, string/numeric functions, BLANK(), and RECORD_ID() (#1330)", async () => {
+  const airtable = createRuntime({
+    tables: [
+      {
+        id: "tbl1",
+        baseId: "appMockBase",
+        name: "T",
+        primaryFieldId: "fld1",
+        views: [],
+        fields: [
+          { id: "fld1", name: "Name", type: "singleLineText" },
+          { id: "fld2", name: "Score", type: "number", options: { precision: 0 } },
+          { id: "fld3", name: "Done", type: "checkbox" },
+        ],
+      },
+    ],
+  })
+  const c = client((r) => airtable.fetch(r), base)
+  const path = "/v0/appMockBase/tbl1"
+  const r1 = await (await c.request(path, { fields: { Name: "n", Score: 10, Done: true } })).json()
+  const r2 = await (await c.request(path, { fields: { Name: "N", Score: 20 } })).json()
+  const r3 = await (await c.request(path, { fields: { Name: "x", Score: 5 } })).json()
+  const r4 = await (await c.request(path, { fields: { Name: "Hello World", Score: 15 } })).json()
+  const r5 = await (await c.request(path, { fields: { Score: 0 } })).json()
+
+  const filter = async (formula: string) => {
+    const res = await c.request(`${path}?${new URLSearchParams({ filterByFormula: formula })}`)
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { records: { id: string }[] }
+    return body.records.map((r) => r.id)
+  }
+
+  // Exact reproduction formulas from #1330
+  expect(await filter('{Name} = "n"')).toEqual([r1.id])
+  expect(await filter('AND({Name}="n",{Name}!="x")')).toEqual([r1.id])
+  expect(await filter('LOWER({Name})="n"')).toEqual([r1.id, r2.id])
+  expect(await filter('NOT({Name}="x")')).toEqual([r1.id, r2.id, r4.id, r5.id])
+  expect(await filter('{Name}!="x"')).toEqual([r1.id, r2.id, r4.id, r5.id])
+
+  // OR, UPPER, single-quoted strings, numbers, comparisons
+  expect(await filter("OR({Name} = 'n', {Name} = 'x')")).toEqual([r1.id, r3.id])
+  expect(await filter("UPPER({Name}) = 'N'")).toEqual([r1.id, r2.id])
+  expect(await filter("{Score} > 10")).toEqual([r2.id, r4.id])
+  expect(await filter("{Score} >= 10")).toEqual([r1.id, r2.id, r4.id])
+  expect(await filter("AND({Score} > 0, {Score} < 15)")).toEqual([r1.id, r3.id])
+  expect(await filter("{Score} <= 5")).toEqual([r3.id, r5.id])
+
+  // FIND (case-sensitive) vs SEARCH (case-insensitive)
+  expect(await filter('FIND("World", {Name}) > 0')).toEqual([r4.id])
+  expect(await filter('FIND("world", {Name}) > 0')).toEqual([])
+  expect(await filter('SEARCH("world", {Name})')).toEqual([r4.id])
+
+  // BLANK(), RECORD_ID(), checkbox truthiness
+  expect(await filter("{Name} = BLANK()")).toEqual([r5.id])
+  expect(await filter("{Name} != BLANK()")).toEqual([r1.id, r2.id, r3.id, r4.id])
+  expect(await filter(`RECORD_ID() = '${r2.id}'`)).toEqual([r2.id])
+  expect(await filter("{Done}")).toEqual([r1.id])
+  expect(await filter("NOT({Done})")).toEqual([r2.id, r3.id, r4.id, r5.id])
+
+  // Invalid syntax / unknown fields / unsupported functions return 422
+  for (const bad of ['{Missing} = "a"', "{Name} = ", "UNKNOWN_FN({Name})"]) {
+    const res = await c.request(`${path}?${new URLSearchParams({ filterByFormula: bad })}`)
+    expect(res.status).toBe(422)
+    expect(await res.json()).toMatchObject({ error: { type: "INVALID_FILTER_BY_FORMULA" } })
+  }
 })

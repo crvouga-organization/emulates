@@ -9,8 +9,29 @@ export type PayloadDoc = {
   [field: string]: unknown
 }
 
-/** One collection: its documents and the next id Payload's Postgres adapter would issue. */
-export type CollectionRecord = { slug: string; docs: PayloadDoc[]; nextId: number }
+/** Relationship or upload field definition: target collection slug(s) and optional depth cap. */
+export type RelationshipFieldConfig =
+  | string
+  | readonly string[]
+  | {
+      relationTo: string | readonly string[]
+      hasMany?: boolean
+      maxDepth?: number
+    }
+
+/** Map of field path (dot-separated for nested objects/arrays/blocks) -> target collection(s). */
+export type CollectionRelationships = Record<string, RelationshipFieldConfig>
+
+/** Map of collection slug -> field relationships. */
+export type RelationshipMap = Record<string, CollectionRelationships>
+
+/** One collection: its documents, the next id Payload's Postgres adapter would issue, and optional relationships. */
+export type CollectionRecord = {
+  slug: string
+  docs: PayloadDoc[]
+  nextId: number
+  relationships?: CollectionRelationships
+}
 
 /** The Marketing collection fields the referral card reads (camelCase, as Payload's API returns). */
 export const MARKETING_FIELDS = [
@@ -86,6 +107,7 @@ export class PayloadState {
     sqlite: SqliteClient,
     namespace: string,
     private readonly seed: Seed,
+    private readonly seedRelationships: RelationshipMap = {},
   ) {
     this.collections = new Collection(sqlite, namespace, "collections")
     this.ensureSeeded()
@@ -95,18 +117,32 @@ export class PayloadState {
     if (this.collections.count() > 0) return
     const seed =
       Object.keys(this.seed).length > 0 ? this.seed : { marketing: DEFAULT_MARKETING_DOCS }
-    for (const [slug, docs] of Object.entries(seed)) this.replace(slug, docs)
+    for (const [slug, docs] of Object.entries(seed)) {
+      this.replace(slug, docs, this.seedRelationships[slug])
+    }
   }
 
   get(slug: string): CollectionRecord | undefined {
     return this.collections.get(slug)
   }
 
-  replace(slug: string, docs: readonly PayloadDoc[]): CollectionRecord {
+  defaultRelationships(slug: string): CollectionRelationships | undefined {
+    return this.seedRelationships[slug]
+  }
+
+  replace(
+    slug: string,
+    docs: readonly PayloadDoc[],
+    relationships?: CollectionRelationships,
+  ): CollectionRecord {
+    const existing = this.collections.get(slug)
+    const resolvedRelationships =
+      relationships ?? existing?.relationships ?? this.seedRelationships[slug]
     const record: CollectionRecord = {
       slug,
       docs: [...docs],
       nextId: docs.reduce((max, doc) => Math.max(max, doc.id), 0) + 1,
+      ...(resolvedRelationships ? { relationships: resolvedRelationships } : {}),
     }
     this.collections.insert(slug, record)
     return record

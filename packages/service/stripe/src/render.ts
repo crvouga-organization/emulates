@@ -173,7 +173,7 @@ export const renderPaymentMethod = (method: PaymentMethodRecord): RecordValue =>
   ...base(method.id, "payment_method", method.created),
   allow_redisplay: "unspecified",
   billing_details: method.billing_details,
-  card: method.card,
+  ...(method.type === "link" ? { link: method.link ?? { email: null } } : { card: method.card }),
   customer: method.customer,
   customer_account: null,
   metadata: method.metadata,
@@ -245,25 +245,30 @@ export const renderCharge = (charge: ChargeRecord): RecordValue => ({
   payment_intent: charge.payment_intent,
   payment_method: charge.payment_method,
   payment_method_details:
-    charge.card === null || charge.card === undefined
-      ? null
-      : {
-          card: {
-            amount_authorized: charge.amount,
-            brand: charge.card.brand,
-            checks: charge.card.checks,
-            country: charge.card.country,
-            exp_month: charge.card.exp_month,
-            exp_year: charge.card.exp_year,
-            fingerprint: charge.card.fingerprint,
-            funding: charge.card.funding,
-            last4: charge.card.last4,
-            network: charge.card.brand,
-            three_d_secure: null,
-            wallet: null,
+    charge.payment_method_type === "link"
+      ? {
+          link: charge.link ?? { country: "US" },
+          type: "link",
+        }
+      : charge.card === null || charge.card === undefined
+        ? null
+        : {
+            card: {
+              amount_authorized: charge.amount,
+              brand: charge.card.brand,
+              checks: charge.card.checks,
+              country: charge.card.country,
+              exp_month: charge.card.exp_month,
+              exp_year: charge.card.exp_year,
+              fingerprint: charge.card.fingerprint,
+              funding: charge.card.funding,
+              last4: charge.card.last4,
+              network: charge.card.brand,
+              three_d_secure: null,
+              wallet: charge.card.wallet ?? null,
+            },
+            type: "card",
           },
-          type: "card",
-        },
   receipt_email: charge.receipt_email ?? null,
   receipt_url: `https://pay.stripe.com/receipts/payment/${charge.id}`,
   refunded: charge.refunded,

@@ -1362,6 +1362,111 @@
           }
         }
       }
+    },
+    "/_vercel/insights/script.js": {
+      "get": {
+        "operationId": "GET /_vercel/insights/script.js",
+        "summary": "GET /_vercel/insights/script.js",
+        "x-emulates": {
+          "supported": true,
+          "parity": {
+            "enabled": false,
+            "safe": false,
+            "reason": "Local fixture coverage only."
+          },
+          "reason": "Web Analytics browser client shim. Best guess, not oracle-verified."
+        },
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "JavaScript Web Analytics client script."
+          }
+        }
+      }
+    },
+    "/_vercel/insights/view": {
+      "post": {
+        "operationId": "POST /_vercel/insights/view",
+        "summary": "POST /_vercel/insights/view",
+        "x-emulates": {
+          "supported": true,
+          "parity": {
+            "enabled": false,
+            "safe": false,
+            "reason": "Local fixture coverage only."
+          },
+          "reason": "Web Analytics page view beacon ingest. Best guess, not oracle-verified."
+        },
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "Page view beacon acknowledgement."
+          }
+        }
+      }
+    },
+    "/_vercel/insights/event": {
+      "post": {
+        "operationId": "POST /_vercel/insights/event",
+        "summary": "POST /_vercel/insights/event",
+        "x-emulates": {
+          "supported": true,
+          "parity": {
+            "enabled": false,
+            "safe": false,
+            "reason": "Local fixture coverage only."
+          },
+          "reason": "Web Analytics custom event beacon ingest. Best guess, not oracle-verified."
+        },
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "Custom event beacon acknowledgement."
+          }
+        }
+      }
+    },
+    "/_vercel/speed-insights/script.js": {
+      "get": {
+        "operationId": "GET /_vercel/speed-insights/script.js",
+        "summary": "GET /_vercel/speed-insights/script.js",
+        "x-emulates": {
+          "supported": true,
+          "parity": {
+            "enabled": false,
+            "safe": false,
+            "reason": "Local fixture coverage only."
+          },
+          "reason": "Speed Insights browser client shim. Best guess, not oracle-verified."
+        },
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "JavaScript Speed Insights client script."
+          }
+        }
+      }
+    },
+    "/_vercel/speed-insights/vitals": {
+      "post": {
+        "operationId": "POST /_vercel/speed-insights/vitals",
+        "summary": "POST /_vercel/speed-insights/vitals",
+        "x-emulates": {
+          "supported": true,
+          "parity": {
+            "enabled": false,
+            "safe": false,
+            "reason": "Local fixture coverage only."
+          },
+          "reason": "Speed Insights vitals beacon ingest. Best guess, not oracle-verified."
+        },
+        "parameters": [],
+        "responses": {
+          "default": {
+            "description": "Vitals beacon acknowledgement."
+          }
+        }
+      }
     }
   }
 }

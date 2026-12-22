@@ -213,6 +213,63 @@ export type NormalizedFlagSpec = FlagSpec & {
 const isValue = (value: unknown): value is FlagValue =>
   typeof value === "boolean" || (typeof value === "string" && value.length > 0)
 
+export type FlagOverrideTarget = {
+  distinct_id?: string
+  email?: string
+}
+
+/** Parse one override target `{distinct_id?|email?}`; a string is the error. */
+export const parseOverrideTarget = (each: unknown): FlagOverrideTarget | string => {
+  if (!isRecord(each)) return "expected {distinct_id?|email?}"
+  const id = each.distinct_id ?? each.distinctId
+  const email = each.email
+  if (id === undefined && email === undefined) return "each override needs distinct_id or email"
+  if (id !== undefined && typeof id !== "string" && typeof id !== "number")
+    return "override distinct_id must be a string"
+  if (email !== undefined && typeof email !== "string") return "override email must be a string"
+  return {
+    ...(id !== undefined ? { distinct_id: String(id) } : {}),
+    ...(typeof email === "string" ? { email } : {}),
+  }
+}
+
+/** Parse one admin override `{distinct_id?|email?, value?, payload?}`; a string is the error. */
+export const parseFlagOverride = (each: unknown): FlagOverride | string => {
+  if (!isRecord(each)) return "each override is {distinct_id?|email?, value, payload?}"
+  const target = parseOverrideTarget(each)
+  if (typeof target === "string") return target
+  const overrideValue = each.value ?? true
+  if (!isValue(overrideValue)) return "override value must be true, false or a variant string"
+  return {
+    ...target,
+    value: overrideValue,
+    ...("payload" in each ? { payload: payloadString(each.payload) } : {}),
+  }
+}
+
+/** Whether two overrides target the exact same subject (`distinct_id` and/or `email`). */
+export const sameOverrideTarget = (a: FlagOverrideTarget, b: FlagOverrideTarget): boolean =>
+  (a.distinct_id ?? undefined) === (b.distinct_id ?? undefined) &&
+  (a.email?.trim().toLowerCase() ?? undefined) === (b.email?.trim().toLowerCase() ?? undefined)
+
+/** Whether an existing override matches a deletion target. */
+export const overrideTargetMatches = (
+  existing: FlagOverride,
+  target: FlagOverrideTarget,
+): boolean => {
+  if (target.distinct_id !== undefined && target.email !== undefined) {
+    return sameOverrideTarget(existing, target)
+  }
+  if (target.distinct_id !== undefined) return existing.distinct_id === target.distinct_id
+  if (target.email !== undefined) {
+    return (
+      existing.email !== undefined &&
+      existing.email.trim().toLowerCase() === target.email.trim().toLowerCase()
+    )
+  }
+  return false
+}
+
 /** Parse `{default?, payload?, overrides?, active?, name?}`; a string is the error. */
 export const parseFlagSpec = (body: unknown): NormalizedFlagSpec | string => {
   if (body === undefined) return { default: null, payload: null, overrides: [] }
@@ -225,21 +282,9 @@ export const parseFlagSpec = (body: unknown): NormalizedFlagSpec | string => {
   if (body.overrides !== undefined) {
     if (!Array.isArray(body.overrides)) return "overrides must be a list"
     for (const each of body.overrides) {
-      if (!isRecord(each)) return "each override is {distinct_id?|email?, value, payload?}"
-      const id = each.distinct_id ?? each.distinctId
-      const email = each.email
-      if (id === undefined && email === undefined) return "each override needs distinct_id or email"
-      if (id !== undefined && typeof id !== "string" && typeof id !== "number")
-        return "override distinct_id must be a string"
-      if (email !== undefined && typeof email !== "string") return "override email must be a string"
-      const overrideValue = each.value ?? true
-      if (!isValue(overrideValue)) return "override value must be true, false or a variant string"
-      overrides.push({
-        ...(id !== undefined ? { distinct_id: String(id) } : {}),
-        ...(typeof email === "string" ? { email } : {}),
-        value: overrideValue,
-        ...("payload" in each ? { payload: payloadString(each.payload) } : {}),
-      })
+      const parsed = parseFlagOverride(each)
+      if (typeof parsed === "string") return parsed
+      overrides.push(parsed)
     }
   }
   if (body.active !== undefined && typeof body.active !== "boolean") return "active must be boolean"
@@ -256,6 +301,56 @@ export const parseFlagSpec = (body: unknown): NormalizedFlagSpec | string => {
     payload: payloadString(body.payload),
     overrides,
   }
+}
+
+export type FlagPatch = {
+  patch: Partial<FlagRecord>
+  clearFilters?: boolean
+}
+
+/** Parse a partial `PATCH /__admin/flags/:key` body; omitted fields are left untouched. */
+export const parseFlagPatch = (body: unknown): FlagPatch | string => {
+  if (!isRecord(body)) return "expected a JSON object"
+  const patch: Partial<FlagRecord> = {}
+  let clearFilters = false
+  if ("default" in body || "value" in body) {
+    const value = "default" in body ? body.default : body.value
+    if (value !== undefined && value !== null && !isValue(value)) {
+      return "default must be true, false, a variant string, or null (absent)"
+    }
+    patch.default = value === undefined ? null : (value as FlagValue | null)
+  }
+  if ("payload" in body) {
+    patch.payload = payloadString(body.payload)
+  }
+  if ("overrides" in body) {
+    if (!Array.isArray(body.overrides)) return "overrides must be a list"
+    const overrides: FlagOverride[] = []
+    for (const each of body.overrides) {
+      const parsed = parseFlagOverride(each)
+      if (typeof parsed === "string") return parsed
+      overrides.push(parsed)
+    }
+    patch.overrides = overrides
+  }
+  if ("active" in body) {
+    if (typeof body.active !== "boolean") return "active must be boolean"
+    patch.active = body.active
+  }
+  if ("name" in body) {
+    if (typeof body.name !== "string") return "name must be a string"
+    patch.name = body.name
+  }
+  if ("filters" in body) {
+    if (body.filters === null) {
+      clearFilters = true
+    } else {
+      const error = validateFilters(body.filters)
+      if (error) return error
+      patch.filters = body.filters as Record<string, unknown>
+    }
+  }
+  return { patch, ...(clearFilters ? { clearFilters: true } : {}) }
 }
 
 const isPayload = (value: unknown): value is string | null | undefined =>

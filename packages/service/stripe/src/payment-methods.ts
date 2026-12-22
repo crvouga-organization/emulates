@@ -15,10 +15,12 @@ import {
   assertAttachable,
   attachPaymentMethod,
   DETACH_UNATTACHED,
+  newLinkPaymentMethod,
   newPaymentMethod,
   paymentMethodFromCard,
   paymentMethodFromToken,
   resolvePaymentMethod,
+  type WalletMethodType,
 } from "./payments.js"
 import { renderPaymentMethod } from "./render.js"
 import type { PaymentMethodRecord } from "./state.js"
@@ -47,16 +49,31 @@ export const paymentMethodHandlers = (services: Services): Record<string, Operat
   PostPaymentMethods: async (context) => {
     const scope = requestScope(services, context)
     const params = bodyParams(context)
+    if (params.type === "link") {
+      const link = recordOf(params.link)
+      const billing = recordOf(params.billing_details)
+      const email =
+        (typeof link?.email === "string" && link.email !== "" ? link.email : null) ??
+        (typeof billing?.email === "string" && billing.email !== "" ? billing.email : null)
+      const method = newLinkPaymentMethod(scope, email, {
+        ...(billing !== undefined ? { billing_details: billing } : {}),
+        metadata: mergeRecordMetadata({}, params.metadata),
+      })
+      return jsonResponse(200, renderPaymentMethod(method))
+    }
     if (params.type !== "card") throw parameterMissing("type")
     const card = recordOf(params.card)
     const token =
       card !== undefined && typeof card.token === "string" && card.token !== "" ? card.token : null
     const number = card !== undefined && typeof card.number === "string" ? card.number : null
+    const rawWalletType = recordOf(card?.wallet)?.type
+    const wallet: WalletMethodType | null =
+      rawWalletType === "apple_pay" || rawWalletType === "google_pay" ? rawWalletType : null
     const created =
       token !== null
-        ? paymentMethodFromToken(scope, token)
+        ? paymentMethodFromToken(scope, token, { wallet })
         : number !== null
-          ? paymentMethodFromCard(scope, number)
+          ? paymentMethodFromCard(scope, number, "card[number]", { wallet })
           : null
     if (created === null) throw parameterMissing("card[token]")
     const method: PaymentMethodRecord = {

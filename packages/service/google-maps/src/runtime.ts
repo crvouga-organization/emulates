@@ -146,6 +146,8 @@ export type GoogleMapsRuntimeOptions = {
   /** Addresses every namespace resolves. Default: the QA corpus. */
   corpus?: readonly CorpusAddress[]
   settings?: Partial<Settings>
+  /** Spell out abbreviated directions and street types in route `long_name` (and v1 `longText`). */
+  expandRouteNames?: boolean
 }
 
 export type GoogleMapsRuntime = ServiceRuntime<GoogleMapsAPI>
@@ -220,6 +222,13 @@ export const parseAddress = (value: unknown, index: number): CorpusAddress | str
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
     return `addresses[${index}].lat/lng must be numbers`
   }
+  let longName: string | undefined
+  if (value.long_name !== undefined) {
+    if (typeof value.long_name !== "string" || !value.long_name.trim()) {
+      return `addresses[${index}].long_name must be a non-empty string`
+    }
+    longName = value.long_name.trim()
+  }
   return {
     id:
       typeof value.id === "string" && value.id
@@ -234,6 +243,7 @@ export const parseAddress = (value: unknown, index: number): CorpusAddress | str
     county: typeof value.county === "string" ? value.county : "",
     lat,
     lng,
+    ...(longName !== undefined ? { long_name: longName } : {}),
     ...(validation ? { validation } : {}),
   }
 }
@@ -282,6 +292,12 @@ const adminRoutes = (runtime: ServiceRuntime<GoogleMapsAPI>): AdminRoutes => ({
       }
       patch.publicUrl = body.publicUrl as string | null
     }
+    if (body.expandRouteNames !== undefined) {
+      if (typeof body.expandRouteNames !== "boolean") {
+        return adminError(400, "expandRouteNames: boolean")
+      }
+      patch.expandRouteNames = body.expandRouteNames
+    }
     return json(200, runtime.instance(namespace).state.update(patch))
   },
 })
@@ -314,6 +330,9 @@ export const createRuntime = (options: GoogleMapsRuntimeOptions = {}): GoogleMap
         now: clock.now,
         ...(options.corpus ? { corpus: options.corpus } : {}),
         ...(options.settings ? { settings: options.settings } : {}),
+        ...(options.expandRouteNames !== undefined
+          ? { expandRouteNames: options.expandRouteNames }
+          : {}),
       }),
     describe: () => ({
       corpus: options.corpus

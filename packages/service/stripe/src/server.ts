@@ -93,6 +93,20 @@ export const serveTarget: ServeTarget = {
       value: "<url>",
       description: "Base URL of the hosted Checkout page and Stripe.js when behind a proxy",
     },
+    "api-url": {
+      type: "string",
+      value: "<url>",
+      description: "API base URL inside Stripe.js (defaults to --public-url)",
+    },
+    "elements-frame-mode": {
+      type: "boolean",
+      description: "Mount Stripe.js Elements inside cross-origin iframes by default",
+    },
+    "elements-frame-origin": {
+      type: "string",
+      value: "<url>",
+      description: "Origin serving the Elements iframe page when iframe mode is enabled",
+    },
   },
   create: (values, common) => {
     const url = text(values["webhook-url"])
@@ -100,6 +114,9 @@ export const serveTarget: ServeTarget = {
     const corpusPath = text(values.corpus)
     const accounts = text(values.accounts)
     const publicUrl = common.baseUrl ?? text(values["public-url"])
+    const apiUrl = text(values["api-url"])
+    const elementsFrameMode = values["elements-frame-mode"] === true ? true : undefined
+    const elementsFrameOrigin = text(values["elements-frame-origin"])
     return createRuntime({
       ...(common.adminPrefix !== undefined ? { adminPrefix: common.adminPrefix } : {}),
       ...(common.adminKey !== undefined ? { adminKey: common.adminKey } : {}),
@@ -110,6 +127,9 @@ export const serveTarget: ServeTarget = {
       ...(accounts ? { accounts: readAccounts(accounts) } : {}),
       ...(url ? { webhooks: { endpoints: [{ url, ...(secret ? { secret } : {}) }] } } : {}),
       ...(publicUrl ? { publicUrl } : {}),
+      ...(apiUrl ? { apiUrl } : {}),
+      ...(elementsFrameMode !== undefined ? { elementsFrameMode } : {}),
+      ...(elementsFrameOrigin ? { elementsFrameOrigin } : {}),
       tickMs: 1000,
     })
   },

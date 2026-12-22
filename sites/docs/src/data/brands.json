@@ -483,6 +483,21 @@
     "logo": "/brands/elevenlabs.svg",
     "logoSource": "simple-icons"
   },
+  "embeds": {
+    "vendor": "Generic Embeds",
+    "website": "https://emulates.dev",
+    "docs": "https://developer.mozilla.org/docs/Web/API/Window/postMessage",
+    "description": "Configurable stand-in for small third-party embeds (iframe widgets, badge images, and loader scripts).",
+    "input": {
+      "website": "https://emulates.dev",
+      "docs": "https://developer.mozilla.org/docs/Web/API/Window/postMessage",
+      "icon": false,
+      "description": "Configurable stand-in for small third-party embeds (iframe widgets, badge images, and loader scripts)."
+    },
+    "color": "#F6F8FA",
+    "logo": "/brands/embeds.svg",
+    "logoSource": "site"
+  },
   "emqx": {
     "vendor": "EMQX",
     "website": "https://www.emqx.com",
@@ -704,6 +719,20 @@
     "logo": "/brands/google-ads.svg",
     "logoSource": "simple-icons"
   },
+  "google-analytics": {
+    "vendor": "Google Analytics",
+    "website": "https://analytics.google.com",
+    "docs": "https://developers.google.com/analytics/devguides/collection/protocol/ga4",
+    "description": "Google Analytics 4 and Google Ads browser tags (gtag.js, /g/collect, Measurement Protocol, and conversion hits).",
+    "input": {
+      "website": "https://analytics.google.com",
+      "docs": "https://developers.google.com/analytics/devguides/collection/protocol/ga4",
+      "description": "Google Analytics 4 and Google Ads browser tags (gtag.js, /g/collect, Measurement Protocol, and conversion hits)."
+    },
+    "color": "#E37400",
+    "logo": "/brands/google-analytics.svg",
+    "logoSource": "simple-icons"
+  },
   "google-calendar": {
     "vendor": "Google Calendar",
     "website": "https://workspace.google.com/products/calendar/",
@@ -717,6 +746,20 @@
     "logo": "/brands/google-calendar.svg",
     "logoSource": "simple-icons"
   },
+  "google-fonts": {
+    "vendor": "Google Fonts",
+    "website": "https://fonts.google.com",
+    "docs": "https://developers.google.com/fonts/docs/css2",
+    "description": "Google Fonts serves web font stylesheets and WOFF2 font files.",
+    "input": {
+      "website": "https://fonts.google.com",
+      "docs": "https://developers.google.com/fonts/docs/css2",
+      "description": "Google Fonts serves web font stylesheets and WOFF2 font files."
+    },
+    "color": "#4285F4",
+    "logo": "/brands/google-fonts.svg",
+    "logoSource": "simple-icons"
+  },
   "google-maps": {
     "vendor": "Google Maps",
     "website": "https://mapsplatform.google.com",
@@ -728,6 +771,20 @@
     },
     "color": "#4285F4",
     "logo": "/brands/google-maps.svg",
+    "logoSource": "simple-icons"
+  },
+  "google-tag-manager": {
+    "vendor": "Google Tag Manager",
+    "website": "https://tagmanager.google.com",
+    "docs": "https://developers.google.com/tag-platform/tag-manager/datalayer",
+    "description": "Google Tag Manager loads web container scripts and processes dataLayer events and tags.",
+    "input": {
+      "website": "https://tagmanager.google.com",
+      "docs": "https://developers.google.com/tag-platform/tag-manager/datalayer",
+      "description": "Google Tag Manager loads web container scripts and processes dataLayer events and tags."
+    },
+    "color": "#246FDB",
+    "logo": "/brands/google-tag-manager.svg",
     "logoSource": "simple-icons"
   },
   "healthie": {
@@ -1907,6 +1964,20 @@
     "logo": "/brands/vercel.svg",
     "logoSource": "simple-icons"
   },
+  "vercel-ai-gateway": {
+    "vendor": "Vercel AI Gateway",
+    "website": "https://vercel.com/ai-gateway",
+    "docs": "https://vercel.com/docs/ai-gateway",
+    "description": "Vercel AI Gateway provides a unified endpoint for calling language models across providers.",
+    "input": {
+      "website": "https://vercel.com/ai-gateway",
+      "docs": "https://vercel.com/docs/ai-gateway",
+      "description": "Vercel AI Gateway provides a unified endpoint for calling language models across providers."
+    },
+    "color": "#FAFAFA",
+    "logo": "/brands/vercel-ai-gateway.png",
+    "logoSource": "site"
+  },
   "vercel-blob": {
     "vendor": "Vercel Blob",
     "website": "https://vercel.com",
@@ -1921,6 +1992,20 @@
     "color": "#000000",
     "logo": "/brands/vercel-blob.svg",
     "logoSource": "simple-icons"
+  },
+  "vercel-botid": {
+    "vendor": "Vercel BotID",
+    "website": "https://vercel.com",
+    "docs": "https://vercel.com/docs/botid",
+    "description": "Vercel BotID protects routes against automated traffic with client challenges and server verdicts.",
+    "input": {
+      "website": "https://vercel.com",
+      "docs": "https://vercel.com/docs/botid",
+      "description": "Vercel BotID protects routes against automated traffic with client challenges and server verdicts."
+    },
+    "color": "#FAFAFA",
+    "logo": "/brands/vercel-botid.png",
+    "logoSource": "site"
   },
   "vibe": {
     "vendor": "Vibe",

@@ -76,14 +76,19 @@ await posthog.shutdown()
 | `GET /array/{token}/config`, `…/config.js` | Remote config: `{supportedCompression: ["gzip","gzip-js"], hasFeatureFlags: true, analytics: {endpoint: "/i/v0/e/"}, sessionRecording: false \| {endpoint: "/s/"}, surveys: false, …}`; the `.js` form sets `window._POSTHOG_REMOTE_CONFIG[token]`. `hasFeatureFlags` is always true (false makes posthog-react-native skip flag loading). |
 | `POST /batch/` | `{api_key, batch: [{event, distinct_id, properties, timestamp, uuid}], sent_at}`, usually `Content-Encoding: gzip`. |
 | `POST /e/`, `POST /i/v0/e/` | One event, an array of events, or `{api_key, batch}`; bodies may be raw gzip (`gzip-js`), base64 `data=` forms (`compression=base64`), or JSON. Events with a known `uuid` are deduplicated. |
-| `POST /s/` | Session recordings: counted (`GET /__admin/recordings`), never stored. |
-| `GET /static/recorder.js`, `/static/{ver}/recorder.js` | An inert script. |
+| `POST /s/` | Session recordings (`$snapshot` batches, gzip/base64/JSON): always counted; stored by `$session_id` when `sessionRecording` is enabled in settings (`GET /__admin/recordings`, `GET /__admin/recordings/:sessionId`), discarded when off. |
+| `GET /static/{script}`, `/static/{ver}/{script}`, `/array/{token}/array.js` | Lazy-loaded `posthog-js` static scripts: `array.js`, `recorder.js`, `lazy-recorder.js`, `posthog-recorder.js`, `surveys.js`, `exception-autocapture.js`, `dead-clicks-autocapture.js`, `web-vitals.js`, `toolbar.js`. Serves real files from `posthog-js/dist` when configured (`readStaticAsset` / `posthogDistAssets()` / `usePostHogJsDist` / `--posthog-js-dist`), or built-in stubs (`array.js` drains queued snippet `posthog.init` and method calls). |
 | `GET /api/surveys/?token=`, `/api/web_experiments/?token=` | `{surveys: []}`, `{experiments: []}`. |
 | `GET/POST /api/projects/{id}/feature_flags/`, `GET/PATCH …/{flagId}/` | Bearer personal key required. List pages `{count, next, previous, results}` (`limit`/`offset`, what a management client follows); flags carry `filters.groups` / `multivariate` / `payloads` derived from the flag model; experiment flags retain their full variant configuration, and create/patch parse `filters` back (see below). `flagId` is the numeric id or the key. |
 | `GET/POST /api/projects/{id}/experiments/`, `GET/PATCH …/{experimentId}/` | Personal-key management of project experiments: name, parameters, metrics, dates, archive state, and a live linked flag. New draft flags have control/test variants and are inactive; setting `start_date` activates them. Setting `end_date` or `archived` preserves flag activity. Lists are newest-first with terminating limit/offset links (including namespace prefixes). Draft legacy variant/rollout/payload parameters update the shared flag; running flag changes use the feature-flag API. |
 | `POST /api/projects/{id}/query/` | HogQL `{query: {kind: "HogQLQuery", query}}` → `{results, columns}` from canned answers (`PUT /__admin/settings {"queryResults": […]}`), `{results: []}` otherwise. |
 
-Every route answers with and without its trailing slash. Errors use PostHog's
+Every route answers with and without its trailing slash. Browser-facing routes (`/flags`, `/decide`,
+`/e`, `/i/v0/e`, `/batch`, `/s`, `/array/*`, `/static/*`, `/api/surveys`, `/api/web_experiments`,
+and `/api/projects/*`) answer `OPTIONS` preflights with 200 and attach CORS headers
+(`access-control-allow-origin` echoing `Origin` with `access-control-allow-credentials: true`, or
+`*` when `Origin` is absent; `/e/` omits `HEAD` in `access-control-allow-methods`), including on
+faulted 4xx/5xx responses (verified against live `us.i.posthog.com`, 2026-12-22). Errors use PostHog's
 `{type, code, detail, attr}` body: 401 `invalid_api_key` without a project token, 400
 `missing_distinct_id`, 400 `invalid_payload` for an undecodable body, 404 `not_found`.
 
@@ -123,6 +128,9 @@ Every route answers with and without its trailing slash. Errors use PostHog's
 | Route | Effect |
 | --- | --- |
 | `PUT /__admin/flags/:key` | `{default?: bool \| "variant" \| null, payload?: any, overrides?: [{distinct_id? \| email?, value?, payload?}], active?, name?, filters?}`. Omitting both `default` and `filters` makes the flag absent for everyone no override names. Bumps `metadata.version`. |
+| `PATCH /__admin/flags/:key` | Partial update: any subset of `{default, payload, overrides, active, name, filters}`; omitted fields keep their existing values. Pass `filters: null` to clear release conditions. |
+| `POST /__admin/flags/:key/overrides` | Atomically add or replace one override (`{distinct_id \| email, value?, payload?}`) without clobbering `default` or other overrides. Creates the flag with `default: null` if absent. |
+| `DELETE /__admin/flags/:key/overrides` | Atomically remove matching override(s) (`{distinct_id \| email}` in body or query) without changing `default` or other overrides. |
 | `DELETE /__admin/flags/:key` | Remove the flag (absent). |
 | `PUT /__admin/flags` | Bulk: `{flags: {<key>: spec}, replace?: true}` or `[{key, …spec}]`. |
 | `GET /__admin/flags`, `GET /__admin/flags/:key` | The namespace's flags. |
@@ -131,7 +139,8 @@ Every route answers with and without its trailing slash. Errors use PostHog's
 | `GET /__admin/flags/export` | Export a flag map that can be posted back as `state`. |
 | `POST /__admin/flags/bump` | Changes nothing server-side; returns a `generation` counter. Clients can use it to invalidate cached evaluations. |
 | `GET /__admin/events?distinct_id=&event=&since=` | Captured events, oldest first (`since`: epoch ms or ISO, emulator clock). `$exception` keeps only `$lib`, `$lib_version`, `$exception_level`, `$session_id`; properties named like message/body/text/content/prompt/stack/trace/html/comment/note are dropped from every event (and from `$set`). |
-| `GET /__admin/recordings` | `{count}` of `/s/` posts. |
+| `GET /__admin/recordings?session_id=&distinct_id=` | `{count, recordings}`: total `/s/` post count plus stored recording session summaries (when `sessionRecording` is enabled). |
+| `GET /__admin/recordings/:sessionId` | Full stored session recording with decoded `snapshots` and `batches` (404 if not stored). |
 | `GET/PUT /__admin/settings` | `{sessionRecording?: bool, flagEvaluationReasons?: bool, queryResults?: [{match?, columns?, results}]}`. |
 
 `createRuntime({ flags: { <key>: FlagSpec } })` boots every namespace with the same shape as the
@@ -198,7 +207,8 @@ Send the personal key in the Authorization header on each page request.
 
 - Cohorts, group targeting and local evaluation (`/api/feature_flag/local_evaluation`).
 - Experiment statistics, exposure cohorts, metric execution, special launch/archive/ship endpoints, approval policies, advanced experiment filters, and `feature_flag` configuration writes through experiments.
-- Session-recording content, heatmaps, surveys and web experiments (the endpoints answer empty).
+- Heatmaps, surveys and web experiments (the endpoints answer empty).
+- Built-in static script stubs (other than `array.js` snippet draining) are inert no-ops unless real `posthog-js/dist` files are supplied via `readStaticAsset` / `posthogDistAssets()`. Static script stub shapes, session replay admin readback schemas, and additive override admin routes are emulator extensions / documented best guesses (live `us-assets.i.posthog.com` 200 status for the script paths and live `us.i.posthog.com` CORS headers were verified).
 - HogQL execution: queries answer canned results.
 - Person profiles: `$identify` / `$set` events are stored for assertions but do not feed
   targeting; send `person_properties` on `/flags` as the SDKs do.
@@ -213,7 +223,8 @@ Send the personal key in the Authorization header on each page request.
 | `POSTHOG_PRESETS` | object | Every named fault preset. |
 | `POSTHOG_NAMESPACE` | string | The service name, `"posthog"`. |
 | `evaluateFlag` | function | Evaluate one flag record for `{distinct_id, person_properties}` (`undefined` = absent). |
-| `parseFlagSpec` | function | Validate an admin flag body into a `FlagSpec`. |
+| `parseFlagSpec`, `parseFlagPatch`, `parseFlagOverride`, `parseOverrideTarget` | functions | Validate admin flag bodies, partial `PATCH` updates, single overrides, and override deletion targets. |
+| `STATIC_SCRIPTS`, `isStaticScript` | values | Supported lazy-loaded `posthog-js` static script filenames and allowlist guard. |
 | `normalizeFlagSpec`, `normalizeFlagSpecs` | functions | Validate boot `flags` specs eagerly and fill omitted `default`, `payload` and `overrides` (throws a `TypeError` naming the flag on a bad shape). |
 | `payloadString` | function | A payload as PostHog stores it (JSON string, or `null`). |
 | `specsFromState`, `valueForState` | functions | Map a `state.json` file (or one flag state) to flag specs. |
@@ -221,6 +232,6 @@ Send the personal key in the Authorization header on each page request.
 | `decodePostHogBody`, `tokenFromBody` | functions | Undo PostHog body envelopes (gzip, gzip-js, base64 `data=`); find the project token in a body. |
 | `scrubProperties` | function | The event-property scrubbing applied before storage. |
 | `document`, `operationIds`, `supportedOperationIds` | values | The vendored OpenAPI contract and its operation ids. |
-| `createServer`, `serveTarget`, `DEFAULT_PORT` (`./server`) | Node | Serve over `node:http`; the `serve` CLI target (`--import-flags dev\|prod`, `--import-flags-file <path>`, `--session-recording`); port 8795. |
+| `createServer`, `serveTarget`, `posthogDistAssets`, `DEFAULT_PORT` (`./server`) | Node | Serve over `node:http`; the `serve` CLI target (`--import-flags dev\|prod`, `--import-flags-file <path>`, `--session-recording`, `--posthog-js-dist`, `--static-assets-dir <dir>`); `posthogDistAssets()` loads real `posthog-js/dist/*.js` files; port 8795. |
 
 Part of [emulates](https://github.com/crvouga-organization/emulates).

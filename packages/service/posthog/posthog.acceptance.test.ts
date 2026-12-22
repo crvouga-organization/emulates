@@ -464,7 +464,7 @@ describe("capture: events reach GET /__admin/events", () => {
         body: JSON.stringify({ api_key: TOKEN, event: "$snapshot", properties: {} }),
       }),
     )
-    expect((await admin("/recordings")).body).toEqual({ count: 1 })
+    expect((await admin("/recordings")).body).toEqual({ count: 1, recordings: [] })
     expect((await admin("/events?event=$snapshot")).body.events).toEqual([])
   })
 })

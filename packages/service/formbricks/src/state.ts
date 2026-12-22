@@ -176,4 +176,16 @@ export class FormbricksState {
     if (!contact) return undefined
     return contact.workspaceId === null || contact.workspaceId === workspaceId ? contact : undefined
   }
+
+  /** `getContactByUserId(userId, workspaceId)`: a contact of that workspace with that `userId`. */
+  contactByUserId(userId: string, workspaceId: string): Contact | undefined {
+    return this.contacts
+      .list({ order: "oldest" })
+      .map((row) => row.value)
+      .find(
+        (contact) =>
+          (contact.workspaceId === null || contact.workspaceId === workspaceId) &&
+          contact.attributes.userId === userId,
+      )
+  }
 }

@@ -21,9 +21,11 @@ import { assertMinimumCharge } from "./minimum-charge.js"
 import { bodyParams, type Params, queryParams } from "./params.js"
 import {
   confirmIntent,
+  newLinkPaymentMethod,
   paymentMethodFromCard,
   paymentMethodFromToken,
   resolvePaymentMethod,
+  type WalletMethodType,
 } from "./payments.js"
 import { renderCharge, renderPaymentIntent } from "./render.js"
 import { searchRecords } from "./search.js"
@@ -74,7 +76,13 @@ const assertClientSecret = (
     )
 }
 
-/** `payment_method` id, or `payment_method_data[type]=card` with a card number or token. */
+const walletTypeOf = (card: Record<string, unknown> | undefined): WalletMethodType | null => {
+  const wallet = recordOf(card?.wallet)
+  const type = wallet?.type
+  return type === "apple_pay" || type === "google_pay" ? type : null
+}
+
+/** `payment_method` id, or `payment_method_data[type]=card|link`. */
 export const paymentMethodFromParams = (
   scope: RequestScope,
   params: Params,
@@ -83,10 +91,25 @@ export const paymentMethodFromParams = (
   if (id !== null) return resolvePaymentMethod(scope, id)
   const data = recordOf(params.payment_method_data)
   if (data === undefined) return null
+  const billing = recordOf(data.billing_details)
+  if (data.type === "link") {
+    const link = recordOf(data.link)
+    const email =
+      (typeof link?.email === "string" && link.email !== "" ? link.email : null) ??
+      (typeof billing?.email === "string" && billing.email !== "" ? billing.email : null)
+    return newLinkPaymentMethod(scope, email, {
+      ...(billing !== undefined ? { billing_details: billing } : {}),
+    })
+  }
   const card = recordOf(data.card)
+  const wallet = walletTypeOf(card)
+  const extra = {
+    ...(billing !== undefined ? { billing_details: billing } : {}),
+    ...(wallet !== null ? { wallet } : {}),
+  }
   if (typeof card?.number === "string")
-    return paymentMethodFromCard(scope, card.number, "payment_method_data[card][number]")
-  if (typeof card?.token === "string") return paymentMethodFromToken(scope, card.token)
+    return paymentMethodFromCard(scope, card.number, "payment_method_data[card][number]", extra)
+  if (typeof card?.token === "string") return paymentMethodFromToken(scope, card.token, extra)
   return null
 }
 

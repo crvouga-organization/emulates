@@ -2195,6 +2195,153 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "501": *unsupported
+  /fpr.js:
+    get:
+      operationId: GetFprScript
+      description: |
+        FirstPromoter browser tracking script (served from `cdn.firstpromoter.com/fpr.js` in
+        production). Defines `window.fpr` / `window.FPROM`, drains `window.fpr.q`, sets
+        `_fprom_tid` and `_fprom_ref` cookies, and sends browser tracking events to `/tr`.
+      security: []
+      x-emulates:
+        supported: true
+        parity:
+          enabled: false
+          reason: Served from cdn.firstpromoter.com, outside the api.firstpromoter.com parity target.
+      responses:
+        "200":
+          description: The fpr.js browser tracking script
+          content:
+            application/javascript:
+              schema:
+                type: string
+  /tr:
+    post:
+      operationId: TrackBrowserEvent
+      description: |
+        FirstPromoter browser tracking endpoint (served from `t.firstpromoter.com/tr` in
+        production). Handles `event=click` (records a click and returns `tid`, `ref_id`,
+        `cookie_life`) and `event=referral` (creates a referral from the browser).
+      security: []
+      x-emulates:
+        supported: true
+        parity:
+          enabled: false
+          reason: Served from t.firstpromoter.com, outside the api.firstpromoter.com parity target.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                event:
+                  type: string
+                  enum: [click, referral, sale]
+                cid:
+                  type: string
+                tid:
+                  type: string
+                ref_id:
+                  type: string
+                url:
+                  type: string
+                referrer:
+                  type: string
+                email:
+                  type: string
+                uid:
+                  type: string
+                include_details:
+                  type: string
+          application/json:
+            schema:
+              type: object
+              properties:
+                event:
+                  type: string
+                  enum: [click, referral, sale]
+                cid:
+                  type: string
+                tid:
+                  type: string
+                ref_id:
+                  type: string
+                url:
+                  type: string
+                referrer:
+                  type: string
+                email:
+                  type: string
+                uid:
+                  type: string
+                include_details:
+                  type: boolean
+      responses:
+        "200":
+          description: Tracking result (empty object when click code is unknown)
+          content:
+            application/json:
+              schema:
+                type: object
+        "400":
+          description: Missing required tracking parameter or unsupported event
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Unknown visitor or promoter for browser referral
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: Email or uid already tracked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "501": *unsupported
+  /rc:
+    post:
+      operationId: TrackRepeatClick
+      description: |
+        Repeat-click beacon sent by `fpr.js` via `navigator.sendBeacon` when a returning visitor
+        loads a URL with the same referral code already stored in `_fprom_ref`.
+      security: []
+      x-emulates:
+        supported: true
+        parity:
+          enabled: false
+          reason: Served from t.firstpromoter.com, outside the api.firstpromoter.com parity target.
+      responses:
+        "204":
+          description: Accepted
+  /get_details:
+    post:
+      operationId: GetTrackingDetails
+      description: |
+        Promoter/campaign details endpoint called by `fpr("details", cb)` (`t.firstpromoter.com/get_details`
+        in production).
+      security: []
+      x-emulates:
+        supported: true
+        parity:
+          enabled: false
+          reason: Served from t.firstpromoter.com, outside the api.firstpromoter.com parity target.
+      responses:
+        "200":
+          description: Cached details payload for the visitor's promoter
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  details:
+                    type:
+                      - object
+                      - "null"
 webhooks:
   commission.created:
     $ref: "#/components/pathItems/CommissionWebhookDelivery"
