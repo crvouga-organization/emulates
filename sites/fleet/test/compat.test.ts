@@ -24,6 +24,7 @@ import { decodeImage, openPostgres } from "../src/postgres.js"
 import { documents, initialState, readState } from "../src/state.js"
 import { RELAY_MAX_FRAME_BYTES, TcpSessions } from "../src/tcp.js"
 import templatesV1 from "../src/templates-v1.json" with { type: "json" }
+import { evictObject } from "./evict.js"
 import { admin, api, create, type Fleet, namespace, type Send } from "./smoke.js"
 
 const HOUR = 3_600_000
@@ -152,7 +153,9 @@ const triggerAlarm = (name: string) =>
 function sqliteFake(db = new SqliteDb(":memory:")) {
   const exec = (sql: string, ...params: unknown[]) => {
     const stmt = db.query(sql)
-    const rows = stmt.all(...(params as never[])) as Record<string, unknown>[]
+    // The Bun version CI pins binds typed arrays only; Durable Objects take an ArrayBuffer.
+    const bindings = params.map((v) => (v instanceof ArrayBuffer ? new Uint8Array(v) : v))
+    const rows = stmt.all(...(bindings as never[])) as Record<string, unknown>[]
     return {
       one: () => {
         if (!rows[0]) throw new Error("Expected one row")
@@ -266,7 +269,7 @@ test("hosted-v1-extended reopens all 7 newer HTTP services with full API behavio
     if (!usage.namespaces.includes("default")) usage.namespaces.push("default")
   }
   await storage.exec("UPDATE fleet SET usage=?", JSON.stringify(usage))
-  await mf.unsafeEvictDurableObject("fleet", "Fleet", scope)
+  await evictObject(mf, "Fleet", scope)
 
   const s3Obj = await send(`${fleet.urls.s3}/golden-bucket/hello.txt`)
   expect(s3Obj.status).toBe(200)
@@ -503,7 +506,7 @@ test("legacy 2-column retired table with pending=1, cloudflare dual-table coexis
   await storage.exec("DROP TABLE IF EXISTS retired")
   await storage.exec("CREATE TABLE retired(until INTEGER, pending INTEGER)")
   await storage.exec("INSERT INTO retired VALUES (?, 1)", currentNow - 1000)
-  await mf.unsafeEvictDurableObject("fleet", "Fleet", scope)
+  await evictObject(mf, "Fleet", scope)
   expect((await triggerAlarm(scope.name)).status).toBe(204)
   const tables = await storage.exec(
     "SELECT name FROM sqlite_master WHERE type='table' AND name='retired'",
@@ -622,7 +625,7 @@ test("read-purity across expanded services, Expo receipts, Slack fields, and dee
 
   // Deep-sleep the fleet, then reset an unused namespace -> stays archived (0 wake, 0 R2 delete).
   currentNow += 2 * HOUR
-  await mf.unsafeEvictDurableObject("fleet", "Fleet", scope)
+  await evictObject(mf, "Fleet", scope)
   expect((await triggerAlarm(scope.name)).status).toBe(204)
   const bucket = await mf.getR2Bucket("FLEET_ARCHIVE", "fleet")
   expect((await bucket.list()).objects.length).toBeGreaterThanOrEqual(1)

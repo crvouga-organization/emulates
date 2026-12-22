@@ -16,6 +16,7 @@ import twilio from "twilio"
 import { verifyLimits } from "../limits.js"
 import { calculate } from "../pressure.js"
 import { EXTENDED, ROWS, TCP_CALLS, TCP_SECONDS } from "../src/tcp-budget.js"
+import { evictObject } from "./evict.js"
 import { verifyRollback } from "./rollback.js"
 import { admin, api, create, endpoint, type Fleet, namespace, type Send, smoke } from "./smoke.js"
 
@@ -135,7 +136,7 @@ afterEach(async () => {
 })
 
 const object = (fleet: Fleet) => ({ name: createHash("sha256").update(fleet.id).digest("hex") })
-const evict = (fleet: Fleet) => mf.unsafeEvictDurableObject("fleet", "Fleet", object(fleet))
+const evict = (fleet: Fleet) => evictObject(mf, "Fleet", object(fleet))
 
 test("deployment uses current Cloudflare spending limits without imposing a local ceiling", () => {
   const workers = {
@@ -719,7 +720,7 @@ test("global admission closes before a new source or a fresh fleet can bypass it
   expect((await next()).status).toBe(429)
   expect((await admin(send, fleet, "status")).status).toBe(200)
   await budget.exec("UPDATE quota SET calls=30000, creates=1")
-  await mf.unsafeEvictDurableObject("fleet", "Budget", { name: "global" })
+  await evictObject(mf, "Budget", { name: "global" })
   expect((await admin(send, fleet, "status")).status).toBe(429)
   const cached = await next()
   expect(cached.status).toBe(429)
@@ -1177,7 +1178,7 @@ test("TCP reservations isolate HTTP and other shards, persist before use and res
   const admit = (path: string, name = shard) =>
     send(api + path, { headers: { "x-test-budget": name } })
   const storage = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name: shard })
-  const restart = () => mf.unsafeEvictDurableObject("fleet", "Budget", { name: shard })
+  const restart = () => evictObject(mf, "Budget", { name: shard })
   for (let i = 0; i < 16; i++) expect((await admit("/tcp")).status).toBe(204)
   for (let i = 0; i < 4; i++) expect((await admit("/seconds/15")).status).toBe(204)
   const read = async () => (await storage.exec("SELECT calls,seconds FROM tcp"))[0]
@@ -1216,7 +1217,7 @@ test("HTTP credits bound writes and cannot be reissued after eviction", async ()
   await budget.exec("UPDATE quota SET calls=29998")
   expect((await status()).status).toBe(200)
   expect(await budget.exec("SELECT calls FROM quota")).toEqual([{ calls: 30000 }])
-  await mf.unsafeEvictDurableObject("fleet", "Budget", { name: "global" })
+  await evictObject(mf, "Budget", { name: "global" })
   expect((await status()).status).toBe(429)
 })
 
@@ -1260,7 +1261,7 @@ test("account spending reduces admissions, preserves cleanup and never increases
   expect((await change(10)).status).toBe(204)
   const budget = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name: "global" })
   await budget.exec("UPDATE quota SET calls=3000")
-  await mf.unsafeEvictDurableObject("fleet", "Budget", { name: "global" })
+  await evictObject(mf, "Budget", { name: "global" })
   expect((await send(endpoint, { method: "POST" })).status).toBe(429)
   expect((await admin(send, fleet, "status")).status).toBe(200)
   const shard = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name: "tcp-f" })
@@ -1318,7 +1319,7 @@ test("stateless signed grants allocate on first use, reject forgery and cannot r
   const issuer = await discover(used.origins.google)
   expect(((await issuer.json()) as { issuer: string }).issuer).toBe(used.origins.google)
   expect((await admin(signed, first, "delete")).status).toBe(200)
-  await mf.unsafeEvictDurableObject("fleet", "Fleet", scope)
+  await evictObject(mf, "Fleet", scope)
   expect((await read(first.urls.resend)).status).toBe(404)
   const unused = await create(signed)
   expect((await admin(signed, unused, "delete")).status).toBe(200)
@@ -1542,7 +1543,7 @@ test("webhook invalidation cannot disclose donor fields or change admission", as
 test("archive reservations survive eviction, contention and UTC rollover", async () => {
   const name = "tcp-e"
   const reserve = () => send(`${api}/archive`, { headers: { "x-test-budget": name } })
-  const reset = () => mf.unsafeEvictDurableObject("fleet", "Budget", { name })
+  const reset = () => evictObject(mf, "Budget", { name })
   expect((await reserve()).status).toBe(204)
   const storage = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name })
   await storage.exec("UPDATE uploads SET n=?", EXTENDED.uploads - 15)
@@ -1613,7 +1614,7 @@ test("extended first-use quota never blocks an existing signed fleet", async () 
     expect(setup.status).toBe(204)
     const db = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name })
     await db.exec("UPDATE activations SET n=?", EXTENDED.activations)
-    await mf.unsafeEvictDurableObject("fleet", "Budget", { name })
+    await evictObject(mf, "Budget", { name })
   }
   const second = await create(signed)
   expect((await list(second)).status).toBe(429)
@@ -1642,7 +1643,7 @@ test("one source cannot drain the shared HTTP pool, and other sources keep worki
   expect((await read()).status).toBe(200)
   expect((await budget.exec("SELECT key FROM shares")).map((r) => r.key)).toContain(key)
   await budget.exec("UPDATE shares SET n=2999 WHERE key=?", key)
-  await mf.unsafeEvictDurableObject("fleet", "Budget", { name: "global" })
+  await evictObject(mf, "Budget", { name: "global" })
   expect((await read()).status).toBe(200)
   const spent = await read()
   expect(spent.status).toBe(429)
@@ -1746,7 +1747,7 @@ test("only the relay may name a TCP client, and one client cannot drain a shard"
     Math.floor(TCP_CALLS / 10),
     of("203.0.113.9"),
   )
-  await mf.unsafeEvictDurableObject("fleet", "Budget", { name: shard })
+  await evictObject(mf, "Budget", { name: shard })
   const spent = await tcp(password, relay, "203.0.113.9")
   expect(spent.status).toBe(429)
   expect(Number(spent.retry)).toBeGreaterThan(0)
@@ -1794,7 +1795,7 @@ test("every write is paid for in rows and leased bytes before it lands", async (
     ((await shard.exec("SELECT coalesce(sum(bytes),0) AS n FROM leases"))[0] as { n: number }).n
   expect(await live()).toBe(held.bytes)
   const reload = async () => {
-    await mf.unsafeEvictDurableObject("fleet", "Budget", { name })
+    await evictObject(mf, "Budget", { name })
     await evict(fleet)
   }
 
@@ -1853,7 +1854,7 @@ test("a fleet that keeps one source writing stops at its share of the row pool",
   const key = `rows/${shareKey("192.0.2.1")}`
   expect((await shard.exec("SELECT key FROM shares")).map((r) => r.key)).toContain(key)
   await shard.exec("UPDATE shares SET n=? WHERE key=?", ROWS / 10, key)
-  await mf.unsafeEvictDurableObject("fleet", "Budget", { name })
+  await evictObject(mf, "Budget", { name })
   await evict(fleet)
   expect((await write("192.0.2.1")).status).toBe(429)
   expect((await write("192.0.2.2")).status).toBe(200)
