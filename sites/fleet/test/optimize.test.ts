@@ -18,6 +18,7 @@ import {
   ROWS,
   TCP_CALLS,
 } from "../src/tcp-budget.js"
+import { evictObject } from "./evict.js"
 import { admin, api, create, type Fleet, namespace, type Send } from "./smoke.js"
 
 const HOUR = 3_600_000
@@ -243,7 +244,7 @@ test("forever grants issue af tokens, support ?ephemeral=1, and expire empty fle
   // Advancing 8 days expires an empty fleet cleanly.
   currentNow += 8 * DAY
   expect((await triggerAlarm(scopeFor(fleet).name)).ok).toBe(true)
-  await mf.unsafeEvictDurableObject("fleet", "Fleet", scopeFor(fleet))
+  await evictObject(mf, "Fleet", scopeFor(fleet))
   expect((await listEmails()).status).toBe(404)
 }, 30_000)
 
@@ -308,7 +309,7 @@ test("forever fleets deep-sleep in R2 with zero DO tables, wake past 1 year, fai
   expect(r2Used).toBe(firstObj.size)
 
   // Evict DO and jump 365 days into the future (well past initial 7-day grant.until).
-  await mf.unsafeEvictDurableObject("fleet", "Fleet", scope)
+  await evictObject(mf, "Fleet", scope)
   currentNow += 365 * DAY
 
   // Status works with 0 SQLite tables created.
@@ -340,7 +341,7 @@ test("forever fleets deep-sleep in R2 with zero DO tables, wake past 1 year, fai
   await bucket.put(r2Key, rawObj, {
     customMetadata: { ...originalMeta, mac: "0".repeat(64) },
   })
-  await mf.unsafeEvictDurableObject("fleet", "Fleet", scope)
+  await evictObject(mf, "Fleet", scope)
   expect(
     (
       await send(`${fleet.urls.stripe}/v1/customers/${cusId}`, {
@@ -349,7 +350,7 @@ test("forever fleets deep-sleep in R2 with zero DO tables, wake past 1 year, fai
     ).status,
   ).toBe(503)
   await bucket.put(r2Key, rawObj, originalMeta ? { customMetadata: originalMeta } : undefined)
-  await mf.unsafeEvictDurableObject("fleet", "Fleet", scope)
+  await evictObject(mf, "Fleet", scope)
   expect(
     (
       await send(`${fleet.urls.stripe}/v1/customers/${cusId}`, {
@@ -388,7 +389,7 @@ test("forever fleets deep-sleep in R2 with zero DO tables, wake past 1 year, fai
     ((await shardStorage.exec("SELECT bytes FROM r2_usage WHERE id=1"))[0] as { bytes: number })
       .bytes,
   ).toBe(0)
-  await mf.unsafeEvictDurableObject("fleet", "Fleet", scope)
+  await evictObject(mf, "Fleet", scope)
   expect(
     (
       await send(`${fleet.urls.stripe}/v1/customers/${cusId}`, {
@@ -428,7 +429,7 @@ test("legacy fleet/v1 archives thaw seamlessly and upgrade to fleet/v2 on re-fre
   await bucket.put(v1Key, gzipSync(raw))
   await storage.exec("DROP TABLE emulates_fleet")
   await storage.exec("UPDATE fleet SET usage=?", JSON.stringify(usage))
-  await mf.unsafeEvictDurableObject("fleet", "Fleet", scope)
+  await evictObject(mf, "Fleet", scope)
 
   // Read from v1 cold archive works cleanly.
   const list = await send(`${fleet.urls.stripe}/v1/customers`, {
@@ -560,7 +561,7 @@ test("existing 45-day grants upgrade to deep sleep in forever mode, and vendor 4
   currentNow += 2 * HOUR
   expect((await triggerAlarm(adScope.name)).ok).toBe(true)
   expect(await userTables(adStorage)).toEqual([])
-  await mf.unsafeEvictDurableObject("fleet", "Fleet", adScope)
+  await evictObject(mf, "Fleet", adScope)
   currentNow += 60 * DAY
   const listAd = await send(`${adUrls.stripe}/v1/customers`, {
     headers: { authorization: "Bearer sk_test_emulates" },
@@ -680,7 +681,7 @@ test("shard /charge, /r2-archive, and /tcp with x-include-second fail atomically
   // /tcp with x-include-second fails atomically if seconds are exhausted (does not burn TCP calls).
   const day = Math.floor(currentNow / DAY)
   await storage.exec("INSERT INTO tcp VALUES(1,?,?,?)", day, 0, EXTENDED.seconds)
-  await mf.unsafeEvictDurableObject("fleet", "Budget", { name: shard })
+  await evictObject(mf, "Budget", { name: shard })
   const deniedTcp = await send(`${api}/tcp`, {
     headers: { "x-test-budget": shard, "x-include-second": "1" },
   })
@@ -690,7 +691,7 @@ test("shard /charge, /r2-archive, and /tcp with x-include-second fail atomically
   // Reset tcp and test /charge rollback when rows are exhausted.
   await storage.exec("DELETE FROM tcp")
   await storage.exec("INSERT INTO meters VALUES('rows',?,?)", day, ROWS)
-  await mf.unsafeEvictDurableObject("fleet", "Budget", { name: shard })
+  await evictObject(mf, "Budget", { name: shard })
   const failedCharge = await send(`${api}/charge`, {
     method: "POST",
     headers: { "x-test-budget": shard, "content-type": "application/json" },
@@ -708,7 +709,7 @@ test("shard /charge, /r2-archive, and /tcp with x-include-second fail atomically
 
   // Test /r2-archive storage ceiling (ARCHIVE_STORAGE).
   await storage.exec("INSERT INTO r2_usage VALUES(1,?)", ARCHIVE_STORAGE)
-  await mf.unsafeEvictDurableObject("fleet", "Budget", { name: shard })
+  await evictObject(mf, "Budget", { name: shard })
   const fullR2 = await send(`${api}/r2-archive`, {
     method: "POST",
     headers: { "x-test-budget": shard, "content-type": "application/json" },
@@ -736,7 +737,7 @@ test("a full R2 archive preserves hot SQLite data during freeze", async () => {
     "INSERT INTO r2_usage VALUES(1,?) ON CONFLICT(id) DO UPDATE SET bytes=excluded.bytes",
     ARCHIVE_STORAGE,
   )
-  await mf.unsafeEvictDurableObject("fleet", "Budget", { name: fShard })
+  await evictObject(mf, "Budget", { name: fShard })
   currentNow += 2 * HOUR
   expect((await triggerAlarm(fScope.name)).ok).toBe(true)
   // SQLite kept intact and data readable!
@@ -831,7 +832,7 @@ test("deep-sleep partial and full reset, crash-safe DELETE, warm 32-read/120-min
   expect((await admin(send, fleet, "reset", "two")).status).toBe(200)
   currentNow += 8 * DAY
   expect((await triggerAlarm(scope.name)).ok).toBe(true)
-  await mf.unsafeEvictDurableObject("fleet", "Fleet", scope)
+  await evictObject(mf, "Fleet", scope)
   expect((await admin(send, fleet, "status")).status).toBe(404)
 
   // 2. Crash-safe DELETE on deep-sleeping fleet when R2 delete fails transiently.
@@ -860,7 +861,7 @@ test("deep-sleep partial and full reset, crash-safe DELETE, warm 32-read/120-min
   })
   expect(failedDelete.status).toBe(503)
   // Fleet is retired locally even though R2 object still exists -> cannot resurrect (unhandled throw also evicts DO).
-  await mf.unsafeEvictDurableObject("fleet", "Fleet", crashScope).catch(() => {})
+  await evictObject(mf, "Fleet", crashScope).catch(() => {})
   expect(
     (
       await send(`${crashFleet.urls.stripe}/v1/customers`, {
@@ -872,7 +873,7 @@ test("deep-sleep partial and full reset, crash-safe DELETE, warm 32-read/120-min
   expect((await bucket.list()).objects).toHaveLength(1)
   // Scheduled retry alarm finishes erasing R2 object, releases r2_usage, and clears retired table.
   currentNow += 2 * HOUR
-  await mf.unsafeEvictDurableObject("fleet", "Fleet", crashScope)
+  await evictObject(mf, "Fleet", crashScope)
   expect((await triggerAlarm(crashScope.name)).ok).toBe(true)
   expect((await bucket.list()).objects).toHaveLength(0)
   const crashShard = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", {
@@ -919,7 +920,7 @@ test("deep-sleep partial and full reset, crash-safe DELETE, warm 32-read/120-min
   // Advance to fresh minute and hit 120/min ceiling -> 121st fails even after eviction.
   currentNow += 61_000
   for (let i = 0; i < 120; i++) expect((await readMail()).status).toBe(200)
-  await mf.unsafeEvictDurableObject("fleet", "Fleet", limitScope)
+  await evictObject(mf, "Fleet", limitScope)
   expect((await readMail()).status).toBe(429)
   expect((await admin(send, limitFleet, "delete")).status).toBe(200)
 
@@ -1216,7 +1217,7 @@ test("legacy 2-column retired table cleans up cleanly without leaking", async ()
   await storage.exec("DROP TABLE IF EXISTS retired")
   await storage.exec("CREATE TABLE retired(until INTEGER, pending INTEGER)")
   await storage.exec("INSERT INTO retired VALUES(?, 0)", currentNow - 1000)
-  await mf.unsafeEvictDurableObject("fleet", "Fleet", scope)
+  await evictObject(mf, "Fleet", scope)
   expect((await triggerAlarm(scope.name)).ok).toBe(true)
   expect(await userTables(storage)).toEqual([])
 })
@@ -1249,7 +1250,7 @@ test("85% R2 soft reserve protects existing forever fleets while guiding new wor
       "INSERT INTO r2_usage VALUES(1,?) ON CONFLICT(id) DO UPDATE SET bytes=excluded.bytes",
       ARCHIVE_SOFT_RESERVE,
     )
-    await mf.unsafeEvictDurableObject("fleet", "Budget", { name })
+    await evictObject(mf, "Budget", { name })
   }
 
   // Brand-new permanent R2 upload is refused with 507, while existing archive growth inside reserved 15% succeeds.
@@ -1302,7 +1303,7 @@ test("85% R2 soft reserve protects existing forever fleets while guiding new wor
   ).toBe(200)
   currentNow += 25 * HOUR
   expect((await triggerAlarm(scope.name)).ok).toBe(true)
-  await mf.unsafeEvictDurableObject("fleet", "Fleet", scope)
+  await evictObject(mf, "Fleet", scope)
   const woke = await send(`${existing.urls.stripe}/v1/customers`, {
     headers: { authorization: "Bearer sk_test_emulates" },
   })
@@ -1389,7 +1390,7 @@ test("cross-UTC-month Budget auto-recovery resets budget>0 pauses cleanly while 
   for (const name of ["global", "tcp-0"]) {
     const s = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name })
     await s.exec("UPDATE public_report SET updated=? WHERE id=1", prevMonthTs)
-    await mf.unsafeEvictDurableObject("fleet", "Budget", { name })
+    await evictObject(mf, "Budget", { name })
   }
   currentNow += 61_000
   expect(
@@ -1401,7 +1402,7 @@ test("cross-UTC-month Budget auto-recovery resets budget>0 pauses cleanly while 
   expect((await push(0, 0, 0, 10)).status).toBe(204)
   const g = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name: "global" })
   await g.exec("UPDATE public_report SET updated=? WHERE id=1", prevMonthTs)
-  await mf.unsafeEvictDurableObject("fleet", "Budget", { name: "global" })
+  await evictObject(mf, "Budget", { name: "global" })
   currentNow += 61_000
   expect(
     (await (await send(`${api}/v1/transparency`)).json()) as { percent: number },
@@ -1605,7 +1606,7 @@ test("Fleet.alarm returns cleanly on corrupt/future FleetState without throwing"
   ).toBe(200)
   const storage = await mf.unsafeGetDurableObjectStorage("fleet", "Fleet", scope)
   await storage.exec("UPDATE fleet SET usage=?", JSON.stringify({ format: "future/v99" }))
-  await mf.unsafeEvictDurableObject("fleet", "Fleet", scope)
+  await evictObject(mf, "Fleet", scope)
   expect((await triggerAlarm(scope.name)).status).toBe(200)
   // Corrupt state stays intact (not deleted) until the owner decides.
   const rows = await storage.exec("SELECT usage FROM fleet")

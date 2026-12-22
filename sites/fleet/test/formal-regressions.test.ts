@@ -28,8 +28,10 @@ function makeSqliteStorage(options?: { onExec?: (query: string) => void }) {
   })
   const storage = {
     sql: {
-      exec(query: string, ...bindings: unknown[]) {
+      exec(query: string, ...params: unknown[]) {
         options?.onExec?.(query)
+        // The Bun version CI pins binds typed arrays only; Durable Objects take an ArrayBuffer.
+        const bindings = params.map((v) => (v instanceof ArrayBuffer ? new Uint8Array(v) : v))
         const trimmed = query.trim()
         const isQuery = /^(SELECT|PRAGMA|WITH)\b/i.test(trimmed) || /\bRETURNING\b/i.test(trimmed)
         if (isQuery) {
