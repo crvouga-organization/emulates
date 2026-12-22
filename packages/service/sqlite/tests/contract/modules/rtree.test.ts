@@ -1,6 +1,17 @@
+import { oracleIsAtLeast } from "../../harness/oracle.ts";
+import type { QueryResult } from "../../harness/types.ts";
 import { scriptParity } from "../helpers.ts";
+import since354 from "./rtree-3.54.1.json";
 
 const counters = false;
+
+/**
+ * SQLite 3.54 rounds a coordinate to the nearest 32-bit float below or above it, where older ones
+ * can go one further, and holds whole ones to 32 bits, where they wrap around. The engine does as
+ * 3.54 does. With an older SQLite it is compared with what 3.54.1 answers, which is in the file.
+ */
+const like354 = (name: keyof typeof since354) =>
+  oracleIsAtLeast(3, 54) ? { counters } : { counters, captured: since354[name] as unknown as QueryResult[] };
 
 scriptParity(
   "values of an R*Tree",
@@ -25,7 +36,7 @@ scriptParity(
     "SELECT id FROM r WHERE x1 >= 0.15 AND x0 <= 1.5 AND y0 < 100",
     "SELECT count(*), max(id), min(x0) FROM r",
   ],
-  { counters },
+  like354("values of an R*Tree"),
 );
 
 scriptParity(
@@ -65,7 +76,7 @@ scriptParity(
     "INSERT INTO r(x0, x1) VALUES (1, 2), (3, 4)",
     "SELECT * FROM r",
   ],
-  { counters },
+  like354("rowids of an R*Tree"),
 );
 
 scriptParity(
@@ -78,7 +89,7 @@ scriptParity(
     "SELECT *, typeof(x0) FROM r",
     "SELECT id FROM r WHERE x0 >= 1 AND x1 < 13.5",
   ],
-  { counters },
+  like354("an R*Tree of whole numbers"),
 );
 
 scriptParity(

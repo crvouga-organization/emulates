@@ -1,6 +1,7 @@
 import { Database as Native } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { Database } from "../../../src/index.ts";
+import { oracleIsAtLeast } from "../../harness/oracle.ts";
 
 /**
  * What is equal, and what is greater, for each type and collation of a column and each kind of
@@ -17,7 +18,20 @@ const PROBES = [
 ];
 const TYPES = ["TEXT", "INTEGER", "REAL", "NUMERIC", "", "BLOB", "TEXT COLLATE NOCASE", "TEXT COLLATE RTRIM"];
 
-function open(setup: string[]): { same: (sql: string) => void } {
+/**
+ * SQLite before 3.54 finds texts such as `5.0` in a grouped TEXT column when it looks for a number
+ * that a CAST gives. There the engine is compared with what 3.54.1 answers.
+ */
+const CAPTURED: ReadonlyMap<string, string> = new Map(
+  oracleIsAtLeast(3, 54)
+    ? []
+    : ["INTEGER", "REAL"].map((type) => [
+        `a group: SELECT id FROM v0 WHERE v = CAST(5 AS ${type}) ORDER BY id`,
+        "[[5],[6],[7],[8]]",
+      ]),
+);
+
+function open(setup: string[], source = ""): { same: (sql: string) => void } {
   const native = new Native(":memory:");
   const memory = new Database();
   for (const sql of setup) for (const db of [native, memory]) db.exec(sql);
@@ -30,7 +44,7 @@ function open(setup: string[]): { same: (sql: string) => void } {
       return (error as Error).message;
     }
   };
-  return { same: (sql) => expect(read(memory, sql), sql).toBe(read(native, sql)) };
+  return { same: (sql) => expect(read(memory, sql), sql).toBe(CAPTURED.get(`${source}: ${sql}`) ?? read(native, sql)) };
 }
 
 const tables = TYPES.flatMap((type, n) => [
@@ -100,10 +114,13 @@ const SOURCES: Record<string, (table: string) => string> = {
 describe("M3 comparisons of a column that comes through", () => {
   for (const [name, select] of Object.entries(SOURCES))
     test(name, () => {
-      const { same } = open([
-        ...tables.filter((sql) => !/'b'/.test(sql)),
-        ...TYPES.map((_, n) => `CREATE VIEW v${n} AS ${select(`t${n}`)}`),
-      ]);
+      const { same } = open(
+        [
+          ...tables.filter((sql) => !/'b'/.test(sql)),
+          ...TYPES.map((_, n) => `CREATE VIEW v${n} AS ${select(`t${n}`)}`),
+        ],
+        name,
+      );
       for (const n of TYPES.keys()) {
         for (const probe of PROBES)
           for (const op of ["=", "<", ">="]) same(`SELECT id FROM v${n} WHERE v ${op} ${probe} ORDER BY id`);

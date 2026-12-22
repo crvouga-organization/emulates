@@ -1,6 +1,7 @@
 import { describe, test } from "bun:test";
 import * as fc from "fast-check";
 import type { ContractDb, SqlValue } from "../harness/types.ts";
+import { oracleIsAtLeast } from "../harness/oracle.ts";
 import { fuzzAssertConfig } from "./config.ts";
 import { compareOrReport, compareOutcomeOrReport, withDatabases } from "./helpers.ts";
 
@@ -156,6 +157,13 @@ const FTS4_VALUES = [
   "SELECT rowid, hex(matchinfo(f)), hex(matchinfo(f, 'pcs')) FROM f WHERE f MATCH ?",
 ];
 
+/** Before 3.54, SQLite takes some sound FTS3 and FTS4 tables for malformed when `fts4aux` lists their words. */
+const compareWords: typeof compareOrReport = (label, sql, setup, memory, sqlite) => {
+  if (!SINCE_354 && memory.ok && sqlite.error?.message.includes("malformed")) return;
+  compareOrReport(label, sql, setup, memory, sqlite);
+};
+const SINCE_354 = oracleIsAtLeast(3, 54);
+
 function agree(
   tables: readonly string[],
   { any, told }: Queries,
@@ -191,7 +199,7 @@ function agree(
           for (const query of any) for (const sql of ROWS) both(sql, [query], compareOrReport, "query");
           for (const query of told) for (const sql of values) both(sql, [query], compareOrReport, "query");
           both(`CREATE VIRTUAL TABLE words USING ${words}`, [], compareOutcomeOrReport, "exec");
-          both("SELECT * FROM words", [], compareOrReport, "query");
+          both("SELECT * FROM words", [], compareWords, "query");
         });
       },
     ),

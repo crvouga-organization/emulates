@@ -166,6 +166,12 @@ answers NULL for a non-finite radius. The engine keeps the 3.53.2 behavior. On a
 oracle, the three affected contracts check the engine against results captured from SQLite
 3.53.4 instead of comparing live.
 
+It is the other way round for what 3.54 put right, where the engine does as 3.54.1 does: R\*Tree
+coordinates are rounded to the nearest 32-bit float outwards and whole ones held to 32 bits, a
+number from a CAST does not match texts such as `5.0` in a grouped TEXT column, and `fts4aux`
+does not take sound tables for malformed. With the 3.53.2 of the pinned Bun these contracts check the engine
+against results captured from 3.54.1.
+
 **Limits:** spatial queries use full scans; no physical R-Tree shadow layout is modeled.
 `changes()` and `total_changes()` count logical rows without native shadow maintenance writes;
 `last_insert_rowid()` retains the last logical INSERT. Direct shadow-table access, random rowid
