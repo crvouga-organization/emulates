@@ -14,7 +14,7 @@ import {
 import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { S3_NAMESPACE, S3API, type S3SeedObject } from "./api.js"
 import { document } from "./generated/openapi.js"
-import { DEFAULT_VIRTUAL_HOSTS, toPathStyle } from "./hosting.js"
+import { DEFAULT_VIRTUAL_HOSTS, toPathStyle, trimEnd } from "./hosting.js"
 import { accessKeyCredential } from "./index.js"
 
 export const S3_PRESETS: Record<string, FaultPreset> = {
@@ -221,7 +221,7 @@ export const createRuntime = (options: S3RuntimeOptions = {}): S3Runtime => {
   // Route by bucket host before the shared runtime sees the path, so the operation id (faults,
   // latency, metrics) is the one the request means. The admin plane keeps its path on any host.
   const bases = options.virtualHosts ?? DEFAULT_VIRTUAL_HOSTS
-  const adminPrefix = (options.adminPrefix ?? "/__admin").replace(/\/+$/, "")
+  const adminPrefix = trimEnd(options.adminPrefix ?? "/__admin", "/")
   const fetch = runtime.fetch.bind(runtime)
   return Object.assign(runtime, {
     webhooks: hub,

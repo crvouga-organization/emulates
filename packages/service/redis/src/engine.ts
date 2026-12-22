@@ -428,9 +428,10 @@ const DECIMALS = 17
 
 /** A decimal number in units of its last place kept, or null when it is none. */
 function parseDecimal(bytes: Uint8Array | undefined): bigint | null {
-  const match = /^([-+]?)(?=\.?\d)(\d*)\.?(\d*)(?:e([-+]?\d{1,3}))?$/i.exec(text(bytes))
+  const match = /^([-+]?)(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:e([-+]?\d{1,3}))?$/i.exec(text(bytes))
   if (!match) return null
-  const [, sign, whole = "", part = "", exponent = "0"] = match
+  const [, sign, whole = "", decimals, only = "", exponent = "0"] = match
+  const part = decimals ?? only
   const shift = DECIMALS - part.length + Number(exponent)
   const digits = BigInt(whole + part)
   const unit = 10n ** BigInt(Math.abs(shift))

@@ -6,7 +6,11 @@ export type BuiltinCollation = "BINARY" | "NOCASE" | "RTRIM";
 export function normalizeForCollation(value: SqlValue, name: string): SqlValue {
   const collation = builtinCollation(name);
   if (typeof value !== "string" || collation === "BINARY") return value;
-  if (collation === "RTRIM") return value.replace(/ +$/u, "");
+  if (collation === "RTRIM") {
+    let end = value.length;
+    while (value[end - 1] === " ") end--;
+    return value.slice(0, end);
+  }
 
   let normalized = "";
   for (const char of value) {
