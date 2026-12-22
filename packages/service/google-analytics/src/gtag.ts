@@ -9,7 +9,9 @@
  * `/pagead/viewthroughconversion/{id}/`.
  */
 export const buildGtagScript = (baseUrl: string, initialId?: string): string => {
-  const safeBase = JSON.stringify(baseUrl.replace(/\/+$/, ""))
+  let end = baseUrl.length
+  while (end > 0 && baseUrl.charCodeAt(end - 1) === 47) end -= 1
+  const safeBase = JSON.stringify(end === baseUrl.length ? baseUrl : baseUrl.slice(0, end))
   const safeId = JSON.stringify(initialId ?? "")
 
   return `(function () {

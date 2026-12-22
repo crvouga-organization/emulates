@@ -181,12 +181,21 @@ export const decodeGA4Item = (raw: string): GA4Item => {
   const customValues = new Map<string, string>()
   for (const segment of raw.split("~")) {
     if (!segment) continue
-    const kvMatch = /^([kv])(\d+)(.*)$/.exec(segment)
-    if (kvMatch?.[1] && kvMatch[2] !== undefined) {
-      const val = kvMatch[3] ?? ""
-      if (kvMatch[1] === "k") customKeys.set(kvMatch[2], val)
-      else customValues.set(kvMatch[2], val)
-      continue
+    const first = segment[0]
+    if (first === "k" || first === "v") {
+      let idxEnd = 1
+      while (idxEnd < segment.length) {
+        const code = segment.charCodeAt(idxEnd)
+        if (code < 48 || code > 57) break
+        idxEnd += 1
+      }
+      if (idxEnd > 1) {
+        const idx = segment.slice(1, idxEnd)
+        const val = segment.slice(idxEnd)
+        if (first === "k") customKeys.set(idx, val)
+        else customValues.set(idx, val)
+        continue
+      }
     }
     const prefix = segment.slice(0, 2)
     const value = segment.slice(2)

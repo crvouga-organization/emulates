@@ -6,8 +6,11 @@
  * when present, or `*` otherwise).
  */
 
-const normalizePath = (pathname: string): string =>
-  pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname
+const normalizePath = (pathname: string): string => {
+  let end = pathname.length
+  while (end > 1 && pathname.charCodeAt(end - 1) === 47) end -= 1
+  return end === pathname.length ? pathname : pathname.slice(0, end)
+}
 
 /** Strip an optional `/__admin/ns/<namespace>` prefix so CORS matching sees the vendor path. */
 export const stripNamespacePrefix = (pathname: string, adminPrefix = "/__admin"): string => {

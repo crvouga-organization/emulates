@@ -239,7 +239,7 @@ const probeHttpHealth = async (url: string, ca?: string): Promise<boolean> => {
       {
         method: "GET",
         timeout: 2000,
-        ...(ca ? { ca } : { rejectUnauthorized: false }),
+        ...(ca ? { ca } : {}),
       },
       (res) => {
         res.resume()
