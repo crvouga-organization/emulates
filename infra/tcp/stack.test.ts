@@ -1,5 +1,14 @@
 import { expect, test } from "bun:test"
-import { type Api, firewall, host, listenerPorts, reason, reconcile, release } from "./stack.js"
+import {
+  type Api,
+  firewall,
+  host,
+  listenerPorts,
+  reason,
+  reconcile,
+  regions,
+  release,
+} from "./stack.js"
 
 const sha = "a".repeat(64)
 const { desired } = release(sha)
@@ -23,9 +32,15 @@ function fixture() {
     dnsWrite: true,
     checks: 0,
     interrupt: false,
+    rejections: {} as Record<string, string>,
+    tried: [] as { region: string; size: string }[],
   }
   // Provider responses are JSON. Record mutations to detect unexpected writes.
-  const ocean = (async (path: string, method = "GET", body?: typeof firewall) => {
+  const ocean = (async (
+    path: string,
+    method = "GET",
+    body?: typeof firewall & { region: string; size: string },
+  ) => {
     if (method !== "GET") state.changes.push(`${method} ${path}`)
     if (path.startsWith("/droplets?"))
       return {
@@ -44,6 +59,10 @@ function fixture() {
       return {}
     }
     if (path === "/droplets" && method === "POST") {
+      if (!body) throw Error("missing droplet")
+      state.tried.push({ region: body.region, size: body.size })
+      const rejection = state.rejections[body.region]
+      if (rejection) throw Error(`POST /droplets returned HTTP 422: ${rejection}`)
       const droplet = vm(42)
       state.machines.push(droplet)
       if (state.interrupt) throw Error("timeout")
@@ -215,4 +234,31 @@ test("a rejected provider request keeps the provider's explanation", () => {
     ": Invalid token",
   )
   for (const body of ["", "<html>", "null", "{}", '{"message":1}']) expect(reason(body)).toBe("")
+})
+
+test("a sold-out region moves to the next one and never to a larger Droplet", async () => {
+  const soldOut = "Size is not available in this region."
+  const { state, run } = fixture()
+  state.rejections = { nyc3: soldOut, nyc1: soldOut }
+  expect(await run()).toContain("use nyc2")
+  expect(state.tried.map((t) => t.region)).toEqual(["nyc3", "nyc1", "nyc2"])
+  expect(state.machines).toHaveLength(1)
+  // Stock returning to an earlier region does not buy a second machine.
+  state.rejections = {}
+  expect(await run()).toEqual([])
+  expect(state.tried).toHaveLength(3)
+
+  const empty = fixture()
+  empty.state.rejections = Object.fromEntries(regions.map((region) => [region, soldOut]))
+  await expect(empty.run()).rejects.toThrow(soldOut)
+  expect(empty.state.tried.map((t) => t.region)).toEqual(regions)
+  expect(empty.state.machines).toEqual([])
+
+  const limited = fixture()
+  limited.state.rejections = { nyc3: "creating this droplet will exceed your droplet limit" }
+  await expect(limited.run()).rejects.toThrow("droplet limit")
+  expect(limited.state.tried).toHaveLength(1)
+
+  const sizes = [state, empty.state, limited.state].flatMap((s) => s.tried.map((t) => t.size))
+  expect(new Set(sizes)).toEqual(new Set(["s-1vcpu-512mb-10gb"]))
 })
