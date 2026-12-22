@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { type Api, firewall, host, listenerPorts, reconcile, release } from "./stack.js"
+import { type Api, firewall, host, listenerPorts, reason, reconcile, release } from "./stack.js"
 
 const sha = "a".repeat(64)
 const { desired } = release(sha)
@@ -205,4 +205,14 @@ test("changing the port list only reconciles the firewall on the same release", 
   ]) {
     expect(() => listenerPorts([a, b])).toThrow()
   }
+})
+
+test("a rejected provider request keeps the provider's explanation", () => {
+  expect(reason('{"id":"unprocessable_entity","message":"droplet limit\\nreached"}')).toBe(
+    ": droplet limit reached",
+  )
+  expect(reason('{"success":false,"errors":[{"code":9109,"message":"Invalid token"}]}')).toBe(
+    ": Invalid token",
+  )
+  for (const body of ["", "<html>", "null", "{}", '{"message":1}']) expect(reason(body)).toBe("")
 })
