@@ -32,6 +32,8 @@ before extras). An attacker who spends every admission pool, every day of a
 (about $10.50, of which $9 is fixed). [test/ceiling.test.ts](test/ceiling.test.ts)
 fails the build when a change crosses that bound or a billing cliff.
 
+- The Droplet never grows. When its region sells out of the smallest size, the
+  deploy tries another region at the same price ([stack.ts](../../infra/tcp/stack.ts)).
 - Every billed quantity has a hard pool: HTTP calls, TCP upgrades, TCP seconds,
   SQLite rows, hot storage, and archived bytes.
 - Idle non-empty fleets sleep in R2 and hold no Durable Object storage or alarms.

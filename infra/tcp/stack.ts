@@ -42,15 +42,20 @@ const tag = `managed-by-${owner}`
 const oldTag = `managed-by-${legacy}`
 const managed = (comment: string) => comment === tag || comment === oldTag
 const zone = "emulates.dev"
+// The smallest Droplet is the whole budget here, so a sold-out region means another region at the
+// same price, never a larger size. US East first; the rest only when nothing nearer has stock.
+export const regions = ["nyc3", "nyc1", "nyc2", "atl1", "tor1", "sfo3"]
+const soldOut = (error: unknown) =>
+  error instanceof Error && /HTTP 422: .*\b(region|available)\b/i.test(error.message)
 export function release(sha: string) {
   if (!/^[a-f0-9]{64}$/.test(sha)) throw Error("Invalid binary digest")
   const user_data = source("cloud-init.sh").replaceAll("@SHA@", sha).replaceAll("@HOST@", host)
   const machine = {
-    region: "nyc3",
     size: "s-1vcpu-512mb-10gb",
     image: "ubuntu-24-04-x64",
     user_data,
   }
+  // The region stays out of the revision: a release running anywhere is that release.
   const revision = createHash("sha256").update(JSON.stringify(machine)).digest("hex").slice(0, 16)
   const desired = {
     ...machine,
@@ -285,7 +290,19 @@ export async function reconcile({
         ttl: 60,
         comment: tag,
       })
-      server = (await ocean<{ droplet: Machine }>("/droplets", "POST", desired)).droplet
+      for (const region of regions) {
+        try {
+          const created = await ocean<{ droplet: Machine }>("/droplets", "POST", {
+            ...desired,
+            region,
+          })
+          server = created.droplet
+          changes.push(`use ${region}`)
+          break
+        } catch (error) {
+          if (!soldOut(error) || region === regions.at(-1)) throw error
+        }
+      }
     }
   }
   if (!apply) {
