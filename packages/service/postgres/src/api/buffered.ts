@@ -102,9 +102,8 @@ function recover(records: readonly Uint8Array[], options?: DatabaseOptions): Dat
       const stored = rows.get(name);
       if (!stored) throw new Error("Missing buffered table");
       const ordered = [...stored.rows].sort((a, b) => a[0] - b[0]);
-      table.rows = ordered.map(([, value]) => value.row);
       table.rowXmins = new WeakMap(ordered.map(([, value]) => [value.row, value.xmin]));
-      table.indexStores = null;
+      table.resetRows(ordered.map(([, value]) => value.row));
       table.enableDurabilityTracking(
         ordered.map(([id]) => id),
         stored.nextId,
@@ -189,14 +188,13 @@ function codec(
         for (let i = 0; i < table.rowCount(); i++) ids.push(table.durableRowId(table.rowAt(i)));
       } else {
         const destination = metadataState.schemas.get(table.schema)!.tables.get(table.name)!;
-        const destinationRows = destination.writeRows();
         for (const change of table.durableChanges!.changes(previous?.tables.get(name)?.durableChanges ?? undefined)) {
           if (change.deleted) continue;
           changed = true;
           if (change.value.row) {
             ids.push(change.key);
-            destinationRows.push(change.value.row);
             destination.rowXmins.set(change.value.row, change.value.xmin);
+            destination.appendRow(change.value.row);
           } else deleted.push(change.key);
         }
       }

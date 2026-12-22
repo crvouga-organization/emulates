@@ -2,9 +2,10 @@
  * The object store over S3State: buckets, versions and their latest-version pointers, with the
  * versioning rules every write and delete shares (null versions, delete markers, head repair).
  */
+import { compareUtf8 } from "@crvouga/emulates-service"
 import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { fail } from "./errors.js"
-import type { BucketRecord, ObjectVersion } from "./state.js"
+import type { BucketRecord, ObjectVersion, StoredVersion } from "./state.js"
 import { S3State } from "./state.js"
 
 export type S3Notification = {
@@ -162,16 +163,16 @@ export class S3Core {
   }
   /** Remove a bucket and everything it holds. */
   dropBucket(name: string) {
-    for (const row of this.state.versions.list({ where: (value) => value.bucket === name })) {
+    for (const row of this.state.versions.view({ where: (value) => value.bucket === name })) {
       this.state.blobs.release(row.value.blob)
       this.state.versions.delete(row.id)
     }
-    for (const row of this.state.heads.list({ where: (value) => value.bucket === name }))
+    for (const row of this.state.heads.view({ where: (value) => value.bucket === name }))
       this.state.heads.delete(row.id)
-    for (const row of this.state.configurations.list({ where: (value) => value.bucket === name }))
+    for (const row of this.state.configurations.view({ where: (value) => value.bucket === name }))
       this.state.configurations.delete(row.id)
-    for (const row of this.state.uploads.list({ where: (value) => value.bucket === name })) {
-      for (const part of this.state.parts.list({ where: (value) => value.uploadId === row.id })) {
+    for (const row of this.state.uploads.view({ where: (value) => value.bucket === name })) {
+      for (const part of this.state.parts.view({ where: (value) => value.uploadId === row.id })) {
         this.state.blobs.release(part.value.blob)
         this.state.parts.delete(part.id)
       }
@@ -190,19 +191,23 @@ export class S3Core {
     return this.state.versions.get(this.state.versionId(bucket, key, versionId))
   }
   /** Every version of a key, newest first. */
-  versionsOf(bucket: string, key: string) {
-    return this.state.versions
-      .list({ where: (value) => value.bucket === bucket && value.key === key, order: "newest" })
-      .map(({ value }) => value)
+  versionsOf(bucket: string, key: string): StoredVersion[] {
+    return this.state.byKey
+      .matching((at) => compareUtf8(at.bucket, bucket) || compareUtf8(at.key, key))
+      .map((record) => record.key)
+      .reverse()
+  }
+  /** A bucket's versions by key in UTF-8 order, those of one key oldest first. */
+  versionsIn(bucket: string) {
+    return this.state.byKey.matching((at) => compareUtf8(at.bucket, bucket))
   }
   bytes(version: ObjectVersion): Uint8Array<ArrayBuffer> {
     return this.state.blobs.get(version.blob)
   }
-  private setHead(bucket: string, key: string) {
-    const latest = this.versionsOf(bucket, key)[0]
+  private setHead(bucket: string, key: string, versionId: string | undefined) {
     const id = this.state.headId(bucket, key)
-    if (latest) this.state.heads.insert(id, { bucket, key, versionId: latest.versionId })
-    else this.state.heads.delete(id)
+    if (versionId === undefined) this.state.heads.delete(id)
+    else this.state.heads.insert(id, { bucket, key, versionId })
   }
   /**
    * MinIO's `PrefixEnabled`: versioning is Enabled and `key` matches none of the bucket's
@@ -284,7 +289,7 @@ export class S3Core {
     })
     if (prior) this.state.versions.delete(id)
     this.state.versions.insert(id, record)
-    this.setHead(input.bucket, input.key)
+    this.setHead(input.bucket, input.key, versionId)
     return record
   }
   /** Store a version that shares an existing blob (copies keep one copy of the bytes). */
@@ -299,7 +304,7 @@ export class S3Core {
     }
     const record: ObjectVersion = this.withDefaultRetention({ ...input, versionId })
     this.state.versions.insert(id, record)
-    this.setHead(input.bucket, input.key)
+    this.setHead(input.bucket, input.key, versionId)
     return record
   }
   /**
@@ -331,32 +336,26 @@ export class S3Core {
     if (!prior) return undefined
     this.state.blobs.release(prior.blob)
     this.state.versions.delete(id)
-    this.setHead(bucket, key)
+    this.setHead(bucket, key, this.versionsOf(bucket, key)[0]?.versionId)
     return prior
   }
   /** The current object of every key in a bucket (delete markers excluded). */
   currentObjects(bucket: string): ObjectVersion[] {
     const out: ObjectVersion[] = []
-    for (const { value } of this.state.heads.list({ where: (head) => head.bucket === bucket })) {
+    for (const { value } of this.state.heads.view({ where: (head) => head.bucket === bucket })) {
       const version = this.version(bucket, value.key, value.versionId)
       if (version && !version.deleteMarker) out.push(version)
     }
     return out
   }
   /** Every version in a bucket, newest first. */
-  allVersions(bucket: string): ObjectVersion[] {
+  allVersions(bucket: string): StoredVersion[] {
     return this.state.versions
-      .list({ where: (value) => value.bucket === bucket, order: "newest" })
+      .view({ where: (value) => value.bucket === bucket, order: "newest" })
       .map(({ value }) => value)
-  }
-  isLatest(version: ObjectVersion) {
-    return (
-      this.state.heads.get(this.state.headId(version.bucket, version.key))?.versionId ===
-      version.versionId
-    )
   }
   /** No versions at all. Pending multipart uploads do not count: MinIO deletes them with the bucket. */
   bucketIsEmpty(bucket: string) {
-    return !this.state.versions.list({ where: (value) => value.bucket === bucket }).length
+    return this.versionsIn(bucket).length === 0
   }
 }

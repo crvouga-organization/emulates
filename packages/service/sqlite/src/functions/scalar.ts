@@ -92,6 +92,19 @@ function substringBounds(size: number, startValue: number, lengthValue?: number)
   return [Math.max(0, index + length), Math.max(0, index)];
 }
 
+/** SQLite looks at 18 digits of a number, and rounds what is left out of them up from a 5 on. */
+function roundTo(value: number, places: number): number {
+  if (Number.isInteger(value) || !Number.isFinite(value)) return value;
+  if (places === 0) return Math.trunc(value + (value < 0 ? -0.5 : 0.5));
+  const [mantissa, exponent] = Math.abs(value).toExponential(17).split("e") as [string, string];
+  const digits = mantissa.replace(".", "");
+  const kept = Number(exponent) + 1 + places;
+  if (kept >= digits.length) return value;
+  if (kept < 0) return 0;
+  const up = digits[kept]! >= "5" ? 1n : 0n;
+  return Math.sign(value) * Number(`${BigInt(digits.slice(0, kept)) + up}e${-places}`);
+}
+
 function formatPrintf(format: string, args: SqlValue[]): string {
   let index = 0;
   return format.replace(
@@ -249,11 +262,9 @@ const scalarFunctions: Record<string, ScalarFunction> = {
   },
   round(args) {
     requireArgs("round", args, 1, 2);
-    if (args[0] === null) return null;
+    if (args.includes(null)) return null;
     const places = Math.max(0, Math.min(30, Math.trunc(numeric(args[1] ?? 0))));
-    const factor = 10 ** places;
-    const scaled = numeric(args[0]!) * factor;
-    return asSqlReal((scaled < 0 ? -Math.round(-scaled) : Math.round(scaled)) / factor);
+    return asSqlReal(roundTo(numeric(args[0]!), places));
   },
   min(args) {
     if (args.length < 2) throw new SqliteError("wrong number of arguments to function min()", "misuse");

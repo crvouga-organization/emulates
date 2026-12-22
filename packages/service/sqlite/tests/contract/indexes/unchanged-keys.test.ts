@@ -38,14 +38,24 @@ test("unchanged singleton indexes remain isolated across snapshots and transacti
   db.close();
 });
 
-test("duplicate and NULL index buckets preserve their established remove/append ordering", () => {
-  for (const key of ["7", "NULL"]) {
-    const db = new Database();
-    db.exec(`CREATE TABLE t(id INTEGER PRIMARY KEY, key INT, value INT); CREATE INDEX idx_key ON t(key);
-      INSERT INTO t VALUES (1,${key},10),(2,${key},20)`);
-    db.exec("UPDATE t SET value = value + 1 WHERE id = 1");
-    const entries = db.state.indexes.get("idx_key")?.store.snapshotEntries();
-    expect(entries?.[0]?.rowids).toEqual([2, 1]);
-    db.close();
-  }
-});
+for (const key of ["7", "NULL"])
+  sequenceParity(
+    `an index gives rows with the key ${key} in the order of their rowids, however they came to have it`,
+    [
+      "CREATE TABLE t(id INTEGER PRIMARY KEY, key INT, value INT)",
+      "CREATE INDEX idx_key ON t(key)",
+      `INSERT INTO t VALUES (3,${key},30),(1,${key},10),(2,${key},20),(4,5,40)`,
+    ],
+    [
+      { sql: `SELECT id FROM t WHERE key IS ${key}`, query: true },
+      { sql: "UPDATE t SET value = value + 1 WHERE id = 1" },
+      { sql: `SELECT id FROM t WHERE key IS ${key}`, query: true },
+      { sql: "UPDATE t SET key = 6 WHERE id = 1" },
+      { sql: `UPDATE t SET key = ${key} WHERE id IN (1, 4)` },
+      { sql: `SELECT id FROM t WHERE key IS ${key}`, query: true },
+      { sql: "SELECT id, key FROM t ORDER BY key", query: true },
+      { sql: "DELETE FROM t WHERE id = 2" },
+      { sql: `INSERT INTO t VALUES (2,${key},21)` },
+      { sql: `SELECT id, value FROM t WHERE key IS ${key}`, query: true },
+    ],
+  );

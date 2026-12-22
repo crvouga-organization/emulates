@@ -1,6 +1,7 @@
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import { root, seed } from "./engines.ts"
+import { type StoredTable, watchCopies, watchRowVisits } from "./row-visits.ts"
 import type { Database, Engine, Fixture, Workload } from "./types.ts"
 
 const rows = 100_000
@@ -104,21 +105,29 @@ async function writeProbe(engine: Engine): Promise<Record<string, number>> {
   const update = db.prepare(`UPDATE t SET value = value + 1 WHERE id = ${engine.parameter}`)
   // Pay one-time promotion/index construction before measuring steady-state work.
   db.transaction(() => update.run(rows - 1))
+  if (engine.name === "postgres") {
+    const watch = watchCopies(rows)
+    try {
+      for (let i = 0; i < batch; i++) db.transaction(() => update.run(i))
+      return {
+        copiedHashEntries: watch.hashEntries(),
+        copiedRowReferences: watch.rowReferences(),
+      }
+    } finally {
+      watch.stop()
+      db.close()
+    }
+  }
   type StorageMap = Map<unknown, unknown>
   type Table = {
     rowStore?: StorageMap
     rows?: StorageMap
-    indexStores?: Map<string, { entries: StorageMap }>
     rowCount(): number
     cloneForDml(): Table
     materializedRows?(): unknown[][]
   }
-  const state = db.state as { getTable(name: string): Table; findTable(name: string[]): Table }
-  const table = engine.name === "sqlite" ? state.getTable("t") : state.findTable(["t"])
-  const map =
-    engine.name === "sqlite"
-      ? (table.rowStore ?? table.rows)
-      : table.indexStores?.values().next().value?.entries
+  const table = (db.state as { getTable(name: string): Table }).getTable("t")
+  const map = table.rowStore ?? table.rows
   if (!map) throw new Error("Missing map for copy-work probe")
   const mapPrototype = Object.getPrototypeOf(map) as {
     copyBucket?(bucket: StorageMap): StorageMap
@@ -135,9 +144,7 @@ async function writeProbe(engine: Engine): Promise<Record<string, number>> {
       return copyBucket.call(this, bucket)
     }
   tablePrototype.cloneForDml = function () {
-    if (engine.name === "sqlite") {
-      if (!this.rowStore || this.rowStore instanceof Map) copiedRowReferences += this.rowCount()
-    } else if (!materialize) copiedRowReferences += this.rowCount()
+    if (!this.rowStore || this.rowStore instanceof Map) copiedRowReferences += this.rowCount()
     return clone.call(this)
   }
   if (materialize)
@@ -163,14 +170,29 @@ async function rangeProbe(engine: Engine): Promise<Record<string, number>> {
     `SELECT id FROM t WHERE id >= ${engine.parameter} AND id < ${engine.name === "postgres" ? "$2" : "?"} ORDER BY id`,
   )
   read.get(100, 132)
+  const run = () => {
+    for (let i = 0; i < 10; i++) {
+      const start = (i * 7919) % (rows - 32)
+      check(Number(read.get<{ id: number }>(start, start + 32)?.id), start)
+    }
+  }
+  if (engine.name === "postgres") {
+    const state = db.state as { findTable(name: string[]): StoredTable }
+    const watch = watchRowVisits(state.findTable(["t"]))
+    try {
+      run()
+      return { candidateRowVisits: watch.visits() }
+    } finally {
+      watch.stop()
+      db.close()
+    }
+  }
   type Table = {
-    rows: unknown[][]
     get?(key: unknown): unknown
     rowAt?(index: number): unknown
     scan?(): Iterable<unknown>
   }
-  const state = db.state as { getTable(name: string): Table; findTable(name: string[]): Table }
-  const table = engine.name === "sqlite" ? state.getTable("t") : state.findTable(["t"])
+  const table = (db.state as { getTable(name: string): Table }).getTable("t")
   const prototype = Object.getPrototypeOf(table) as Table
   const get = prototype.get
   const rowAt = prototype.rowAt
@@ -193,19 +215,8 @@ async function rangeProbe(engine: Engine): Promise<Record<string, number>> {
         yield row
       }
     }
-  if (engine.name === "postgres")
-    table.rows = new Proxy(table.rows, {
-      get(target, key, receiver) {
-        if (typeof key === "string" && key !== "" && Number.isInteger(Number(key)))
-          candidateRowVisits++
-        return Reflect.get(target, key, receiver)
-      },
-    })
   try {
-    for (let i = 0; i < 10; i++) {
-      const start = (i * 7919) % (rows - 32)
-      check(Number(read.get<{ id: number }>(start, start + 32)?.id), start)
-    }
+    run()
     return { candidateRowVisits }
   } finally {
     if (get) prototype.get = get

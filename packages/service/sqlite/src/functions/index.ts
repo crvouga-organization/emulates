@@ -18,7 +18,7 @@ export {
 } from "./registry.ts";
 export { castSqlValue, getScalarFunctions, invokeScalar } from "./scalar.ts";
 export {
-  evaluateTableFunction,
+  callTableFunction,
   listTableValuedFunctions,
 } from "./table-valued.ts";
 export {

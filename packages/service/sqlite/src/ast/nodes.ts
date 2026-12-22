@@ -73,8 +73,11 @@ export interface NullExpr {
 
 export interface ColumnRefExpr {
   type: "column";
+  /** With its schema in front of it (`main.t`), when the statement names that too. */
   table: string | null;
   name: string;
+  /** Where the executor found the column in the rows it reads. The parser leaves this out. */
+  position?: number;
 }
 
 export interface UnaryExpr {
@@ -130,6 +133,8 @@ export interface FunctionExpr {
   args: Expr[] | "*";
   orderBy: OrderByItem[];
   filter: Expr | null;
+  /** Its first argument stands for the row of a full-text table. */
+  ofRow?: boolean;
 }
 
 export interface AggregateExpr {
@@ -310,6 +315,8 @@ export interface TableRef {
   schema: string | null;
   name: string;
   alias: string | null;
+  /** It is what a statement writes to, which no table of a WITH clause can stand for. */
+  target?: boolean;
 }
 
 export interface SubqueryFrom {
@@ -320,6 +327,7 @@ export interface SubqueryFrom {
 
 export interface TableFuncFrom {
   type: "table_func";
+  schema: string | null;
   name: string;
   args: Expr[];
   alias: string | null;
@@ -346,6 +354,7 @@ export interface InsertStmt {
     | "insert_or_rollback"
     | "insert_or_fail";
   table: string;
+  alias: string | null;
   columns: string[] | null;
   values: Expr[][] | null;
   select: SelectStmt | null;
@@ -410,7 +419,7 @@ export type ColumnConstraint =
   | { type: "primary_key"; order: "ASC" | "DESC" | null; autoincrement: boolean; conflict: ConflictAction | null }
   | { type: "not_null"; conflict: ConflictAction | null }
   | { type: "unique"; conflict: ConflictAction | null }
-  | { type: "check"; expr: Expr }
+  | { type: "check"; expr: Expr; name: string | null }
   | { type: "default"; expr: Expr }
   | { type: "collate"; name: string }
   | {

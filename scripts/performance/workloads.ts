@@ -1,6 +1,7 @@
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import { root, seed } from "./engines.ts"
+import { type StoredTable, watchRowVisits } from "./row-visits.ts"
 import type { Backend, Database, Engine, Fixture, SQLModule, Workload } from "./types.ts"
 
 function equal(actual: unknown, expected: unknown, message: string): void {
@@ -51,44 +52,21 @@ async function updateProbe(
   canary = false,
 ): Promise<Record<string, number>> {
   const db = seed(engine, rows)
-  const table = (db.state as { findTable(name: string[]): object }).findTable(["t"])
-  const originalRows = (table as { rows: unknown[][] }).rows
-  type Table = {
-    mutableRows(): unknown[][]
-    writeRows?(): unknown[][]
-    rowAt(index: number): unknown[]
-    rowCount(): number
-    cloneForWrite(): Table
-  }
+  const stored = () =>
+    (db.state as { findTable(name: string[]): StoredTable & Table }).findTable(["t"])
+  type Table = { rowCount(): number; cloneForWrite(): Table }
+  const table = stored()
+  const originalRows = table.serializationRows()
   const prototype = Object.getPrototypeOf(table) as Table
-  const writeRows = prototype.writeRows
-  const mutableRows = prototype.mutableRows
-  const rowAt = prototype.rowAt
   const cloneForWrite = prototype.cloneForWrite
-  let visits = 0
   let copied = 0
   prototype.cloneForWrite = function () {
     copied += this.rowCount()
     return cloneForWrite.call(this)
   }
-  const observe = (rows: unknown[][]) =>
-    new Proxy(rows, {
-      get(target, key, receiver) {
-        if (typeof key === "string" && key !== "" && Number.isInteger(Number(key))) visits++
-        return Reflect.get(target, key, receiver)
-      },
-    })
-  prototype.mutableRows = function () {
-    return observe(mutableRows.call(this))
-  }
-  if (writeRows)
-    prototype.writeRows = function () {
-      return observe(writeRows.call(this))
-    }
-  prototype.rowAt = function (index) {
-    visits++
-    return rowAt.call(this, index)
-  }
+  // The first lookup builds the index of the primary key; what follows has to use it.
+  db.prepare("SELECT value FROM t WHERE id = $1").get(0)
+  const watch = watchRowVisits(table)
   try {
     const update = db.prepare(
       `UPDATE t SET value = value + 1 WHERE ${canary ? "(id + 0)" : "id"} = $1`,
@@ -96,23 +74,22 @@ async function updateProbe(
     db.transaction(() => {
       for (let i = 0; i < 100; i++) update.run(i)
     })
-    const currentRows = (
-      db.state as { findTable(name: string[]): { rows: unknown[][] } }
-    ).findTable(["t"]).rows
+    const visits = watch.visits()
+    const currentRows = stored().serializationRows()
     let copiedUntouchedRows = 0
     for (let index = 100; index < rows; index++)
       if (originalRows[index] !== currentRows[index]) copiedUntouchedRows++
     return {
       candidateRowVisits: visits,
-      candidateRowVisitBudget: 400,
+      // Five a statement (two to estimate, one to check, two to write), and one rebuild of the
+      // index whenever a quarter of the table has changed.
+      candidateRowVisitBudget: 600 + (rows < 10_000 ? rows : 0),
       deepCopiedRows: copied,
       deepCopiedRowBudget: 0,
       copiedUntouchedRows,
     }
   } finally {
-    prototype.mutableRows = mutableRows
-    if (writeRows) prototype.writeRows = writeRows
-    prototype.rowAt = rowAt
+    watch.stop()
     prototype.cloneForWrite = cloneForWrite
     db.close()
   }
@@ -192,22 +169,18 @@ async function collectionWriteProbe(
 
 async function readProbe(engine: Engine, rows: number): Promise<Record<string, number>> {
   const db = seed(engine, rows)
-  const table = (db.state as { findTable(name: string[]): { rows: unknown[][] } }).findTable(["t"])
-  const original = table.rows
-  let visits = 0
-  table.rows = new Proxy(original, {
-    get(target, key, receiver) {
-      if (typeof key === "string" && key !== "" && Number.isInteger(Number(key))) visits++
-      return Reflect.get(target, key, receiver)
-    },
-  })
+  const read = db.prepare("SELECT value FROM t WHERE id = $1")
+  // The first lookup builds the index of the primary key; what follows has to use it.
+  read.get(0)
+  const watch = watchRowVisits(
+    (db.state as { findTable(name: string[]): StoredTable }).findTable(["t"]),
+  )
   try {
-    const read = db.prepare("SELECT value FROM t WHERE id = $1")
     for (let i = 0; i < 100; i++)
       equal(read.get<{ value: number }>(i)?.value, 0, "incorrect probed read")
-    return { candidateRowVisits: visits, candidateRowVisitBudget: 400 }
+    return { candidateRowVisits: watch.visits(), candidateRowVisitBudget: 400 }
   } finally {
-    table.rows = original
+    watch.stop()
     db.close()
   }
 }

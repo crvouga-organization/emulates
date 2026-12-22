@@ -30,6 +30,7 @@ import {
 import { addPortal, findPortal, removePortal, unnamedPortalName } from "./portals.ts";
 import { commandResult, type ExecEnv, type ExecResult, type Relation, RowScope } from "./relation.ts";
 import { evalPredicate, evalScalar, runStatement } from "./select.ts";
+import { beginSubtransaction } from "./statement-rollback.ts";
 
 /**
  * The PL/pgSQL interpreter behind `LANGUAGE plpgsql` functions, trigger functions and `DO` blocks:
@@ -1403,6 +1404,9 @@ class PlScope extends RowScope {
   override hasRangeVar(name: string): boolean {
     return this.vars.find(name)?.kind === "record";
   }
+  override nulls(): RowScope {
+    return this;
+  }
 }
 
 function recordValue(name: string, v: RecordVar): TypedValue {
@@ -1419,8 +1423,6 @@ function recordValue(name: string, v: RecordVar): TypedValue {
 }
 
 export class PlVars {
-  /** Run EXCEPTION blocks as subtransactions (DO blocks); a function body keeps its writes. */
-  subtransactions = false;
   /** Errors being handled, innermost last (what a bare RAISE re-raises). */
   readonly caught: unknown[] = [];
   /** ROW_COUNT of the most recent SQL command */
@@ -1612,26 +1614,6 @@ function resolveErrcode(value: string): string {
   return /^[0-9A-Z]{5}$/.test(value) ? value : resolveCondition(value);
 }
 
-export interface Subtransaction {
-  release(): void;
-  rollback(): void;
-}
-
-/** An EXCEPTION block's implicit savepoint: what its body wrote is taken back when a handler catches an error. */
-export function beginSubtransaction(env: ExecEnv): Subtransaction {
-  const state = env.ctx.state;
-  const prng = state.prng.getState();
-  const hold = state.holdForRollback();
-  return {
-    release: () => state.releaseHold(hold.epoch),
-    rollback: () => {
-      state.restoreFrom(hold.state, true);
-      state.prng.setState(prng);
-      state.releaseHold(hold.epoch);
-    },
-  };
-}
-
 /** One running invocation: the SQL environment its statements run in, its variables and its result rows. */
 interface Run {
   env: ExecEnv;
@@ -1815,7 +1797,7 @@ function runBlock(run: Run, stmt: Extract<PlStmt, { kind: "block" }>): void {
       runStmts(run, stmt.body);
       return;
     }
-    const subtransaction = vars.subtransactions ? beginSubtransaction(run.env) : null;
+    const subtransaction = beginSubtransaction(run.env);
     // COMMIT / ROLLBACK cannot end the transaction while this block's subtransaction is open
     const ctl = currentTxFrame()?.ctl ?? null;
     try {
@@ -1825,20 +1807,20 @@ function runBlock(run: Run, stmt: Extract<PlStmt, { kind: "block" }>): void {
       } finally {
         if (ctl) ctl.subtransactions--;
       }
-      subtransaction?.release();
+      subtransaction.release();
     } catch (e) {
       if (e instanceof PlReturn || e instanceof LoopSignal) {
-        subtransaction?.release();
+        subtransaction.release();
         throw e;
       }
       const sqlState = errorSqlState(e);
       const handler = findHandler(stmt.handlers, e);
       if (handler === undefined) {
-        subtransaction?.release();
+        subtransaction.release();
         throw e;
       }
       // the failed block's writes are undone, as PostgreSQL's implicit savepoint does
-      subtransaction?.rollback();
+      subtransaction.rollback();
       vars.push();
       vars.declareScalar("sqlerrm", "text", e instanceof Error ? e.message : String(e));
       vars.declareScalar("sqlstate", "text", sqlState);
@@ -2588,10 +2570,7 @@ export function executeDo(env: ExecEnv, language: string, body: string): ExecRes
   }
   const program = compilePlpgsql(body);
   const run = startRun(env, null, [], null);
-  runRoutine(env, false, (frame) => {
-    run.vars.subtransactions = !frame.inFunction;
-    runBody(run, program);
-  });
+  runRoutine(env, false, () => runBody(run, program));
   // the block's own INSERT / UPDATE / DELETE are not the DO command's row count
   env.ctx.state.changes = 0;
   return commandResult("DO", 0);
@@ -2682,19 +2661,13 @@ export function checkRoutineBody(
 
 /**
  * Run a PL/pgSQL procedure for CALL; the OUT / INOUT parameters' final values (null when it has
- * none). `subtransactions`: EXCEPTION blocks undo their writes (not when called from a function).
+ * none).
  */
-export function callPlpgsqlProcedure(
-  env: ExecEnv,
-  fn: FunctionData,
-  args: TypedValue[],
-  subtransactions: boolean,
-): Datum[] | null {
+export function callPlpgsqlProcedure(env: ExecEnv, fn: FunctionData, args: TypedValue[]): Datum[] | null {
   const raw = fn.rawBody;
   if (raw === null) throw pgError("unsupported", `procedure ${fn.name} has no executable body`);
   const program = compilePlpgsql(raw);
   const run = startRun(env, fn, args, null);
-  run.vars.subtransactions = subtransactions;
   // OUT parameters start NULL whatever the call passed for them
   (fn.argModes ?? []).forEach((mode, i) => {
     const name = fn.argNames[i];

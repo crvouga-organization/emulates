@@ -1,0 +1,108 @@
+CREATE TABLE t (id int PRIMARY KEY, n int, log int DEFAULT 0)
+;;
+INSERT INTO t SELECT g, g FROM generate_series(1, 5) g
+;;
+CREATE FUNCTION bump() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE t SET log = log + 1 WHERE id = 5;
+  RETURN NEW;
+END $$
+;;
+CREATE TRIGGER bump AFTER UPDATE ON t FOR EACH ROW WHEN (NEW.id < 4) EXECUTE FUNCTION bump()
+;;
+UPDATE t SET n = n * 10 WHERE id < 4
+;;
+SELECT * FROM t ORDER BY id
+;;
+DROP TRIGGER bump ON t
+;;
+CREATE FUNCTION add_row() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.id < 100 THEN
+    INSERT INTO t VALUES (NEW.id + 100, NEW.n, 9);
+  END IF;
+  RETURN NEW;
+END $$
+;;
+CREATE TRIGGER add_row AFTER INSERT ON t FOR EACH ROW EXECUTE FUNCTION add_row()
+;;
+INSERT INTO t VALUES (10, 1), (11, 2), (12, 3)
+;;
+SELECT * FROM t ORDER BY id
+;;
+SELECT * FROM t WHERE id = 11
+;;
+SELECT * FROM t WHERE id = 111
+;;
+CREATE TRIGGER add_row_before BEFORE UPDATE ON t FOR EACH ROW EXECUTE FUNCTION add_row()
+;;
+UPDATE t SET n = n + 1000 WHERE id IN (1, 2, 3)
+;;
+SELECT * FROM t ORDER BY id
+;;
+SELECT * FROM t WHERE id = 101
+;;
+DROP TRIGGER add_row_before ON t
+;;
+DROP TRIGGER add_row ON t
+;;
+CREATE FUNCTION drop_next() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  DELETE FROM t WHERE id = OLD.id + 1;
+  RETURN OLD;
+END $$
+;;
+CREATE TRIGGER drop_next AFTER DELETE ON t FOR EACH ROW EXECUTE FUNCTION drop_next()
+;;
+DELETE FROM t WHERE id = 1
+;;
+SELECT * FROM t ORDER BY id
+;;
+DROP TRIGGER drop_next ON t
+;;
+INSERT INTO t VALUES (1, 1), (2, 2), (3, 3), (4, 4), (5, 5) ON CONFLICT DO NOTHING
+;;
+CREATE TRIGGER drop_next AFTER UPDATE ON t FOR EACH ROW EXECUTE FUNCTION drop_next()
+;;
+UPDATE t SET n = -n WHERE id IN (1, 2, 3)
+;;
+SELECT * FROM t ORDER BY id
+;;
+DROP TRIGGER drop_next ON t
+;;
+TRUNCATE t
+;;
+INSERT INTO t VALUES (1, 1), (2, 2), (3, 3), (4, 4), (5, 5)
+;;
+CREATE FUNCTION guarded() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  BEGIN
+    INSERT INTO t VALUES (NEW.id + 20, 0, 0);
+    INSERT INTO t VALUES (1, 0, 0);
+  EXCEPTION WHEN unique_violation THEN
+    NULL;
+  END;
+  RETURN NEW;
+END $$
+;;
+CREATE TRIGGER guarded AFTER UPDATE ON t FOR EACH ROW EXECUTE FUNCTION guarded()
+;;
+UPDATE t SET n = n + 1
+;;
+SELECT * FROM t ORDER BY id
+;;
+SELECT * FROM t WHERE id = 3
+;;
+DROP TRIGGER guarded ON t
+;;
+CREATE FUNCTION count_rows() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  NEW.log := (SELECT sum(n) FROM t);
+  RETURN NEW;
+END $$
+;;
+CREATE TRIGGER count_rows BEFORE UPDATE ON t FOR EACH ROW EXECUTE FUNCTION count_rows()
+;;
+UPDATE t SET n = n * 2
+;;
+SELECT * FROM t ORDER BY id

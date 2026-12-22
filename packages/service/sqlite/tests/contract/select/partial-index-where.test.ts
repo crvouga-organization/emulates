@@ -1,6 +1,6 @@
 import { parity } from "../helpers.ts";
 
-/** Partial index / hash lookup must not skip residual WHERE conjuncts on the simple-select path. */
+/** A lookup by an index on some of the columns, or by a hash, must not skip the other terms of WHERE. */
 parity(
   "partial index prefix does not skip second equality",
   [

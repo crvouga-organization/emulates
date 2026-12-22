@@ -1,12 +1,9 @@
 import type { ReindexStmt, Statement } from "../ast/nodes.ts";
 import { SqliteError } from "../errors/index.ts";
-import { evalExpr } from "../expressions/eval.ts";
-import { assertSchemaFunctionsSafe } from "../functions/schema-safety.ts";
 import { serializeIndexEntry } from "../indexes/index.ts";
-import { heapRowCells, indexKeyValues, rebuildIndexFromTable } from "../indexes/keys.ts";
+import { keyReader, rebuildIndex } from "../indexes/keys.ts";
 import { assertUnreachable } from "../runtime/assert.ts";
-import { type DatabaseState, type IndexInfo, splitQualifiedName } from "../storage/database-state.ts";
-import { isTruthySql } from "../types/value.ts";
+import type { DatabaseState, IndexInfo } from "../storage/database-state.ts";
 import { executeAttach, executeDetach } from "./attach.ts";
 import {
   executeAlterTable,
@@ -17,36 +14,34 @@ import {
   executeDropTable,
   executeDropView,
 } from "./ddl.ts";
-import { checkDeferredForeignKeys, executeDelete, executeInsert, executeUpdate } from "./dml.ts";
+import { executeDelete, executeUpdate } from "./dml.ts";
 import type { ExecutionEnv } from "./env.ts";
+import { contextOf } from "./generated.ts";
+import { executeInsert } from "./insert.ts";
 import { executePragma } from "./pragma.ts";
 import { emptyResult, type ResultSet, valuesToResult } from "./result.ts";
-import { executeSelect } from "./select.ts";
+import { executeSelect, selects } from "./select.ts";
 import { executeCreateTrigger, executeDropTrigger } from "./triggers.ts";
 import { executeCreateVirtualTable } from "./vtable.ts";
 
+/**
+ * Statements that change no content themselves. ROLLBACK is one: it puts an earlier state back,
+ * and that state brings its own revision with it.
+ */
+const KEEPS_REVISION: ReadonlySet<Statement["type"]> = new Set([
+  "select",
+  "explain",
+  "vacuum",
+  "begin",
+  "commit",
+  "rollback",
+  "savepoint",
+  "release",
+]);
+
 export function executeStatement(stmt: Statement, env: ExecutionEnv): ResultSet {
-  env.selectRunner = executeSelect;
-  if (stmt.type === "insert" || stmt.type === "update" || stmt.type === "delete") {
-    const { schema, bare } = splitQualifiedName(stmt.table);
-    const state = env.state.databaseForSchema(schema);
-    for (const trigger of state.triggers.values()) {
-      if (trigger.tableName.toLowerCase() === bare.toLowerCase() && trigger.event.toLowerCase() === stmt.type) {
-        assertSchemaFunctionsSafe(trigger.when);
-        assertSchemaFunctionsSafe(trigger.body);
-      }
-    }
-    if (stmt.type === "insert") {
-      const table = state.tables.get(bare.toLowerCase());
-      const names = new Set(
-        (stmt.columns ?? (stmt.values || stmt.select ? (table?.columns.map((column) => column.name) ?? []) : [])).map(
-          (name) => name.toLowerCase(),
-        ),
-      );
-      for (const column of table?.columns ?? [])
-        if (!names.has(column.name.toLowerCase())) assertSchemaFunctionsSafe(column.defaultExpr);
-    }
-  }
+  env.selects = selects;
+  if (!KEEPS_REVISION.has(stmt.type)) env.state.touch();
   switch (stmt.type) {
     case "select":
       return executeSelect(stmt, env);
@@ -84,7 +79,6 @@ export function executeStatement(stmt: Statement, env: ExecutionEnv): ResultSet 
       env.transactions.begin();
       return emptyResult(0, env.state.lastInsertRowid);
     case "commit":
-      checkDeferredForeignKeys(env);
       env.transactions.commit();
       return emptyResult(0, env.state.lastInsertRowid);
     case "rollback":
@@ -155,10 +149,7 @@ function resolveReindexTargets(stmt: ReindexStmt, env: ExecutionEnv): Array<{ db
 function rebuildOneIndex(env: ExecutionEnv, db: DatabaseState, index: IndexInfo): void {
   const table = db.tables.get(index.tableName.toLowerCase());
   if (!table) return;
-  const writable = db.ensureWritableIndex(index);
-  rebuildIndexFromTable(writable, table, (row) =>
-    env.createEvalContext({ rowid: row.rowid, sourceTable: table.name, cells: heapRowCells(table, row, env) }),
-  );
+  rebuildIndex(db.ensureWritableIndex(index), table, env);
 }
 
 function allDatabaseStates(root: DatabaseState): DatabaseState[] {
@@ -225,14 +216,10 @@ function executeAnalyze(stmt: import("../ast/nodes.ts").AnalyzeStmt, env: Execut
     const rows = [...table.scan()];
     if (!indexes.length && rows.length) stat.insert({ tbl: table.name, idx: null, stat: String(rows.length) });
     for (const index of indexes) {
+      const keyOf = keyReader(index, table);
       const keys = rows.flatMap((row) => {
-        const ctx = env.createEvalContext({
-          rowid: row.rowid,
-          sourceTable: table.name,
-          cells: heapRowCells(table, row, env),
-        });
-        if (index.where && isTruthySql(evalExpr(index.where, ctx)) !== true) return [];
-        return [indexKeyValues(index.columns, row, ctx, table)];
+        const key = keyOf(row, contextOf(table, row, env));
+        return key ? [key] : [];
       });
       if (!keys.length) continue;
       const averages = index.columns.map((_, offset) => {

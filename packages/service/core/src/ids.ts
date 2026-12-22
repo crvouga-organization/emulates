@@ -1,4 +1,4 @@
-import type { SqliteClient } from "@crvouga/emulates-sqlite"
+import { type CoreTables, coreTables, type SqliteClient } from "@crvouga/emulates-sqlite"
 
 const ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 
@@ -78,29 +78,30 @@ export const idBaseOf = (sqlite: SqliteClient): number => ID_BASES.get(sqlite) ?
  * A runtime's `idBase` is mixed in, so a different base reissues none of another's ids.
  */
 export class IdSequence {
+  private readonly tables: CoreTables
+
   constructor(
     private readonly sqlite: SqliteClient,
     private readonly namespace: string,
     private readonly salt = "emulates",
-  ) {}
+  ) {
+    this.tables = coreTables(sqlite)
+  }
 
   next(prefix: string, length = 14): string {
-    return this.sqlite.transaction(() => {
-      const row = this.sqlite
-        .prepare(
-          "SELECT value FROM emulates_sequences WHERE namespace = ? AND name = ? AND kind = 'id'",
-        )
-        .get<{ value: number }>(this.namespace, prefix)
-      const value = (row?.value ?? 0) + 1
-      this.sqlite
-        .prepare(
-          `INSERT INTO emulates_sequences (namespace, name, kind, value) VALUES (?, ?, 'id', ?)
-           ON CONFLICT(namespace, name, kind) DO UPDATE SET value = excluded.value`,
-        )
-        .run(this.namespace, prefix, value)
-      const base = idBaseOf(this.sqlite)
-      const seed = base === 0 ? this.salt : `${this.salt}#${base}`
-      return `${prefix}${opaqueToken(`${seed}:${prefix}:${value}`, length)}`
-    })
+    const value = nextId(this.tables, this.namespace, prefix)
+    const base = idBaseOf(this.sqlite)
+    const seed = base === 0 ? this.salt : `${this.salt}#${base}`
+    return `${prefix}${opaqueToken(`${seed}:${prefix}:${value}`, length)}`
   }
+}
+
+/** Take the next number of the id counter `name`, for a source that spells its ids its own way. */
+export const nextId = (tables: CoreTables, namespace: string, name: string): number => {
+  const take = () => {
+    const value = (tables.sequence(namespace, name, "id") ?? 0) + 1
+    tables.putSequence(namespace, name, "id", value)
+    return value
+  }
+  return tables.follows ? take() : tables.transaction(take)
 }

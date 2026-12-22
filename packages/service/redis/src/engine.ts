@@ -7,9 +7,27 @@ import {
   cmdPfmerge,
   cmdSetbit,
 } from "./bits.ts"
-import { fromLatin1, globMatch, intReply, latin1, parseI64, utf8, utf8Text } from "./bytes.ts"
+import {
+  cmpBytes,
+  eqBytes,
+  fromLatin1,
+  globMatch,
+  intReply,
+  latin1,
+  parseDouble,
+  parseI64,
+  utf8,
+  utf8Text,
+} from "./bytes.ts"
 import { type RedisClock, wallClock } from "./clock.ts"
-import { EXTRA_WRITES, type ExtraHost, extraCommand, moveList } from "./extra.ts"
+import {
+  EXTRA_WRITES,
+  type ExtraHost,
+  extraCommand,
+  moveList,
+  parseCursor,
+  parseTimeout,
+} from "./extra.ts"
 import { FunctionRegistry } from "./functions.ts"
 import {
   type AclUser,
@@ -19,9 +37,11 @@ import {
   cmdObject,
   cmdSlowlog,
   commandFlags,
+  isCommand,
   monitorArgs,
   monitorLine,
   monitorSkips,
+  refusal,
 } from "./introspect.ts"
 import { toInt64 } from "./lua/format.ts"
 import {
@@ -54,7 +74,7 @@ import {
   notifiedKeys,
   parseNotifyFlags,
 } from "./notify.ts"
-import { assertPortableDatabase, decodePortable, encodePortable } from "./portable.ts"
+import { decodePortable, encodePortable, fromPortable, toPortable } from "./portable.ts"
 import {
   arityError,
   arr,
@@ -94,25 +114,31 @@ import {
   wrongType,
 } from "./protocol.ts"
 import { sha1Hex } from "./sha1.ts"
+import { Database, type DatabasePoint, memberKey, type Value } from "./store.ts"
 import {
-  cmpId,
-  Database,
-  emptyStream,
-  memberKey,
-  parseStreamId,
-  type StreamEntry,
-  type Value,
-} from "./store.ts"
+  parseRead,
+  type StreamContext,
+  type StreamRead,
+  serveRead,
+  streamCommand,
+} from "./stream-commands.ts"
 import {
   cmdZalgebra,
   cmdZintercard,
   cmdZlex,
   cmdZrandmember,
   cmdZrange,
+  notScoreRange,
   ordered,
+  parseScoreBound,
+  rankOf,
+  removeMember,
   scoredReply,
+  scoreRange,
   scoreReply,
+  setMember,
   ZSET_WRITES,
+  type Zset,
   type ZsetContext,
 } from "./zset.ts"
 
@@ -189,7 +215,8 @@ interface Session {
   onPush: (reply: Reply) => void
 }
 
-interface Waiter {
+/** What a blocked client waits for. */
+interface WaitSpec {
   kind: "list" | "zset" | "stream"
   keys: string[]
   db: number
@@ -197,12 +224,13 @@ interface Waiter {
   destKey?: string
   destSide?: "left" | "right"
   deadline?: number
-  group?: string
-  consumer?: string
-  streamIds?: string[]
-  count: number
-  noack?: boolean
+  /** The read a stream client waits to complete. */
+  read?: StreamRead
   max?: boolean
+}
+
+interface Waiter extends WaitSpec {
+  session: Session
   settled: boolean
   resolve: (reply: Reply) => void
   reject: (error: Error) => void
@@ -359,6 +387,8 @@ const SCRIPT_BLOCKED = new Set([
 ])
 
 const VERSION = "7.2.4"
+/** Keys BullMQ keeps jobs under that have not finished. */
+const UNFINISHED_JOBS = /:(?:wait|paused|delayed|active|prioritized)$/
 /** What `CONFIG GET` knows, in the order it lists them. */
 const CONFIG_PARAMETERS = [
   "maxmemory",
@@ -368,6 +398,8 @@ const CONFIG_PARAMETERS = [
   "databases",
 ]
 const I64_MAX = 9223372036854775807n
+/** The longest string value Redis accepts (`proto-max-bulk-len`). */
+const MAX_STRING = 512 * 1024 * 1024
 /** Nominal figures for what a real server measures from its process and host. */
 const BASE_MEMORY = 1_048_576
 const SYSTEM_MEMORY = 17_179_869_184
@@ -388,37 +420,52 @@ function upper(bytes: Uint8Array | undefined): string {
   return text(bytes).toUpperCase()
 }
 
-function scoreText(score: number): string {
-  if (Number.isNaN(score)) return "nan"
-  if (score === Infinity) return "inf"
-  if (score === -Infinity) return "-inf"
-  if (Number.isInteger(score)) return String(score)
-  return String(score)
+const mustBePositive = (): Reply => err("ERR value is out of range, must be positive")
+const overflow = (): Reply => err("ERR increment or decrement would overflow")
+
+/** Decimal places `INCRBYFLOAT` and `HINCRBYFLOAT` keep. */
+const DECIMALS = 17
+
+/** A decimal number in units of its last place kept, or null when it is none. */
+function parseDecimal(bytes: Uint8Array | undefined): bigint | null {
+  const match = /^([-+]?)(?=\.?\d)(\d*)\.?(\d*)(?:e([-+]?\d{1,3}))?$/i.exec(text(bytes))
+  if (!match) return null
+  const [, sign, whole = "", part = "", exponent = "0"] = match
+  const shift = DECIMALS - part.length + Number(exponent)
+  const digits = BigInt(whole + part)
+  const unit = 10n ** BigInt(Math.abs(shift))
+  const value = shift >= 0 ? digits * unit : (digits + unit / 2n) / unit
+  return sign === "-" ? -value : value
+}
+
+const isInfinite = (bytes: Uint8Array | undefined): boolean => {
+  const value = parseDouble(text(bytes))
+  return value === Infinity || value === -Infinity
+}
+
+function decimalText(value: bigint): string {
+  const digits = String(value < 0n ? -value : value).padStart(DECIMALS + 1, "0")
+  const part = digits.slice(-DECIMALS).replace(/0+$/, "")
+  return `${value < 0n ? "-" : ""}${digits.slice(0, -DECIMALS)}${part && `.${part}`}`
 }
 
 function parseScore(bytes: Uint8Array | undefined): number | null {
-  if (!bytes) return null
-  const value = text(bytes).trim().toLowerCase()
-  if (value === "+inf" || value === "inf") return Infinity
-  if (value === "-inf") return -Infinity
-  if (!/^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$/.test(value)) return null
-  const score = Number(value)
-  return Number.isFinite(score) ? score : null
+  const raw = text(bytes)
+  const value = parseDouble(raw)
+  // Infinite is only what is called so: a number too large for a double is refused.
+  return value !== null && !Number.isFinite(value) && /\d/.test(raw) ? null : value
 }
 
-function parseTimeout(bytes: Uint8Array | undefined): number | null {
-  if (!bytes) return null
-  const value = Number(text(bytes))
-  if (!Number.isFinite(value) || value < 0) return null
-  return value
-}
+/** The text of a status or error, which may repeat bytes of the client, as the client reads it. */
+const clientText = (value: string): string =>
+  /[\x80-\xff]/.test(value) ? utf8Text(fromLatin1(value)) : value
 
 function decodeReply(reply: Reply): unknown {
   switch (reply.t) {
     case "simple":
-      return reply.v
+      return clientText(reply.v)
     case "error":
-      throw new RedisReplyError(reply.v)
+      throw new RedisReplyError(clientText(reply.v))
     case "int":
       return typeof reply.v === "bigint" ? intReply(reply.v) : reply.v
     case "bulk":
@@ -512,10 +559,6 @@ function luaToReply(value: LuaValue): Reply {
   return nil()
 }
 
-function entryFields(entry: StreamEntry): Reply {
-  return arr([bulk(entry.id), arr(entry.fields.map((field) => ({ t: "bulk", v: field })))])
-}
-
 export class Redis {
   readonly clock: RedisClock
   private readonly dbs: Database[]
@@ -529,6 +572,8 @@ export class Redis {
   private faultValue: RedisFault = null
   private tail: Promise<void> = Promise.resolve()
   private sessions = new Set<Session>()
+  /** Sessions that sent `MONITOR`. */
+  private readonly monitors = new Set<Session>()
   private nextClientId = 1
   private waiters: Waiter[] = []
   private channelSubs = new Map<string, Set<Session>>()
@@ -558,7 +603,7 @@ export class Redis {
   private readonly snapshots = new WeakMap<
     object,
     {
-      dbs: object[]
+      dbs: DatabasePoint[]
       scripts: Map<string, string>
       rng: number
       fault: RedisFault
@@ -617,14 +662,16 @@ export class Redis {
     return this.sessions.size
   }
   pendingJobs(): number {
+    return this.countJobs((key) => UNFINISHED_JOBS.test(key))
+  }
+  private countJobs(counted: (key: string) => boolean): number {
     let count = 0
-    for (const db of this.dbs)
-      for (const key of db.keys()) {
-        if (!/:(?:wait|paused|delayed|active|prioritized)$/.test(key)) continue
-        const value = db.get(key)
-        if (value?.kind === "list") count += value.items.length
-        if (value?.kind === "zset") count += value.members.size
-      }
+    for (const db of this.dbs) {
+      db.expireDue()
+      for (const { key, value } of db.all())
+        if (value.kind === "list" && counted(key)) count += value.items.length
+        else if (value.kind === "zset" && counted(key)) count += value.members.size
+    }
     return count
   }
   activeCommands(): number {
@@ -639,27 +686,20 @@ export class Redis {
     const consider = (time: number) => {
       if (earliest === undefined || time < earliest) earliest = time
     }
-    for (const db of this.dbs) {
-      const point = db.snapshot() as { values: Map<string, Value>; expires: Map<string, number> }
-      for (const time of point.expires.values()) consider(time)
-      for (const [key, value] of point.values)
-        if (key.endsWith(":delayed") && value.kind === "zset")
-          for (const member of value.members.values()) consider(Math.floor(member.score / 4096))
-    }
+    for (const db of this.dbs)
+      for (const { key, value, expires } of db.all()) {
+        if (expires !== null) consider(expires)
+        // BullMQ's scores hold the due time above twelve bits that order jobs due together.
+        if (value.kind === "zset" && key.endsWith(":delayed"))
+          consider(Math.floor((ordered(value)[0]?.score ?? Number.POSITIVE_INFINITY) / 4096))
+      }
     return earliest
   }
   settleTimers(): void {
-    for (const db of this.dbs) db.keys()
+    for (const db of this.dbs) db.expireDue()
   }
   activeJobs(): number {
-    let count = 0
-    for (const db of this.dbs)
-      for (const key of db.keys()) {
-        if (!key.endsWith(":active")) continue
-        const value = db.get(key)
-        if (value?.kind === "list") count += value.items.length
-      }
-    return count
+    return this.countJobs((key) => key.endsWith(":active"))
   }
   fence(): () => void {
     if (this.controlPaused) throw new Error("Redis control in progress")
@@ -690,7 +730,8 @@ export class Redis {
     const point =
       typeof handle === "object" && handle !== null ? this.snapshots.get(handle) : undefined
     if (!point) throw new Error("invalid Redis checkpoint")
-    return { format: "emulates.redis/v1", data: encodePortable(point) }
+    const data = encodePortable({ ...point, dbs: point.dbs.map(toPortable) })
+    return { format: "emulates.redis/v1", data }
   }
   importSnapshot(document: unknown): object {
     if (
@@ -699,9 +740,10 @@ export class Redis {
       (document as { format?: unknown }).format !== "emulates.redis/v1"
     )
       throw new Error("invalid Redis archive")
-    const point = decodePortable((document as { data?: unknown }).data) as NonNullable<
-      ReturnType<typeof this.snapshots.get>
-    >
+    const point = decodePortable((document as { data?: unknown }).data) as Omit<
+      NonNullable<ReturnType<typeof this.snapshots.get>>,
+      "dbs"
+    > & { dbs: unknown }
     if (
       !point ||
       !Array.isArray(point.dbs) ||
@@ -714,7 +756,7 @@ export class Redis {
       typeof point.clock.frozen !== "boolean"
     )
       throw new Error("invalid Redis archive state")
-    for (const db of point.dbs) assertPortableDatabase(db)
+    const dbs = point.dbs.map((db) => fromPortable(db, point.clock.now))
     if (
       !Number.isSafeInteger(point.rng) ||
       point.rng < 0 ||
@@ -725,7 +767,7 @@ export class Redis {
     )
       throw new Error("invalid Redis random/script state")
     const handle = {}
-    this.snapshots.set(handle, point)
+    this.snapshots.set(handle, { ...point, dbs })
     return handle
   }
   /**
@@ -764,7 +806,8 @@ export class Redis {
       typeof handle === "object" && handle !== null ? this.snapshots.get(handle) : undefined
     if (!point || this.pendingCommands > 0) throw new Error("invalid Redis restore")
     this.dbs.forEach((db, i) => {
-      db.restore(point.dbs[i] as object)
+      const saved = point.dbs[i]
+      if (saved) db.restore(saved)
     })
     this.scripts = new Map(point.scripts)
     this.rngState = point.rng
@@ -780,10 +823,12 @@ export class Redis {
 
   inspect(db = 0): Array<{ key: string; type: string; pttl: number }> {
     const database = this.database(db)
-    return database.keys().map((key) => ({
+    database.expireDue()
+    const now = this.clock.now()
+    return Array.from(database.all(), ({ key, value, expires }) => ({
       key,
-      type: database.get(key)?.kind ?? "none",
-      pttl: database.pttl(key),
+      type: value.kind,
+      pttl: expires === null ? -1 : expires - now,
     }))
   }
 
@@ -933,21 +978,12 @@ export class Redis {
   private dropSession(session: Session, reason: "disconnect" | "timeout"): void {
     session.dead = true
     const message = reason === "timeout" ? "Command timed out" : "Connection reset"
-    for (const waiter of [...this.waiters]) {
-      if (waiter.db >= 0 && this.sessionOf(waiter) === session) {
-        this.failWaiter(waiter, new RedisConnectionError(message))
-      }
-    }
+    for (const waiter of [...this.waiters])
+      if (waiter.session === session) this.failWaiter(waiter, new RedisConnectionError(message))
     this.leavePubsub(session)
     this.sessions.delete(session)
+    this.monitors.delete(session)
     for (const listener of this.disconnectListeners) listener(session)
-  }
-
-  private sessionOf(waiter: Waiter): Session | null {
-    for (const session of this.sessions) {
-      if (session === waiterSession.get(waiter)) return session
-    }
-    return waiterSession.get(waiter) ?? null
   }
 
   private database(index: number): Database {
@@ -970,19 +1006,21 @@ export class Redis {
     this.invoked = nameRaw
     this.commandCount++
     this.commandStats.set(command, (this.commandStats.get(command) ?? 0) + 1)
-    if (this.authRequired && !session.authenticated && !PREAUTH.has(command)) return noAuth()
-    if (this.subscriptions(session) > 0 && !PUBSUB_OK.has(command)) {
-      return pubsubOnly(command)
+    const refused = refusal(command, args)
+    if (refused) {
+      if (session.multi) session.multiFailed = true
+      return refused
     }
+    if (this.authRequired && !session.authenticated && !PREAUTH.has(command)) return noAuth()
+    if (this.onlyListens(session) && !PUBSUB_OK.has(command)) return pubsubOnly(command)
     if (this.faultValue === "busy" && command !== "script" && command !== "shutdown")
       return busyError()
     if (session.monitor && this.touchesKeyspace(command))
       return err("ERR Replica can't interact with the keyspace")
     if (session.multi && !IMMEDIATE.has(command)) {
-      const checked = this.execCmd(session, command, args, false)
-      if (checked instanceof Promise || checked.t === "error") {
+      if (!isCommand(command)) {
         session.multiFailed = true
-        return checked instanceof Promise ? syntaxError() : checked
+        return unknownCommand(nameRaw, args)
       }
       session.multi.push({
         name: command,
@@ -991,7 +1029,7 @@ export class Redis {
       })
       return queued()
     }
-    return this.execCmd(session, command, args, true, nameRaw)
+    return this.execCmd(session, command, args, nameRaw)
   }
 
   /** What a MONITOR connection may not run: Redis treats it like a replica link. */
@@ -1012,22 +1050,16 @@ export class Redis {
     session: Session,
     command: string,
     args: Uint8Array[],
-    apply: boolean,
     raw: string = command,
   ): Reply | Promise<Reply> {
-    if (!apply || !this.monitoring()) return this.execNotified(session, command, args, apply)
+    if (this.monitors.size === 0) return this.execNotified(session, command, args)
     const early = this.scriptDepth === 0 && SCRIPT_NESTED.has(command)
     if (early) this.feedMonitors(session, command, args, raw)
-    const reply = this.execNotified(session, command, args, apply)
+    const reply = this.execNotified(session, command, args)
     if (early) return reply
     if (reply instanceof Promise) this.feedMonitors(session, command, args, raw)
     else if (!monitorSkips(reply)) this.feedMonitors(session, command, args, raw)
     return reply
-  }
-
-  private monitoring(): boolean {
-    for (const session of this.sessions) if (session.monitor) return true
-    return false
   }
 
   private feedMonitors(session: Session, command: string, args: Uint8Array[], raw: string): void {
@@ -1039,7 +1071,7 @@ export class Redis {
     if (flags.includes("skip_monitor") && !scripted) return
     const origin = this.scriptDepth > 0 ? "lua" : (session.remoteAddr ?? `127.0.0.1:${session.id}`)
     const line = monitorLine(this.clock.now(), session.db, origin, raw, monitorArgs(command, args))
-    for (const other of this.sessions) if (other.monitor && !other.dead) other.onPush(simple(line))
+    for (const other of this.monitors) if (!other.dead) other.onPush(simple(line))
   }
 
   /** Runs a command and publishes the keyspace events its effects call for. */
@@ -1047,10 +1079,9 @@ export class Redis {
     session: Session,
     command: string,
     args: Uint8Array[],
-    apply: boolean,
   ): Reply | Promise<Reply> {
-    const tracked = apply && this.notifyFlags !== 0 && (NOTIFIED.has(command) || command === "copy")
-    if (!tracked) return this.execCommand(session, command, args, apply)
+    const tracked = this.notifyFlags !== 0 && (NOTIFIED.has(command) || command === "copy")
+    if (!tracked) return this.execCommand(session, command, args)
     // A blocked client the command serves pops after it, as Redis serves it after the command.
     this.notifyDepth++
     try {
@@ -1069,13 +1100,12 @@ export class Redis {
     command: string,
     args: Uint8Array[],
   ): Reply | Promise<Reply> {
-    const apply = true
     const db = session.db
     if (command === "copy") return this.execCopy(session, args)
     const keys = notifiedKeys(command, args)
     const before = new Map<string, KeyState>()
     for (const key of keys) before.set(key, this.keyState(db, key))
-    const reply = this.execCommand(session, command, args, apply)
+    const reply = this.execCommand(session, command, args)
     if (reply instanceof Promise || reply.t === "error") return reply
     const after = new Map<string, KeyState>()
     const state = (map: Map<string, KeyState>, key: string) =>
@@ -1118,7 +1148,7 @@ export class Redis {
     }
     const dest = text(args[1])
     const existed = this.keyState(destDb, dest).exists
-    const reply = this.execCommand(session, "copy", args, true)
+    const reply = this.execCommand(session, "copy", args)
     if (reply instanceof Promise || reply.t !== "int" || Number(reply.v) !== 1) return reply
     if (!existed) this.notify(destDb, NOTIFY_NEW, "new", dest)
     this.notify(destDb, NOTIFY_GENERIC, "copy_to", dest)
@@ -1140,7 +1170,7 @@ export class Redis {
   /** Expire every key whose time has passed, so `expired` events need no further command. */
   private activeExpire(): void {
     if (this.closed || !(this.notifyFlags & NOTIFY_EXPIRED)) return
-    for (const database of this.dbs) database.keys()
+    for (const database of this.dbs) database.expireDue()
   }
 
   /** With a wall clock, nothing moves the clock: poll for expired keys like Redis's `hz` cycle. */
@@ -1164,32 +1194,15 @@ export class Redis {
     session: Session,
     command: string,
     args: Uint8Array[],
-    apply: boolean,
   ): Reply | Promise<Reply> {
-    if (apply && this.scriptDepth > 0 && SCRIPT_BLOCKED.has(command)) return scriptDenied()
-    if (
-      apply &&
-      command === "xread" &&
-      args.some((arg) => text(arg).toUpperCase() === "BLOCK") &&
-      this.scriptDepth > 0
-    ) {
-      return scriptDenied()
-    }
-    if (
-      apply &&
-      command === "xreadgroup" &&
-      args.some((arg) => text(arg).toUpperCase() === "BLOCK") &&
-      this.scriptDepth > 0
-    ) {
-      return scriptDenied()
-    }
-    const denied = this.guardWrite(session, command, apply)
+    if (this.scriptDepth > 0 && SCRIPT_BLOCKED.has(command)) return scriptDenied()
+    const denied = this.guardWrite(session, command)
     if (denied) return denied
     switch (command) {
       case "ping":
         return this.cmdPing(session, args)
       case "echo":
-        return args.length === 1 ? bulk(args[0] ?? null) : arityError("echo")
+        return bulk(args[0] ?? null)
       case "quit":
         session.quit = true
         return ok()
@@ -1202,7 +1215,7 @@ export class Redis {
       case "reset":
         return this.cmdReset(session)
       case "client":
-        return this.cmdClient(session, args, apply)
+        return this.cmdClient(session, args)
       case "info":
         return bulk(
           this.info(
@@ -1220,13 +1233,12 @@ export class Redis {
       case "cluster":
         return clusterDisabled()
       case "module":
-        return args.length >= 1 && upper(args[0]) === "LIST" ? arr([]) : arityError("module")
+        return arr([])
       case "command":
         return cmdCommand(args)
       case "monitor":
-        if (args.length > 0) return arityError("monitor")
-        if (!apply) return queued()
         session.monitor = true
+        this.monitors.add(session)
         return ok()
       case "object":
         return cmdObject(this.database(session.db), args)
@@ -1237,15 +1249,13 @@ export class Redis {
       case "acl":
         return cmdAcl(this.aclUsers(), session.username, args)
       case "config":
-        return this.cmdConfig(session, args, apply)
+        return this.cmdConfig(session, args)
       case "dbsize":
-        return int(this.database(session.db).keys().length)
+        return int(this.database(session.db).size())
       case "flushdb":
-        if (!apply) return queued()
         this.database(session.db).clear()
         return ok()
       case "flushall":
-        if (!apply) return queued()
         for (const database of this.dbs) database.clear()
         return ok()
       case "randomkey":
@@ -1259,91 +1269,83 @@ export class Redis {
       case "exists":
         return this.cmdExists(session, args)
       case "setbit":
-        return cmdSetbit(this.database(session.db), args, apply)
+        return cmdSetbit(this.database(session.db), args)
       case "getbit":
         return cmdGetbit(this.database(session.db), args)
       case "bitcount":
         return cmdBitcount(this.database(session.db), args)
       case "pfadd":
-        return cmdPfadd(this.database(session.db), args, apply)
+        return cmdPfadd(this.database(session.db), args)
       case "pfcount":
         return cmdPfcount(this.database(session.db), args)
       case "pfmerge":
-        return cmdPfmerge(this.database(session.db), args, apply)
+        return cmdPfmerge(this.database(session.db), args)
       case "touch":
         return this.cmdTouch(session, args)
       case "wait":
         return this.cmdWait(args)
       case "del":
       case "unlink":
-        return this.cmdDel(session, args, apply)
+        return this.cmdDel(session, args)
       case "rename":
-        return this.cmdRename(session, args, apply, false)
+        return this.cmdRename(session, args, false)
       case "renamenx":
-        return this.cmdRename(session, args, apply, true)
+        return this.cmdRename(session, args, true)
       case "expire":
       case "pexpire":
       case "expireat":
       case "pexpireat":
-        return this.cmdExpire(session, command, args, apply)
+        return this.cmdExpire(session, command, args)
       case "ttl":
       case "pttl":
         return this.cmdTtl(session, command, args)
       case "persist":
-        return this.cmdPersist(session, args, apply)
+        return this.cmdPersist(session, args)
       case "get":
         return this.cmdGet(session, args)
       case "set":
-        return this.cmdSet(session, args, apply)
+        return this.cmdSet(session, args)
       case "setnx":
-        return this.cmdSetnx(session, args, apply)
+        return this.cmdSetnx(session, args)
       case "setex":
-        return args.length === 3
-          ? this.cmdSet(
-              session,
-              [args[0] ?? utf8(""), args[2] ?? utf8(""), utf8("EX"), args[1] ?? utf8("")],
-              apply,
-              "setex",
-            )
-          : arityError("setex")
+        return this.cmdSet(
+          session,
+          [args[0] ?? utf8(""), args[2] ?? utf8(""), utf8("EX"), args[1] ?? utf8("")],
+          "setex",
+        )
       case "psetex":
-        return args.length === 3
-          ? this.cmdSet(
-              session,
-              [args[0] ?? utf8(""), args[2] ?? utf8(""), utf8("PX"), args[1] ?? utf8("")],
-              apply,
-              "psetex",
-            )
-          : arityError("psetex")
+        return this.cmdSet(
+          session,
+          [args[0] ?? utf8(""), args[2] ?? utf8(""), utf8("PX"), args[1] ?? utf8("")],
+          "psetex",
+        )
       case "mget":
         return this.cmdMget(session, args)
       case "mset":
-        return this.cmdMset(session, args, apply)
+        return this.cmdMset(session, args)
       case "append":
-        return this.cmdAppend(session, args, apply)
+        return this.cmdAppend(session, args)
       case "strlen":
         return this.cmdStrlen(session, args)
       case "getrange":
         return this.cmdGetRange(session, args)
       case "setrange":
-        return this.cmdSetRange(session, args, apply)
+        return this.cmdSetRange(session, args)
       case "incr":
-        return this.cmdIncr(session, args, 1n, apply)
+        return this.cmdIncr(session, args, 1n)
       case "decr":
-        return this.cmdIncr(session, args, -1n, apply)
+        return this.cmdIncr(session, args, -1n)
       case "incrby":
       case "decrby":
-        return this.cmdIncrBy(session, command, args, apply)
+        return this.cmdIncrBy(session, command, args)
       case "incrbyfloat":
-        return this.cmdIncrByFloat(session, args, apply, false)
+        return this.cmdIncrByFloat(session, args)
       case "getset":
-        return args.length === 2
-          ? this.cmdSet(session, [args[0] ?? utf8(""), args[1] ?? utf8(""), utf8("GET")], apply)
-          : arityError("getset")
+        return this.cmdSet(session, [args[0] ?? utf8(""), args[1] ?? utf8(""), utf8("GET")])
       case "getdel":
-        return this.cmdGetDel(session, args, apply)
+        return this.cmdGetDel(session, args)
       case "getex":
-        return this.cmdGetEx(session, args, apply)
+        return this.cmdGetEx(session, args)
       case "hset":
       case "hmset":
       case "hsetnx":
@@ -1358,7 +1360,7 @@ export class Redis {
       case "hincrby":
       case "hincrbyfloat":
       case "hstrlen":
-        return this.cmdHash(session, command, args, apply)
+        return this.cmdHash(session, command, args)
       case "lpush":
       case "rpush":
       case "lpushx":
@@ -1373,13 +1375,11 @@ export class Redis {
       case "lrem":
       case "ltrim":
       case "linsert":
-      case "lmove":
-      case "rpoplpush":
-        return this.cmdList(session, command, args, apply)
+        return this.cmdList(session, command, args)
       case "blpop":
-        return this.cmdBlockingList(session, args, apply, "left")
+        return this.cmdBlockingList(session, args, "left")
       case "brpop":
-        return this.cmdBlockingList(session, args, apply, "right")
+        return this.cmdBlockingList(session, args, "right")
       case "sadd":
       case "srem":
       case "sismember":
@@ -1396,7 +1396,7 @@ export class Redis {
       case "sdiffstore":
       case "sintercard":
       case "smove":
-        return this.cmdSetFamily(session, command, args, apply)
+        return this.cmdSetFamily(session, command, args)
       case "zadd":
       case "zrem":
       case "zcard":
@@ -1410,7 +1410,7 @@ export class Redis {
       case "zincrby":
       case "zremrangebyscore":
       case "zremrangebyrank":
-        return this.cmdZset(session, command, args, apply)
+        return this.cmdZset(session, command, args)
       case "zrange":
       case "zrevrange":
       case "zrangebyscore":
@@ -1418,25 +1418,25 @@ export class Redis {
       case "zrangebylex":
       case "zrevrangebylex":
       case "zrangestore":
-        return cmdZrange(this.zsetContext(session, apply), command, args)
+        return cmdZrange(this.zsetContext(session), command, args)
       case "zlexcount":
       case "zremrangebylex":
-        return cmdZlex(this.zsetContext(session, apply), command, args)
+        return cmdZlex(this.zsetContext(session), command, args)
       case "zunionstore":
       case "zinterstore":
       case "zdiffstore":
       case "zunion":
       case "zinter":
       case "zdiff":
-        return cmdZalgebra(this.zsetContext(session, apply), command, args)
+        return cmdZalgebra(this.zsetContext(session), command, args)
       case "zintercard":
-        return cmdZintercard(this.zsetContext(session, apply), args)
+        return cmdZintercard(this.zsetContext(session), args)
       case "zrandmember":
-        return cmdZrandmember(this.zsetContext(session, apply), args)
+        return cmdZrandmember(this.zsetContext(session), args)
       case "bzpopmin":
-        return this.cmdBlockingZset(session, args, apply, false)
+        return this.cmdBlockingZset(session, args, false)
       case "bzpopmax":
-        return this.cmdBlockingZset(session, args, apply, true)
+        return this.cmdBlockingZset(session, args, true)
       case "xadd":
       case "xlen":
       case "xrange":
@@ -1444,14 +1444,15 @@ export class Redis {
       case "xdel":
       case "xtrim":
       case "xgroup":
-      case "xread":
-      case "xreadgroup":
       case "xack":
       case "xpending":
       case "xclaim":
       case "xautoclaim":
       case "xinfo":
-        return this.cmdStream(session, command, args, apply)
+        return streamCommand(this.streamContext(session), command, args)
+      case "xread":
+      case "xreadgroup":
+        return this.cmdXread(session, command, args)
       case "subscribe":
       case "unsubscribe":
       case "psubscribe":
@@ -1484,20 +1485,19 @@ export class Redis {
       case "evalsha":
       case "eval_ro":
       case "evalsha_ro":
-        return this.cmdEval(session, command, args, apply)
+        return this.cmdEval(session, command, args)
       case "fcall":
       case "fcall_ro":
-        return this.cmdFcall(session, command, args, apply)
+        return this.cmdFcall(session, command, args)
       case "function":
-        return this.functions.command(args, apply)
+        return this.functions.command(args)
       case "script":
-        return this.cmdScript(args, apply)
+        return this.cmdScript(args)
       case "shutdown":
         return ok()
       default:
         return (
-          extraCommand(this.extraHost, session, command, args, apply) ??
-          unknownCommand(this.invoked, args)
+          extraCommand(this.extraHost, session, command, args) ?? unknownCommand(this.invoked, args)
         )
     }
   }
@@ -1517,7 +1517,6 @@ export class Redis {
         side: spec.side,
         destKey: spec.destKey,
         destSide: spec.destSide,
-        count: 1,
         ...(spec.deadline !== undefined ? { deadline: spec.deadline } : {}),
         session: spec.session,
       }),
@@ -1538,8 +1537,8 @@ export class Redis {
     return users
   }
 
-  private guardWrite(session: Session, command: string, apply: boolean): Reply | null {
-    if (!apply || !WRITES.has(command)) return null
+  private guardWrite(session: Session, command: string): Reply | null {
+    if (!WRITES.has(command)) return null
     if (session.readOnly) return noPerm(command)
     if (this.faultValue === "readonly") return readonlyError()
     if (this.faultValue === "oom") return oomError()
@@ -1563,20 +1562,27 @@ export class Redis {
     return null
   }
 
+  /** RESP2 cannot tell a message from a reply, so after a SUBSCRIBE it carries little else. */
+  private onlyListens(session: Session): boolean {
+    return session.protocol === 2 && this.subscriptions(session) > 0
+  }
+
   private cmdPing(session: Session, args: Uint8Array[]): Reply {
     if (args.length > 1) return arityError("ping")
-    if (this.subscriptions(session) > 0) {
-      return push([bulk("pong"), args[0] ? { t: "bulk", v: args[0] } : bulk("")])
-    }
+    if (this.onlyListens(session)) return push([bulk("pong"), bulk(args[0] ?? "")])
     if (args.length === 1) return { t: "bulk", v: args[0] ?? null }
     return simple("PONG")
   }
 
   private cmdAuth(session: Session, args: Uint8Array[]): Reply {
-    if (args.length !== 1 && args.length !== 2) return arityError("auth")
+    if (args.length > 2) return syntaxError()
     const user = args.length === 2 ? text(args[0]) : "default"
     const password = text(args.length === 2 ? args[1] : args[0])
-    if (!this.authRequired) return authWithoutPassword(password)
+    if (!this.authRequired) {
+      // Without a password `default` takes any, but only when it is named.
+      if (args.length === 1) return authWithoutPassword()
+      return user === "default" ? ok() : wrongPass()
+    }
     const account =
       user === "default"
         ? {
@@ -1634,7 +1640,6 @@ export class Redis {
   }
 
   private cmdSelect(session: Session, args: Uint8Array[]): Reply {
-    if (args.length !== 1) return arityError("select")
     const index = parseI64(args[0] ?? utf8(""))
     if (index === null) return notInteger()
     if (index < 0n || index >= BigInt(this.dbs.length)) return err("ERR DB index is out of range")
@@ -1653,23 +1658,23 @@ export class Redis {
     session.authenticated = !this.authRequired
     session.readOnly = false
     session.monitor = false
+    this.monitors.delete(session)
     return simple("RESET")
   }
 
-  private cmdClient(session: Session, args: Uint8Array[], apply: boolean): Reply {
+  private cmdClient(session: Session, args: Uint8Array[]): Reply {
     const sub = upper(args[0])
     if (sub === "SETNAME") {
-      if (args.length !== 2) return arityError("client|setname")
-      if (!apply) return queued()
+      if (!/^[!-~]*$/.test(text(args[1])))
+        return err("ERR Client names cannot contain spaces, newlines or special characters.")
       session.name = text(args[1])
       return ok()
     }
     if (sub === "GETNAME") return session.name ? bulk(session.name) : nil()
     if (sub === "SETINFO") {
-      if (args.length !== 3) return arityError("client|setinfo")
       const kind = upper(args[1])
-      if (kind !== "LIB-NAME" && kind !== "LIB-VER") return syntaxError()
-      if (!apply) return queued()
+      if (kind !== "LIB-NAME" && kind !== "LIB-VER")
+        return err(`ERR Unrecognized option '${text(args[1])}'`)
       if (kind === "LIB-NAME") session.libName = text(args[2])
       else session.libVer = text(args[2])
       return ok()
@@ -1679,9 +1684,8 @@ export class Redis {
     if (sub === "LIST") {
       return bulk([...this.sessions].map((item) => this.clientInfo(item)).join("\n"))
     }
-    if (sub === "PAUSE" || sub === "UNPAUSE") return ok()
-    if (!sub) return arityError("client")
-    return err(`ERR unknown subcommand '${text(args[0]).toLowerCase()}'. Try CLIENT HELP.`)
+    // PAUSE and UNPAUSE
+    return ok()
   }
 
   private clientInfo(session: Session): string {
@@ -1788,11 +1792,11 @@ export class Redis {
   private keyspaceLines(): string[] {
     const lines: string[] = []
     this.dbs.forEach((database, index) => {
-      const keys = database.keys()
-      if (keys.length === 0) return
-      let expires = 0
-      for (const key of keys) if (database.pttl(key) >= 0) expires++
-      lines.push(`db${index}:keys=${keys.length},expires=${expires},avg_ttl=0`)
+      const size = database.size()
+      if (size === 0) return
+      let expiring = 0
+      for (const { expires } of database.all()) if (expires !== null) expiring++
+      lines.push(`db${index}:keys=${size},expires=${expiring},avg_ttl=0`)
     })
     return lines
   }
@@ -1819,10 +1823,9 @@ export class Redis {
     }
   }
 
-  private cmdConfig(session: Session, args: Uint8Array[], apply: boolean): Reply {
+  private cmdConfig(session: Session, args: Uint8Array[]): Reply {
     const sub = upper(args[0])
     if (sub === "GET") {
-      if (args.length < 2) return arityError("config|get")
       const rows: Array<[Reply, Reply]> = []
       for (const name of CONFIG_PARAMETERS) {
         if (!args.slice(1).some((arg) => globMatch(text(arg).toLowerCase(), name))) continue
@@ -1831,53 +1834,48 @@ export class Redis {
       // A map in RESP3, flat name/value pairs in RESP2 and scripts.
       return this.proto(session) === 3 ? map(rows) : arr(rows.flat())
     }
-    if (sub === "SET") {
-      if (args.length < 3 || args.length % 2 === 0) return arityError("config|set")
-      const failed = (name: string, reason: string) =>
-        err(`ERR CONFIG SET failed (possibly related to argument '${name}') - ${reason}`)
-      const changes: Array<() => void> = []
-      const seen = new Set<string>()
-      for (let i = 1; i < args.length; i += 2) {
-        const key = text(args[i]).toLowerCase()
-        const value = text(args[i + 1])
-        if (seen.has(key)) return failed(key, "duplicate parameter")
-        seen.add(key)
-        if (key === "maxmemory") {
-          const parsed = Number(value)
-          if (!Number.isFinite(parsed) || parsed < 0) return err("ERR Invalid argument")
-        } else if (key === "maxmemory-policy") {
-          if (value !== "noeviction" && value !== "allkeys-lru") return err("ERR Invalid argument")
-          changes.push(() => {
-            this.policy = value
-          })
-        } else if (key === "notify-keyspace-events") {
-          const flags = parseNotifyFlags(value)
-          if (flags === null)
-            return failed(key, "Invalid event class character. Use 'Ag$lshzxeKEtmdn'.")
-          changes.push(() => {
-            this.notifyFlags = flags
-            this.syncExpiryTimer()
-          })
-        } else return err("ERR Unsupported CONFIG parameter")
-      }
-      if (!apply) return queued()
-      for (const change of changes) change()
-      return ok()
+    if (args.length % 2 === 0) return syntaxError()
+    const failed = (name: string, reason: string) =>
+      err(`ERR CONFIG SET failed (possibly related to argument '${name}') - ${reason}`)
+    const changes: Array<() => void> = []
+    const seen = new Set<string>()
+    for (let i = 1; i < args.length; i += 2) {
+      const key = text(args[i]).toLowerCase()
+      const value = text(args[i + 1])
+      if (seen.has(key)) return failed(key, "duplicate parameter")
+      seen.add(key)
+      if (key === "maxmemory") {
+        const parsed = Number(value)
+        if (!Number.isFinite(parsed) || parsed < 0) return err("ERR Invalid argument")
+      } else if (key === "maxmemory-policy") {
+        if (value !== "noeviction" && value !== "allkeys-lru") return err("ERR Invalid argument")
+        changes.push(() => {
+          this.policy = value
+        })
+      } else if (key === "notify-keyspace-events") {
+        const flags = parseNotifyFlags(value)
+        if (flags === null)
+          return failed(key, "Invalid event class character. Use 'Ag$lshzxeKEtmdn'.")
+        changes.push(() => {
+          this.notifyFlags = flags
+          this.syncExpiryTimer()
+        })
+      } else return err("ERR Unsupported CONFIG parameter")
     }
-    return arityError("config")
+    for (const change of changes) change()
+    return ok()
   }
 
   private cmdRandomKey(session: Session): Reply {
-    const keys = this.database(session.db).keys()
-    if (keys.length === 0) return nil()
-    const key = keys[Math.floor(this.random() * keys.length)] ?? keys[0]
-    return key === undefined ? nil() : { t: "bulk", v: fromLatin1(key) }
+    const database = this.database(session.db)
+    const size = database.size()
+    if (size === 0) return nil()
+    return bulk(database.keyAt(Math.floor(this.random() * size)) ?? null)
   }
 
   private cmdScan(session: Session, args: Uint8Array[]): Reply {
-    if (args.length < 1) return arityError("scan")
-    const cursor = Number(text(args[0]))
-    if (!Number.isInteger(cursor) || cursor < 0) return err("ERR invalid cursor")
+    const cursor = parseCursor(args[0])
+    if (cursor === null) return err("ERR invalid cursor")
     let pattern = "*"
     let count = 10
     let type: string | null = null
@@ -1893,130 +1891,112 @@ export class Redis {
         pattern = text(value)
       } else if (option === "COUNT") {
         const value = args[++i]
-        const parsed = value ? parseI64(value) : null
-        if (parsed === null || parsed <= 0n) return syntaxError()
+        if (!value) return syntaxError()
+        const parsed = parseI64(value)
+        if (parsed === null) return notInteger()
+        if (parsed < 1n) return syntaxError()
         count = Number(parsed)
       } else return syntaxError()
     }
-    const database = this.database(session.db)
     // An unknown type name matches nothing, as in Redis.
-    const keys = database
-      .matching(pattern)
-      .filter((key) => type === null || database.get(key)?.kind === type)
-    const slice = keys.slice(cursor, cursor + count)
-    const next = cursor + count >= keys.length ? 0 : cursor + count
-    return arr([
-      bulk(String(next)),
-      arr(slice.map((key) => ({ t: "bulk" as const, v: fromLatin1(key) }))),
-    ])
+    const { names, next } = this.database(session.db).scan(
+      cursor,
+      count,
+      (key, value) => (type === null || value.kind === type) && globMatch(pattern, key),
+    )
+    return arr([bulk(String(next)), arr(names.map((key) => bulk(key)))])
   }
 
   private cmdKeys(session: Session, args: Uint8Array[]): Reply {
-    if (args.length !== 1) return arityError("keys")
     const keys = this.database(session.db).matching(text(args[0]))
     return arr(keys.map((key) => ({ t: "bulk" as const, v: fromLatin1(key) })))
   }
 
   private cmdType(session: Session, args: Uint8Array[]): Reply {
-    if (args.length !== 1) return arityError("type")
     const value = this.database(session.db).get(text(args[0]))
     return simple(value?.kind ?? "none")
   }
 
   /** `TOUCH`: the number of the given keys that exist; each counts as an access. */
   private cmdTouch(session: Session, args: Uint8Array[]): Reply {
-    if (args.length < 1) return arityError("touch")
     const database = this.database(session.db)
     return int(args.filter((arg) => database.has(text(arg))).length)
   }
 
   /** `WAIT`: a standalone node has no replicas to wait for, so it answers 0 at once. */
   private cmdWait(args: Uint8Array[]): Reply {
-    if (args.length !== 2) return arityError("wait")
-    const replicas = parseI64(args[0] ?? utf8(""))
+    if (parseI64(args[0] ?? utf8("")) === null) return notInteger()
     const timeout = parseI64(args[1] ?? utf8(""))
-    if (replicas === null || timeout === null) return notInteger()
+    if (timeout === null) return err("ERR timeout is not an integer or out of range")
     if (timeout < 0n) return err("ERR timeout is negative")
     return int(0)
   }
 
   private cmdExists(session: Session, args: Uint8Array[]): Reply {
-    if (args.length < 1) return arityError("exists")
     const database = this.database(session.db)
     return int(args.filter((arg) => database.has(text(arg))).length)
   }
 
-  private cmdDel(session: Session, args: Uint8Array[], apply: boolean): Reply {
-    if (args.length < 1) return arityError("del")
-    if (!apply) return queued()
+  private cmdDel(session: Session, args: Uint8Array[]): Reply {
     const database = this.database(session.db)
     let removed = 0
     for (const arg of args) if (database.delete(text(arg))) removed++
     return int(removed)
   }
 
-  private cmdRename(session: Session, args: Uint8Array[], apply: boolean, nx: boolean): Reply {
-    if (args.length !== 2) return arityError(nx ? "renamenx" : "rename")
+  private cmdRename(session: Session, args: Uint8Array[], nx: boolean): Reply {
     const source = text(args[0])
     const dest = text(args[1])
-    if (source === dest) return err("ERR source and destination objects are the same")
     const database = this.database(session.db)
     if (!database.has(source)) return noSuchKey()
     if (nx && database.has(dest)) return int(0)
-    if (!apply) return queued()
-    database.rename(source, dest)
+    if (source !== dest) database.rename(source, dest)
     return nx ? int(1) : ok()
   }
 
-  private cmdExpire(session: Session, command: string, args: Uint8Array[], apply: boolean): Reply {
-    if (args.length < 2) return arityError(command)
-    const key = text(args[0])
+  private cmdExpire(session: Session, command: string, args: Uint8Array[]): Reply {
+    const flags = new Set<string>()
+    for (const arg of args.slice(2)) {
+      if (!["NX", "XX", "GT", "LT"].includes(upper(arg)))
+        return err(`ERR Unsupported option ${text(arg)}`)
+      flags.add(upper(arg))
+    }
+    if (flags.has("NX") && flags.size > 1)
+      return err("ERR NX and XX, GT or LT options at the same time are not compatible")
+    if (flags.has("GT") && flags.has("LT"))
+      return err("ERR GT and LT options at the same time are not compatible")
     const amount = parseI64(args[1] ?? utf8(""))
     if (amount === null) return notInteger()
-    let flag = ""
-    if (args.length === 3) flag = upper(args[2])
-    else if (args.length > 3) return syntaxError()
-    if (flag && !["NX", "XX", "GT", "LT"].includes(flag)) return syntaxError()
     const database = this.database(session.db)
-    if (!database.has(key)) return int(0)
-    if (!apply) return queued()
-    if (amount < 0n && (command === "expire" || command === "pexpire")) {
-      database.delete(key)
-      return int(1)
-    }
     const now = database.now()
-    const absolute =
-      command === "expire"
-        ? now + Number(amount) * 1000
-        : command === "pexpire"
-          ? now + Number(amount)
-          : command === "expireat"
-            ? Number(amount) * 1000
-            : Number(amount)
+    const millis = command.startsWith("p") ? amount : amount * 1000n
+    const absolute = command.endsWith("at") ? millis : BigInt(Math.trunc(now)) + millis
+    if (millis < -I64_MAX || absolute > I64_MAX) return invalidExpire(command)
+    const key = text(args[0])
+    if (!database.has(key)) return int(0)
+    // A key without a TTL counts as one that never ends.
     const current = database.expiry(key)
-    if (flag === "NX" && current !== null) return int(0)
-    if (flag === "XX" && current === null) return int(0)
-    if ((flag === "GT" || flag === "LT") && current === null) return int(0)
-    if (flag === "GT" && current !== null && absolute <= current) return int(0)
-    if (flag === "LT" && current !== null && absolute >= current) return int(0)
-    database.setExpiry(key, absolute)
+    const at = Number(absolute)
+    if (flags.has("NX") && current !== null) return int(0)
+    if (flags.has("XX") && current === null) return int(0)
+    if (flags.has("GT") && (current === null || at <= current)) return int(0)
+    if (flags.has("LT") && current !== null && at >= current) return int(0)
+    if (at <= now) database.delete(key)
+    else database.setExpiry(key, at)
     return int(1)
   }
 
   private cmdTtl(session: Session, command: string, args: Uint8Array[]): Reply {
-    if (args.length !== 1) return arityError(command)
     const pttl = this.database(session.db).pttl(text(args[0]))
     if (pttl < 0) return int(pttl)
     // Redis rounds TTL to the nearest second (half up) rather than truncating.
     return int(command === "pttl" ? pttl : Math.floor((pttl + 500) / 1000))
   }
 
-  private cmdPersist(session: Session, args: Uint8Array[], apply: boolean): Reply {
-    if (args.length !== 1) return arityError("persist")
+  private cmdPersist(session: Session, args: Uint8Array[]): Reply {
     const database = this.database(session.db)
     const key = text(args[0])
     if (database.pttl(key) < 0) return int(0)
-    if (!apply) return queued()
     database.setExpiry(key, null)
     return int(1)
   }
@@ -2029,7 +2009,6 @@ export class Redis {
   }
 
   private cmdGet(session: Session, args: Uint8Array[]): Reply {
-    if (args.length !== 1) return arityError("get")
     const value = this.stringAt(this.database(session.db), text(args[0]))
     if (value instanceof Uint8Array) return { t: "bulk", v: value }
     if (value === null) return nil()
@@ -2041,11 +2020,9 @@ export class Redis {
    * Options are parsed first and the expiry is validated after, like Redis, so a bad
    * expiry is rejected before NX/XX are considered and leaves any existing value alone.
    */
-  private cmdSet(session: Session, args: Uint8Array[], apply: boolean, command = "set"): Reply {
-    if (args.length < 2) return arityError(command)
+  private cmdSet(session: Session, args: Uint8Array[], command = "set"): Reply {
     const key = text(args[0])
-    const value = args[1]
-    if (!value) return arityError(command)
+    const value = args[1] ?? utf8("")
     let nx = false
     let xx = false
     let get = false
@@ -2074,7 +2051,7 @@ export class Redis {
     const database = this.database(session.db)
     let expireAt: bigint | null = null
     // Like Redis, a bad expiry is a runtime error: inside MULTI it surfaces from EXEC.
-    if (apply && mode !== null && mode !== "keep") {
+    if (mode !== null && mode !== "keep") {
       const amount = rawAmount ? parseI64(rawAmount) : null
       if (amount === null) return notInteger()
       const seconds = mode === "ex" || mode === "exat"
@@ -2090,7 +2067,6 @@ export class Redis {
     const previous =
       existing?.kind === "string" ? ({ t: "bulk", v: existing.bytes } as Reply) : nil()
     if ((nx && existing) || (xx && !existing)) return get ? previous : nil()
-    if (!apply) return queued()
     const kept = mode === "keep" ? database.expiry(key) : null
     database.put(key, { kind: "string", bytes: value })
     if (expireAt !== null) database.setExpiry(key, Number(expireAt))
@@ -2098,9 +2074,7 @@ export class Redis {
     return get ? previous : ok()
   }
 
-  private cmdSetnx(session: Session, args: Uint8Array[], apply: boolean): Reply {
-    if (args.length !== 2) return arityError("setnx")
-    if (!apply) return queued()
+  private cmdSetnx(session: Session, args: Uint8Array[]): Reply {
     const database = this.database(session.db)
     const key = text(args[0])
     if (database.has(key)) return int(0)
@@ -2110,35 +2084,36 @@ export class Redis {
   }
 
   private cmdMget(session: Session, args: Uint8Array[]): Reply {
-    if (args.length < 1) return arityError("mget")
-    return arr(args.map((arg) => this.cmdGet(session, [arg])))
+    const database = this.database(session.db)
+    return arr(
+      args.map((arg) => {
+        const value = database.get(text(arg))
+        return bulk(value?.kind === "string" ? value.bytes : null)
+      }),
+    )
   }
 
-  private cmdMset(session: Session, args: Uint8Array[], apply: boolean): Reply {
+  private cmdMset(session: Session, args: Uint8Array[]): Reply {
     if (args.length < 2 || args.length % 2 !== 0) return arityError("mset")
-    if (!apply) return queued()
     for (let i = 0; i < args.length; i += 2) {
-      const result = this.cmdSet(session, [args[i] ?? utf8(""), args[i + 1] ?? utf8("")], true)
+      const result = this.cmdSet(session, [args[i] ?? utf8(""), args[i + 1] ?? utf8("")])
       if (result.t === "error") return result
     }
     return ok()
   }
 
-  private cmdAppend(session: Session, args: Uint8Array[], apply: boolean): Reply {
-    if (args.length !== 2) return arityError("append")
+  private cmdAppend(session: Session, args: Uint8Array[]): Reply {
     const database = this.database(session.db)
     const key = text(args[0])
     const extra = args[1] ?? utf8("")
     const current = this.stringAt(database, key)
     if (current && !(current instanceof Uint8Array)) return current
-    if (!apply) return queued()
     const bytes = current instanceof Uint8Array ? concatBytes(current, extra) : extra
     database.put(key, { kind: "string", bytes })
     return int(bytes.length)
   }
 
   private cmdStrlen(session: Session, args: Uint8Array[]): Reply {
-    if (args.length !== 1) return arityError("strlen")
     const value = this.stringAt(this.database(session.db), text(args[0]))
     if (value instanceof Uint8Array) return int(value.length)
     if (value === null) return int(0)
@@ -2146,26 +2121,30 @@ export class Redis {
   }
 
   private cmdGetRange(session: Session, args: Uint8Array[]): Reply {
-    if (args.length !== 3) return arityError("getrange")
+    const range = parseRange(args[1], args[2])
+    if (!range) return notInteger()
     const value = this.stringAt(this.database(session.db), text(args[0]))
     if (value && !(value instanceof Uint8Array)) return value
     const bytes = value instanceof Uint8Array ? value : utf8("")
-    const [start, end] = indexes(bytes.length, args[1], args[2])
-    if (start > end) return bulk("")
-    return { t: "bulk", v: bytes.slice(start, end + 1) }
+    if (range.start < 0 && range.end < 0 && range.start > range.end) return bulk("")
+    // Unlike a list's, a range that ends before the value begins still holds the first byte.
+    const [start, end] = clampRange(range, bytes.length)
+    return bulk(bytes.slice(start, Math.max(0, end) + 1))
   }
 
-  private cmdSetRange(session: Session, args: Uint8Array[], apply: boolean): Reply {
-    if (args.length !== 3) return arityError("setrange")
+  private cmdSetRange(session: Session, args: Uint8Array[]): Reply {
     const offset = parseI64(args[1] ?? utf8(""))
-    if (offset === null || offset < 0n) return err("ERR offset is out of range")
+    if (offset === null) return notInteger()
+    if (offset < 0n) return err("ERR offset is out of range")
     const database = this.database(session.db)
     const key = text(args[0])
     const current = this.stringAt(database, key)
     if (current && !(current instanceof Uint8Array)) return current
-    if (!apply) return queued()
     const patch = args[2] ?? utf8("")
     const base = current instanceof Uint8Array ? current : new Uint8Array()
+    if (patch.length === 0) return int(base.length)
+    if (Number(offset) + patch.length > MAX_STRING)
+      return err("ERR string exceeds maximum allowed size (proto-max-bulk-len)")
     const next = new Uint8Array(Math.max(base.length, Number(offset) + patch.length))
     next.set(base)
     next.set(patch, Number(offset))
@@ -2173,19 +2152,19 @@ export class Redis {
     return int(next.length)
   }
 
-  private cmdIncr(session: Session, args: Uint8Array[], delta: bigint, apply: boolean): Reply {
-    if (args.length !== 1) return arityError(delta < 0n ? "decr" : "incr")
-    return this.addInteger(session, text(args[0]), delta, apply)
+  private cmdIncr(session: Session, args: Uint8Array[], delta: bigint): Reply {
+    return this.addInteger(session, text(args[0]), delta)
   }
 
-  private cmdIncrBy(session: Session, command: string, args: Uint8Array[], apply: boolean): Reply {
-    if (args.length !== 2) return arityError(command)
+  private cmdIncrBy(session: Session, command: string, args: Uint8Array[]): Reply {
     const delta = parseI64(args[1] ?? utf8(""))
     if (delta === null) return notInteger()
-    return this.addInteger(session, text(args[0]), command === "decrby" ? -delta : delta, apply)
+    if (command === "incrby") return this.addInteger(session, text(args[0]), delta)
+    if (-delta > I64_MAX) return err("ERR decrement would overflow")
+    return this.addInteger(session, text(args[0]), -delta)
   }
 
-  private addInteger(session: Session, key: string, delta: bigint, apply: boolean): Reply {
+  private addInteger(session: Session, key: string, delta: bigint): Reply {
     const database = this.database(session.db)
     const current = this.stringAt(database, key)
     if (current && !(current instanceof Uint8Array)) return current
@@ -2196,68 +2175,49 @@ export class Redis {
       value = parsed
     }
     const next = value + delta
-    if (next > 9223372036854775807n || next < -9223372036854775808n) return notInteger()
-    if (!apply) return queued()
+    if (next > I64_MAX || next < -I64_MAX - 1n) return overflow()
     database.put(key, { kind: "string", bytes: utf8(next.toString()) })
     return int(intReply(next))
   }
 
-  private cmdIncrByFloat(
-    session: Session,
-    args: Uint8Array[],
-    apply: boolean,
-    hash: boolean,
-  ): Reply {
-    if (hash) return syntaxError()
-    if (args.length !== 2) return arityError("incrbyfloat")
-    const delta = parseScore(args[1])
-    if (delta === null) return notFloat()
+  private cmdIncrByFloat(session: Session, args: Uint8Array[]): Reply {
     const database = this.database(session.db)
     const key = text(args[0])
     const current = this.stringAt(database, key)
     if (current && !(current instanceof Uint8Array)) return current
-    const base = current instanceof Uint8Array ? parseScore(current) : 0
-    if (base === null) return notFloat()
-    if (!apply) return queued()
-    const next = scoreText(base + delta)
+    const base = current instanceof Uint8Array ? parseDecimal(current) : 0n
+    const delta = parseDecimal(args[1])
+    if (base !== null && isInfinite(args[1]))
+      return err("ERR increment would produce NaN or Infinity")
+    if (base === null || delta === null) return notFloat()
+    const next = decimalText(base + delta)
     database.put(key, { kind: "string", bytes: utf8(next) })
     return bulk(next)
   }
 
-  private cmdGetDel(session: Session, args: Uint8Array[], apply: boolean): Reply {
-    if (args.length !== 1) return arityError("getdel")
+  private cmdGetDel(session: Session, args: Uint8Array[]): Reply {
     const got = this.cmdGet(session, args)
     if (got.t === "error" || got.t !== "bulk" || got.v === null) return got
-    if (!apply) return queued()
     this.database(session.db).delete(text(args[0]))
     return got
   }
 
-  private cmdGetEx(session: Session, args: Uint8Array[], apply: boolean): Reply {
-    if (args.length < 1) return arityError("getex")
-    const got = this.cmdGet(session, [args[0] ?? utf8("")])
-    if (got.t === "error") return got
-    if (args.length === 1) return got
-    if (!apply) return queued()
+  private cmdGetEx(session: Session, args: Uint8Array[]): Reply {
     const option = upper(args[1])
-    if (option === "PERSIST") {
-      this.database(session.db).setExpiry(text(args[0]), null)
+    const command = { EX: "expire", PX: "pexpire", EXAT: "expireat", PXAT: "pexpireat" }[option]
+    if (args.length > 1 && args.length !== (command ? 3 : option === "PERSIST" ? 2 : 0))
+      return syntaxError()
+    const got = this.cmdGet(session, args.slice(0, 1))
+    if (got.t !== "bulk" || got.v === null || args.length === 1) return got
+    if (!command) {
+      this.cmdPersist(session, args)
       return got
     }
-    const result = this.cmdExpire(
-      session,
-      option === "EX"
-        ? "expire"
-        : option === "PX"
-          ? "pexpire"
-          : option === "EXAT"
-            ? "expireat"
-            : "pexpireat",
-      [args[0] ?? utf8(""), args[2] ?? utf8("")],
-      true,
-    )
-    if (result.t === "error") return result
-    return got
+    const amount = parseI64(args[2] ?? utf8(""))
+    if (amount === null) return notInteger()
+    if (amount <= 0n) return invalidExpire("getex")
+    const result = this.cmdExpire(session, command, [args[0] ?? utf8(""), args[2] ?? utf8("")])
+    return result.t === "error" ? invalidExpire("getex") : got
   }
 
   private requireHash(
@@ -2276,7 +2236,7 @@ export class Redis {
     return value
   }
 
-  private cmdHash(session: Session, command: string, args: Uint8Array[], apply: boolean): Reply {
+  private cmdHash(session: Session, command: string, args: Uint8Array[]): Reply {
     const database = this.database(session.db)
     const key = text(args[0])
     if (command === "hset" || command === "hmset" || command === "hsetnx") {
@@ -2284,7 +2244,6 @@ export class Redis {
       const hash = this.requireHash(database, key, false)
       if (hash && !(hash instanceof Object && "fields" in hash) && hash !== null)
         return hash as Reply
-      if (!apply) return queued()
       const target = this.requireHash(database, key, true)
       if (!target || !("fields" in target)) return target ?? wrongType()
       let added = 0
@@ -2296,11 +2255,10 @@ export class Redis {
         target.fields.set(field, value)
         target.fieldExpires?.delete(field)
       }
-      database.put(key, target)
-      return command === "hmset" ? ok() : int(command === "hsetnx" ? (added > 0 ? 1 : 0) : added)
+      if (command !== "hsetnx" || added > 0) database.put(key, target)
+      return command === "hmset" ? ok() : int(added)
     }
     if (command === "hget") {
-      if (args.length !== 2) return arityError("hget")
       const hash = this.requireHash(database, key, false)
       if (hash === null) return nil()
       if (!("fields" in hash)) return hash
@@ -2308,44 +2266,37 @@ export class Redis {
       return value ? { t: "bulk", v: value } : nil()
     }
     if (command === "hdel") {
-      if (args.length < 2) return arityError("hdel")
       const hash = this.requireHash(database, key, false)
       if (hash === null) return int(0)
       if (!("fields" in hash)) return hash
-      if (!apply) return queued()
       let removed = 0
       for (let i = 1; i < args.length; i++) {
         const field = memberKey(args[i] ?? utf8(""))
         hash.fieldExpires?.delete(field)
         if (hash.fields.delete(field)) removed++
       }
-      database.dropIfEmpty(key)
-      if (database.has(key)) database.put(key, hash)
+      if (removed > 0) database.shrunk(key)
       return int(removed)
     }
     if (command === "hexists") {
-      if (args.length !== 2) return arityError("hexists")
       const hash = this.requireHash(database, key, false)
       if (hash === null) return int(0)
       if (!("fields" in hash)) return hash
       return int(hash.fields.has(memberKey(args[1] ?? utf8(""))) ? 1 : 0)
     }
     if (command === "hlen") {
-      if (args.length !== 1) return arityError("hlen")
       const hash = this.requireHash(database, key, false)
       if (hash === null) return int(0)
       if (!("fields" in hash)) return hash
       return int(hash.fields.size)
     }
     if (command === "hstrlen") {
-      if (args.length !== 2) return arityError("hstrlen")
       const hash = this.requireHash(database, key, false)
       if (hash === null) return int(0)
       if (!("fields" in hash)) return hash
       return int(hash.fields.get(memberKey(args[1] ?? utf8("")))?.length ?? 0)
     }
     if (command === "hkeys" || command === "hvals" || command === "hgetall") {
-      if (args.length !== 1) return arityError(command)
       const hash = this.requireHash(database, key, false)
       // RESP3 answers HGETALL with a map (empty for a missing key); RESP2 and scripts get pairs.
       const asMap = command === "hgetall" && this.proto(session) === 3
@@ -2366,7 +2317,6 @@ export class Redis {
       return arr(items)
     }
     if (command === "hmget") {
-      if (args.length < 2) return arityError("hmget")
       const hash = this.requireHash(database, key, false)
       if (hash && !("fields" in hash)) return hash
       return arr(
@@ -2377,17 +2327,18 @@ export class Redis {
       )
     }
     if (command === "hincrby" || command === "hincrbyfloat") {
-      if (args.length !== 3) return arityError(command)
+      const whole = command === "hincrby"
+      const delta = whole ? parseI64(args[2] ?? utf8("")) : parseDecimal(args[2])
+      if (!whole && isInfinite(args[2])) return err("ERR value is NaN or Infinity")
+      if (delta === null) return whole ? notInteger() : notFloat()
       const hash = this.requireHash(database, key, false)
       if (hash && !("fields" in hash)) return hash
       const field = memberKey(args[1] ?? utf8(""))
       const current = hash && "fields" in hash ? hash.fields.get(field) : undefined
-      if (command === "hincrby") {
-        const delta = parseI64(args[2] ?? utf8(""))
-        if (delta === null) return notInteger()
+      if (whole) {
         const base = current ? parseI64(current) : 0n
-        if (base === null) return notInteger()
-        if (!apply) return queued()
+        if (base === null) return err("ERR hash value is not an integer")
+        if (base + delta > I64_MAX || base + delta < -I64_MAX - 1n) return overflow()
         const target = this.requireHash(database, key, true)
         if (!target || !("fields" in target)) return target ?? wrongType()
         const next = base + delta
@@ -2395,14 +2346,11 @@ export class Redis {
         database.put(key, target)
         return int(intReply(next))
       }
-      const delta = parseScore(args[2])
-      if (delta === null) return notFloat()
-      const base = current ? parseScore(current) : 0
-      if (base === null) return notFloat()
-      if (!apply) return queued()
+      const base = current ? parseDecimal(current) : 0n
+      if (base === null) return err("ERR hash value is not a float")
       const target = this.requireHash(database, key, true)
       if (!target || !("fields" in target)) return target ?? wrongType()
-      const next = scoreText(base + delta)
+      const next = decimalText(base + delta)
       target.fields.set(field, utf8(next))
       database.put(key, target)
       return bulk(next)
@@ -2426,31 +2374,32 @@ export class Redis {
     return value
   }
 
-  private cmdList(session: Session, command: string, args: Uint8Array[], apply: boolean): Reply {
+  private cmdList(session: Session, command: string, args: Uint8Array[]): Reply {
     const database = this.database(session.db)
     const key = text(args[0])
     if (command === "lpos") {
-      if (args.length < 2) return arityError(command)
       let rank = 1
       let count: number | undefined
       let maxlen = 0
       for (let i = 2; i < args.length; i += 2) {
         const option = upper(args[i])
+        if (!["RANK", "COUNT", "MAXLEN"].includes(option) || i + 1 >= args.length)
+          return syntaxError()
         const value = parseI64(args[i + 1] ?? utf8(""))
         if (value === null) return notInteger()
         if (option === "RANK") {
           rank = Number(value)
           if (rank === 0)
             return err(
-              "ERR RANK can't be zero: use 1 to start from the first match, 2 from the second ...",
+              "ERR RANK can't be zero: use 1 to start from the first match, 2 from the second ... or use negative to start from the end of the list",
             )
         } else if (option === "COUNT") {
           count = Number(value)
           if (count < 0) return err("ERR COUNT can't be negative")
-        } else if (option === "MAXLEN") {
+        } else {
           maxlen = Number(value)
           if (maxlen < 0) return err("ERR MAXLEN can't be negative")
-        } else return syntaxError()
+        }
       }
       const list = this.requireList(database, key, false)
       if (list === null) return count === undefined ? nil() : arr([])
@@ -2462,7 +2411,7 @@ export class Redis {
       for (let i = 0; i < length; i++) {
         const index = rank < 0 ? list.items.length - i - 1 : i
         const item = list.items[index]
-        if (!item || compareBytes(item, target) !== 0) continue
+        if (!item || !eqBytes(item, target)) continue
         if (++matches < Math.abs(rank)) continue
         positions.push(index)
         if (count === undefined || (count > 0 && positions.length >= count)) break
@@ -2479,10 +2428,8 @@ export class Redis {
       command === "lpushx" ||
       command === "rpushx"
     ) {
-      if (args.length < 2) return arityError(command)
       const existing = this.requireList(database, key, false)
       if (existing && !("items" in existing)) return existing
-      if (!apply) return queued()
       if (command.endsWith("x") && existing === null) return int(0)
       const list = this.requireList(database, key, true)
       if (!list || !("items" in list)) return list ?? wrongType()
@@ -2495,148 +2442,94 @@ export class Redis {
       return int(length)
     }
     if (command === "lpop" || command === "rpop") {
-      if (args.length < 1 || args.length > 2) return arityError(command)
+      if (args.length > 2) return arityError(command)
+      const count = args.length === 2 ? parseI64(args[1] ?? utf8("")) : null
+      if (args.length === 2 && (count === null || count < 0n)) return mustBePositive()
       const list = this.requireList(database, key, false)
       if (list === null) return args.length === 2 ? nilArray() : nil()
       if (!("items" in list)) return list
-      const count = args.length === 2 ? parseI64(args[1] ?? utf8("")) : null
-      if (args.length === 2 && (count === null || count < 0n)) return notInteger()
-      if (!apply) return queued()
+      if (count === 0n) return arr([])
       const take = count === null ? 1 : Number(count)
       const popped: Uint8Array[] = []
       for (let i = 0; i < take && list.items.length > 0; i++) {
         const item = command === "lpop" ? list.items.shift() : list.items.pop()
         if (item) popped.push(item)
       }
-      database.dropIfEmpty(key)
-      if (database.has(key)) database.put(key, list)
+      database.shrunk(key)
       if (count === null) return popped[0] ? { t: "bulk", v: popped[0] } : nil()
       return arr(popped.map((item) => ({ t: "bulk" as const, v: item })))
     }
     if (command === "llen") {
-      if (args.length !== 1) return arityError("llen")
       const list = this.requireList(database, key, false)
       if (list === null) return int(0)
       if (!("items" in list)) return list
       return int(list.items.length)
     }
     if (command === "lrange") {
-      if (args.length !== 3) return arityError("lrange")
+      const range = parseRange(args[1], args[2])
+      if (!range) return notInteger()
       const list = this.requireList(database, key, false)
       if (list === null) return arr([])
       if (!("items" in list)) return list
-      const [start, end] = indexes(list.items.length, args[1], args[2])
+      const [start, end] = clampRange(range, list.items.length)
       if (start > end) return arr([])
       return arr(list.items.slice(start, end + 1).map((item) => ({ t: "bulk" as const, v: item })))
     }
     if (command === "lindex") {
-      if (args.length !== 2) return arityError("lindex")
       const list = this.requireList(database, key, false)
       if (list === null) return nil()
       if (!("items" in list)) return list
-      const at = listIndex(list.items.length, args[1])
-      const item = at === null ? undefined : list.items[at]
-      return item ? { t: "bulk", v: item } : nil()
+      const index = parseI64(args[1] ?? utf8(""))
+      if (index === null) return notInteger()
+      return bulk(list.items.at(Number(index)) ?? null)
     }
     if (command === "lset") {
-      if (args.length !== 3) return arityError("lset")
       const list = this.requireList(database, key, false)
       if (list === null) return err("ERR no such key")
       if (!("items" in list)) return list
-      const at = listIndex(list.items.length, args[1])
-      if (at === null || list.items[at] === undefined) return err("ERR index out of range")
-      if (!apply) return queued()
+      const index = parseI64(args[1] ?? utf8(""))
+      if (index === null) return notInteger()
+      const at = Number(index) + (index < 0n ? list.items.length : 0)
+      if (list.items[at] === undefined) return err("ERR index out of range")
       list.items[at] = args[2] ?? utf8("")
       database.put(key, list)
       return ok()
     }
     if (command === "lrem") {
-      if (args.length !== 3) return arityError("lrem")
+      const count = parseI64(args[1] ?? utf8(""))
+      if (count === null) return notInteger()
       const list = this.requireList(database, key, false)
       if (list === null) return int(0)
       if (!("items" in list)) return list
-      const count = parseI64(args[1] ?? utf8(""))
-      if (count === null) return notInteger()
-      if (!apply) return queued()
-      const target = args[2] ?? utf8("")
-      const matches = list.items
-        .map((item, index) => ({ item, index }))
-        .filter(
-          (item) =>
-            item.item.length === target.length &&
-            item.item.every((byte, index) => byte === target[index]),
-        )
-      const chosen =
-        count === 0n
-          ? matches
-          : count > 0n
-            ? matches.slice(0, Number(count))
-            : matches.slice(matches.length + Number(count))
-      const remove = new Set(chosen.map((item) => item.index))
-      list.items = list.items.filter((_, index) => !remove.has(index))
-      database.dropIfEmpty(key)
-      if (database.has(key)) database.put(key, list)
-      return int(chosen.length)
+      const removed = removeItems(list, args[2] ?? utf8(""), Number(count))
+      if (removed === 0) return int(0)
+      database.shrunk(key)
+      return int(removed)
     }
     if (command === "ltrim") {
-      if (args.length !== 3) return arityError("ltrim")
+      const range = parseRange(args[1], args[2])
+      if (!range) return notInteger()
       const list = this.requireList(database, key, false)
       if (list === null) return ok()
       if (!("items" in list)) return list
-      if (!apply) return queued()
-      const [start, end] = indexes(list.items.length, args[1], args[2])
+      const [start, end] = clampRange(range, list.items.length)
       list.items = start > end ? [] : list.items.slice(start, end + 1)
-      database.dropIfEmpty(key)
-      if (database.has(key)) database.put(key, list)
+      database.shrunk(key)
       return ok()
     }
     if (command === "linsert") {
-      if (args.length !== 4) return arityError("linsert")
+      const where = upper(args[1])
+      if (where !== "BEFORE" && where !== "AFTER") return syntaxError()
       const list = this.requireList(database, key, false)
       if (list === null) return int(0)
       if (!("items" in list)) return list
-      const where = upper(args[1])
-      if (where !== "BEFORE" && where !== "AFTER") return syntaxError()
       const pivot = args[2] ?? utf8("")
-      const at = list.items.findIndex(
-        (item) =>
-          item.length === pivot.length && item.every((byte, index) => byte === pivot[index]),
-      )
+      const at = list.items.findIndex((item) => eqBytes(item, pivot))
       if (at < 0) return int(-1)
-      if (!apply) return queued()
       list.items.splice(where === "BEFORE" ? at : at + 1, 0, args[3] ?? utf8(""))
       database.put(key, list)
       this.wake(session.db, key)
       return int(list.items.length)
-    }
-    if (command === "lmove" || command === "rpoplpush") {
-      const source = key
-      const dest = command === "rpoplpush" ? text(args[1]) : text(args[1])
-      const from = command === "rpoplpush" ? "right" : upper(args[2])
-      const to = command === "rpoplpush" ? "left" : upper(args[3])
-      if (command === "lmove" && args.length !== 4) return arityError("lmove")
-      if (command === "rpoplpush" && args.length !== 2) return arityError("rpoplpush")
-      if (from !== "LEFT" && from !== "RIGHT" && command === "lmove") return syntaxError()
-      if (to !== "LEFT" && to !== "RIGHT" && command === "lmove") return syntaxError()
-      const list = this.requireList(database, source, false)
-      if (list === null) return nil()
-      if (!("items" in list)) return list
-      const destList = this.requireList(database, dest, false)
-      if (destList && !("items" in destList)) return destList
-      if (!apply) return queued()
-      const item =
-        (command === "rpoplpush" || from === "RIGHT" ? list.items.pop() : list.items.shift()) ??
-        null
-      if (!item) return nil()
-      database.dropIfEmpty(source)
-      if (database.has(source)) database.put(source, list)
-      const target = this.requireList(database, dest, true)
-      if (!target || !("items" in target)) return target ?? wrongType()
-      if (command === "rpoplpush" || to === "LEFT") target.items.unshift(item)
-      else target.items.push(item)
-      database.put(dest, target)
-      this.wake(session.db, dest)
-      return { t: "bulk", v: item }
     }
     return unknownCommand(command, args)
   }
@@ -2644,19 +2537,11 @@ export class Redis {
   private cmdBlockingList(
     session: Session,
     args: Uint8Array[],
-    apply: boolean,
     side: "left" | "right",
   ): Reply | Promise<Reply> {
-    const name = side === "left" ? "blpop" : "brpop"
-    if (args.length < 2) return arityError(name)
     const timeout = parseTimeout(args[args.length - 1])
-    if (timeout === null) return err("ERR timeout is not a float or out of range")
+    if (typeof timeout !== "number") return timeout
     const keys = args.slice(0, -1).map((arg) => text(arg))
-    for (const key of keys) {
-      const value = this.database(session.db).get(key)
-      if (value && value.kind !== "list") return wrongType()
-    }
-    if (!apply) return queued()
     const immediate = this.takeList(session.db, keys, side)
     if (immediate) return immediate
     if (session.inExec || this.scriptDepth > 0) return nilArray()
@@ -2665,7 +2550,6 @@ export class Redis {
       keys,
       db: session.db,
       side,
-      count: 1,
       ...(timeout > 0 ? { deadline: this.clock.now() + timeout * 1000 } : {}),
       session,
     })
@@ -2680,8 +2564,7 @@ export class Redis {
       if (value.kind !== "list") return wrongType()
       const item = side === "left" ? value.items.shift() : value.items.pop()
       if (!item) continue
-      database.dropIfEmpty(key)
-      if (database.has(key)) database.put(key, value)
+      database.shrunk(key)
       return arr([bulk(key), { t: "bulk", v: item }])
     }
     return null
@@ -2699,19 +2582,12 @@ export class Redis {
     return value
   }
 
-  private cmdSetFamily(
-    session: Session,
-    command: string,
-    args: Uint8Array[],
-    apply: boolean,
-  ): Reply {
+  private cmdSetFamily(session: Session, command: string, args: Uint8Array[]): Reply {
     const database = this.database(session.db)
     const key = text(args[0])
     if (command === "sadd" || command === "srem") {
-      if (args.length < 2) return arityError(command)
       const existing = this.requireSet(database, key, false)
       if (existing && !("members" in existing)) return existing
-      if (!apply) return queued()
       if (command === "srem" && existing === null) return int(0)
       const set = this.requireSet(database, key, command === "sadd")
       if (!set || !("members" in set)) return set ?? int(0)
@@ -2724,20 +2600,16 @@ export class Redis {
         }
         if (command === "srem" && set.members.delete(member)) changed++
       }
-      if (command === "sadd") database.put(key, set)
-      database.dropIfEmpty(key)
-      if (database.has(key)) database.put(key, set)
+      if (changed > 0) database.shrunk(key)
       return int(changed)
     }
     if (command === "sismember") {
-      if (args.length !== 2) return arityError("sismember")
       const set = this.requireSet(database, key, false)
       if (set === null) return int(0)
       if (!("members" in set)) return set
       return int(set.members.has(memberKey(args[1] ?? utf8(""))) ? 1 : 0)
     }
     if (command === "smismember") {
-      if (args.length < 2) return arityError("smismember")
       const set = this.requireSet(database, key, false)
       if (set && !("members" in set)) return set
       return arr(
@@ -2747,57 +2619,35 @@ export class Redis {
       )
     }
     if (command === "smembers" || command === "scard") {
-      if (args.length !== 1) return arityError(command)
       const set = this.requireSet(database, key, false)
       if (set === null) return command === "scard" ? int(0) : arr([])
       if (!("members" in set)) return set
       if (command === "scard") return int(set.members.size)
-      const members = [...set.members.values()].sort((a, b) => compareBytes(a, b))
+      const members = [...set.members.values()].sort((a, b) => cmpBytes(a, b))
       return arr(members.map((member) => ({ t: "bulk" as const, v: member })))
     }
     if (command === "spop" || command === "srandmember") {
-      if (args.length < 1 || args.length > 2) return arityError(command)
+      if (args.length > 2) return syntaxError()
+      const count = args.length === 2 ? parseI64(args[1] ?? utf8("")) : null
+      if (args.length === 2 && command === "spop" && (count === null || count < 0n))
+        return mustBePositive()
+      if (args.length === 2 && count === null) return notInteger()
       const set = this.requireSet(database, key, false)
       if (set === null) return args.length === 2 ? arr([]) : nil()
       if (!("members" in set)) return set
-      const count = args.length === 2 ? parseI64(args[1] ?? utf8("")) : null
-      if (args.length === 2 && count === null) return notInteger()
-      if (!apply && command === "spop") return queued()
-      const members = [...set.members.values()]
-      if (members.length === 0) return count === null ? nil() : arr([])
-      const picked: Uint8Array[] = []
-      const pool = members.slice()
-      const times =
-        count === null
-          ? 1
-          : Math.min(
-              Math.abs(Number(count)),
-              command === "srandmember" && count < 0n ? Number(-count) : pool.length,
-            )
-      for (
-        let i = 0;
-        i < (count !== null && count < 0n && command === "srandmember" ? Number(-count) : times);
-        i++
-      ) {
-        const index = Math.floor(
-          this.random() *
-            (command === "srandmember" && count !== null && count < 0n
-              ? members.length
-              : pool.length),
-        )
-        const member =
-          command === "srandmember" && count !== null && count < 0n
-            ? members[index]
-            : pool.splice(index, 1)[0]
-        if (member) picked.push(member)
+      const drop = (members: Uint8Array[]) => {
+        if (command === "srandmember") return
+        for (const member of members) set.members.delete(memberKey(member))
+        if (members.length > 0) database.shrunk(key)
       }
-      if (command === "spop") {
-        for (const member of picked) set.members.delete(memberKey(member))
-        database.dropIfEmpty(key)
-        if (database.has(key)) database.put(key, set)
+      if (count === null) {
+        const member = nth(set.members.values(), Math.floor(this.random() * set.members.size))
+        if (member) drop([member])
+        return bulk(member ?? null)
       }
-      if (count === null) return picked[0] ? { t: "bulk", v: picked[0] } : nil()
-      return arr(picked.map((member) => ({ t: "bulk" as const, v: member })))
+      const picked = this.pick([...set.members.values()], Number(count))
+      drop(picked)
+      return arr(picked.map((member) => bulk(member)))
     }
     if (command === "sintercard") return this.cmdSintercard(database, args)
     if (
@@ -2809,7 +2659,6 @@ export class Redis {
       command === "sdiffstore"
     ) {
       const stored = command.endsWith("store")
-      if (args.length < (stored ? 2 : 1)) return arityError(command)
       const sets = []
       for (const arg of stored ? args.slice(1) : args) {
         const set = this.requireSet(database, text(arg), false)
@@ -2830,29 +2679,27 @@ export class Redis {
           for (const member of set?.members.keys() ?? []) members.delete(member)
       }
       if (stored) {
-        if (!apply) return queued()
         database.delete(key)
         if (members.size === 0) return int(0)
         database.put(key, { kind: "set", members })
         return int(members.size)
       }
-      const ordered = [...members.values()].sort((a, b) => compareBytes(a, b))
+      const ordered = [...members.values()].sort((a, b) => cmpBytes(a, b))
       return arr(ordered.map((member) => ({ t: "bulk" as const, v: member })))
     }
     if (command === "smove") {
-      if (args.length !== 3) return arityError("smove")
       const source = this.requireSet(database, key, false)
-      if (source && !("members" in source)) return source
+      if (!source) return int(0)
+      if (!("members" in source)) return source
       const destKey = text(args[1])
       const dest = this.requireSet(database, destKey, false)
       if (dest && !("members" in dest)) return dest
       const member = memberKey(args[2] ?? utf8(""))
-      if (!source || !("members" in source) || !source.members.has(member)) return int(0)
-      if (!apply) return queued()
-      const bytes = source.members.get(member) ?? utf8("")
+      const bytes = source.members.get(member)
+      if (!bytes) return int(0)
+      if (key === destKey) return int(1)
       source.members.delete(member)
-      database.dropIfEmpty(key)
-      if (database.has(key)) database.put(key, source)
+      database.shrunk(key)
       const target = this.requireSet(database, destKey, true)
       if (!target || !("members" in target)) return target ?? wrongType()
       target.members.set(member, bytes)
@@ -2862,8 +2709,19 @@ export class Redis {
     return unknownCommand(command, args)
   }
 
+  /** `count` different members, or, below zero, `-count` that may repeat. */
+  private pick(members: Uint8Array[], count: number): Uint8Array[] {
+    const picked: Uint8Array[] = []
+    const times = count < 0 ? -count : Math.min(count, members.length)
+    for (let i = 0; i < times; i++) {
+      const index = Math.floor(this.random() * members.length)
+      const member = count < 0 ? members[index] : members.splice(index, 1)[0]
+      if (member) picked.push(member)
+    }
+    return picked
+  }
+
   private cmdSintercard(database: Database, args: Uint8Array[]): Reply {
-    if (args.length < 2) return arityError("sintercard")
     const numkeys = parseI64(args[0] ?? utf8(""))
     if (numkeys === null || numkeys < 1n) return err("ERR numkeys should be greater than 0")
     if (numkeys > BigInt(args.length - 1))
@@ -2896,7 +2754,7 @@ export class Redis {
     const value = database.get(key)
     if (!value) {
       if (!create) return null
-      const created: Extract<Value, { kind: "zset" }> = { kind: "zset", members: new Map() }
+      const created: Zset = { kind: "zset", members: new Map() }
       database.put(key, created)
       return created
     }
@@ -2904,32 +2762,26 @@ export class Redis {
     return value
   }
 
-  private cmdZset(session: Session, command: string, args: Uint8Array[], apply: boolean): Reply {
+  private cmdZset(session: Session, command: string, args: Uint8Array[]): Reply {
     const database = this.database(session.db)
     const key = text(args[0])
-    if (command === "zadd") return this.cmdZadd(session, args, apply)
+    if (command === "zadd") return this.cmdZadd(session, args)
     if (command === "zrem") {
-      if (args.length < 2) return arityError("zrem")
       const zset = this.requireZset(database, key, false)
       if (zset === null) return int(0)
       if (!("members" in zset)) return zset
-      if (!apply) return queued()
       let removed = 0
-      for (const arg of args.slice(1)) if (zset.members.delete(memberKey(arg))) removed++
-      database.dropIfEmpty(key)
-      if (database.has(key)) database.put(key, zset)
+      for (const arg of args.slice(1)) if (removeMember(zset, arg)) removed++
+      if (removed > 0) database.shrunk(key)
       return int(removed)
     }
     if (command === "zcard") {
-      if (args.length !== 1) return arityError("zcard")
       const zset = this.requireZset(database, key, false)
       if (zset === null) return int(0)
       if (!("members" in zset)) return zset
       return int(zset.members.size)
     }
     if (command === "zscore" || command === "zmscore") {
-      if (command === "zscore" && args.length !== 2) return arityError("zscore")
-      if (command === "zmscore" && args.length < 2) return arityError("zmscore")
       const zset = this.requireZset(database, key, false)
       if (zset && !("members" in zset)) return zset
       const scores = args.slice(1).map((arg) => {
@@ -2939,19 +2791,8 @@ export class Redis {
       return command === "zscore" ? (scores[0] ?? nil()) : arr(scores)
     }
     if (command === "zincrby") {
-      if (args.length !== 3) return arityError("zincrby")
-      const delta = parseScore(args[1])
-      if (delta === null) return notFloat()
-      if (!apply) return queued()
-      const zset = this.requireZset(database, key, true)
-      if (!zset || !("members" in zset)) return zset ?? wrongType()
-      const member = args[2] ?? utf8("")
-      const current = zset.members.get(memberKey(member))
-      const score = (current?.score ?? 0) + delta
-      zset.members.set(memberKey(member), { member, score })
-      database.put(key, zset)
-      this.wake(session.db, key)
-      return scoreReply(score, this.proto(session))
+      const [, delta = utf8(""), member = utf8("")] = args
+      return this.cmdZadd(session, [args[0] ?? utf8(""), utf8("INCR"), delta, member])
     }
     if (command === "zrank" || command === "zrevrank") {
       if (args.length !== 2 && args.length !== 3) return arityError(command)
@@ -2960,41 +2801,36 @@ export class Redis {
       const zset = this.requireZset(database, key, false)
       if (zset === null) return withScore ? nilArray() : nil()
       if (!("members" in zset)) return zset
-      const sorted = ordered(zset)
-      const at = sorted.findIndex(
-        (item) => memberKey(item.member) === memberKey(args[1] ?? utf8("")),
-      )
-      if (at < 0) return withScore ? nilArray() : nil()
-      const rank = int(command === "zrevrank" ? sorted.length - 1 - at : at)
-      const score = sorted[at]?.score ?? 0
-      return withScore ? arr([rank, scoreReply(score, this.proto(session))]) : rank
+      const item = zset.members.get(memberKey(args[1] ?? utf8("")))
+      if (!item) return withScore ? nilArray() : nil()
+      const at = rankOf(zset, item)
+      const rank = int(command === "zrevrank" ? zset.members.size - 1 - at : at)
+      return withScore ? arr([rank, scoreReply(item.score, this.proto(session))]) : rank
     }
     if (command === "zcount") {
-      if (args.length !== 3) return arityError("zcount")
+      const min = parseScoreBound(text(args[1]))
+      const max = parseScoreBound(text(args[2]))
+      if (!min || !max) return notScoreRange()
       const zset = this.requireZset(database, key, false)
       if (zset === null) return int(0)
       if (!("members" in zset)) return zset
-      const min = parseBound(text(args[1]))
-      const max = parseBound(text(args[2]))
-      if (!min || !max) return notFloat()
-      return int(database.zsetOrdered(zset).filter((item) => inBound(item.score, min, max)).length)
+      const [from, to] = scoreRange(ordered(zset), min, max)
+      return int(to - from)
     }
     if (command === "zpopmin" || command === "zpopmax") {
-      if (args.length < 1 || args.length > 2) return arityError(command)
+      if (args.length > 2) return syntaxError()
+      const count = args.length === 2 ? parseI64(args[1] ?? utf8("")) : 1n
+      if (count === null || count < 0n) return mustBePositive()
       const zset = this.requireZset(database, key, false)
       if (zset === null) return arr([])
       if (!("members" in zset)) return zset
-      const count = args.length === 2 ? parseI64(args[1] ?? utf8("")) : 1n
-      if (count === null || count < 0n) return err("ERR value is out of range, must be positive")
-      if (!apply) return queued()
-      const ordered = database.zsetOrdered(zset)
+      const members = ordered(zset)
       const picked =
         command === "zpopmax"
-          ? ordered.slice(-Number(count)).reverse()
-          : ordered.slice(0, Number(count))
-      for (const item of picked) zset.members.delete(memberKey(item.member))
-      database.dropIfEmpty(key)
-      if (database.has(key)) database.put(key, zset)
+          ? members.slice(Math.max(0, members.length - Number(count))).reverse()
+          : members.slice(0, Number(count))
+      for (const { member } of picked) removeMember(zset, member)
+      if (picked.length > 0) database.shrunk(key)
       const proto = this.proto(session)
       // Without COUNT a pop is one flat pair even in RESP3; with COUNT, RESP3 nests the pairs.
       if (args.length === 1) {
@@ -3004,40 +2840,31 @@ export class Redis {
       return scoredReply(picked, true, proto)
     }
     if (command === "zremrangebyscore" || command === "zremrangebyrank") {
-      if (args.length !== 3) return arityError(command)
+      const byRank = command === "zremrangebyrank"
+      const ranks = parseRange(args[1], args[2])
+      const min = parseScoreBound(text(args[1]))
+      const max = parseScoreBound(text(args[2]))
+      if (byRank && !ranks) return notInteger()
+      if (!byRank && (!min || !max)) return notScoreRange()
       const zset = this.requireZset(database, key, false)
       if (zset === null) return int(0)
       if (!("members" in zset)) return zset
-      if (!apply) return queued()
-      const ordered = database.zsetOrdered(zset)
-      let removed = 0
-      if (command === "zremrangebyrank") {
-        const [start, end] = indexes(ordered.length, args[1], args[2])
-        ordered.forEach((item, index) => {
-          if (index >= start && index <= end) {
-            zset.members.delete(memberKey(item.member))
-            removed++
-          }
-        })
-      } else {
-        const min = parseBound(text(args[1]))
-        const max = parseBound(text(args[2]))
-        if (!min || !max) return notFloat()
-        for (const item of ordered) {
-          if (!inBound(item.score, min, max)) continue
-          zset.members.delete(memberKey(item.member))
-          removed++
-        }
+      const members = ordered(zset)
+      let [from, to] = [0, 0]
+      if (!byRank && min && max) [from, to] = scoreRange(members, min, max)
+      else if (ranks) {
+        const [first, last] = clampRange(ranks, members.length)
+        ;[from, to] = [first, Math.max(first, last + 1)]
       }
-      database.dropIfEmpty(key)
-      if (database.has(key)) database.put(key, zset)
-      return int(removed)
+      const doomed = members.slice(from, to)
+      for (const { member } of doomed) removeMember(zset, member)
+      if (doomed.length > 0) database.shrunk(key)
+      return int(doomed.length)
     }
     return unknownCommand(command, args)
   }
 
-  private cmdZadd(session: Session, args: Uint8Array[], apply: boolean): Reply {
-    if (args.length < 3) return arityError("zadd")
+  private cmdZadd(session: Session, args: Uint8Array[]): Reply {
     let index = 1
     let nx = false
     let xx = false
@@ -3056,18 +2883,18 @@ export class Redis {
       if (option === "INCR") incr = true
       index++
     }
-    if ((gt || lt) && nx)
-      return err("ERR GT, LT, and/or NX options at the same time are not compatible")
     if ((args.length - index) % 2 !== 0 || index >= args.length) return syntaxError()
+    if (nx && xx) return err("ERR XX and NX options at the same time are not compatible")
+    if ((gt && nx) || (lt && nx) || (gt && lt))
+      return err("ERR GT, LT, and/or NX options at the same time are not compatible")
     if (incr && args.length - index !== 2)
       return err("ERR INCR option supports a single increment-element pair")
+    for (let i = index; i < args.length; i += 2) if (parseScore(args[i]) === null) return notFloat()
     const database = this.database(session.db)
     const key = text(args[0])
     const existing = this.requireZset(database, key, false)
     if (existing && !("members" in existing)) return existing
-    for (let i = index; i < args.length; i += 2) if (parseScore(args[i]) === null) return notFloat()
-    if (!apply) return queued()
-    const zset: Extract<Value, { kind: "zset" }> = existing ?? { kind: "zset", members: new Map() }
+    const zset: Zset = existing ?? { kind: "zset", members: new Map() }
     let added = 0
     let updatedScore = 0
     let incremented: number | null = null
@@ -3076,7 +2903,7 @@ export class Redis {
       const member = args[i + 1] ?? utf8("")
       const current = zset.members.get(memberKey(member))
       if (nx && current) continue
-      if ((xx || gt || lt) && !current) continue
+      if (xx && !current) continue
       const next = incr ? (current?.score ?? 0) + score : score
       if (Number.isNaN(next)) return err("ERR resulting score is not a number (NaN)")
       if (gt && current && next <= current.score) continue
@@ -3085,7 +2912,7 @@ export class Redis {
       if (!current) added++
       else if (current.score !== next) updatedScore++
       else continue
-      zset.members.set(memberKey(member), { member, score: next })
+      setMember(zset, member, next)
     }
     // Like Redis, an unchanged sorted set is not written (no WATCH bump, no keyspace event).
     if (added + updatedScore > 0) {
@@ -3101,11 +2928,10 @@ export class Redis {
     return this.scriptDepth > 0 ? 2 : session.protocol
   }
 
-  private zsetContext(session: Session, apply: boolean): ZsetContext {
+  private zsetContext(session: Session): ZsetContext {
     return {
       database: this.database(session.db),
       proto: this.proto(session),
-      apply,
       random: () => this.random(),
       wake: (key) => this.wake(session.db, key),
     }
@@ -3114,19 +2940,11 @@ export class Redis {
   private cmdBlockingZset(
     session: Session,
     args: Uint8Array[],
-    apply: boolean,
     max: boolean,
   ): Reply | Promise<Reply> {
-    const name = max ? "bzpopmax" : "bzpopmin"
-    if (args.length < 2) return arityError(name)
     const timeout = parseTimeout(args[args.length - 1])
-    if (timeout === null) return err("ERR timeout is not a float or out of range")
+    if (typeof timeout !== "number") return timeout
     const keys = args.slice(0, -1).map((arg) => text(arg))
-    for (const key of keys) {
-      const value = this.database(session.db).get(key)
-      if (value && value.kind !== "zset") return wrongType()
-    }
-    if (!apply) return queued()
     const immediate = this.takeZset(session.db, keys, max, this.proto(session))
     if (immediate) return immediate
     if (session.inExec || this.scriptDepth > 0) return nilArray()
@@ -3136,7 +2954,6 @@ export class Redis {
       db: session.db,
       side: "left",
       max,
-      count: 1,
       ...(timeout > 0 ? { deadline: this.clock.now() + timeout * 1000 } : {}),
       session,
     })
@@ -3149,615 +2966,54 @@ export class Redis {
       const value = database.get(key)
       if (!value) continue
       if (value.kind !== "zset") return wrongType()
-      const ordered = database.zsetOrdered(value)
-      const member = max ? ordered[ordered.length - 1] : ordered[0]
+      const members = ordered(value)
+      const member = max ? members.at(-1) : members[0]
       if (!member) continue
-      value.members.delete(memberKey(member.member))
-      database.dropIfEmpty(key)
-      if (database.has(key)) database.put(key, value)
+      removeMember(value, member.member)
+      database.shrunk(key)
       return arr([bulk(key), { t: "bulk", v: member.member }, scoreReply(member.score, proto)])
     }
     return null
   }
 
-  private cmdStream(
-    session: Session,
-    command: string,
-    args: Uint8Array[],
-    apply: boolean,
-  ): Reply | Promise<Reply> {
-    if (command === "xadd") return this.cmdXadd(session, args, apply)
-    if (command === "xlen") {
-      if (args.length !== 1) return arityError("xlen")
-      const stream = this.stream(session, text(args[0]), false)
-      if (stream === null) return int(0)
-      if (!(stream instanceof Object) || !("entries" in stream)) return stream
-      return int(stream.entries.length)
+  private streamContext(session: Session): StreamContext {
+    return {
+      database: this.database(session.db),
+      now: Math.trunc(this.clock.now()),
+      proto: this.proto(session),
+      scripted: this.scriptDepth > 0,
+      wake: (key) => this.wake(session.db, key),
     }
-    if (command === "xrange" || command === "xrevrange")
-      return this.cmdXrange(session, command, args)
-    if (command === "xdel") return this.cmdXdel(session, args, apply)
-    if (command === "xtrim") return this.cmdXtrim(session, args, apply)
-    if (command === "xgroup") return this.cmdXgroup(session, args, apply)
-    if (command === "xread") return this.cmdXread(session, args, apply, false)
-    if (command === "xreadgroup") return this.cmdXread(session, args, apply, true)
-    if (command === "xack") return this.cmdXack(session, args, apply)
-    if (command === "xpending") return this.cmdXpending(session, args)
-    if (command === "xclaim") return this.cmdXclaim(session, args, apply, false)
-    if (command === "xautoclaim") return this.cmdXclaim(session, args, apply, true)
-    if (command === "xinfo") return this.cmdXinfo(session, args)
-    return unknownCommand(command, args)
-  }
-
-  private stream(session: Session, key: string, create: boolean) {
-    const database = this.database(session.db)
-    const value = database.get(key)
-    if (!value) {
-      if (!create) return null
-      const created: Extract<Value, { kind: "stream" }> = { kind: "stream", stream: emptyStream() }
-      database.put(key, created)
-      return created.stream
-    }
-    if (value.kind !== "stream") return wrongType()
-    return value.stream
-  }
-
-  private cmdXadd(session: Session, args: Uint8Array[], apply: boolean): Reply {
-    if (args.length < 4) return arityError("xadd")
-    let index = 1
-    let nomk = false
-    let maxlen: number | null = null
-    const key = text(args[0])
-    while (index < args.length) {
-      const option = upper(args[index])
-      if (option === "NOMKSTREAM") {
-        nomk = true
-        index++
-        continue
-      }
-      if (option === "MAXLEN" || option === "MINID") {
-        index++
-        if (upper(args[index]) === "~" || upper(args[index]) === "=") index++
-        const parsed = parseI64(args[index] ?? utf8(""))
-        if (parsed === null || parsed < 0n) return syntaxError()
-        if (option === "MAXLEN") maxlen = Number(parsed)
-        index++
-        continue
-      }
-      break
-    }
-    const idArg = text(args[index])
-    const fields = args.slice(index + 1)
-    if (fields.length < 2 || fields.length % 2 !== 0) return syntaxError()
-    const database = this.database(session.db)
-    if (!database.has(key) && nomk) return nil()
-    const stream = this.stream(session, key, true)
-    if (!stream || !("entries" in stream)) return stream ?? wrongType()
-    if (!apply) return queued()
-    const id = this.nextId(stream, idArg)
-    if (typeof id !== "string") return id
-    stream.entries.push({ id, ...(parseStreamId(id) ?? { ms: 0n, seq: 0n }), fields })
-    if (maxlen !== null && stream.entries.length > maxlen) {
-      stream.entries.splice(0, stream.entries.length - maxlen)
-    }
-    const value = database.get(key)
-    if (value && value.kind === "stream") database.put(key, value)
-    this.wake(session.db, key)
-    return bulk(id)
-  }
-
-  private nextId(
-    stream: Extract<ReturnType<Redis["stream"]>, { entries: StreamEntry[] }>,
-    requested: string,
-  ): string | Reply {
-    if (requested === "*") {
-      let ms = BigInt(Math.max(0, Math.trunc(this.clock.now())))
-      if (ms > stream.lastMs) {
-        stream.lastMs = ms
-        stream.lastSeq = 0n
-      } else {
-        ms = stream.lastMs
-        stream.lastSeq += 1n
-      }
-      if (stream.lastMs === 0n && stream.lastSeq === 0n) stream.lastSeq = 1n
-      return `${stream.lastMs}-${stream.lastSeq}`
-    }
-    const parsed = parseStreamId(requested)
-    if (!parsed) return err("ERR Invalid stream ID specified as stream command argument")
-    if (parsed.ms === 0n && parsed.seq === 0n) {
-      return err("ERR The ID specified in XADD must be greater than 0-0")
-    }
-    const top = stream.entries[stream.entries.length - 1]
-    if (top && cmpId(requested, top.id) <= 0) {
-      return err("ERR The ID specified in XADD is equal or smaller than the target stream top item")
-    }
-    if (parsed.ms > stream.lastMs || (parsed.ms === stream.lastMs && parsed.seq > stream.lastSeq)) {
-      stream.lastMs = parsed.ms
-      stream.lastSeq = parsed.seq
-    }
-    return `${parsed.ms}-${parsed.seq}`
-  }
-
-  /** `XRANGE key start end` and `XREVRANGE key end start`, with `(` exclusive and incomplete IDs. */
-  private cmdXrange(session: Session, command: string, args: Uint8Array[]): Reply {
-    if (args.length < 3) return arityError(command)
-    const rev = command === "xrevrange"
-    const startRaw = text(rev ? args[2] : args[1])
-    const endRaw = text(rev ? args[1] : args[2])
-    let count: bigint | null = null
-    for (let i = 3; i < args.length; i++) {
-      if (upper(args[i]) !== "COUNT" || i + 1 >= args.length) return syntaxError()
-      const parsed = parseI64(args[++i] ?? utf8(""))
-      if (parsed === null) return notInteger()
-      count = parsed < 0n ? 0n : parsed
-    }
-    const start = parseRangeId(startRaw, "start")
-    if (typeof start === "string") return err(start)
-    const end = parseRangeId(endRaw, "end")
-    if (typeof end === "string") return err(end)
-    if (count === 0n) return nilArray()
-    const stream = this.stream(session, text(args[0]), false)
-    if (stream === null) return arr([])
-    if (!("entries" in stream)) return stream
-    const within = (entry: StreamEntry) =>
-      compareId(entry, start) >= 0 && compareId(entry, end) <= 0
-    let entries = stream.entries.filter(within)
-    if (rev) entries = entries.slice().reverse()
-    if (count !== null) entries = entries.slice(0, Number(count))
-    return arr(entries.map((entry) => entryFields(entry)))
-  }
-
-  private cmdXdel(session: Session, args: Uint8Array[], apply: boolean): Reply {
-    if (args.length < 2) return arityError("xdel")
-    const stream = this.stream(session, text(args[0]), false)
-    if (stream === null) return int(0)
-    if (!("entries" in stream)) return stream
-    if (!apply) return queued()
-    const ids = new Set(args.slice(1).map((arg) => text(arg)))
-    const before = stream.entries.length
-    stream.entries = stream.entries.filter((entry) => !ids.has(entry.id))
-    return int(before - stream.entries.length)
-  }
-
-  private cmdXtrim(session: Session, args: Uint8Array[], apply: boolean): Reply {
-    if (args.length < 3) return arityError("xtrim")
-    const stream = this.stream(session, text(args[0]), false)
-    if (stream === null) return int(0)
-    if (!("entries" in stream)) return stream
-    let index = 1
-    const strategy = upper(args[index])
-    if (strategy !== "MAXLEN" && strategy !== "MINID") return syntaxError()
-    index++
-    if (upper(args[index]) === "~" || upper(args[index]) === "=") index++
-    if (!apply) return queued()
-    const before = stream.entries.length
-    if (strategy === "MAXLEN") {
-      const length = parseI64(args[index] ?? utf8(""))
-      if (length === null) return syntaxError()
-      if (stream.entries.length > Number(length)) {
-        stream.entries.splice(0, stream.entries.length - Number(length))
-      }
-    }
-    return int(before - stream.entries.length)
-  }
-
-  private cmdXgroup(session: Session, args: Uint8Array[], apply: boolean): Reply {
-    const sub = upper(args[0])
-    if (sub === "CREATE") {
-      if (args.length < 4) return arityError("xgroup")
-      const key = text(args[1])
-      const group = text(args[2])
-      const id = text(args[3])
-      const mk = args.some((arg) => upper(arg) === "MKSTREAM")
-      let stream = this.stream(session, key, false)
-      if (stream === null) {
-        if (!mk) {
-          return err(
-            "ERR The XGROUP subcommand requires the key to exist. Note that for CREATE you may want to use the MKSTREAM option to create an empty stream automatically.",
-          )
-        }
-        if (!apply) return queued()
-        stream = this.stream(session, key, true)
-      }
-      if (!stream || !("groups" in stream)) return stream ?? wrongType()
-      if (stream.groups.has(group)) return err("BUSYGROUP Consumer Group name already exists")
-      if (!apply) return queued()
-      const last = stream.entries[stream.entries.length - 1]
-      const lastId = id === "$" ? (last?.id ?? "0-0") : id === "0" ? "0-0" : id
-      if (lastId !== "0-0" && !parseStreamId(lastId)) {
-        return err("ERR Invalid stream ID specified as stream command argument")
-      }
-      stream.groups.set(group, { name: group, lastId, consumers: new Map(), pel: new Map() })
-      return ok()
-    }
-    if (sub === "DESTROY") {
-      if (args.length !== 3) return arityError("xgroup")
-      const stream = this.stream(session, text(args[1]), false)
-      if (!stream || !("groups" in stream)) return int(0)
-      if (!apply) return queued()
-      return int(stream.groups.delete(text(args[2])) ? 1 : 0)
-    }
-    if (sub === "CREATECONSUMER") {
-      if (args.length !== 4) return arityError("xgroup")
-      const stream = this.stream(session, text(args[1]), false)
-      if (!stream || !("groups" in stream))
-        return err("ERR The XGROUP subcommand requires the key to exist")
-      const group = stream.groups.get(text(args[2]))
-      if (!group) return err("NOGROUP No such consumer group")
-      if (!apply) return queued()
-      const name = text(args[3])
-      const created = !group.consumers.has(name)
-      group.consumers.set(name, { seenAt: this.clock.now() })
-      return int(created ? 1 : 0)
-    }
-    if (sub === "DELCONSUMER") {
-      if (args.length !== 4) return arityError("xgroup")
-      const stream = this.stream(session, text(args[1]), false)
-      if (!stream || !("groups" in stream)) return int(0)
-      const group = stream.groups.get(text(args[2]))
-      if (!group) return int(0)
-      if (!apply) return queued()
-      const name = text(args[3])
-      let pending = 0
-      for (const [id, item] of group.pel) {
-        if (item.consumer !== name) continue
-        group.pel.delete(id)
-        pending++
-      }
-      group.consumers.delete(name)
-      return int(pending)
-    }
-    if (sub === "SETID") {
-      if (args.length < 4) return arityError("xgroup")
-      const stream = this.stream(session, text(args[1]), false)
-      if (!stream || !("groups" in stream))
-        return err("ERR The XGROUP subcommand requires the key to exist")
-      const group = stream.groups.get(text(args[2]))
-      if (!group) return err("NOGROUP No such consumer group")
-      if (!apply) return queued()
-      const id = text(args[3])
-      group.lastId = id === "$" ? (stream.entries[stream.entries.length - 1]?.id ?? "0-0") : id
-      return ok()
-    }
-    return err(`ERR unknown subcommand '${text(args[0]).toLowerCase()}'. Try XGROUP HELP.`)
   }
 
   private cmdXread(
     session: Session,
+    command: "xread" | "xreadgroup",
     args: Uint8Array[],
-    apply: boolean,
-    group: boolean,
   ): Reply | Promise<Reply> {
-    let index = 0
-    let groupName = ""
-    let consumer = ""
-    let count = Infinity
-    let block: number | null = null
-    let noack = false
-    if (group) {
-      if (upper(args[0]) !== "GROUP") return syntaxError()
-      groupName = text(args[1])
-      consumer = text(args[2])
-      index = 3
-    }
-    while (index < args.length && upper(args[index]) !== "STREAMS") {
-      const option = upper(args[index])
-      if (option === "COUNT") {
-        const parsed = parseI64(args[++index] ?? utf8(""))
-        if (parsed === null || parsed < 0n) return syntaxError()
-        count = Number(parsed)
-      } else if (option === "BLOCK") {
-        const parsed = parseI64(args[++index] ?? utf8(""))
-        if (parsed === null || parsed < 0n) return syntaxError()
-        block = Number(parsed)
-      } else if (option === "NOACK") noack = true
-      else return syntaxError()
-      index++
-    }
-    if (upper(args[index]) !== "STREAMS") return syntaxError()
-    const rest = args.slice(index + 1)
-    if (rest.length < 2 || rest.length % 2 !== 0) return syntaxError()
-    const half = rest.length / 2
-    const keys = rest.slice(0, half).map((arg) => text(arg))
-    const ids = rest.slice(half).map((arg) => text(arg))
-    if (!apply) return queued()
-    for (const key of keys) {
-      const value = this.database(session.db).get(key)
-      if (value && value.kind !== "stream") return wrongType()
-    }
-    const read = this.readStreams(session, keys, ids, count, group, groupName, consumer, noack)
-    if (read.t === "error") return read
-    if (
-      !(this.consumersPaused && block !== null) &&
-      read.t === "array" &&
-      read.v &&
-      read.v.length > 0
-    ) {
-      return read
-    }
-    if (block === null || session.inExec) return nilArray()
-    if (this.scriptDepth > 0) return scriptDenied()
-    const streamIds = ids.map((id, idIndex) => {
-      if (id !== "$") return id
-      const existing = this.stream(session, keys[idIndex] ?? "", false)
-      if (existing && "entries" in existing) return existing.entries.at(-1)?.id ?? "0-0"
-      return "0-0"
-    })
+    const context = this.streamContext(session)
+    const read = parseRead(context, command, args)
+    if ("t" in read) return read
+    // A paused consumer that would wait is given nothing, not even what is there.
+    const paused = this.consumersPaused && read.block !== null
+    const reply = paused ? null : serveRead(context, read)
+    if (reply) return reply
+    if (read.block === null || session.inExec) return nilArray()
     return this.block({
       kind: "stream",
-      keys,
+      keys: read.keys,
       db: session.db,
       side: "left",
-      count,
-      streamIds,
-      ...(group ? { group: groupName, consumer, ...(noack ? { noack: true } : {}) } : {}),
-      ...(block > 0 ? { deadline: this.clock.now() + block } : {}),
+      read,
+      ...(read.block > 0 ? { deadline: this.clock.now() + read.block } : {}),
       session,
     })
-  }
-
-  private readStreams(
-    session: Session,
-    keys: string[],
-    ids: string[],
-    count: number,
-    grouped: boolean,
-    groupName: string,
-    consumer: string,
-    noack: boolean,
-  ): Reply {
-    const rows: Reply[] = []
-    for (let i = 0; i < keys.length; i++) {
-      const key = keys[i] ?? ""
-      const id = ids[i] ?? "0-0"
-      const stream = this.stream(session, key, false)
-      if (stream === null) continue
-      if (!("entries" in stream)) return stream
-      let chosen: StreamEntry[] = []
-      if (!grouped) {
-        chosen = stream.entries
-          .filter((entry) => (id === "$" ? false : cmpId(entry.id, id) > 0))
-          .slice(0, count)
-      } else {
-        const group = stream.groups.get(groupName)
-        if (!group) return err("NOGROUP No such key or consumer group")
-        if (id === ">") {
-          chosen = stream.entries
-            .filter((entry) => cmpId(entry.id, group.lastId) > 0)
-            .slice(0, count)
-          for (const entry of chosen) {
-            group.lastId = entry.id
-            if (!noack) {
-              const pending = group.pel.get(entry.id)
-              group.pel.set(entry.id, {
-                id: entry.id,
-                consumer,
-                deliveries: (pending?.deliveries ?? 0) + 1,
-                deliveredAt: this.clock.now(),
-              })
-            }
-            group.consumers.set(consumer, { seenAt: this.clock.now() })
-          }
-        } else {
-          chosen = [...group.pel.values()]
-            .filter((item) => item.consumer === consumer && cmpId(item.id, id) > 0)
-            .map((item) => stream.entries.find((entry) => entry.id === item.id))
-            .filter((entry): entry is StreamEntry => entry !== undefined)
-            .slice(0, count)
-        }
-      }
-      if (chosen.length > 0)
-        rows.push(arr([bulk(key), arr(chosen.map((entry) => entryFields(entry)))]))
-    }
-    return rows.length > 0 ? arr(rows) : nilArray()
-  }
-
-  private cmdXack(session: Session, args: Uint8Array[], apply: boolean): Reply {
-    if (args.length < 3) return arityError("xack")
-    const stream = this.stream(session, text(args[0]), false)
-    if (stream === null) return int(0)
-    if (!("groups" in stream)) return stream
-    const group = stream.groups.get(text(args[1]))
-    if (!group) return int(0)
-    if (!apply) return queued()
-    let acked = 0
-    for (const id of args.slice(2).map((arg) => text(arg))) {
-      if (group.pel.delete(id)) acked++
-    }
-    return int(acked)
-  }
-
-  private cmdXpending(session: Session, args: Uint8Array[]): Reply {
-    if (args.length < 2) return arityError("xpending")
-    const stream = this.stream(session, text(args[0]), false)
-    if (stream === null) return err("ERR no such key")
-    if (!("groups" in stream)) return stream
-    const group = stream.groups.get(text(args[1]))
-    if (!group) return err("NOGROUP No such consumer group")
-    if (args.length === 2) {
-      if (group.pel.size === 0) return arr([int(0), nil(), nil(), arr([])])
-      const ids = [...group.pel.keys()].sort(cmpId)
-      const counts = new Map<string, number>()
-      for (const item of group.pel.values())
-        counts.set(item.consumer, (counts.get(item.consumer) ?? 0) + 1)
-      return arr([
-        int(group.pel.size),
-        bulk(ids[0] ?? ""),
-        bulk(ids[ids.length - 1] ?? ""),
-        arr([...counts].map(([name, count]) => arr([bulk(name), bulk(String(count))]))),
-      ])
-    }
-    const start = text(args[2])
-    const end = text(args[3])
-    const count = parseI64(args[4] ?? utf8(""))
-    if (count === null) return syntaxError()
-    const consumer = args[5] ? text(args[5]) : null
-    const rows = [...group.pel.values()]
-      .filter(
-        (item) =>
-          (start === "-" || cmpId(item.id, start) >= 0) &&
-          (end === "+" || cmpId(item.id, end) <= 0),
-      )
-      .filter((item) => consumer === null || item.consumer === consumer)
-      .sort((a, b) => cmpId(a.id, b.id))
-      .slice(0, Number(count))
-    return arr(
-      rows.map((item) =>
-        arr([
-          bulk(item.id),
-          bulk(item.consumer),
-          int(Math.max(0, this.clock.now() - item.deliveredAt)),
-          int(item.deliveries),
-        ]),
-      ),
-    )
-  }
-
-  private cmdXclaim(session: Session, args: Uint8Array[], apply: boolean, auto: boolean): Reply {
-    const minIdleIndex = auto ? 3 : 3
-    if (args.length < (auto ? 5 : 5)) return arityError(auto ? "xautoclaim" : "xclaim")
-    const stream = this.stream(session, text(args[0]), false)
-    if (!stream || !("groups" in stream)) return auto ? nilArray() : arr([])
-    const group = stream.groups.get(text(args[1]))
-    if (!group) return err("NOGROUP No such consumer group")
-    const consumer = text(args[2])
-    const minIdle = Number(text(args[minIdleIndex]))
-    if (!Number.isFinite(minIdle) || minIdle < 0) return syntaxError()
-    if (!apply) return queued()
-    let count = auto ? 100 : Infinity
-    let justId = false
-    const ids: string[] = []
-    if (auto) {
-      const start = text(args[4])
-      for (let i = 5; i < args.length; i++) {
-        if (upper(args[i]) === "COUNT") {
-          const parsed = parseI64(args[++i] ?? utf8(""))
-          if (parsed === null) return syntaxError()
-          count = Number(parsed)
-        } else if (upper(args[i]) === "JUSTID") justId = true
-      }
-      const claimed: StreamEntry[] = []
-      const deleted: string[] = []
-      let finished = true
-      for (const id of [...group.pel.keys()].sort(cmpId)) {
-        if (cmpId(id, start) <= 0) continue
-        if (claimed.length >= count) {
-          finished = false
-          break
-        }
-        const item = group.pel.get(id)
-        if (!item) continue
-        const entry = stream.entries.find((candidate) => candidate.id === id)
-        if (!entry) {
-          group.pel.delete(id)
-          deleted.push(id)
-          continue
-        }
-        if (this.clock.now() - item.deliveredAt < minIdle) continue
-        item.consumer = consumer
-        item.deliveries++
-        item.deliveredAt = this.clock.now()
-        group.consumers.set(consumer, { seenAt: this.clock.now() })
-        claimed.push(entry)
-      }
-      return arr([
-        bulk(finished ? "0-0" : (claimed[claimed.length - 1]?.id ?? "0-0")),
-        arr(claimed.map((entry) => (justId ? bulk(entry.id) : entryFields(entry)))),
-        arr(deleted.map((id) => bulk(id))),
-      ])
-    }
-    for (let i = 4; i < args.length; i++) {
-      const option = upper(args[i])
-      if (option === "IDLE" || option === "TIME" || option === "RETRYCOUNT") i++
-      else if (option === "FORCE" || option === "JUSTID") {
-        if (option === "JUSTID") justId = true
-      } else ids.push(text(args[i]))
-    }
-    const claimed: StreamEntry[] = []
-    for (const id of ids) {
-      const item = group.pel.get(id)
-      const entry = stream.entries.find((candidate) => candidate.id === id)
-      if (!item || !entry) continue
-      if (this.clock.now() - item.deliveredAt < minIdle) continue
-      item.consumer = consumer
-      item.deliveries++
-      item.deliveredAt = this.clock.now()
-      claimed.push(entry)
-    }
-    group.consumers.set(consumer, { seenAt: this.clock.now() })
-    return arr(claimed.map((entry) => (justId ? bulk(entry.id) : entryFields(entry))))
-  }
-
-  private cmdXinfo(session: Session, args: Uint8Array[]): Reply {
-    const sub = upper(args[0])
-    if (sub === "STREAM") {
-      const stream = this.stream(session, text(args[1]), false)
-      if (!stream || !("entries" in stream)) return err("ERR no such key")
-      const first = stream.entries[0]
-      const last = stream.entries[stream.entries.length - 1]
-      return arr([
-        bulk("length"),
-        int(stream.entries.length),
-        bulk("radix-tree-keys"),
-        int(0),
-        bulk("radix-tree-nodes"),
-        int(0),
-        bulk("last-generated-id"),
-        bulk(last?.id ?? "0-0"),
-        bulk("groups"),
-        int(stream.groups.size),
-        bulk("first-entry"),
-        first ? entryFields(first) : nil(),
-        bulk("last-entry"),
-        last ? entryFields(last) : nil(),
-      ])
-    }
-    if (sub === "GROUPS") {
-      const stream = this.stream(session, text(args[1]), false)
-      if (!stream || !("groups" in stream)) return err("ERR no such key")
-      return arr(
-        [...stream.groups.values()].map((group) =>
-          arr([
-            bulk("name"),
-            bulk(group.name),
-            bulk("consumers"),
-            int(group.consumers.size),
-            bulk("pending"),
-            int(group.pel.size),
-            bulk("last-delivered-id"),
-            bulk(group.lastId),
-          ]),
-        ),
-      )
-    }
-    if (sub === "CONSUMERS") {
-      const stream = this.stream(session, text(args[1]), false)
-      if (!stream || !("groups" in stream)) return err("ERR no such key")
-      const group = stream.groups.get(text(args[2]))
-      if (!group) return err("NOGROUP No such consumer group")
-      return arr(
-        [...group.consumers].map(([name, info]) => {
-          let pending = 0
-          for (const item of group.pel.values()) if (item.consumer === name) pending++
-          return arr([
-            bulk("name"),
-            bulk(name),
-            bulk("pending"),
-            int(pending),
-            bulk("idle"),
-            int(Math.max(0, this.clock.now() - info.seenAt)),
-          ])
-        }),
-      )
-    }
-    return syntaxError()
   }
 
   private cmdSub(session: Session, command: string, args: Uint8Array[]): Reply {
     const pattern = command.startsWith("p")
     const leaving = command.includes("unsubscribe")
     const names = args.map((arg) => text(arg))
-    if (!leaving && names.length === 0) return arityError(command)
     const targets = names.length > 0 ? names : [...(pattern ? session.patterns : session.channels)]
     if (targets.length === 0) {
       return push([bulk(command), nil(), int(session.channels.size + session.patterns.size)])
@@ -3802,7 +3058,6 @@ export class Redis {
   private cmdShardSub(session: Session, command: string, args: Uint8Array[]): Reply {
     const leaving = command === "sunsubscribe"
     const names = args.map((arg) => text(arg))
-    if (!leaving && names.length === 0) return arityError(command)
     const targets = names.length > 0 ? names : [...session.shards]
     if (targets.length === 0) return push([bulk(command), nil(), int(0)])
     let last: Reply = ok()
@@ -3825,7 +3080,6 @@ export class Redis {
   }
 
   private cmdSpublish(args: Uint8Array[]): Reply {
-    if (args.length !== 2) return arityError("spublish")
     const channel = text(args[0])
     const message = args[1] ?? utf8("")
     let delivered = 0
@@ -3837,7 +3091,6 @@ export class Redis {
   }
 
   private cmdPublish(args: Uint8Array[]): Reply {
-    if (args.length !== 2) return arityError("publish")
     return int(this.deliver(text(args[0]), args[1] ?? utf8("")))
   }
 
@@ -3886,13 +3139,11 @@ export class Redis {
           .map((channel) => bulk(channel)),
       )
     }
-    if (sub === "SHARDNUMSUB") {
-      const rows: Reply[] = []
-      for (const arg of args.slice(1))
-        rows.push(bulk(text(arg)), int(this.shardSubs.get(text(arg))?.size ?? 0))
-      return arr(rows)
-    }
-    return arityError("pubsub")
+    // SHARDNUMSUB
+    const rows: Reply[] = []
+    for (const arg of args.slice(1))
+      rows.push(bulk(text(arg)), int(this.shardSubs.get(text(arg))?.size ?? 0))
+    return arr(rows)
   }
 
   private cmdExec(session: Session): Reply {
@@ -3911,7 +3162,7 @@ export class Redis {
     session.inExec = true
     try {
       for (const command of queuedCommands) {
-        const reply = this.execCmd(session, command.name, command.args, true, command.raw)
+        const reply = this.execCmd(session, command.name, command.args, command.raw)
         replies.push(reply instanceof Promise ? nilArray() : reply)
       }
     } finally {
@@ -3929,7 +3180,6 @@ export class Redis {
   }
 
   private cmdWatch(session: Session, args: Uint8Array[]): Reply {
-    if (args.length < 1) return arityError("watch")
     if (session.multi) return err("ERR WATCH inside MULTI is not allowed")
     for (const arg of args) {
       const key = text(arg)
@@ -3938,23 +3188,21 @@ export class Redis {
     return ok()
   }
 
-  private cmdEval(session: Session, command: string, args: Uint8Array[], apply: boolean): Reply {
+  private cmdEval(session: Session, command: string, args: Uint8Array[]): Reply {
     const bySha = command.startsWith("evalsha")
     if (bySha && this.faultValue === "noscript") {
       this.faultValue = null
       return err("NOSCRIPT No matching script. Please use EVAL.")
     }
-    if (args.length < 2) return arityError(command)
     const digest = bySha ? text(args[0]).toLowerCase() : sha1Hex(args[0] ?? utf8(""))
     const source = bySha ? this.scripts.get(digest) : latin1(args[0] ?? utf8(""))
-    if (bySha && source === undefined) return noScript()
+    if (source === undefined) return noScript()
     const numkeys = parseI64(args[1] ?? utf8(""))
     if (numkeys === null) return notInteger()
     if (numkeys < 0n) return err("ERR Number of keys can't be negative")
     if (args.length < 2 + Number(numkeys)) {
       return err("ERR Number of keys can't be greater than number of args")
     }
-    if (!apply || source === undefined) return queued()
     const keys = args.slice(2, 2 + Number(numkeys))
     const argv = args.slice(2 + Number(numkeys))
     const result = this.runScript(session, source, digest, keys, argv, command.endsWith("_ro"))
@@ -3964,8 +3212,7 @@ export class Redis {
   }
 
   /** `FCALL` / `FCALL_RO`: run a function a library registered with `FUNCTION LOAD`. */
-  private cmdFcall(session: Session, command: string, args: Uint8Array[], apply: boolean): Reply {
-    if (args.length < 2) return arityError(command)
+  private cmdFcall(session: Session, command: string, args: Uint8Array[]): Reply {
     const fn = this.functions.find(latin1(args[0] ?? utf8("")))
     if (!fn) return err("ERR Function not found")
     const numkeys = parseI64(args[1] ?? utf8(""))
@@ -3976,7 +3223,6 @@ export class Redis {
     const readOnly = fn.flags.includes("no-writes")
     if (command === "fcall_ro" && !readOnly)
       return err("ERR Can not execute a script with write flag using *_ro command.")
-    if (!apply) return queued()
     const keys = args.slice(2, 2 + Number(numkeys)).map(latin1)
     const argv = args.slice(2 + Number(numkeys)).map(latin1)
     const host = {
@@ -3997,11 +3243,9 @@ export class Redis {
     }
   }
 
-  private cmdScript(args: Uint8Array[], apply: boolean): Reply {
+  private cmdScript(args: Uint8Array[]): Reply {
     const sub = upper(args[0])
     if (sub === "LOAD") {
-      if (args.length !== 2) return arityError("script|load")
-      if (!apply) return queued()
       const source = latin1(args[1] ?? utf8(""))
       const digest = sha1Hex(args[1] ?? utf8(""))
       try {
@@ -4017,16 +3261,13 @@ export class Redis {
       return arr(args.slice(1).map((arg) => int(this.scripts.has(text(arg).toLowerCase()) ? 1 : 0)))
     }
     if (sub === "FLUSH") {
-      if (!apply) return queued()
       this.scripts.clear()
       return ok()
     }
-    if (sub === "KILL") {
-      if (this.faultValue !== "busy" && this.scriptDepth === 0) return notBusy()
-      if (this.faultValue === "busy") this.faultValue = null
-      return ok()
-    }
-    return arityError("script")
+    // KILL
+    if (this.faultValue !== "busy" && this.scriptDepth === 0) return notBusy()
+    if (this.faultValue === "busy") this.faultValue = null
+    return ok()
   }
 
   private runScript(
@@ -4073,61 +3314,25 @@ export class Redis {
       if (!raise && error instanceof LuaError) return error.value
       throw error
     }
+    if (!isCommand(name)) return fail("ERR Unknown Redis command called from script")
+    if (refusal(name, bytes))
+      return fail("ERR Wrong number of args calling Redis command from script")
     if (SCRIPT_NESTED.has(name)) return fail("ERR This Redis command is not allowed from script")
     if (this.scriptReadOnly && commandFlags(name).includes("write"))
       return fail("ERR Write commands are not allowed from read-only scripts.")
-    const reply = this.execCmd(session, name, bytes, true, head)
+    const reply = this.execCmd(session, name, bytes, head)
     if (reply instanceof Promise) return fail("ERR This Redis command is not allowed from script")
     if (reply.t === "error") {
       if (reply.v === SCRIPT_DENIED_TEXT)
         return fail("ERR This Redis command is not allowed from script")
-      if (reply.v.startsWith("ERR unknown command ")) {
-        return fail("ERR Unknown Redis command called from script")
-      }
-      if (reply.v.startsWith("ERR wrong number of arguments for ")) {
-        return fail("ERR Wrong number of args calling Redis command from script")
-      }
       return fail(reply.v)
     }
     return replyToLua(reply)
   }
 
-  private block(spec: {
-    kind: Waiter["kind"]
-    keys: string[]
-    db: number
-    side: "left" | "right"
-    count: number
-    deadline?: number
-    group?: string
-    consumer?: string
-    streamIds?: string[]
-    noack?: boolean
-    max?: boolean
-    destKey?: string
-    destSide?: "left" | "right"
-    session: Session
-  }): Promise<Reply> {
+  private block(spec: WaitSpec & { session: Session }): Promise<Reply> {
     return new Promise((resolve, reject) => {
-      const waiter: Waiter = {
-        kind: spec.kind,
-        keys: spec.keys,
-        db: spec.db,
-        side: spec.side,
-        count: spec.count,
-        settled: false,
-        resolve,
-        reject,
-        ...(spec.deadline !== undefined ? { deadline: spec.deadline } : {}),
-        ...(spec.group !== undefined ? { group: spec.group } : {}),
-        ...(spec.consumer !== undefined ? { consumer: spec.consumer } : {}),
-        ...(spec.streamIds !== undefined ? { streamIds: spec.streamIds } : {}),
-        ...(spec.noack ? { noack: true } : {}),
-        ...(spec.max ? { max: true } : {}),
-        ...(spec.destKey !== undefined ? { destKey: spec.destKey } : {}),
-        ...(spec.destSide !== undefined ? { destSide: spec.destSide } : {}),
-      }
-      waiterSession.set(waiter, spec.session)
+      const waiter: Waiter = { ...spec, settled: false, resolve, reject }
       this.waiters.push(waiter)
       if (spec.deadline !== undefined) {
         const deadline = spec.deadline
@@ -4170,8 +3375,8 @@ export class Redis {
   }
 
   private satisfy(waiter: Waiter): Reply | null {
-    const session = waiterSession.get(waiter)
-    if (!session || session.dead) return nilArray()
+    const { session } = waiter
+    if (session.dead) return nilArray()
     if (this.consumersPaused) return null
     if (waiter.kind === "list" && waiter.destKey !== undefined)
       return moveList(
@@ -4185,19 +3390,18 @@ export class Redis {
     if (waiter.kind === "list") return this.takeList(waiter.db, waiter.keys, waiter.side)
     if (waiter.kind === "zset")
       return this.takeZset(waiter.db, waiter.keys, waiter.max === true, session.protocol)
-    const reply = this.readStreams(
-      session,
-      waiter.keys,
-      waiter.streamIds ?? waiter.keys.map(() => ">"),
-      waiter.count,
-      waiter.group !== undefined,
-      waiter.group ?? "",
-      waiter.consumer ?? "",
-      waiter.noack === true,
-    )
-    if (reply.t === "array" && reply.v && reply.v.length > 0) return reply
-    if (reply.t === "error") return reply
-    return null
+    return waiter.read ? serveRead(this.waiterContext(waiter), waiter.read) : null
+  }
+
+  /** A waiting client keeps its own database and protocol, whatever command wakes it. */
+  private waiterContext({ db, session }: Waiter): StreamContext {
+    return {
+      database: this.database(db),
+      now: Math.trunc(this.clock.now()),
+      proto: session.protocol,
+      scripted: false,
+      wake: (key) => this.wake(db, key),
+    }
   }
 
   /** Keyspace events of a blocked pop or move that an arriving element completed. */
@@ -4240,7 +3444,6 @@ export class Redis {
     waiter.unsub?.()
     if (waiter.timer !== undefined) clearTimeout(waiter.timer)
     this.waiters = this.waiters.filter((item) => item !== waiter)
-    waiterSession.delete(waiter)
     waiter.resolve(reply)
   }
 
@@ -4250,7 +3453,6 @@ export class Redis {
     waiter.unsub?.()
     if (waiter.timer !== undefined) clearTimeout(waiter.timer)
     this.waiters = this.waiters.filter((item) => item !== waiter)
-    waiterSession.delete(waiter)
     waiter.reject(error)
   }
 
@@ -4267,7 +3469,27 @@ export class Redis {
   }
 }
 
-const waiterSession = new WeakMap<Waiter, Session>()
+/** `LREM`: drop up to `count` items equal to `target`, from the end when negative, all when 0. */
+function removeItems(
+  list: Extract<Value, { kind: "list" }>,
+  target: Uint8Array,
+  count: number,
+): number {
+  const { items } = list
+  const most = count === 0 ? items.length : Math.abs(count)
+  const found: number[] = []
+  for (let i = 0; i < items.length && found.length < most; i++) {
+    const at = count < 0 ? items.length - 1 - i : i
+    const item = items[at]
+    if (item && eqBytes(item, target)) found.push(at)
+  }
+  if (found.length === 1) items.splice(found[0] ?? 0, 1)
+  else if (found.length > 1) {
+    const dropped = new Set(found)
+    list.items = items.filter((_, index) => !dropped.has(index))
+  }
+  return found.length
+}
 
 function concatBytes(left: Uint8Array, right: Uint8Array): Uint8Array {
   const out = new Uint8Array(left.length + right.length)
@@ -4276,98 +3498,30 @@ function concatBytes(left: Uint8Array, right: Uint8Array): Uint8Array {
   return out
 }
 
-function compareBytes(left: Uint8Array, right: Uint8Array): number {
-  const length = Math.min(left.length, right.length)
-  for (let i = 0; i < length; i++) {
-    const diff = (left[i] ?? 0) - (right[i] ?? 0)
-    if (diff !== 0) return diff
-  }
-  return left.length - right.length
+/** The first and last index of a range as given, negative ones counted from the end. */
+interface Range {
+  start: number
+  end: number
 }
 
-function indexes(
-  length: number,
-  startRaw: Uint8Array | undefined,
-  endRaw: Uint8Array | undefined,
-): [number, number] {
-  let start = Number(text(startRaw))
-  let end = Number(text(endRaw))
-  if (!Number.isInteger(start)) start = 0
-  if (!Number.isInteger(end)) end = -1
-  if (start < 0) start = length + start
-  if (end < 0) end = length + end
-  if (start < 0) start = 0
-  if (end >= length) end = length - 1
-  return [start, end]
+function parseRange(start: Uint8Array | undefined, end: Uint8Array | undefined): Range | null {
+  const [from, to] = [parseI64(start ?? utf8("")), parseI64(end ?? utf8(""))]
+  return from === null || to === null ? null : { start: Number(from), end: Number(to) }
 }
 
-function listIndex(length: number, raw: Uint8Array | undefined): number | null {
-  const parsed = parseI64(raw ?? utf8(""))
-  if (parsed === null) return null
-  let index = Number(parsed)
-  if (index < 0) index = length + index
-  if (index < 0 || index >= length) return null
-  return index
+/** The indexes of a range that exist; the first is above the last when there are none. */
+function clampRange({ start, end }: Range, length: number): [first: number, last: number] {
+  return [
+    Math.max(0, start < 0 ? length + start : start),
+    Math.min(length - 1, end < 0 ? length + end : end),
+  ]
 }
 
-const ID_MAX = 18446744073709551615n
-const INVALID_ID = "ERR Invalid stream ID specified as stream command argument"
-
-/**
- * One end of an `XRANGE` interval: `-` / `+`, a full or incomplete (`ms`) ID, optionally `(`
- * exclusive. An incomplete start is `ms-0` and an incomplete end `ms-<max>`, as in Redis.
- */
-function parseRangeId(raw: string, side: "start" | "end"): { ms: bigint; seq: bigint } | string {
-  const exclusive = raw.startsWith("(")
-  const body = exclusive ? raw.slice(1) : raw
-  let id: { ms: bigint; seq: bigint } | null
-  if (body === "-" || body === "+") {
-    if (exclusive) return INVALID_ID
-    id = body === "-" ? { ms: 0n, seq: 0n } : { ms: ID_MAX, seq: ID_MAX }
-  } else if (/^\d+$/.test(body)) {
-    id = { ms: BigInt(body), seq: side === "start" ? 0n : ID_MAX }
-  } else id = parseStreamId(body)
-  if (!id || id.ms > ID_MAX || id.seq > ID_MAX) return INVALID_ID
-  if (!exclusive) return id
-  if (side === "start") {
-    if (id.seq < ID_MAX) return { ms: id.ms, seq: id.seq + 1n }
-    if (id.ms < ID_MAX) return { ms: id.ms + 1n, seq: 0n }
-    return "ERR invalid start ID for the interval"
-  }
-  if (id.seq > 0n) return { ms: id.ms, seq: id.seq - 1n }
-  if (id.ms > 0n) return { ms: id.ms - 1n, seq: ID_MAX }
-  return "ERR invalid end ID for the interval"
-}
-
-function compareId(entry: StreamEntry, id: { ms: bigint; seq: bigint }): number {
-  if (entry.ms !== id.ms) return entry.ms < id.ms ? -1 : 1
-  if (entry.seq !== id.seq) return entry.seq < id.seq ? -1 : 1
-  return 0
-}
-
-interface Bound {
-  value: number
-  exclusive: boolean
-}
-
-function parseBound(value: string): Bound | null {
-  if (value === "+inf" || value === "inf") return { value: Infinity, exclusive: false }
-  if (value === "-inf") return { value: -Infinity, exclusive: false }
-  let exclusive = false
-  let textValue = value
-  if (textValue.startsWith("(")) {
-    exclusive = true
-    textValue = textValue.slice(1)
-  }
-  const score = parseScore(utf8(textValue))
-  if (score === null) return null
-  return { value: score, exclusive }
-}
-
-function inBound(score: number, min: Bound, max: Bound): boolean {
-  if (min.exclusive ? score <= min.value : score < min.value) return false
-  if (max.exclusive ? score >= max.value : score > max.value) return false
-  return true
+/** The item at `index` in the order of iteration. */
+function nth<T>(items: Iterable<T>, index: number): T | undefined {
+  let at = 0
+  for (const item of items) if (at++ === index) return item
+  return undefined
 }
 
 function toArg(value: string | number | Uint8Array): Uint8Array {
@@ -4401,7 +3555,7 @@ export class RedisClient {
   raw(command: string, ...args: Array<string | number | Uint8Array>): Promise<Reply> {
     return this.redis.perform(
       this.session,
-      command,
+      latin1(utf8(command)),
       args.map((arg) => toArg(arg)),
     )
   }

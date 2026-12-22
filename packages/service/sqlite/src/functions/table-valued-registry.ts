@@ -1,12 +1,12 @@
-import type { ExecutionEnv, ScopeRow } from "../executor/env.ts";
+import type { ExecutionEnv } from "../executor/env.ts";
 import type { SqlValue } from "../types/value.ts";
 
 export interface TableValuedResult {
-  columns: string[];
-  rows: ScopeRow[];
+  columns: readonly string[];
+  rows: SqlValue[][];
 }
 
-export type TableValuedFn = (args: SqlValue[], alias: string | null, env: ExecutionEnv) => TableValuedResult;
+export type TableValuedFn = (args: SqlValue[], env: ExecutionEnv) => TableValuedResult;
 
 const registry = new Map<string, TableValuedFn>();
 

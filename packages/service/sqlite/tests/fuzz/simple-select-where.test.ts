@@ -9,7 +9,7 @@ const rowArb = fc.record({
   b: fc.integer({ min: 0, max: 5 }),
 });
 
-describe("simple-select partial index WHERE fuzz", () => {
+describe("WHERE on more columns than an index has", () => {
   test("multi-equality WHERE with single-column index matches oracle", () => {
     fc.assert(
       fc.property(

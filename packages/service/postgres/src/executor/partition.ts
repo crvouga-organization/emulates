@@ -16,7 +16,7 @@ import { castTo } from "../types/cast.ts";
 import { datumCompare } from "../types/compare.ts";
 import { arrayElemType, type Datum, isArrayType, isCompositeType, isEnumType, type TypeId } from "../types/value.ts";
 import { commandResult, type ExecEnv, type ExecResult, RowScope } from "./relation.ts";
-import { registerScanHooks } from "./scan.ts";
+import { registerScanHooks, tableRead } from "./scan.ts";
 import { evalScalar } from "./select.ts";
 import { withSystemValues } from "./system-columns.ts";
 
@@ -717,9 +717,9 @@ registerScanHooks({
     if (!isPartitioned(env.ctx.state, table)) return null;
     const out: Datum[][] = [];
     for (const leaf of leafPartitions(env.ctx.state, table)) {
-      leaf.materializeSlab();
-      const rows = leaf.serializationRows();
-      for (let i = 0; i < rows.length; i++) out.push(withSystemValues(leaf, rows[i]!, i));
+      const found = tableRead(env, leaf);
+      const rows = found.serializationRows();
+      for (let i = 0; i < rows.length; i++) out.push(withSystemValues(found, rows[i]!, i));
     }
     return out;
   },

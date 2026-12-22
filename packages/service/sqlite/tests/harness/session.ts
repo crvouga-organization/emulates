@@ -48,13 +48,3 @@ export function failResult(
       : error,
   };
 }
-
-/** Track autocommit from statement text when the driver has no get_autocommit. */
-export function applyTxnSql(sql: string, inTxn: boolean): boolean {
-  const text = sql.replace(/^\s+/u, "");
-  if (/^BEGIN\b/i.test(text)) return true;
-  if (/^(COMMIT|END)\b/i.test(text)) return false;
-  if (/^ROLLBACK\b/i.test(text) && !/^ROLLBACK\s+TO\b/i.test(text)) return false;
-  if (/^SAVEPOINT\b/i.test(text)) return inTxn;
-  return inTxn;
-}

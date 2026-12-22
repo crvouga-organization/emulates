@@ -1,15 +1,20 @@
 import { ForkMap } from "@crvouga/emulates-core";
 import type { Expr, TableConstraint } from "../ast/nodes.ts";
 import { SqliteError } from "../errors/index.ts";
-import { serializeIndexKey } from "../indexes/index.ts";
 import { assertRowShape } from "../runtime/assert.ts";
 import { compareWithCollation, normalizeForCollation } from "../types/collation.ts";
+import { type SqlKey, sqlKey } from "../types/key.ts";
 import { applyStrictValue } from "../types/strict.ts";
 import type { Affinity, SqlValue } from "../types/value.ts";
 import { affinityFromTypeName, applyAffinity, cloneSqlValue, compareSql } from "../types/value.ts";
 import type { ColumnarSlab } from "./columnar-slab.ts";
 import type { NamedRowValues, Row, Rowid, RowValues } from "./row.ts";
-import { isValueArray, normalizeColumnName, rowValues } from "./row.ts";
+import { compareRowids, incrementRowid, isValueArray, mismatch, normalizeColumnName, rowValues } from "./row.ts";
+import { addRowid, hasRowid, removeRowid } from "./row-order.ts";
+import { type CellInfo, RowShape } from "./row-shape.ts";
+import { SortedList } from "./sorted-list.ts";
+
+const MAX_ROWID = 9223372036854775807n;
 
 /** Build a covering equality hash once a table is large enough that scans dominate. */
 const EQUALITY_HASH_MIN_ROWS = 16;
@@ -51,6 +56,31 @@ export interface TableOptions {
   strict?: boolean;
 }
 
+/** What the columns and the primary key say about how rows are laid out, worked out once per schema. */
+interface Layout {
+  /** The INTEGER PRIMARY KEY column, which is another name for the rowid. */
+  rowidAlias: ColumnInfo | undefined;
+  /** Where the primary key of a WITHOUT ROWID table is, by which its rows are ordered. */
+  key: { offset: number; column: ColumnInfo }[];
+  /** Where the VIRTUAL generated columns are, which no row has a value for. */
+  virtual: number[];
+  /** Rowids are counted up, so none is used again: for AUTOINCREMENT, and where nobody sees them. */
+  counts: boolean;
+  shapes: Map<string, RowShape>;
+}
+
+type HashKey = Exclude<SqlKey, null>;
+
+/** The rows by the value of one column. NULL equals nothing, so rows with one are left out. */
+interface EqualityHash {
+  offset: number;
+  collation: string;
+  rowids: Map<HashKey, Rowid[]>;
+}
+
+const hashKey = ({ offset, collation }: EqualityHash, row: Row): SqlKey =>
+  sqlKey(normalizeForCollation(row.values[offset] ?? null, collation));
+
 export class Table {
   name: string;
   columns: ColumnInfo[];
@@ -69,15 +99,16 @@ export class Table {
   #clusterExposed = false;
   /** Frozen columnar storage after snapshot hydrate; `rows` stays empty until materialized. */
   slab: ColumnarSlab | null = null;
-  private scanCache: Row[] | null = null;
-  /** Lazy covering hashes: column nameLower → serializeIndexKey → rowids. */
-  private equalityHashes: Map<string, Map<string, Rowid[]>> | null = null;
+  private sorted = new SortedList<Row>((left, right) => this.compareRows(left, right));
+  /** By column nameLower, for the columns that a query compared with something. */
+  private equalityHashes = new Map<string, EqualityHash>();
   private ownedEqualityBuckets = new WeakSet<Rowid[]>();
-  /** Cached maximum rowid. `undefined` means recompute after deleting the maximum. */
+  /** The greatest rowid, null while there are no rows, and `undefined` when it has to be looked for. */
   private maximumRowid: Rowid | null | undefined = null;
   frozen = false;
   /** nameLower → column index; rebuilt after ALTER. */
   private colIndex = new Map<string, number>();
+  private knownLayout: Layout | null = null;
   /** DML never mutates schema metadata; detach it before a schema edit. */
   private schemaShared = false;
   private rowValuesShared = false;
@@ -100,22 +131,15 @@ export class Table {
     copy.withoutRowid = this.withoutRowid;
     copy.strict = this.strict;
     copy.colIndex = this.colIndex;
+    copy.knownLayout = this.layout;
     copy.nextRowid = this.nextRowid;
     copy.schemaShared = this.schemaShared = true;
     return copy;
   }
 
-  /** @internal Recovery/statement undo bypasses SQL, constraints and user functions. */
+  /** @internal Recovery bypasses SQL, constraints and user functions. */
   restoreDurableRow(row: Row): void {
-    this.materializeSlab();
-    const old = this.#rowStore.get(row.rowid);
-    if (this.withoutRowid && old) this.#clusterStore.delete(this.makeClusterKey(old.values));
-    this.#rowStore.set(row.rowid, row);
-    if (this.withoutRowid) this.#clusterStore.set(this.makeClusterKey(row.values), row);
-    this.durableChanges?.set(row.rowid, row);
-    this.maximumRowid = undefined;
-    this.clearEqualityHashes();
-    this.invalidateScan();
+    this.replace(this.get(row.rowid) ?? null, row);
   }
 
   /** @internal Adopt row containers while retaining newly decoded metadata. */
@@ -149,7 +173,6 @@ export class Table {
     this.withoutRowid = options.withoutRowid ?? false;
     this.strict = options.strict ?? false;
 
-    this.scanCache = null;
     this.rebuildColIndex();
   }
 
@@ -174,6 +197,7 @@ export class Table {
     if (this.durableChanges) this.durableUnsafe = true;
     this.#rowStore = rows;
     this.#rowsExposed = true;
+    this.maximumRowid = undefined;
   }
 
   private nativeClusteredRows(): Map<string, Row> {
@@ -195,6 +219,70 @@ export class Table {
       const column = this.columns[i]!;
       this.colIndex.set(column.nameLower ?? column.name.toLowerCase(), i);
     }
+    this.knownLayout = null;
+  }
+
+  private get layout(): Layout {
+    this.knownLayout ??= {
+      rowidAlias: this.integerPrimaryKeyAlias(),
+      key: this.withoutRowid
+        ? this.primaryKeyColumns().map((column) => ({
+            offset: this.columnOffset(normalizeColumnName(column.name)) ?? 0,
+            column,
+          }))
+        : [],
+      virtual: this.columns.flatMap(({ generated }, offset) => (generated && !generated.stored ? [offset] : [])),
+      counts: this.withoutRowid || this.columns.some((column) => column.autoincrement),
+      shapes: new Map(),
+    };
+    return this.knownLayout;
+  }
+
+  /** How the values of a row are laid out while the table goes by `alias`, and by `schema.alias` if that is given. */
+  shape(alias: string, schema?: string): RowShape {
+    const { shapes, rowidAlias } = this.layout;
+    const key = schema === undefined ? alias : `${schema}.${alias}`;
+    let shape = shapes.get(key);
+    if (!shape) {
+      const tableLower = alias.toLowerCase();
+      const cells: CellInfo[] = this.columns.map((column) => ({
+        schema,
+        table: alias,
+        tableLower,
+        name: column.name,
+        nameLower: column.nameLower ?? column.name.toLowerCase(),
+        affinity: column.affinity,
+        typeName: column.typeName,
+        collate: column.collate,
+      }));
+      // Results call the rowid by the name of the column that is one.
+      if (!this.withoutRowid)
+        cells.push({
+          schema,
+          table: alias,
+          tableLower,
+          name: rowidAlias?.name ?? "rowid",
+          affinity: "INTEGER",
+          typeName: "INTEGER",
+          rowid: true,
+        });
+      shape = new RowShape(cells, this.withoutRowid ? undefined : this.columns.length);
+      shapes.set(key, shape);
+    }
+    return shape;
+  }
+
+  get primaryKey(): readonly ColumnInfo[] {
+    return this.primaryKeyColumns();
+  }
+
+  /** The columns that a WITHOUT ROWID table keeps its rows in the order of. */
+  get keyColumns(): readonly { offset: number; column: ColumnInfo }[] {
+    return this.layout.key;
+  }
+
+  get virtualColumns(): readonly number[] {
+    return this.layout.virtual;
   }
 
   columnOffset(nameLower: string): number | undefined {
@@ -234,7 +322,7 @@ export class Table {
   }
 
   integerPkColumn(): ColumnInfo | undefined {
-    return this.integerPrimaryKeyAlias();
+    return this.layout.rowidAlias;
   }
 
   get(rowid: Rowid): Row | undefined {
@@ -263,7 +351,8 @@ export class Table {
   /** Attach decoded columnar slab (hydrate path). */
   attachSlab(slab: ColumnarSlab): void {
     this.slab = slab;
-    this.invalidateScan();
+    this.maximumRowid = undefined;
+    this.sorted.forget();
   }
 
   /** Materialize slab into `rows` Map for mutation. */
@@ -273,7 +362,7 @@ export class Table {
     this.slab = null;
     this.rowValuesShared = false;
     if (this.withoutRowid) this.rebuildClusteredRows();
-    else this.invalidateScan();
+    else this.sorted.forget();
   }
 
   private hasRow(rowid: Rowid): boolean {
@@ -299,23 +388,60 @@ export class Table {
     }
   }
 
-  private invalidateScan(): void {
-    this.scanCache = null;
+  /**
+   * Put `after` in the place of `before`. With null for `before` this adds a row, and with null for
+   * `after` it takes one away. The values are kept as they are, so they have to be right already.
+   */
+  replace(before: Row | null, after: Row | null): void {
+    this.assertMutable();
+    // The same row may be another object by now: those of a snapshot are made anew for the first write.
+    const old = before && (this.#rowStore.get(before.rowid) ?? null);
+    if (after) assertRowShape(this, after);
+    if (old) {
+      if (this.withoutRowid) {
+        // Another row may have this key by now, when a recovery puts many rows back one by one.
+        const key = this.makeClusterKey(old.values);
+        if (this.#clusterStore.get(key) === old) this.#clusterStore.delete(key);
+      }
+      this.unindexEquality(old);
+      if (old.rowid !== after?.rowid) {
+        this.durableChanges?.set(old.rowid, null);
+        this.#rowStore.delete(old.rowid);
+        if (old.rowid === this.maximumRowid) this.maximumRowid = undefined;
+      }
+    }
+    if (after) {
+      this.durableChanges?.set(after.rowid, after);
+      this.#rowStore.set(after.rowid, after);
+      if (this.withoutRowid) this.#clusterStore.set(this.makeClusterKey(after.values), after);
+      this.advanceNextRowid(after.rowid);
+      this.indexEquality(after);
+    }
+    if (old && after) this.sorted.replace(old, after);
+    else if (after) this.sorted.add(after);
+    else if (old) this.sorted.remove(old);
   }
 
-  private commitRow(row: Row): void {
-    this.durableChanges?.set(row.rowid, row);
-    assertRowShape(this, row);
-    this.indexEquality(row);
-    this.invalidateScan();
-  }
-
-  private reindexEquality(before: Row, after: Row): void {
-    if (before.rowid !== after.rowid) this.durableChanges?.set(before.rowid, null);
-    this.durableChanges?.set(after.rowid, after);
-    this.unindexEquality(before);
-    this.indexEquality(after);
-    this.invalidateScan();
+  /** Take away all rows at once. What it returns puts them back, or null when they have to go one by one. */
+  clear(): (() => void) | null {
+    this.assertMutable();
+    if (this.durableChanges || this.#rowsExposed || this.#clusterExposed) return null;
+    const rows = this.#rowStore;
+    const cluster = this.#clusterStore;
+    const { sorted, equalityHashes, maximumRowid, nextRowid } = this;
+    this.#rowStore = new Map();
+    this.#clusterStore = new Map();
+    this.sorted = new SortedList<Row>((left, right) => this.compareRows(left, right));
+    this.equalityHashes = new Map();
+    this.maximumRowid = null;
+    return () => {
+      this.#rowStore = rows;
+      this.#clusterStore = cluster;
+      this.sorted = sorted;
+      this.equalityHashes = equalityHashes;
+      this.maximumRowid = maximumRowid;
+      this.nextRowid = nextRowid;
+    };
   }
 
   /** True when the table has no user constraints that DML must enforce beyond hidden rowid. */
@@ -328,56 +454,56 @@ export class Table {
   }
 
   /**
-   * Point lookup via a write-maintained covering hash (not a schema index).
-   * Returns null when the table is too small or the column does not exist.
+   * The rows with `value` in a column, by rowid, found by a hash that writes keep up to date (not a
+   * schema index). Returns null when the table is too small for one or has no such column.
    */
   lookupEquality(columnLower: string, value: SqlValue): Row[] | null {
-    if (!this.ensureEqualityHash(columnLower)) return null;
-    const map = this.equalityHashes!.get(columnLower);
-    if (!map) return null;
-    const column = this.columns.find((item) => item.nameLower === columnLower);
-    const key = serializeIndexKey([normalizeForCollation(value, column?.collate ?? "BINARY")]);
-    if (key === null) return [];
-    const rowids = map.get(key);
-    if (!rowids || rowids.length === 0) return [];
+    const hash = this.equalityHash(columnLower);
+    if (!hash) return null;
     const rows: Row[] = [];
-    for (const rowid of rowids) {
+    if (value === null) return rows;
+    for (const rowid of hash.rowids.get(sqlKey(normalizeForCollation(value, hash.collation)) as HashKey) ?? []) {
       const row = this.get(rowid);
       if (row) rows.push(row);
     }
     return rows;
   }
 
-  ensureEqualityHash(columnLower: string): boolean {
-    if (this.frozen || this.rowCount() < EQUALITY_HASH_MIN_ROWS) return false;
-    const column = this.columns.find((item) => item.nameLower === columnLower);
-    if (!column) return false;
-    this.equalityHashes ??= new Map();
-    if (this.equalityHashes.has(columnLower)) return true;
-    const map = new Map<string, Rowid[]>();
-    const collate = column.collate ?? "BINARY";
-    const iter = this.slab ? this.slab.scan() : this.#rowStore.values();
-    for (const row of iter) {
-      const key = serializeIndexKey([normalizeForCollation(this.cell(row, columnLower), collate)]);
+  private equalityHash(columnLower: string): EqualityHash | null {
+    const known = this.equalityHashes.get(columnLower);
+    if (known) return known;
+    const offset = this.columnOffset(columnLower);
+    if (offset === undefined || this.rowCount() < EQUALITY_HASH_MIN_ROWS) return null;
+    const hash: EqualityHash = {
+      offset,
+      collation: this.columns[offset]!.collate ?? "BINARY",
+      rowids: new Map(),
+    };
+    for (const row of this.allRows()) {
+      const key = hashKey(hash, row);
       if (key === null) continue;
-      const bucket = map.get(key);
+      const bucket = hash.rowids.get(key);
       if (bucket) bucket.push(row.rowid);
-      else map.set(key, [row.rowid]);
+      else hash.rowids.set(key, [row.rowid]);
     }
-    this.equalityHashes.set(columnLower, map);
-    return true;
+    for (const bucket of hash.rowids.values()) {
+      if (bucket.length > 1) bucket.sort(compareRowids);
+      this.ownedEqualityBuckets.add(bucket);
+    }
+    this.equalityHashes.set(columnLower, hash);
+    return hash;
   }
 
   clearEqualityHashes(): void {
-    this.equalityHashes = null;
+    this.equalityHashes.clear();
   }
 
   /** A bucket this table may change in place; one shared with a fork is copied first. */
-  private ownedEqualityBucket(map: Map<string, Rowid[]>, key: string, bucket: Rowid[]): Rowid[] {
+  private ownedEqualityBucket(rowids: Map<HashKey, Rowid[]>, key: HashKey, bucket: Rowid[]): Rowid[] {
     if (this.ownedEqualityBuckets.has(bucket)) return bucket;
     const copy = bucket.slice();
     this.ownedEqualityBuckets.add(copy);
-    map.set(key, copy);
+    rowids.set(key, copy);
     return copy;
   }
 
@@ -386,53 +512,34 @@ export class Table {
    * fork page by page; buckets are shared and copied by whichever side changes them first.
    */
   private shareEqualityHashes(copy: Table): void {
-    if (!this.equalityHashes) return;
-    const forked = new Map<string, Map<string, Rowid[]>>();
-    for (const [column, map] of this.equalityHashes) {
-      let source = map;
-      if (!(source instanceof ForkMap) && source.size >= 4096) {
-        source = new ForkMap(source);
-        this.equalityHashes.set(column, source);
-      }
-      forked.set(column, source instanceof ForkMap ? source.fork() : new Map(source));
+    for (const [column, hash] of this.equalityHashes) {
+      if (!(hash.rowids instanceof ForkMap) && hash.rowids.size >= 4096) hash.rowids = new ForkMap(hash.rowids);
+      const rowids = hash.rowids instanceof ForkMap ? hash.rowids.fork() : new Map(hash.rowids);
+      copy.equalityHashes.set(column, { ...hash, rowids });
     }
-    copy.equalityHashes = forked;
     this.ownedEqualityBuckets = new WeakSet();
-    copy.ownedEqualityBuckets = new WeakSet();
   }
 
   private indexEquality(row: Row): void {
-    if (!this.equalityHashes) return;
-    for (const [columnLower, map] of this.equalityHashes) {
-      const column = this.columns.find((item) => item.nameLower === columnLower);
-      const key = serializeIndexKey([normalizeForCollation(this.cell(row, columnLower), column?.collate ?? "BINARY")]);
+    for (const hash of this.equalityHashes.values()) {
+      const key = hashKey(hash, row);
       if (key === null) continue;
-      const bucket = map.get(key);
-      if (bucket) {
-        if (!bucket.some((id) => sameRowid(id, row.rowid))) this.ownedEqualityBucket(map, key, bucket).push(row.rowid);
-      } else {
+      const bucket = hash.rowids.get(key);
+      if (!bucket) {
         const created = [row.rowid];
         this.ownedEqualityBuckets.add(created);
-        map.set(key, created);
-      }
+        hash.rowids.set(key, created);
+      } else if (!hasRowid(bucket, row.rowid)) addRowid(this.ownedEqualityBucket(hash.rowids, key, bucket), row.rowid);
     }
   }
 
   private unindexEquality(row: Row): void {
-    if (!this.equalityHashes) return;
-    for (const [columnLower, map] of this.equalityHashes) {
-      const column = this.columns.find((item) => item.nameLower === columnLower);
-      const key = serializeIndexKey([normalizeForCollation(this.cell(row, columnLower), column?.collate ?? "BINARY")]);
-      if (key === null) continue;
-      const bucket = map.get(key);
-      if (!bucket) continue;
-      const index = bucket.findIndex((id) => sameRowid(id, row.rowid));
-      if (index < 0) continue;
-      if (bucket.length === 1) {
-        map.delete(key);
-        continue;
-      }
-      this.ownedEqualityBucket(map, key, bucket).splice(index, 1);
+    for (const hash of this.equalityHashes.values()) {
+      const key = hashKey(hash, row);
+      const bucket = key === null ? undefined : hash.rowids.get(key);
+      if (key === null || !bucket || !hasRowid(bucket, row.rowid)) continue;
+      if (bucket.length === 1) hash.rowids.delete(key);
+      else removeRowid(this.ownedEqualityBucket(hash.rowids, key, bucket), row.rowid);
     }
   }
 
@@ -445,28 +552,24 @@ export class Table {
       if (supplied.rowid !== undefined) {
         throw new SqliteError(`table ${this.name} has no column named rowid`, "other");
       }
-      const rowid = canonicalRowid(this.allocateRowid());
+      const rowid = this.newRowid();
       const candidate: Row = { rowid, values };
       if (!options?.skipValidate) this.validate(candidate);
-      const clusterKey = this.makeClusterKey(values);
-      if (this.#clusterStore.has(clusterKey)) {
+      if (this.#clusterStore.has(this.makeClusterKey(values))) {
         throw primaryKeyConflict(this.name, this.primaryKeyColumns());
       }
-      this.#clusterStore.set(clusterKey, candidate);
-      this.#rowStore.set(rowid, candidate);
-      this.advanceNextRowid(rowid);
-      this.commitRow(candidate);
+      this.replace(null, candidate);
       return rowid;
     }
 
-    const alias = this.integerPrimaryKeyAlias();
+    const alias = this.integerPkColumn();
     let rowid = supplied.rowid;
 
     if (alias) {
       const value = this.cell({ rowid: 0, values }, normalizeColumnName(alias.name));
       if (rowid === undefined && value !== null) rowid = asRowid(value, alias.name);
     }
-    rowid = canonicalRowid(rowid ?? this.allocateRowid());
+    rowid = canonicalRowid(rowid ?? this.newRowid());
 
     if (this.hasRow(rowid)) {
       throw new SqliteError(
@@ -479,9 +582,7 @@ export class Table {
 
     const candidate: Row = { rowid, values };
     if (!options?.skipValidate) this.validate(candidate);
-    this.#rowStore.set(rowid, candidate);
-    this.advanceNextRowid(rowid);
-    this.commitRow(candidate);
+    this.replace(null, candidate);
     return rowid;
   }
 
@@ -515,14 +616,11 @@ export class Table {
       }
       const candidate: Row = { rowid: key, values };
       this.validate(candidate, key);
-      if (newClusterKey !== oldClusterKey) this.#clusterStore.delete(oldClusterKey);
-      this.#clusterStore.set(newClusterKey, candidate);
-      this.#rowStore.set(key, candidate);
-      this.reindexEquality(existing, candidate);
+      this.replace(existing, candidate);
       return candidate;
     }
 
-    const alias = this.integerPrimaryKeyAlias();
+    const alias = this.integerPkColumn();
     const aliasRow: Row = { rowid: key, values };
     const targetKey = alias ? asRowid(this.cell(aliasRow, normalizeColumnName(alias.name)), alias.name) : key;
     if (targetKey !== key && this.hasRow(targetKey)) {
@@ -535,46 +633,32 @@ export class Table {
     if (alias) this.setCell(aliasRow, normalizeColumnName(alias.name), targetKey);
     const candidate: Row = { rowid: targetKey, values };
     this.validate(candidate, key);
-    if (targetKey !== key) {
-      this.#rowStore.delete(key);
-      if (this.maximumRowid !== null && this.maximumRowid !== undefined && sameRowid(key, this.maximumRowid)) {
-        this.maximumRowid = undefined;
-      }
-    }
-    this.#rowStore.set(targetKey, candidate);
-    this.advanceNextRowid(targetKey);
-    this.reindexEquality(existing, candidate);
+    this.replace(existing, candidate);
     return candidate;
   }
 
   delete(rowid: Rowid): boolean {
     this.assertMutable();
-    const key = canonicalRowid(rowid);
-    const existing = this.#rowStore.get(key);
-    if (!existing) return false;
-    this.durableChanges?.set(key, null);
-    if (this.withoutRowid) this.#clusterStore.delete(this.makeClusterKey(existing.values));
-    this.unindexEquality(existing);
-    this.invalidateScan();
-    if (this.maximumRowid !== null && this.maximumRowid !== undefined && sameRowid(key, this.maximumRowid)) {
-      this.maximumRowid = undefined;
-    }
-    return this.#rowStore.delete(key);
+    const existing = this.#rowStore.get(canonicalRowid(rowid));
+    if (existing) this.replace(existing, null);
+    return existing !== undefined;
   }
 
-  *scan(): Iterable<Row> {
-    if (this.slab) {
-      yield* this.slab.scan();
-      return;
-    }
-    if (!this.scanCache) {
-      if (this.withoutRowid) {
-        this.scanCache = [...this.#clusterStore.values()].sort((a, b) => this.comparePrimaryKeys(a, b));
-      } else {
-        this.scanCache = [...this.#rowStore.values()].sort((a, b) => compareRowids(a.rowid, b.rowid));
-      }
-    }
-    yield* this.scanCache;
+  /** Every row in order. A write does not disturb whoever is still reading them. */
+  scan(): Iterable<Row> {
+    return this.sorted.lend(this.allRows);
+  }
+
+  /** The rows in order, by position. Do not keep the array past a write. */
+  ordered(): readonly Row[] {
+    return this.sorted.read(this.allRows);
+  }
+
+  private readonly allRows = (): Iterable<Row> => this.slab?.scan() ?? this.#rowStore.values();
+
+  /** The order of a scan: by rowid, or by primary key in a WITHOUT ROWID table. */
+  compareRows(left: Row, right: Row): number {
+    return this.withoutRowid ? this.comparePrimaryKeys(left, right) : compareRowids(left.rowid, right.rowid);
   }
 
   clone(): Table {
@@ -598,6 +682,7 @@ export class Table {
     copy.withoutRowid = this.withoutRowid;
     copy.strict = this.strict;
     copy.colIndex = this.colIndex;
+    copy.knownLayout = this.layout;
     copy.schemaShared = this.schemaShared = true;
     return this.copyRowsTo(copy);
   }
@@ -608,6 +693,7 @@ export class Table {
     this.constraints = cloneAst(this.constraints);
     this.indexes = [...this.indexes];
     this.colIndex = new Map(this.colIndex);
+    this.knownLayout = null;
     this.schemaShared = false;
   }
 
@@ -621,7 +707,7 @@ export class Table {
     this.#rowStore = rows;
     this.rowValuesShared = false;
     if (this.withoutRowid) this.rebuildClusteredRows();
-    this.invalidateScan();
+    this.sorted.forget();
   }
 
   private copyRowsTo(copy: Table): Table {
@@ -644,7 +730,7 @@ export class Table {
       this.#clusterStore = new ForkMap(this.#clusterStore);
     copy.#clusterStore =
       this.#clusterStore instanceof ForkMap ? this.#clusterStore.fork() : new Map(this.#clusterStore);
-    copy.scanCache = this.scanCache;
+    copy.sorted = this.sorted.fork((left, right) => copy.compareRows(left, right));
     this.shareEqualityHashes(copy);
     return copy;
   }
@@ -667,7 +753,7 @@ export class Table {
     for (const row of iter) {
       this.#clusterStore.set(this.makeClusterKey(row.values), row);
     }
-    this.invalidateScan();
+    this.sorted.forget();
     this.clearEqualityHashes();
   }
 
@@ -721,7 +807,7 @@ export class Table {
 
     const uniqueSets = this.uniqueColumnSets();
     if (this.indexes.length === 0) {
-      const rowidAlias = this.integerPrimaryKeyAlias();
+      const rowidAlias = this.integerPkColumn();
       for (const names of uniqueSets) {
         // insert/update already checked the canonical rowid map. Scanning this same
         // INTEGER PRIMARY KEY again turns N inserts into quadratic work.
@@ -781,9 +867,8 @@ export class Table {
   }
 
   private makeClusterKey(values: readonly SqlValue[]): string {
-    return this.primaryKeyColumns()
-      .map((column) => {
-        const offset = this.columnOffset(normalizeColumnName(column.name)) ?? 0;
+    return this.keyColumns
+      .map(({ offset, column }) => {
         const value = values[offset] ?? null;
         const normalized = normalizeForCollation(value, column.collate ?? "BINARY");
         return serializePkComponent(normalized);
@@ -792,10 +877,9 @@ export class Table {
   }
 
   private comparePrimaryKeys(left: Row, right: Row): number {
-    for (const column of this.primaryKeyColumns()) {
-      const key = normalizeColumnName(column.name);
-      const leftValue = this.cell(left, key);
-      const rightValue = this.cell(right, key);
+    for (const { offset, column } of this.keyColumns) {
+      const leftValue = left.values[offset] ?? null;
+      const rightValue = right.values[offset] ?? null;
       const comparison = column.collate
         ? compareWithCollation(leftValue, rightValue, column.collate)
         : compareSql(leftValue, rightValue);
@@ -812,47 +896,37 @@ export class Table {
   }
 
   resetAutoincrement(sequence: bigint): void {
-    if (this.maximumRowid === undefined) {
-      this.maximumRowid = null;
-      for (const rowid of this.allRowids())
-        if (this.maximumRowid === null || compareRowids(rowid, this.maximumRowid) > 0) this.maximumRowid = rowid;
-    }
-    const maximum = this.maximumRowid === null ? 0n : BigInt(this.maximumRowid);
+    const maximum = BigInt(this.greatestRowid() ?? 0);
     this.nextRowid = canonicalRowid((maximum > sequence ? maximum : sequence) + 1n);
   }
 
-  reserveRowid(): Rowid {
-    const rowid = this.allocateRowid();
+  /** A rowid for another row. */
+  newRowid(): Rowid {
+    if (!this.layout.counts) {
+      const greatest = this.greatestRowid();
+      return greatest === null ? 1 : incrementRowid(greatest);
+    }
+    let rowid = canonicalRowid(this.nextRowid);
+    while (this.hasRow(rowid)) rowid = incrementRowid(rowid);
+    if (BigInt(rowid) > MAX_ROWID) throw new SqliteError("database or disk is full", "other", "SQLITE_FULL");
     this.nextRowid = incrementRowid(rowid);
     return rowid;
   }
 
-  private allocateRowid(): Rowid {
-    if (!this.columns.some((column) => column.autoincrement)) {
-      if (this.maximumRowid === undefined) {
-        this.maximumRowid = null;
-        for (const rowid of this.allRowids()) {
-          if (this.maximumRowid === null || compareRowids(rowid, this.maximumRowid) > 0) this.maximumRowid = rowid;
-        }
-      } else if (this.maximumRowid === null && this.rowCount() > 0) {
-        for (const rowid of this.allRowids()) {
-          if (this.maximumRowid === null || compareRowids(rowid, this.maximumRowid) > 0) this.maximumRowid = rowid;
-        }
-      }
-      return this.maximumRowid === null ? 1 : incrementRowid(this.maximumRowid);
+  private greatestRowid(): Rowid | null {
+    if (this.maximumRowid === undefined || (this.maximumRowid === null && this.rowCount() > 0)) {
+      this.maximumRowid = null;
+      // A list of the rows that is in this order is kept so, where a search would be needed again.
+      const rowids =
+        this.slab || this.withoutRowid
+          ? this.allRowids()
+          : this.ordered()
+              .slice(-1)
+              .map((row) => row.rowid);
+      for (const rowid of rowids)
+        if (this.maximumRowid === null || compareRowids(rowid, this.maximumRowid) > 0) this.maximumRowid = rowid;
     }
-    const maxSigned = 9223372036854775807n;
-    let candidate = canonicalRowid(this.nextRowid);
-    while (this.hasRow(candidate)) {
-      if (BigInt(candidate) >= maxSigned) {
-        throw new SqliteError("database or disk is full", "other", "SQLITE_FULL");
-      }
-      candidate = incrementRowid(candidate);
-    }
-    if (BigInt(candidate) > maxSigned) {
-      throw new SqliteError("database or disk is full", "other", "SQLITE_FULL");
-    }
-    return candidate;
+    return this.maximumRowid;
   }
 
   private advanceNextRowid(rowid: Rowid): void {
@@ -917,7 +991,7 @@ function namedFromArray(table: Table, values: readonly SqlValue[]): Map<string, 
 function asRowid(value: SqlValue, _column: string): Rowid {
   if (typeof value === "bigint") return canonicalRowid(value);
   if (typeof value === "number" && Number.isSafeInteger(value)) return value;
-  throw new SqliteError("datatype mismatch", "datatype_mismatch", "SQLITE_MISMATCH");
+  throw mismatch();
 }
 
 function canonicalRowid(value: Rowid): Rowid {
@@ -928,22 +1002,6 @@ function canonicalRowid(value: Rowid): Rowid {
   }
   if (value <= BigInt(Number.MAX_SAFE_INTEGER) && value >= BigInt(Number.MIN_SAFE_INTEGER)) return Number(value);
   return value;
-}
-
-function incrementRowid(value: Rowid): Rowid {
-  if (typeof value === "bigint") return value + 1n;
-  if (value < Number.MAX_SAFE_INTEGER) return value + 1;
-  return BigInt(value) + 1n;
-}
-
-function compareRowids(left: Rowid, right: Rowid): number {
-  const a = typeof left === "bigint" ? left : BigInt(left);
-  const b = typeof right === "bigint" ? right : BigInt(right);
-  return a < b ? -1 : a > b ? 1 : 0;
-}
-
-function sameRowid(left: Rowid, right: Rowid): boolean {
-  return typeof left === "bigint" || typeof right === "bigint" ? BigInt(left) === BigInt(right) : left === right;
 }
 
 function serializePkComponent(value: SqlValue): string {

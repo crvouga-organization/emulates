@@ -165,7 +165,7 @@ export function executeSearchCycleCte(
     return true;
   };
 
-  let result: Datum[][] = [];
+  const result: Datum[][] = [];
   let working: Datum[][] = [];
   for (const row of base.rows) {
     const extended = extend(row, null);
@@ -207,7 +207,7 @@ export function executeSearchCycleCte(
       if (!admit(extended)) continue;
       next.push(extended);
     }
-    result = result.concat(next);
+    for (const row of next) result.push(row);
     if (result.length > MAX_RECURSION_ROWS) {
       throw pgError("program_limit_exceeded", "recursive query result too large", "54000");
     }

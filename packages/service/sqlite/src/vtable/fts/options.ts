@@ -1,298 +1,197 @@
 import { SqliteError } from "../../errors/index.ts";
+import { dequoted, nameAndValue, wordsIn } from "../arguments.ts";
+import { fts3Tokenizer, fts5Tokenizer, type Tokenizer } from "./tokenize.ts";
 
 export type FtsKind = "fts5" | "fts3" | "fts4";
 
-export type FtsDetail = "full" | "column" | "none";
+const DETAILS = ["none", "full", "columns"] as const;
 
-export interface FtsColumnDef {
-  name: string;
-  unindexed: boolean;
-}
+/** Whether the index of an FTS5 table says where in a column a word is, only in which column, or neither. */
+export type FtsDetail = (typeof DETAILS)[number];
 
-export interface FtsTokenizerConfig {
-  /** Primary tokenizer name (unicode61, ascii, porter, trigram). */
-  name: string;
-  /** Base tokenizer when name is porter. */
-  base?: string;
-  removeDiacritics?: 0 | 1 | 2;
-  tokenchars?: string;
-  separators?: string;
-  caseSensitive?: boolean; // trigram
-  removeDiacriticsTrigram?: boolean;
+export interface FtsColumn {
+  readonly name: string;
+  /** MATCH does not find what is in it. */
+  readonly unindexed: boolean;
 }
 
 export interface FtsTableOptions {
-  columns: FtsColumnDef[];
-  content: "normal" | "contentless" | "external";
-  contentTable: string | null;
-  contentRowid: string;
-  contentlessDelete: boolean;
-  prefix: number[];
-  columnsize: boolean;
-  detail: FtsDetail;
-  tokendata: boolean;
-  locale: boolean;
-  tokenizer: FtsTokenizerConfig;
-  /** FTS3/4 */
-  languageid: string | null;
-  notindexed: Set<string>;
+  readonly columns: readonly FtsColumn[];
+  /** Whether the table has its texts itself, has none, or reads them from another table. */
+  readonly content: "normal" | "contentless" | "external";
+  readonly contentTable: string | null;
+  readonly contentRowid: string;
+  readonly contentlessDelete: boolean;
+  /** A table without texts still has those of the columns that MATCH does not look into. */
+  readonly contentlessUnindexed: boolean;
+  readonly detail: FtsDetail;
+  /** Rows come from the last to the first where a query does not say in which order. */
+  readonly descending: boolean;
+  readonly tokenize: Tokenizer;
 }
 
-const OPTION_NAMES = new Set([
-  "tokenize",
+/** The arguments of CREATE VIRTUAL TABLE for a full-text table. */
+export interface FtsDeclaration {
+  readonly kind: FtsKind;
+  readonly table: string;
+  readonly args: readonly string[];
+  /** The columns of another table or view. */
+  readonly columnsOf: (table: string) => readonly string[];
+}
+
+const refused = (message: string): SqliteError => new SqliteError(message, "other");
+
+export function readFtsOptions(declaration: FtsDeclaration): FtsTableOptions {
+  const { kind, table } = declaration;
+  const options = kind === "fts5" ? readFts5Options(declaration) : readFts3Options(declaration);
+  const names = [table, kind === "fts5" ? "rank" : "docid", ...options.columns.map((column) => column.name)];
+  if (options.columns.length === 0 || new Set(names.map((name) => name.toLowerCase())).size < names.length)
+    throw refused(`vtable constructor failed: ${table}`);
+  return options;
+}
+
+const contentOf = (table: string | undefined): Pick<FtsTableOptions, "content" | "contentTable"> =>
+  table === undefined
+    ? { content: "normal", contentTable: null }
+    : { content: table === "" ? "contentless" : "external", contentTable: table || null };
+
+/** The options of FTS5. A name stands for the first of them that begins with it. */
+const FTS5_OPTIONS = [
   "prefix",
+  "tokenize",
   "content",
-  "content_rowid",
   "contentless_delete",
+  "contentless_unindexed",
+  "content_rowid",
   "columnsize",
+  "locale",
   "detail",
   "tokendata",
-  "locale",
-  "languageid",
-  "matchinfo",
-  "order",
-  "compress",
-  "uncompress",
-]);
+] as const;
+type Fts5Option = (typeof FTS5_OPTIONS)[number];
 
-export function parseFtsModuleArgs(moduleArgs: string[], kind: FtsKind): FtsTableOptions {
-  const columns: FtsColumnDef[] = [];
-  const notindexed = new Set<string>();
-  let content: FtsTableOptions["content"] = "normal";
-  let contentTable: string | null = null;
-  let contentRowid = "rowid";
-  let contentlessDelete = false;
-  let prefix: number[] = [];
-  let columnsize = true;
-  let detail: FtsDetail = "full";
-  let tokendata = false;
-  let locale = false;
-  let languageid: string | null = null;
-  let tokenizer: FtsTokenizerConfig = { name: "unicode61", removeDiacritics: 1 };
+const FTS5_ONCE: readonly Fts5Option[] = ["tokenize", "content", "content_rowid"];
 
-  for (const raw of moduleArgs) {
-    const arg = raw.trim();
-    if (!arg) continue;
-
-    const eq = splitOption(arg);
-    if (eq) {
-      const key = eq.key.toLowerCase();
-      const value = eq.value;
-      if (!OPTION_NAMES.has(key) && kind === "fts5") {
-        // FTS5: unknown option-like keys that aren't columns throw
-        if (/^[a-z_][a-z0-9_]*$/i.test(eq.key) && value !== null) {
-          // still accept known options only
-        }
-      }
-      switch (key) {
-        case "tokenize":
-          tokenizer = parseTokenizer(value);
-          break;
-        case "prefix":
-          prefix = value
-            .trim()
-            .split(/\s+/)
-            .filter(Boolean)
-            .map((part) => {
-              const n = Number(part);
-              if (!Number.isInteger(n) || n <= 0) throw new SqliteError("SQL logic error", "other");
-              return n;
-            });
-          break;
-        case "content":
-          if (value === "") {
-            content = "contentless";
-            contentTable = null;
-          } else {
-            content = "external";
-            contentTable = value;
-          }
-          break;
-        case "content_rowid":
-          contentRowid = value;
-          break;
-        case "contentless_delete":
-          contentlessDelete = value === "1" || value.toLowerCase() === "true";
-          break;
-        case "columnsize":
-          columnsize = value !== "0";
-          break;
-        case "detail": {
-          const d = value.toLowerCase();
-          if (d !== "full" && d !== "column" && d !== "none") throw new SqliteError("SQL logic error", "other");
-          detail = d;
-          break;
-        }
-        case "tokendata":
-          tokendata = value === "1" || value.toLowerCase() === "true";
-          break;
-        case "locale":
-          locale = value === "1" || value.toLowerCase() === "true";
-          break;
-        case "languageid":
-          languageid = value;
-          break;
-        default:
-          // Treat as column name = something invalid for FTS5 → column with odd name
-          if (kind === "fts5") throw new SqliteError(`unrecognized parameter: ${eq.key}`, "other");
-          columns.push({ name: eq.key, unindexed: false });
-          break;
-      }
-      continue;
-    }
-
-    // Column form: name [UNINDEXED]
-    const parts = arg.split(/\s+/).filter(Boolean);
-    if (parts.length === 0) continue;
-    const name = unquoteIdent(parts[0]!);
-    const rest = parts.slice(1).map((p) => p.toUpperCase());
-    if (rest.includes("UNINDEXED") || rest.includes("NOTINDEXED")) {
-      columns.push({ name, unindexed: true });
-      notindexed.add(name.toLowerCase());
-    } else if (rest.length === 0) {
-      if (OPTION_NAMES.has(name.toLowerCase()) && kind === "fts5") {
-        // bare option name without = is invalid for some; treat as column (SQLite allows content as column name)
-        columns.push({ name, unindexed: false });
-      } else {
-        columns.push({ name, unindexed: false });
-      }
-    } else if (kind === "fts3" || kind === "fts4") {
-      // FTS3/4 column type names ignored
-      columns.push({ name, unindexed: false });
+function readFts5Options({ table, args }: FtsDeclaration): FtsTableOptions {
+  if (table.toLowerCase() === "rank") throw refused("reserved fts5 table name: rank");
+  const columns: FtsColumn[] = [];
+  const given = new Map<Fts5Option, string>();
+  for (const argument of args) {
+    const { name, isOption, value } = nameAndValue(argument) ?? {};
+    if (name === undefined || (isOption && !/^\w/.test(argument))) throw refused(`parse error in "${argument}"`);
+    if (isOption) {
+      const option = FTS5_OPTIONS.find((known) => known.startsWith(name.toLowerCase()));
+      if (!option) throw refused(`unrecognized option: "${name}"`);
+      if (given.has(option) && FTS5_ONCE.includes(option)) throw refused(`multiple ${option}=... directives`);
+      given.set(option, checkedOption(option, value ?? ""));
     } else {
-      throw new SqliteError("SQL logic error", "other");
+      if (/^(rank|rowid)$/i.test(name)) throw refused(`reserved fts5 column name: ${name}`);
+      if (value !== null && value !== undefined && value.toLowerCase() !== "unindexed")
+        throw refused(`unrecognized column option: ${value}`);
+      columns.push({ name, unindexed: value !== null });
     }
   }
-
-  if (columns.length === 0) throw new SqliteError("fts requires at least one column", "other");
-
-  const names = new Set<string>();
-  for (const column of columns) {
-    const key = column.name.toLowerCase();
-    if (names.has(key)) throw new SqliteError("SQL logic error", "other");
-    names.add(key);
-  }
-
+  const content = given.get("content");
+  const contentlessDelete = given.get("contentless_delete") === "1";
+  const contentlessUnindexed = given.get("contentless_unindexed") === "1";
+  if (contentlessDelete && content !== "") throw refused("contentless_delete=1 requires a contentless table");
+  if (contentlessDelete && given.get("columnsize") === "0")
+    throw refused("contentless_delete=1 is incompatible with columnsize=0");
+  if (contentlessUnindexed && content !== "") throw refused("contentless_unindexed=1 requires a contentless table");
   return {
     columns,
-    content,
-    contentTable,
-    contentRowid,
+    ...contentOf(content),
+    contentRowid: given.get("content_rowid") ?? "rowid",
     contentlessDelete,
-    prefix,
-    columnsize,
-    detail,
-    tokendata,
-    locale,
-    tokenizer,
-    languageid,
-    notindexed,
+    contentlessUnindexed,
+    detail: (given.get("detail") as FtsDetail | undefined) ?? "full",
+    descending: false,
+    tokenize: fts5Tokenizer(tokenizerWords(given.get("tokenize") ?? "")),
   };
 }
 
-function splitOption(arg: string): { key: string; value: string } | null {
-  const match = /^([A-Za-z_][\w]*)\s*=\s*(.*)$/s.exec(arg);
-  if (!match) return null;
-  return { key: match[1]!, value: unquoteValue(match[2]!.trim()) };
-}
-
-function unquoteValue(value: string): string {
-  if (
-    (value.startsWith("'") && value.endsWith("'")) ||
-    (value.startsWith('"') && value.endsWith('"')) ||
-    (value.startsWith("`") && value.endsWith("`"))
-  ) {
-    const q = value[0]!;
-    return value
-      .slice(1, -1)
-      .replaceAll(q + q, q)
-      .replaceAll("\\'", "'")
-      .replaceAll('\\"', '"');
-  }
-  return value;
-}
-
-function unquoteIdent(value: string): string {
-  if (
-    (value.startsWith('"') && value.endsWith('"')) ||
-    (value.startsWith("`") && value.endsWith("`")) ||
-    (value.startsWith("[") && value.endsWith("]"))
-  ) {
-    return value.slice(1, -1);
-  }
-  return value;
-}
-
-function parseTokenizer(spec: string): FtsTokenizerConfig {
-  const tokens = tokenizeSpec(spec);
-  if (tokens.length === 0) throw new SqliteError("no such tokenizer: ", "other");
-  const name = tokens[0]!.toLowerCase();
-  if (name === "porter") {
-    const base = tokens[1]?.toLowerCase() ?? "unicode61";
-    const rest = parseUnicodeOpts(tokens.slice(base === "unicode61" || base === "ascii" ? 2 : 1));
-    return { name: "porter", base: base === "ascii" ? "ascii" : "unicode61", ...rest };
-  }
-  if (name === "trigram") {
-    let caseSensitive = false;
-    let removeDiacriticsTrigram = false;
-    for (let i = 1; i < tokens.length; i++) {
-      const t = tokens[i]!.toLowerCase();
-      if (t === "case_sensitive" && tokens[i + 1] === "1") {
-        caseSensitive = true;
-        i++;
-      } else if (t === "remove_diacritics" && tokens[i + 1] === "1") {
-        removeDiacriticsTrigram = true;
-        i++;
-      }
+function checkedOption(option: Fts5Option, value: string): string {
+  const malformed = refused(`malformed ${option}=... directive`);
+  switch (option) {
+    case "tokenize":
+    case "content":
+    case "content_rowid":
+      return value;
+    case "prefix": {
+      if (!/^ *(\d+( *,? *\d+)* *)?$/.test(value)) throw malformed;
+      const lengths = value.match(/\d+/g) ?? [];
+      if (lengths.some((length) => Number(length) < 1 || Number(length) > 999))
+        throw refused("prefix length out of range (max 999)");
+      return value;
     }
-    return { name: "trigram", caseSensitive, removeDiacriticsTrigram };
+    case "detail": {
+      const [detail, other] = DETAILS.filter((known) => known.startsWith(value.toLowerCase()));
+      if (!detail || other) throw malformed;
+      return detail;
+    }
+    default:
+      if (!/^[01]$/.test(value)) throw malformed;
+      return value;
   }
-  if (name === "ascii") {
-    return { name: "ascii", ...parseUnicodeOpts(tokens.slice(1)) };
-  }
-  if (name === "unicode61") {
-    return { name: "unicode61", removeDiacritics: 1, ...parseUnicodeOpts(tokens.slice(1)) };
-  }
-  throw new SqliteError(`no such tokenizer: ${name}`, "other");
 }
 
-function parseUnicodeOpts(tokens: string[]): Partial<FtsTokenizerConfig> {
-  const out: Partial<FtsTokenizerConfig> = {};
-  for (let i = 0; i < tokens.length; i++) {
-    const t = tokens[i]!.toLowerCase();
-    if (t === "remove_diacritics") {
-      const v = Number(tokens[++i] ?? "1");
-      if (v !== 0 && v !== 1 && v !== 2) throw new SqliteError("SQL logic error", "other");
-      out.removeDiacritics = v as 0 | 1 | 2;
-    } else if (t === "tokenchars") {
-      out.tokenchars = tokens[++i] ?? "";
-    } else if (t === "separators") {
-      out.separators = tokens[++i] ?? "";
-    }
-  }
-  return out;
+/** The words of `tokenize=`, such as `unicode61 tokenchars '-_'`. */
+function tokenizerWords(value: string): string[] {
+  const words = [...value.matchAll(/\s*('(?:[^']|'')*'|[\w\u0080-\uffff]+)\s*/gy)];
+  if (words.reduce((length, [text]) => length + text.length, 0) < value.length)
+    throw refused("parse error in tokenize directive");
+  return words.map(([, word]) => dequoted(word!));
 }
 
-function tokenizeSpec(spec: string): string[] {
-  const out: string[] = [];
-  let i = 0;
-  while (i < spec.length) {
-    while (i < spec.length && /\s/.test(spec[i]!)) i++;
-    if (i >= spec.length) break;
-    if (spec[i] === "'" || spec[i] === '"') {
-      const q = spec[i]!;
-      i++;
-      let s = "";
-      while (i < spec.length && spec[i] !== q) {
-        s += spec[i++];
-      }
-      if (spec[i] === q) i++;
-      out.push(s);
-      continue;
-    }
-    let s = "";
-    while (i < spec.length && !/\s/.test(spec[i]!)) s += spec[i++];
-    out.push(s);
+const FTS4_OPTIONS = ["matchinfo", "prefix", "compress", "uncompress", "order", "content", "languageid", "notindexed"];
+
+/** FTS3 takes only a tokenizer. What are options for FTS4 are columns there. */
+function readFts3Options({ kind, args, columnsOf }: FtsDeclaration): FtsTableOptions {
+  const names: string[] = [];
+  const notIndexed: string[] = [];
+  const given = new Map<string, string>();
+  let tokenizer: string[] | null = null;
+  for (const argument of args) {
+    const [, tokenize] = /^tokenize[^\w$\u0080-\uffff](.*)$/is.exec(argument) ?? [];
+    const equals = argument.indexOf("=");
+    if (tokenize !== undefined && !tokenizer) tokenizer = wordsIn(tokenize);
+    else if (kind === "fts4" && equals >= 0) {
+      const option = argument.slice(0, equals).toLowerCase();
+      if (!FTS4_OPTIONS.includes(option)) throw refused(`unrecognized parameter: ${argument}`);
+      const value = dequoted(argument.slice(equals + 1));
+      if (option === "notindexed") notIndexed.push(value);
+      else given.set(option, value);
+    } else names.push(wordsIn(argument)[0] ?? "");
   }
-  return out;
+  checkFts4Options(given);
+  const content = given.get("content");
+  if (names.length === 0 && content === undefined) names.push("content");
+  if (names.length === 0) {
+    const language = given.get("languageid")?.toLowerCase();
+    names.push(...columnsOf(content!).filter((name) => name.toLowerCase() !== language));
+  }
+  const isNamed = (name: string) => (other: string) => other.toLowerCase() === name.toLowerCase();
+  const unknown = notIndexed.find((name) => !names.some(isNamed(name)));
+  if (unknown !== undefined) throw new SqliteError(`no such column: ${unknown}`, "no_such_column");
+  return {
+    columns: names.map((name) => ({ name, unindexed: notIndexed.some(isNamed(name)) })),
+    ...contentOf(content),
+    contentRowid: "rowid",
+    contentlessDelete: false,
+    contentlessUnindexed: false,
+    detail: "full",
+    descending: given.get("order")?.toLowerCase() === "desc",
+    tokenize: fts3Tokenizer(tokenizer ?? ["simple"]),
+  };
+}
+
+function checkFts4Options(given: ReadonlyMap<string, string>): void {
+  const { matchinfo, order, prefix } = Object.fromEntries(given);
+  if (matchinfo !== undefined && !/^fts3$/i.test(matchinfo)) throw refused(`unrecognized matchinfo: ${matchinfo}`);
+  if (order !== undefined && !/^(asc|desc)$/i.test(order)) throw refused(`unrecognized order: ${order}`);
+  if (prefix?.split(",").some((length) => !/^\d/.test(length)))
+    throw refused(`error parsing prefix parameter: ${prefix}`);
+  const missing = ["compress", "uncompress"].filter((option) => !given.has(option));
+  if (missing.length === 1 && !given.has("content"))
+    throw refused(`missing ${missing[0]} parameter in fts4 constructor`);
 }

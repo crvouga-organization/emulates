@@ -72,7 +72,7 @@ export function addConstraintUsingIndex(
   }
   if (kind === "primary_key") {
     // the key columns become NOT NULL, which is refused while a row holds a null
-    const rows = table.mutableRows();
+    const rows = table.serializationRows();
     for (const columnName of columns) {
       const at = table.columnIndex(columnName);
       if (rows.some((row) => (row[at] ?? null) === null)) {
@@ -96,7 +96,6 @@ export function addConstraintUsingIndex(
     constraint.initiallyDeferred = timing.initiallyDeferred === true;
   }
   table.constraints.push(constraint);
-  table.indexStores = null;
   // index objects are shared with transaction snapshots: replace the entry rather than mutate it
   const promoted: IndexMeta = { ...index, oid, name: constraintName, isConstraint: true };
   schema.indexes.delete(indexName);

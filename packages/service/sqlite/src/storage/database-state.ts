@@ -9,23 +9,24 @@ import type {
 } from "../ast/nodes.ts";
 import { SqliteError, unsupported } from "../errors/index.ts";
 import { IndexStore } from "../indexes/index.ts";
+import { constraintsOfTable } from "../schema/constraints.ts";
 import { isStrictTypeName, unknownStrictType } from "../types/strict.ts";
 import { affinityFromTypeName } from "../types/value.ts";
-import { Fts5VirtualTable } from "../vtable/fts5.ts";
-import { GeopolyVirtualTable } from "../vtable/geopoly.ts";
 import {
   BytecodeVirtualTable,
   DbStatVirtualTable,
+  FtsTable,
   FtsVocabVirtualTable,
+  GeopolyVirtualTable,
   RTreeVirtualTable,
   TablesUsedVirtualTable,
-} from "../vtable/modules.ts";
+} from "../vtable/index.ts";
 import type { Rowid } from "./row.ts";
 import type { ColumnInfo } from "./table.ts";
 import { makeColumnInfo, Table } from "./table.ts";
 
 export type AnyVirtualTable =
-  | Fts5VirtualTable
+  | FtsTable
   | GeopolyVirtualTable
   | RTreeVirtualTable
   | DbStatVirtualTable
@@ -66,8 +67,18 @@ export interface TriggerInfo {
   originalSql: string | null;
 }
 
+/** The last revision handed out. Every state in the process draws from it, so none is ever reused. */
+let lastRevision = 0;
+/** The same for schemas. */
+let lastSchema = 0;
+
 /** In-memory catalog: tables, indexes, views, triggers, and mutation counters. */
 export class DatabaseState {
+  /**
+   * Names this exact content. A change takes a number no state has used before, and a copy keeps
+   * the number of what it copied, so two equal revisions always mean equal content.
+   */
+  revision = ++lastRevision;
   tables = new Map<string, Table>();
   virtualTables = new Map<string, AnyVirtualTable>();
   views = new Map<string, ViewInfo>();
@@ -81,12 +92,32 @@ export class DatabaseState {
   foreignKeysEnabled = false;
   /** When true, LIKE / like() are case-sensitive (SQLite `PRAGMA case_sensitive_like`). */
   caseSensitiveLike = false;
-  schemaVersion = 0;
   userVersion = 0;
   tempStore = 0;
   busyTimeout = 0;
   recursiveTriggers = false;
   tempObjects = new Set<string>();
+  private version = 0;
+  private schema = ++lastSchema;
+
+  /** What `PRAGMA schema_version` gives. Each change of the schema counts it up. */
+  get schemaVersion(): number {
+    return this.version;
+  }
+
+  set schemaVersion(version: number) {
+    this.version = version;
+    this.schema = ++lastSchema;
+  }
+
+  /**
+   * Names this exact schema, and those of the attached databases. A rollback can bring a version
+   * back for another schema, but two equal revisions always mean the same one.
+   */
+  get schemaRevision(): string | number {
+    if (this.attached.size === 0) return this.schema;
+    return [this.schema, ...[...this.attached].map(([name, { state }]) => `${name} ${state.schemaRevision}`)].join();
+  }
 
   databaseForSchema(schema: string | null, qualifiedForError?: string): DatabaseState {
     if (schema === null || schema.toLowerCase() === "main" || schema.toLowerCase() === "temp") return this;
@@ -97,6 +128,11 @@ export class DatabaseState {
     return entry.state;
   }
 
+  /** The schema that names a table or view of this database, when a statement says `schema` or none. */
+  schemaOf(name: string, schema: string | null): string {
+    return schema?.toLowerCase() ?? (this.tempObjects.has(keyOf(name)) ? "temp" : "main");
+  }
+
   databaseForTable(table: Table): DatabaseState {
     if (this.tables.get(keyOf(table.name)) === table) return this;
     for (const { state } of this.attached.values()) {
@@ -105,34 +141,22 @@ export class DatabaseState {
     return this;
   }
 
-  getTable(name: string): Table {
+  /** `written` is how a statement names it, for the error. */
+  getTable(name: string, written = name): Table {
     const { schema, bare } = splitQualifiedName(name);
     if (schema !== null) {
-      return this.databaseForSchema(schema, name).getTable(bare);
+      return this.databaseForSchema(schema, name).getTable(bare, written);
     }
     const key = keyOf(bare);
     if (this.virtualTables.has(key)) {
-      throw new SqliteError(`no such table: ${name}`, "no_such_table");
+      throw new SqliteError(`no such table: ${written}`, "no_such_table");
     }
     const table = this.tables.get(key);
     if (!table && /_(node|parent|rowid)$/.test(key)) {
       const owner = this.virtualTables.get(key.replace(/_(node|parent|rowid)$/, ""));
       if (owner?.kind === "geopoly") unsupported("Geopoly physical R-Tree shadow tables");
     }
-    if (!table) throw new SqliteError(`no such table: ${name}`, "no_such_table");
-    return table;
-  }
-
-  getVirtualTable(name: string): Fts5VirtualTable {
-    const { schema, bare } = splitQualifiedName(name);
-    if (schema !== null) {
-      return this.databaseForSchema(schema, name).getVirtualTable(bare);
-    }
-    const key = keyOf(bare);
-    const table = this.virtualTables.get(key);
-    if (!table || (table.kind !== "fts5" && table.kind !== "fts3" && table.kind !== "fts4")) {
-      throw new SqliteError(`no such table: ${name}`, "no_such_table");
-    }
+    if (!table) throw new SqliteError(`no such table: ${written}`, "no_such_table");
     return table;
   }
 
@@ -155,36 +179,39 @@ export class DatabaseState {
     return this.virtualTables.has(keyOf(bare));
   }
 
-  isFtsTable(name: string): boolean {
-    const table = this.virtualTables.get(keyOf(splitQualifiedName(name).bare));
-    return !!table && (table.kind === "fts5" || table.kind === "fts3" || table.kind === "fts4");
-  }
-
-  createVirtualTable(stmt: CreateVirtualTableStmt, originalSql: string | null = null): AnyVirtualTable {
+  /** `columnsOf` gives the columns of a table or view of this database. */
+  createVirtualTable(
+    stmt: CreateVirtualTableStmt,
+    originalSql: string | null,
+    columnsOf: (table: string) => readonly string[],
+  ): AnyVirtualTable {
     const { schema, bare } = splitQualifiedName(stmt.name);
     // temp schema is the same DatabaseState (in-memory); not an ATTACH slot.
     if (schema !== null && schema.toLowerCase() !== "temp" && schema.toLowerCase() !== "main") {
-      return this.databaseForSchema(schema, stmt.name).createVirtualTable({ ...stmt, name: bare }, originalSql);
+      const database = this.databaseForSchema(schema, stmt.name);
+      return database.createVirtualTable({ ...stmt, name: bare }, originalSql, columnsOf);
     }
     const key = keyOf(bare);
     const existing = this.virtualTables.get(key);
     if (existing && stmt.ifNotExists) return existing;
     this.assertSchemaNameAvailable(bare);
     const module = stmt.module.toLowerCase();
+    const args = stmt.moduleArgs;
     let table: AnyVirtualTable;
     if (module === "fts5" || module === "fts3" || module === "fts4") {
-      table = new Fts5VirtualTable(bare, stmt.moduleArgs, originalSql, module);
-    } else if (module === "fts5vocab") {
-      table = new FtsVocabVirtualTable(bare, stmt.moduleArgs, originalSql);
-    } else if (module === "fts3tokenize" || module === "fts4aux") {
-      // Tokenize/aux modules: expose as empty FTS-like single-column tables for CREATE success.
-      table = new Fts5VirtualTable(bare, stmt.moduleArgs.length ? stmt.moduleArgs : ["token"], originalSql, "fts3");
+      table = FtsTable.create({ kind: module, table: bare, args, columnsOf }, originalSql);
+    } else if (module === "fts5vocab" || module === "fts4aux") {
+      table = FtsVocabVirtualTable.create(module, bare, args, originalSql);
+    } else if (module === "fts3tokenize") {
+      // It can be created, but is empty.
+      const columns = args.length > 0 ? args : ["token"];
+      table = FtsTable.create({ kind: "fts3", table: bare, args: columns, columnsOf }, originalSql);
     } else if (module === "rtree" || module === "rtree_i32") {
-      table = new RTreeVirtualTable(bare, stmt.moduleArgs, module === "rtree_i32", originalSql);
+      table = RTreeVirtualTable.create(bare, args, module === "rtree" ? "REAL" : "INTEGER", originalSql);
     } else if (module === "geopoly") {
-      table = new GeopolyVirtualTable(bare, stmt.moduleArgs, originalSql);
+      table = GeopolyVirtualTable.create(bare, args, originalSql);
     } else if (module === "dbstat") {
-      table = new DbStatVirtualTable(bare, stmt.moduleArgs[0] ?? null, originalSql);
+      table = new DbStatVirtualTable(bare, args[0] ?? null, originalSql);
     } else if (module === "bytecode") {
       table = new BytecodeVirtualTable(bare, originalSql);
     } else if (module === "tables_used") {
@@ -290,29 +317,8 @@ export class DatabaseState {
       }
     }
 
-    const normalizedConstraints = [...stmt.constraints];
-    for (const definition of stmt.columns) {
-      for (const constraint of definition.constraints) {
-        if (constraint.type === "check") {
-          normalizedConstraints.push({ type: "check", expr: constraint.expr, name: null });
-        } else if (constraint.type === "references") {
-          normalizedConstraints.push({
-            type: "foreign_key",
-            columns: [definition.name],
-            refTable: constraint.table,
-            refColumns: constraint.columns,
-            onDelete: constraint.onDelete,
-            onUpdate: constraint.onUpdate,
-            match: constraint.match,
-            name: null,
-            deferrable: constraint.deferrable,
-            initiallyDeferred: constraint.initiallyDeferred,
-          });
-        }
-      }
-    }
     const table = new Table(bare, columns, {
-      constraints: normalizedConstraints,
+      constraints: constraintsOfTable(stmt),
       originalSql,
       withoutRowid: stmt.withoutRowid,
       strict: stmt.strict,
@@ -338,50 +344,40 @@ export class DatabaseState {
     return table;
   }
 
-  /**
-   * SQLite-like autoindexes for PRIMARY KEY / UNIQUE so lookups and uniqueness
-   * checks can use IndexStore. Skips single-column INTEGER PRIMARY KEY (rowid alias).
-   */
+  /** The index that SQLite makes for each PRIMARY KEY and UNIQUE, unless it has one like it. A rowid needs none. */
   private createAutoIndexesForTable(table: Table): void {
-    let seq = 1;
-    const add = (columns: IndexedColumn[], unique: boolean): void => {
-      if (columns.length === 0) return;
-      // INTEGER PRIMARY KEY is the rowid map — no secondary autoindex.
-      if (
-        unique &&
-        columns.length === 1 &&
-        !table.withoutRowid &&
-        table.integerPkColumn()?.name.toLowerCase() === columns[0]!.name.toLowerCase()
-      ) {
-        return;
-      }
-      const name = `sqlite_autoindex_${table.name}_${seq++}`;
-      const index: IndexInfo = {
+    const [first, second] = table.primaryKey;
+    const isRowid = first !== undefined && second === undefined && first.typeName?.trim().toUpperCase() === "INTEGER";
+    const constraints = table.constraints.filter((item) => item.type === "primary_key" || item.type === "unique");
+    const listed = constraints.some((constraint) => constraint.type === "primary_key");
+    const keys = table.columns.flatMap(({ name, unique, primaryKey }) => {
+      const columns: IndexedColumn[] = [{ name, collate: null, order: null }];
+      return [
+        ...(unique ? [{ type: "unique", columns }] : []),
+        ...(primaryKey && !listed ? [{ type: "primary_key", columns }] : []),
+      ];
+    });
+    const all = [...keys, ...constraints];
+    const wanted = all.filter(({ type }) => type === "unique" || !isRowid);
+    // Without a rowid, a key that would have been it comes last.
+    if (isRowid && table.withoutRowid) wanted.push(...all.filter(({ type }) => type === "primary_key"));
+    const made = new Set<string>();
+    for (const columns of wanted.map((item) => keyColumnsOf(item.columns, table))) {
+      const like = columns.map(({ name, collate }) => `${name.toLowerCase()} ${collate ?? "BINARY"}`).join();
+      if (made.has(like)) continue;
+      made.add(like);
+      const name = `sqlite_autoindex_${table.name}_${made.size}`;
+      const store = new IndexStore(name);
+      this.indexes.set(keyOf(name), {
         name,
         tableName: table.name,
-        unique,
-        columns: structuredClone(columns),
+        unique: true,
+        columns,
         where: null,
         originalSql: null,
-        store: new IndexStore(name),
-      };
-      this.indexes.set(keyOf(name), index);
-      table.indexes.push(index.name);
-    };
-
-    const hasTablePrimary = table.constraints.some((constraint) => constraint.type === "primary_key");
-    for (const column of table.columns) {
-      if (column.unique) {
-        add([{ name: column.name, collate: column.collate, order: null }], true);
-      }
-      if (column.primaryKey && !hasTablePrimary) {
-        add([{ name: column.name, collate: column.collate, order: null }], true);
-      }
-    }
-    for (const constraint of table.constraints) {
-      if (constraint.type === "primary_key" || constraint.type === "unique") {
-        add(constraint.columns, true);
-      }
+        store,
+      });
+      table.indexes.push(name);
     }
   }
 
@@ -430,6 +426,7 @@ export class DatabaseState {
     this.assertSchemaNameAvailable(newBare);
     this.tables.delete(oldKey);
     table.name = newBare;
+    table.rebuildColIndex();
     this.tables.set(keyOf(newBare), table);
     if (this.tempObjects.delete(oldKey)) this.tempObjects.add(keyOf(newBare));
     const sequence = this.tables.get("sqlite_sequence");
@@ -513,7 +510,7 @@ export class DatabaseState {
       name: bare,
       tableName: table.name,
       unique: stmt.unique,
-      columns: structuredClone(stmt.columns),
+      columns: keyColumnsOf(stmt.columns, table),
       where: stmt.where ? structuredClone(stmt.where) : null,
       originalSql,
       store: new IndexStore(bare),
@@ -533,6 +530,8 @@ export class DatabaseState {
       if (ifExists) return false;
       throw new SqliteError(`no such index: ${name}`, "other");
     }
+    if (!index.originalSql)
+      throw new SqliteError("index associated with UNIQUE or PRIMARY KEY constraint cannot be dropped", "other");
     target.indexes.delete(key);
     const table = target.tables.get(keyOf(index.tableName));
     if (table) {
@@ -575,6 +574,11 @@ export class DatabaseState {
     for (const [triggerKey, trigger] of this.triggers) {
       if (keyOf(trigger.tableName) === key) this.triggers.delete(triggerKey);
     }
+  }
+
+  /** Take a new {@link revision}. Call it before changing anything, so a failure part way counts. */
+  touch(): void {
+    this.revision = ++lastRevision;
   }
 
   recordChange(count: number, lastInsertRowid?: Rowid): void {
@@ -622,12 +626,14 @@ export class DatabaseState {
     for (const [name, attached] of this.attached) {
       copy.attached.set(name, { state: attached.state.clone(), filename: attached.filename });
     }
+    copy.revision = this.revision;
     copy.lastInsertRowid = this.lastInsertRowid;
     copy.changes = this.changes;
     copy.totalChanges = this.totalChanges;
     copy.foreignKeysEnabled = this.foreignKeysEnabled;
     copy.caseSensitiveLike = this.caseSensitiveLike;
-    copy.schemaVersion = this.schemaVersion;
+    copy.version = this.version;
+    copy.schema = this.schema;
     copy.userVersion = this.userVersion;
     copy.tempStore = this.tempStore;
     copy.busyTimeout = this.busyTimeout;
@@ -647,12 +653,14 @@ export class DatabaseState {
     for (const [name, attached] of this.attached) {
       copy.attached.set(name, { state: attached.state.cloneShallow(), filename: attached.filename });
     }
+    copy.revision = this.revision;
     copy.lastInsertRowid = this.lastInsertRowid;
     copy.changes = this.changes;
     copy.totalChanges = this.totalChanges;
     copy.foreignKeysEnabled = this.foreignKeysEnabled;
     copy.caseSensitiveLike = this.caseSensitiveLike;
-    copy.schemaVersion = this.schemaVersion;
+    copy.version = this.version;
+    copy.schema = this.schema;
     copy.userVersion = this.userVersion;
     copy.tempStore = this.tempStore;
     copy.busyTimeout = this.busyTimeout;
@@ -745,12 +753,14 @@ export class DatabaseState {
     this.indexes = copy.indexes;
     this.triggers = copy.triggers;
     this.attached = copy.attached;
+    this.revision = copy.revision;
     this.lastInsertRowid = copy.lastInsertRowid;
     this.changes = copy.changes;
     this.totalChanges = copy.totalChanges;
     this.foreignKeysEnabled = copy.foreignKeysEnabled;
     this.caseSensitiveLike = copy.caseSensitiveLike;
-    this.schemaVersion = copy.schemaVersion;
+    this.version = copy.version;
+    this.schema = copy.schema;
     this.userVersion = copy.userVersion;
     this.tempStore = copy.tempStore;
     this.busyTimeout = copy.busyTimeout;
@@ -776,6 +786,14 @@ export function splitQualifiedName(name: string): { schema: string | null; bare:
   const dot = name.indexOf(".");
   if (dot < 0) return { schema: null, bare: name };
   return { schema: name.slice(0, dot), bare: name.slice(dot + 1) };
+}
+
+/** What an index is made of. A column of the table keeps the collation it was declared with, unless the index names one. */
+function keyColumnsOf(columns: readonly IndexedColumn[], table: Table): IndexedColumn[] {
+  return structuredClone(columns).map((column) => {
+    const declared = column.expr ? undefined : table.columns.find(({ name }) => keyOf(name) === keyOf(column.name));
+    return { ...column, collate: column.collate ?? declared?.collate ?? null };
+  });
 }
 
 function keyOf(name: string): string {

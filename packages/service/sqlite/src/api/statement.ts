@@ -1,6 +1,6 @@
 import type { Statement as AstStatement } from "../ast/nodes.ts";
 import { SqliteError } from "../errors/index.ts";
-import { ExecutionEnv } from "../executor/env.ts";
+import type { ExecutionEnv } from "../executor/env.ts";
 import { executeStatement } from "../executor/execute.ts";
 import { emptyResult, type ResultSet } from "../executor/result.ts";
 import { tokenize } from "../lexer/tokenize.ts";
@@ -36,10 +36,9 @@ export interface RunResult {
  */
 export class Statement {
   private namedPlan: ReturnType<typeof planNamedParameters> | null = null;
-  private env: ExecutionEnv | null = null;
   private statements: AstStatement[];
   private statementSqls: string[];
-  private schemaVersion: number;
+  private schemaRevision: string | number;
 
   private constructor(
     private readonly database: Database,
@@ -49,7 +48,7 @@ export class Statement {
   ) {
     this.statements = statements;
     this.statementSqls = statementSqls;
-    this.schemaVersion = database.engineState.schemaVersion;
+    this.schemaRevision = database.engineState.schemaRevision;
     const observer = database.durabilityObserver;
     if (observer) {
       // Install once per buffered statement. Ordinary databases keep the original
@@ -89,8 +88,7 @@ export class Statement {
       if (units.length > 1) {
         throw new SqliteError("query()/prepare() accept a single statement only; use exec() for scripts", "misuse");
       }
-      // DDL can install AST nodes in the catalog; DML has table-specific fast paths.
-      // Only read-only syntax can outlive the database on which it was parsed.
+      // DDL can install AST nodes in the catalog. Only read-only syntax can outlive the database on which it was parsed.
       unit = { ...first, plan: planNamedParameters(sql, tokens) };
       if (first.statement.type === "select") cache?.put(sql, unit);
     }
@@ -169,44 +167,30 @@ export class Statement {
     if (params.length > 0 && params.length !== expected) {
       throw new SqliteError(`SQLite query expected ${expected} values, received ${params.length}`, "misuse");
     }
-    const env = this.obtainEnv(params);
-    env.maxRows = options?.maxRows ?? Number.POSITIVE_INFINITY;
-    env.includeNamedRows = options?.named !== false;
-    env.includeValues = true;
-    this.bindNamed(env, params);
-    let result: ResultSet | undefined;
-    for (let i = 0; i < this.statements.length; i++) {
-      env.statementSql = this.statementSqls[i] ?? this.sql;
-      result = executeStatement(this.statements[i]!, env);
-    }
-    env.statementSql = null;
-    return result!;
-  }
-
-  private obtainEnv(params: readonly BindValue[]): ExecutionEnv {
-    if (this.env) {
-      this.env.reset(params);
-      this.env.hooks.now = this.database.now;
-      // The existing callbacks read this.database.prng at invocation time, including
-      // after restore. Rebuilding them on every prepared execution only allocates.
-      return this.env;
-    }
-    this.env = new ExecutionEnv(this.database.engineState, this.database.transactions, params, undefined, {
-      now: this.database.now,
-      random: () => this.database.prng.nextSqliteRandom(),
-      randomU64: () => this.database.prng.nextU64(),
+    return this.database.withEnv((env) => {
+      env.reset(params);
+      env.maxRows = options?.maxRows ?? Number.POSITIVE_INFINITY;
+      env.includeNamedRows = options?.named !== false;
+      env.includeValues = true;
+      this.bindNamed(env, params);
+      let result: ResultSet | undefined;
+      for (let i = 0; i < this.statements.length; i++) {
+        env.begin(this.statementSqls[i] ?? this.sql);
+        result = executeStatement(this.statements[i]!, env);
+      }
+      env.statementSql = null;
+      return result!;
     });
-    return this.env;
   }
 
   private reprepareIfSchemaChanged(): void {
-    if (this.schemaVersion === this.database.engineState.schemaVersion) return;
+    const { schemaRevision } = this.database.engineState;
+    if (this.schemaRevision === schemaRevision) return;
     const units = parseUnits(this.sql);
     this.statements = units.map((u) => u.statement);
     this.statementSqls = units.map((u) => u.sql);
-    this.env = null;
     this.namedPlan = null;
-    this.schemaVersion = this.database.engineState.schemaVersion;
+    this.schemaRevision = schemaRevision;
   }
 
   private bindNamed(env: ExecutionEnv, params: readonly BindValue[]): void {

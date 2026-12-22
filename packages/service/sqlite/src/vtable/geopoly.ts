@@ -2,101 +2,104 @@ import type { ColumnDef } from "../ast/nodes.ts";
 import { SqliteError, unsupported } from "../errors/index.ts";
 import { decodeGeopoly, encodeGeopoly, geopolyInputIsError } from "../functions/geopoly.ts";
 import { parse } from "../parser/index.ts";
-import type { Rowid } from "../storage/row.ts";
-import { applyAffinity, isSqlJsonText, isSqlReal, type SqlValue } from "../types/value.ts";
+import { type Given, mismatch, type Row, type Rowid } from "../storage/row.ts";
+import { RowStore } from "../storage/row-store.ts";
+import { applyAffinity, integerResult, isSqlJsonText, isSqlReal, type SqlValue } from "../types/value.ts";
 
-export interface GeopolyRow {
-  rowid: Rowid;
-  values: Map<string, SqlValue>;
-}
+const GREATEST_ROWID = 2n ** 63n - 1n;
 
 /** Logical Geopoly storage. Spatial predicates use the same geometry functions as full scans. */
 export class GeopolyVirtualTable {
   readonly kind = "geopoly" as const;
-  readonly columns: string[];
-  readonly columnDefinitions: ColumnDef[];
-  readonly rows = new Map<string, GeopolyRow>();
+  readonly rowidColumn = null;
+  readonly columns: readonly string[];
 
   constructor(
     readonly name: string,
-    readonly moduleArgs: string[],
+    readonly columnDefinitions: readonly ColumnDef[],
     readonly originalSql: string | null = null,
+    private readonly rows = new RowStore(),
   ) {
-    const declaration = parse(`CREATE TABLE x(_shape${moduleArgs.length ? `,${moduleArgs.join(",")}` : ""})`)[0];
+    this.columns = columnDefinitions.map((column) => column.name);
+  }
+
+  static create(name: string, moduleArgs: readonly string[], originalSql: string | null): GeopolyVirtualTable {
+    const declaration = parse(`CREATE TABLE x(${["_shape", ...moduleArgs].join(",")})`)[0];
     if (declaration?.type !== "create_table") throw new SqliteError("invalid geopoly declaration");
-    this.columnDefinitions = declaration.columns;
-    this.columns = declaration.columns.map((column) => column.name);
+    const table = new GeopolyVirtualTable(name, declaration.columns, originalSql);
     const names = new Set<string>();
-    for (const name of this.columns) {
-      if (names.has(name.toLowerCase())) throw new SqliteError(`duplicate column name: ${name}`);
-      names.add(name.toLowerCase());
+    for (const column of table.columns) {
+      if (names.has(column.toLowerCase())) throw new SqliteError(`duplicate column name: ${column}`);
+      names.add(column.toLowerCase());
     }
+    return table;
   }
 
-  scan(): GeopolyRow[] {
-    return [...this.rows.values()];
+  get size(): number {
+    return this.rows.size;
   }
 
-  insert(values: Map<string, SqlValue>, replace = false): Rowid {
-    const shape = normalizeShape(values.get("_shape") ?? null);
-    const explicit = rowidValue(values);
-    const rowid = explicit === null ? this.nextRowid() : geopolyRowid(explicit);
-    if (!replace && this.rows.has(String(rowid))) this.conflict();
-    const stored = new Map(
-      this.columns.map((column) => [column.toLowerCase(), values.get(column.toLowerCase()) ?? null]),
-    );
-    stored.set("_shape", shape);
-    this.rows.set(String(rowid), { rowid, values: stored });
-    return rowid;
+  /** The rowid of a row that asks for none. */
+  get next(): Rowid {
+    const { next } = this.rows;
+    if (next > GREATEST_ROWID) unsupported("Geopoly random rowid allocation after INT64_MAX");
+    // Unlike other tables, this one never picks a number below 1 by itself.
+    return next < 1 ? 1 : next;
   }
 
-  update(rowid: Rowid, updates: Map<string, SqlValue>, replace = false): Rowid {
-    const current = this.rows.get(String(rowid));
-    if (!current) return rowid;
-    const explicit = rowidValue(updates);
-    const newRowid = explicit === null ? (hasRowid(updates) ? this.nextRowid() : rowid) : geopolyRowid(explicit);
+  get(rowid: Rowid): Row | undefined {
+    return this.rows.get(rowid);
+  }
+
+  scan(): Iterable<Row> {
+    return this.rows.values();
+  }
+
+  insert(given: Given, rowid: Rowid, replace: boolean): void {
+    const shape = normalizeShape(given.get(0) ?? null);
+    const values = this.columns.map((_, column) => (column === 0 ? shape : (given.get(column) ?? null)));
+    if (!replace) this.assertFree(rowid);
+    // A row that takes the place of another comes after all others.
+    this.rows.delete(rowid);
+    this.rows.set({ rowid, values });
+  }
+
+  update(row: Row, given: Given, rowid: Rowid, replace: boolean): void {
+    const moved = rowid !== row.rowid;
     // SQLite's xUpdate receives an SQL NULL nochange marker for _shape. A changed
     // rowid consequently needs an explicit shape, just like the native module.
-    if (newRowid !== rowid && !updates.has("_shape")) normalizeShape(null);
-    const shape = updates.has("_shape") ? normalizeShape(updates.get("_shape") ?? null) : current.values.get("_shape")!;
-    if (newRowid !== rowid && !replace && this.rows.has(String(newRowid))) this.conflict();
-    const values = new Map(current.values);
-    for (const column of this.columns) {
-      const key = column.toLowerCase();
-      if (updates.has(key)) values.set(key, updates.get(key)!);
-    }
-    values.set("_shape", shape);
-    this.rows.delete(String(rowid));
-    this.rows.set(String(newRowid), { rowid: newRowid, values });
-    return newRowid;
+    if (moved && !given.has(0)) normalizeShape(null);
+    const shape = given.has(0) ? normalizeShape(given.get(0)!) : row.values[0]!;
+    if (moved && !replace) this.assertFree(rowid);
+    const values = row.values.map((value, column) =>
+      column === 0 ? shape : given.has(column) ? given.get(column)! : value,
+    );
+    this.rows.delete(row.rowid);
+    this.rows.delete(rowid);
+    this.rows.set({ rowid, values });
   }
 
   delete(rowid: Rowid): void {
-    this.rows.delete(String(rowid));
+    this.rows.delete(rowid);
+  }
+
+  /** What puts the row with this rowid back to what it is now. */
+  keep(rowid: Rowid): () => void {
+    return this.rows.keep(rowid);
   }
 
   clone(): GeopolyVirtualTable {
-    const copy = new GeopolyVirtualTable(this.name, this.moduleArgs, this.originalSql);
-    for (const [key, row] of this.rows) {
-      copy.rows.set(key, {
-        rowid: row.rowid,
-        values: new Map(
-          [...row.values].map(([name, value]) => [name, value instanceof Uint8Array ? value.slice() : value]),
-        ),
-      });
-    }
-    return copy;
+    return new GeopolyVirtualTable(this.name, this.columnDefinitions, this.originalSql, this.rows.fork());
   }
 
-  private conflict(): never {
-    throw new SqliteError(`UNIQUE constraint failed: ${this.name}._shape`, "constraint_unique", "SQLITE_CONSTRAINT");
+  /** The rowid that a value says. NULL stands for the next one. */
+  rowidOf(value: SqlValue): Rowid {
+    return value === null ? this.next : geopolyRowid(value);
   }
 
-  private nextRowid(): Rowid {
-    let max = 0n;
-    for (const row of this.rows.values()) if (BigInt(row.rowid) > max) max = BigInt(row.rowid);
-    if (max === 9223372036854775807n) unsupported("Geopoly random rowid allocation after INT64_MAX");
-    return canonicalRowid(max + 1n);
+  private assertFree(rowid: Rowid): void {
+    if (this.rows.get(rowid))
+      throw new SqliteError(`UNIQUE constraint failed: ${this.name}._shape`, "constraint_unique", "SQLITE_CONSTRAINT");
   }
 }
 
@@ -108,25 +111,11 @@ function normalizeShape(value: SqlValue): SqlValue {
   return typeof raw === "string" && polygon ? encodeGeopoly(polygon) : raw;
 }
 
-export function geopolyRowid(value: SqlValue): Rowid {
+function geopolyRowid(value: SqlValue): Rowid {
   const numeric = applyAffinity(value, "INTEGER");
   const raw = isSqlReal(numeric) ? numeric.value : numeric;
-  if (typeof raw === "bigint" && raw >= -9223372036854775808n && raw <= 9223372036854775807n)
-    return canonicalRowid(raw);
+  if (typeof raw === "bigint" && raw >= -GREATEST_ROWID - 1n && raw <= GREATEST_ROWID) return integerResult(raw);
   if (typeof raw === "number" && Number.isInteger(raw) && raw >= -(2 ** 63) && raw < 2 ** 63)
-    return canonicalRowid(BigInt(raw));
-  throw new SqliteError("datatype mismatch", "datatype_mismatch", "SQLITE_MISMATCH");
-}
-
-function canonicalRowid(value: bigint): Rowid {
-  return value >= BigInt(Number.MIN_SAFE_INTEGER) && value <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(value) : value;
-}
-
-export function rowidValue(values: Map<string, SqlValue>): SqlValue {
-  for (const name of ["rowid", "_rowid_", "oid"]) if (values.has(name)) return values.get(name)!;
-  return null;
-}
-
-function hasRowid(values: Map<string, SqlValue>): boolean {
-  return ["rowid", "_rowid_", "oid"].some((name) => values.has(name));
+    return integerResult(BigInt(raw));
+  throw mismatch();
 }

@@ -1,4 +1,4 @@
-import type { SqliteClient } from "@crvouga/emulates-sqlite"
+import { coreTables, type NamespaceRows, type SqliteClient } from "@crvouga/emulates-sqlite"
 import { closeJournal, openJournal } from "./write-journal.js"
 
 /**
@@ -8,11 +8,7 @@ import { closeJournal, openJournal } from "./write-journal.js"
  * is generic: any service gets per-test rollback without knowing its own schema.
  * Restoring is much cheaper than rebuilding a namespace from a corpus.
  */
-export type NamespaceSnapshot = {
-  namespace: string
-  records: { collection: string; id: string; seq: number; value: string }[]
-  sequences: { name: string; kind: string; value: number }[]
-}
+export type NamespaceSnapshot = NamespaceRows
 
 /**
  * @deprecated Low-level Timeline payload capture retained for API compatibility. Provider code
@@ -33,9 +29,8 @@ export const snapshotNamespace = (sqlite: SqliteClient, namespace: string): Name
 })
 
 /**
- * Replace a namespace's contents with `snapshot`. The namespace is emptied first,
- * so restoring is an assignment, not a merge — records created since the snapshot
- * are gone afterwards.
+ * Replace a namespace's contents with `snapshot`. Restoring is an assignment, not a merge:
+ * records created since the snapshot are gone afterwards. Only the rows that differ are written.
  *
  * @deprecated Low-level Timeline payload restore retained for API compatibility. Provider code
  * must use the runtime Timeline or `withNamespaceRollback`.
@@ -44,24 +39,15 @@ export const restoreNamespace = (
   sqlite: SqliteClient,
   namespace: string,
   snapshot: NamespaceSnapshot,
-): void => {
-  sqlite.transaction(() => {
-    sqlite.prepare("DELETE FROM emulates_records WHERE namespace = ?").run(namespace)
-    sqlite.prepare("DELETE FROM emulates_sequences WHERE namespace = ?").run(namespace)
-    const record = sqlite.prepare(
-      "INSERT INTO emulates_records (namespace, collection, id, seq, value) VALUES (?, ?, ?, ?, ?)",
-    )
-    for (const row of snapshot.records) {
-      record.run(namespace, row.collection, row.id, row.seq, row.value)
-    }
-    const sequence = sqlite.prepare(
-      "INSERT INTO emulates_sequences (namespace, name, kind, value) VALUES (?, ?, ?, ?)",
-    )
-    for (const row of snapshot.sequences) {
-      sequence.run(namespace, row.name, row.kind, row.value)
-    }
-  })
-}
+): void => coreTables(sqlite).restore(namespace, snapshot)
+
+/**
+ * A checkpoint's rows: what the namespace holds now, frozen. Unlike {@link snapshotNamespace} it
+ * is the same object until something is written, and its cost follows the writes since the last
+ * one, unless the client cannot say what changed (see `SqliteClient.revision`).
+ */
+export const captureNamespace = (sqlite: SqliteClient, namespace: string): NamespaceSnapshot =>
+  coreTables(sqlite).capture(namespace)
 
 /**
  * Execute asynchronous service work atomically: on a throw, every record and collection

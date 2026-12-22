@@ -71,9 +71,9 @@ Reference: **SQLite 3.51.0** (`bun:sqlite`). Inventory: `bun run scripts/fts-ora
 | Column filters | VERIFIED |
 | Ranking / bm25 / rank | VERIFIED |
 | highlight / snippet | VERIFIED |
-| matchinfo / offsets (FTS3/4) | PARTIALLY VERIFIED | Default + common format strings verified; some FTS4-only formats thinner |
+| matchinfo / offsets (FTS3/4) | PARTIALLY VERIFIED | All formats compared; `y` and `b` differ for queries with NOT, which SQLite reports by where its cursor stands |
 | Contentless tables | VERIFIED |
-| External content | PARTIALLY VERIFIED | Canonical delete/sync covered; backfill/projection edges thinner |
+| External content | VERIFIED | Read from its table; `'rebuild'` and `'delete'` compared |
 | Content tables | VERIFIED |
 | Triggers + FTS | PARTIALLY VERIFIED | Maintenance sequences covered; advanced edges thinner |
 | Special commands (optimize/rebuild/integrity-check) | VERIFIED |

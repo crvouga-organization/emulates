@@ -1,4 +1,6 @@
-import type { AttributeValue, Item } from "./state.js"
+import { compareUtf8 } from "@crvouga/emulates-service"
+import { DynamoNumber, sameNumber } from "./numbers.js"
+import type { AttributeValue, StoredItem, StoredValue } from "./state.js"
 
 /**
  * Condition, filter and key-condition expressions, parsed by the grammar AWS documents:
@@ -31,6 +33,13 @@ type Node =
   | { kind: "in"; subject: Operand; candidates: Operand[] }
   | { kind: "call"; name: string; args: Operand[] }
 
+/** Which parameter an expression came in, for its error texts. */
+type Parameter =
+  | "ConditionExpression"
+  | "FilterExpression"
+  | "KeyConditionExpression"
+  | "ProjectionExpression"
+
 type Token = { type: "word" | "name" | "value" | "number" | "punct"; text: string }
 
 const COMPARATORS = new Set(["=", "<>", "<", "<=", ">", ">="])
@@ -43,7 +52,7 @@ const FUNCTIONS = new Set([
 ])
 const TYPES = new Set(["S", "SS", "N", "NS", "B", "BS", "BOOL", "NULL", "L", "M"])
 
-const tokenize = (source: string): Token[] => {
+const tokenize = (source: string, parameter: Parameter): Token[] => {
   const tokens: Token[] = []
   const pattern =
     /\s+|(<>|<=|>=|[=<>(),.[\]])|(#[A-Za-z0-9_]+)|(:[A-Za-z0-9_]+)|([0-9]+)(?![A-Za-z_])|([A-Za-z_][A-Za-z0-9_-]*)/y
@@ -52,7 +61,7 @@ const tokenize = (source: string): Token[] => {
     pattern.lastIndex = index
     const match = pattern.exec(source)
     if (!match)
-      throw new SyntaxError(`Invalid ConditionExpression: Syntax error; token: "${source[index]}"`)
+      throw new SyntaxError(`Invalid ${parameter}: Syntax error; token: "${source[index]}"`)
     index = pattern.lastIndex
     if (match[1]) tokens.push({ type: "punct", text: match[1] })
     else if (match[2]) tokens.push({ type: "name", text: match[2] })
@@ -65,15 +74,26 @@ const tokenize = (source: string): Token[] => {
 
 class Parser {
   private index = 0
+  private readonly tokens: Token[]
   constructor(
-    private readonly tokens: Token[],
+    source: string,
+    private readonly parameter: Parameter,
     private readonly names: Names,
-    private readonly values: Values,
-  ) {}
+    private readonly values: Values = {},
+  ) {
+    this.tokens = tokenize(source, parameter)
+  }
   parse(): Node {
     const node = this.or()
     if (this.peek()) this.fail()
     return node
+  }
+  /** `path ("," path)*`, as a ProjectionExpression is written. */
+  paths(): Segment[][] {
+    const paths = [this.path()]
+    while (this.punct(",")) paths.push(this.path())
+    if (this.peek()) this.fail()
+    return paths
   }
   private peek(offset = 0) {
     return this.tokens[this.index + offset]
@@ -81,7 +101,7 @@ class Parser {
   private fail(): never {
     const token = this.peek()
     throw new SyntaxError(
-      `Invalid ConditionExpression: Syntax error; token: "${token?.text ?? "<EOF>"}"`,
+      `Invalid ${this.parameter}: Syntax error; token: "${token?.text ?? "<EOF>"}"`,
     )
   }
   private keyword(word: string) {
@@ -136,7 +156,7 @@ class Parser {
       const arity =
         token.text === "attribute_exists" || token.text === "attribute_not_exists" ? 1 : 2
       if (args.length !== arity || args[0]?.kind !== "path")
-        throw new SyntaxError(`Invalid ConditionExpression: Incorrect operands for ${token.text}`)
+        throw new SyntaxError(`Invalid ${this.parameter}: Incorrect operands for ${token.text}`)
       return { kind: "call", name: token.text, args }
     }
     const left = this.operand()
@@ -164,7 +184,7 @@ class Parser {
       const value = this.values[token.text]
       if (!value)
         throw new SyntaxError(
-          `Invalid ConditionExpression: An expression attribute value used in expression is not defined; attribute value: ${token.text}`,
+          `Invalid ${this.parameter}: An expression attribute value used in expression is not defined; attribute value: ${token.text}`,
         )
       return { kind: "value", value }
     }
@@ -188,7 +208,7 @@ class Parser {
       const name = this.names[token.text]
       if (name === undefined)
         throw new SyntaxError(
-          `Invalid ConditionExpression: An expression attribute name used in the document path is not defined; attribute name: ${token.text}`,
+          `Invalid ${this.parameter}: An expression attribute name used in the document path is not defined; attribute name: ${token.text}`,
         )
       return name
     }
@@ -213,47 +233,58 @@ class Parser {
   }
 }
 
-const resolve = (item: Item, path: Segment[]): AttributeValue | undefined => {
-  let value: AttributeValue | undefined = item[path[0] as string]
+const resolve = (item: StoredItem, path: Segment[]): StoredValue | undefined => {
+  let value: StoredValue | undefined = item[path[0] as string]
   for (const segment of path.slice(1))
     value = typeof segment === "number" ? value?.L?.[segment] : value?.M?.[segment]
   return value
 }
 
-const typeOf = (value: AttributeValue) => Object.keys(value)[0] as string
+const typeOf = (value: StoredValue) => Object.keys(value)[0] as string
 
 const bytes = (base64: string) => Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
 
-/** Order two values of the same scalar type (N, S, B); undefined when they cannot be ordered. */
-const order = (left?: AttributeValue, right?: AttributeValue): number | undefined => {
-  if (left?.N !== undefined && right?.N !== undefined) return Number(left.N) - Number(right.N)
-  if (left?.S !== undefined && right?.S !== undefined)
-    return left.S < right.S ? -1 : left.S > right.S ? 1 : 0
-  if (left?.B !== undefined && right?.B !== undefined) {
-    const a = bytes(String(left.B))
-    const b = bytes(String(right.B))
-    for (let i = 0; i < Math.min(a.length, b.length); i++)
-      if (a[i] !== b[i]) return (a[i] as number) - (b[i] as number)
-    return a.length - b.length
-  }
-  return undefined
+/** A scalar as DynamoDB orders it: N by its value, S and B by their bytes. */
+export type Sortable = DynamoNumber | string | Uint8Array
+
+export const sortable = (value: StoredValue): Sortable | undefined => {
+  if (value.N !== undefined) return new DynamoNumber(value.N)
+  if (value.S !== undefined) return value.S
+  return value.B === undefined ? undefined : bytes(String(value.B))
 }
 
-const sameSet = (left: unknown[], right: unknown[]) =>
+/** Order two scalars of the same type; undefined when they are not of one type. */
+export const compareSortable = (left: Sortable, right: Sortable): number | undefined => {
+  if (left instanceof DynamoNumber)
+    return right instanceof DynamoNumber ? left.compare(right) : undefined
+  if (typeof left === "string")
+    return typeof right === "string" ? compareUtf8(left, right) : undefined
+  if (right instanceof DynamoNumber || typeof right === "string") return undefined
+  for (let i = 0; i < Math.min(left.length, right.length); i++)
+    if (left[i] !== right[i]) return (left[i] as number) - (right[i] as number)
+  return left.length - right.length
+}
+
+/** Order two values of the same scalar type (N, S, B); undefined when they cannot be ordered. */
+const order = (left?: StoredValue, right?: StoredValue): number | undefined => {
+  const [a, b] = [left && sortable(left), right && sortable(right)]
+  return a === undefined || b === undefined ? undefined : compareSortable(a, b)
+}
+
+const sameSet = (left: readonly unknown[], right: readonly unknown[]) =>
   left.length === right.length && left.every((entry) => right.includes(entry))
 
-const equal = (left?: AttributeValue, right?: AttributeValue): boolean => {
+const equal = (left?: StoredValue, right?: StoredValue): boolean => {
   if (left === undefined || right === undefined) return false
-  if (left.N !== undefined && right.N !== undefined) return Number(left.N) === Number(right.N)
+  if (left.N !== undefined && right.N !== undefined) return sameNumber(left.N, right.N)
   for (const set of ["SS", "NS", "BS"] as const) {
-    const a = left[set] as unknown[] | undefined
-    const b = right[set] as unknown[] | undefined
+    const [a, b] = [left[set], right[set]]
     if (a && b) return sameSet(a, b)
   }
   return JSON.stringify(left) === JSON.stringify(right)
 }
 
-const operandValue = (item: Item, operand: Operand): AttributeValue | undefined => {
+const operandValue = (item: StoredItem, operand: Operand): StoredValue | undefined => {
   if (operand.kind === "value") return operand.value
   const value = resolve(item, operand.path)
   if (operand.kind === "path" || value === undefined) return value
@@ -265,7 +296,7 @@ const operandValue = (item: Item, operand: Operand): AttributeValue | undefined 
   return undefined
 }
 
-const call = (item: Item, name: string, args: Operand[]): boolean => {
+const call = (item: StoredItem, name: string, args: Operand[]): boolean => {
   const subject = operandValue(item, args[0] as Operand)
   const argument = args[1] ? operandValue(item, args[1]) : undefined
   switch (name) {
@@ -292,8 +323,10 @@ const call = (item: Item, name: string, args: Operand[]): boolean => {
       if (subject === undefined || argument === undefined) return false
       if (subject.S !== undefined && argument.S !== undefined) return subject.S.includes(argument.S)
       if (subject.SS && argument.S !== undefined) return subject.SS.includes(argument.S)
-      if (subject.NS && argument.N !== undefined)
-        return subject.NS.some((entry) => Number(entry) === Number(argument.N))
+      if (subject.NS && argument.N !== undefined) {
+        const wanted = argument.N
+        return subject.NS.some((entry) => sameNumber(entry, wanted))
+      }
       if (subject.BS && argument.B !== undefined) return subject.BS.includes(argument.B)
       if (subject.L) return subject.L.some((entry) => equal(entry, argument))
       return false
@@ -301,7 +334,7 @@ const call = (item: Item, name: string, args: Operand[]): boolean => {
   return false
 }
 
-const evaluate = (node: Node, item: Item): boolean => {
+const evaluate = (node: Node, item: StoredItem): boolean => {
   switch (node.kind) {
     case "or":
       return evaluate(node.left, item) || evaluate(node.right, item)
@@ -342,18 +375,93 @@ const evaluate = (node: Node, item: Item): boolean => {
 
 /** Compile an expression once; the returned predicate tests one item (absent item = `{}`). */
 export const compileCondition = (
+  parameter: Parameter,
   expression: unknown,
   names: Names,
   values: Values,
-): ((item: Item | undefined) => boolean) => {
+): ((item: StoredItem | undefined) => boolean) => {
   if (typeof expression !== "string" || !expression.trim()) return () => true
-  const tree = new Parser(tokenize(expression), names, values).parse()
+  const tree = new Parser(expression, parameter, names, values).parse()
   return (item) => evaluate(tree, item ?? {})
 }
 
 export const condition = (
   expression: unknown,
-  item: Item | undefined,
+  item: StoredItem | undefined,
   names: Names,
   values: Values,
-): boolean => compileCondition(expression, names, values)(item)
+): boolean => compileCondition("ConditionExpression", expression, names, values)(item)
+
+/** The value `node` cannot hold without `attribute` being equal to it, if it asks for one. */
+const required = (node: Node, attribute: string): AttributeValue | undefined => {
+  if (node.kind === "and") return required(node.left, attribute) ?? required(node.right, attribute)
+  if (node.kind !== "compare" || node.op !== "=") return undefined
+  const [path, value] =
+    node.left.kind === "path" ? [node.left, node.right] : [node.right, node.left]
+  return path.kind === "path" && path.path.length === 1 && path.path[0] === attribute
+    ? value.kind === "value"
+      ? value.value
+      : undefined
+    : undefined
+}
+
+/**
+ * A KeyConditionExpression: the predicate, and the partition it asks for, so that only the items
+ * of that partition have to be looked at.
+ */
+export const compileKeyCondition = (
+  expression: unknown,
+  names: Names,
+  values: Values,
+  partitionKey: string | undefined,
+): { holds: (item: StoredItem) => boolean; partition: Sortable | undefined } => {
+  if (typeof expression !== "string" || !expression.trim())
+    return { holds: () => true, partition: undefined }
+  const tree = new Parser(expression, "KeyConditionExpression", names, values).parse()
+  const wanted = partitionKey === undefined ? undefined : required(tree, partitionKey)
+  return { holds: (item) => evaluate(tree, item), partition: wanted && sortable(wanted) }
+}
+
+/** The parts of a value to keep; `undefined` below a segment keeps all that is there. */
+type Kept = Map<Segment, Kept | undefined>
+
+const keep = (value: StoredValue, kept: Kept): StoredValue | undefined => {
+  const parts: [Segment, StoredValue][] = []
+  for (const [segment, below] of kept) {
+    const part = typeof segment === "number" ? value.L?.[segment] : value.M?.[segment]
+    const wanted = part && below ? keep(part, below) : part
+    if (wanted) parts.push([segment, wanted])
+  }
+  if (parts.length === 0) return undefined
+  // A list keeps the order of its elements and closes the gaps between them.
+  return value.L
+    ? { L: parts.sort(([a], [b]) => Number(a) - Number(b)).map(([, part]) => part) }
+    : { M: Object.fromEntries(parts) }
+}
+
+/**
+ * What a ProjectionExpression keeps of an item: the parts it names, nested as they were.
+ * https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Expressions.ProjectionExpressions.html
+ */
+export const compileProjection = (
+  expression: unknown,
+  names: Names,
+): ((item: StoredItem) => StoredItem) => {
+  if (typeof expression !== "string") return (item) => item
+  if (!expression.trim())
+    throw new SyntaxError("Invalid ProjectionExpression: The expression can not be empty;")
+  const all: Kept = new Map()
+  for (const path of new Parser(expression, "ProjectionExpression", names).paths()) {
+    let kept: Kept | undefined = all
+    for (const [at, segment] of path.entries()) {
+      // A path to the whole of something wins over a path into it.
+      if (kept.has(segment) && kept.get(segment) === undefined) break
+      const below: Kept | undefined =
+        at === path.length - 1 ? undefined : (kept.get(segment) ?? new Map())
+      kept.set(segment, below)
+      if (!below) break
+      kept = below
+    }
+  }
+  return (item) => keep({ M: item }, all)?.M ?? {}
+}

@@ -1,4 +1,4 @@
-import type { SqliteClient } from "@crvouga/emulates-sqlite"
+import { coreTables, type SqliteClient } from "@crvouga/emulates-sqlite"
 
 type RecordImage = { seq: number; value: string } | null
 
@@ -13,28 +13,16 @@ export class WriteJournal {
   limitHit: RangeError | undefined = undefined
 
   restore(sqlite: SqliteClient, namespace: string): void {
-    sqlite.transaction(() => {
-      const remove = sqlite.prepare(
-        "DELETE FROM emulates_records WHERE namespace = ? AND collection = ? AND id = ?",
-      )
-      const put = sqlite.prepare(
-        `INSERT INTO emulates_records (namespace, collection, id, seq, value) VALUES (?, ?, ?, ?, ?)
-           ON CONFLICT(namespace, collection, id) DO UPDATE SET seq = excluded.seq, value = excluded.value`,
-      )
+    const tables = coreTables(sqlite)
+    tables.transaction(() => {
       for (const { collection, id, before } of this.records.values()) {
-        if (before) put.run(namespace, collection, id, before.seq, before.value)
-        else remove.run(namespace, collection, id)
+        if (before)
+          tables.putRecord(namespace, { collection, id, seq: before.seq, value: before.value })
+        else tables.deleteRecord(namespace, collection, id)
       }
-      const removeSequence = sqlite.prepare(
-        "DELETE FROM emulates_sequences WHERE namespace = ? AND name = ? AND kind = 'collection'",
-      )
-      const putSequence = sqlite.prepare(
-        `INSERT INTO emulates_sequences (namespace, name, kind, value) VALUES (?, ?, 'collection', ?)
-           ON CONFLICT(namespace, name, kind) DO UPDATE SET value = excluded.value`,
-      )
       for (const [name, before] of this.sequences) {
-        if (before === null) removeSequence.run(namespace, name)
-        else putSequence.run(namespace, name, before)
+        if (before === null) tables.deleteSequence(namespace, name, "collection")
+        else tables.putSequence(namespace, name, "collection", before)
       }
     })
   }

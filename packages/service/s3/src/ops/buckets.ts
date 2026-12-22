@@ -59,13 +59,13 @@ const parseBool = (value: string): boolean | undefined => {
  */
 const dropKeepingUploads = (core: S3Core, bucket: string) => {
   const { state } = core
-  for (const row of state.versions.list({ where: (value) => value.bucket === bucket })) {
+  for (const row of state.versions.view({ where: (value) => value.bucket === bucket })) {
     state.blobs.release(row.value.blob)
     state.versions.delete(row.id)
   }
-  for (const row of state.heads.list({ where: (value) => value.bucket === bucket }))
+  for (const row of state.heads.view({ where: (value) => value.bucket === bucket }))
     state.heads.delete(row.id)
-  for (const row of state.configurations.list({ where: (value) => value.bucket === bucket }))
+  for (const row of state.configurations.view({ where: (value) => value.bucket === bucket }))
     state.configurations.delete(row.id)
   state.buckets.delete(bucket)
 }
@@ -105,10 +105,7 @@ export const bucketHandlers: Handlers = {
     if (!bucket) return ok({}, 204)
     if (force && bucket.objectLock) fail("MethodNotAllowed")
     // Delete markers count; incomplete multipart uploads do not (they go with the bucket).
-    if (
-      !force &&
-      ctx.core.state.versions.list({ where: (value) => value.bucket === ctx.bucket }).length
-    )
+    if (!force && !ctx.core.bucketIsEmpty(ctx.bucket))
       fail(
         "BucketNotEmpty",
         bucket.versioning
@@ -123,7 +120,7 @@ export const bucketHandlers: Handlers = {
   },
   ListBuckets(ctx) {
     const buckets = ctx.core.state.buckets
-      .list()
+      .view()
       .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
       .map(({ id, value }) =>
         wrap("Bucket", el("Name", id) + el("CreationDate", isoDate(value.createdAt))),

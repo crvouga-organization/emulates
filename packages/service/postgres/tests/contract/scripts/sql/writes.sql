@@ -1,0 +1,148 @@
+CREATE TABLE p (k int, v text) PARTITION BY RANGE (k)
+;;
+CREATE TABLE p1 PARTITION OF p FOR VALUES FROM (0) TO (10)
+;;
+CREATE TABLE p2 PARTITION OF p FOR VALUES FROM (10) TO (20)
+;;
+CREATE TABLE p3 PARTITION OF p FOR VALUES FROM (20) TO (100)
+;;
+INSERT INTO p VALUES (1, 'a'), (5, 'b'), (12, 'c'), (25, 'd')
+;;
+UPDATE p SET k = k + 10 RETURNING tableoid::regclass, *
+;;
+SELECT tableoid::regclass, * FROM p ORDER BY k
+;;
+CREATE TABLE log (id serial, what text)
+;;
+CREATE FUNCTION note() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    INSERT INTO log (what) VALUES (TG_TABLE_NAME || ' ' || TG_WHEN || ' ' || TG_OP || ' ' || row_to_json(OLD)::text);
+    RETURN OLD;
+  ELSIF TG_OP = 'UPDATE' THEN
+    INSERT INTO log (what) VALUES (TG_TABLE_NAME || ' ' || TG_WHEN || ' ' || TG_OP || ' ' || COALESCE(row_to_json(OLD)::text, '?') || ' ' || row_to_json(NEW)::text);
+  ELSE
+    INSERT INTO log (what) VALUES (TG_TABLE_NAME || ' ' || TG_WHEN || ' ' || TG_OP || ' ' || row_to_json(NEW)::text);
+  END IF;
+  RETURN NEW;
+END $$
+;;
+CREATE TABLE u (id int PRIMARY KEY, n int)
+;;
+INSERT INTO u VALUES (1, 1)
+;;
+CREATE TRIGGER a_before BEFORE INSERT OR UPDATE OR DELETE ON u FOR EACH ROW EXECUTE FUNCTION note()
+;;
+CREATE TRIGGER b_after AFTER INSERT OR UPDATE OR DELETE ON u FOR EACH ROW EXECUTE FUNCTION note()
+;;
+INSERT INTO u VALUES (1, 10), (2, 20) ON CONFLICT (id) DO UPDATE SET n = excluded.n
+;;
+SELECT what FROM log ORDER BY id
+;;
+DELETE FROM log
+;;
+UPDATE u SET n = n + 1
+;;
+SELECT what FROM log ORDER BY id
+;;
+DELETE FROM log
+;;
+DELETE FROM u
+;;
+SELECT what FROM log ORDER BY id
+;;
+DELETE FROM log
+;;
+CREATE TABLE a (id int PRIMARY KEY)
+;;
+CREATE TABLE b (id int PRIMARY KEY, a_id int REFERENCES a ON DELETE CASCADE ON UPDATE CASCADE, twice int GENERATED ALWAYS AS (a_id * 2) STORED)
+;;
+CREATE TABLE c (id int PRIMARY KEY, a_id int REFERENCES a ON DELETE SET NULL ON UPDATE CASCADE, b_id int REFERENCES b ON DELETE CASCADE)
+;;
+INSERT INTO a VALUES (1), (2)
+;;
+INSERT INTO b (id, a_id) VALUES (10, 1), (11, 1), (12, 2)
+;;
+INSERT INTO c VALUES (100, 1, 10), (101, 2, 11), (102, 1, 12)
+;;
+CREATE TRIGGER b1 BEFORE INSERT OR UPDATE OR DELETE ON b FOR EACH ROW EXECUTE FUNCTION note()
+;;
+CREATE TRIGGER b2 AFTER INSERT OR UPDATE OR DELETE ON b FOR EACH ROW EXECUTE FUNCTION note()
+;;
+CREATE TRIGGER c2 AFTER INSERT OR UPDATE OR DELETE ON c FOR EACH ROW EXECUTE FUNCTION note()
+;;
+CREATE TRIGGER a2 AFTER INSERT OR UPDATE OR DELETE ON a FOR EACH ROW EXECUTE FUNCTION note()
+;;
+UPDATE a SET id = id + 10
+;;
+SELECT * FROM b ORDER BY id
+;;
+SELECT * FROM c ORDER BY id
+;;
+SELECT what FROM log ORDER BY id
+;;
+DELETE FROM log
+;;
+DELETE FROM a WHERE id = 11
+;;
+SELECT * FROM b ORDER BY id
+;;
+SELECT * FROM c ORDER BY id
+;;
+SELECT what FROM log ORDER BY id
+;;
+WITH d AS (DELETE FROM a RETURNING *) SELECT 1 / (count(*) - 1) FROM d
+;;
+SELECT * FROM a
+;;
+WITH x AS (UPDATE a SET id = 50 RETURNING *) UPDATE a SET id = 60
+;;
+CREATE TABLE s (id int PRIMARY KEY, up int REFERENCES s ON UPDATE CASCADE ON DELETE SET NULL, label text)
+;;
+INSERT INTO s VALUES (3, 2, 'c'), (1, 1, 'a'), (2, 1, 'b')
+;;
+UPDATE s SET id = id * 10
+;;
+SELECT * FROM s ORDER BY id
+;;
+DELETE FROM s WHERE id = 10
+;;
+SELECT * FROM s ORDER BY id
+;;
+DELETE FROM s WHERE id > 10 RETURNING *
+;;
+CREATE TABLE d (id int PRIMARY KEY)
+;;
+CREATE TABLE e (id int, d_id int DEFAULT 1 REFERENCES d ON DELETE SET DEFAULT ON UPDATE SET DEFAULT)
+;;
+INSERT INTO d VALUES (1), (2), (3)
+;;
+INSERT INTO e VALUES (1, 2), (2, 3), (3, 1)
+;;
+DELETE FROM d WHERE id = 2
+;;
+UPDATE d SET id = 4 WHERE id = 3
+;;
+SELECT * FROM e ORDER BY id
+;;
+DELETE FROM d WHERE id = 1
+;;
+SELECT * FROM e ORDER BY id
+;;
+CREATE TABLE m (id int PRIMARY KEY, n int UNIQUE)
+;;
+INSERT INTO m VALUES (1, 1), (2, 2), (3, 3)
+;;
+UPDATE m SET n = n - 1
+;;
+UPDATE m SET n = n + 1
+;;
+SELECT * FROM m ORDER BY id
+;;
+UPDATE m SET n = 9 FROM (VALUES (1), (2)) v(x) WHERE m.id = v.x
+;;
+UPDATE m SET n = v.y FROM (VALUES (1, 100), (1, 200), (3, 300)) v(x, y) WHERE m.id = v.x RETURNING m.*, v.*
+;;
+DELETE FROM m USING (VALUES (1, 100), (1, 200), (3, 300)) v(x, y) WHERE m.id = v.x RETURNING m.*, v.*
+;;
+SELECT * FROM m

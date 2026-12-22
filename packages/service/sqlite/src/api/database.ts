@@ -1,5 +1,6 @@
 import { type BufferedDurabilityObserver, type Checkpoint, Timeline } from "@crvouga/emulates-core";
 import { SqliteError } from "../errors/index.ts";
+import { ExecutionEnv } from "../executor/env.ts";
 import {
   type Clock,
   type DatabaseOptions,
@@ -103,6 +104,7 @@ export class Database {
   /** @internal Transaction / savepoint manager. */
   readonly transactions: TransactionManager;
   private readonly statementCache?: StatementCache;
+  private idleEnv: ExecutionEnv | null = null;
   private closed = false;
   private transactionSequence = 0;
   /** Depth of active {@link transaction} callbacks (not SQL BEGIN). */
@@ -387,12 +389,55 @@ export class Database {
   }
 
   /**
+   * Names the database's exact content. Every change gives it a number never used before, and
+   * undoing one (ROLLBACK, {@link checkout}) brings back the number that went with that content.
+   * So while it stays the same, anything already read from this database is still true.
+   *
+   * @throws {SqliteError} If the database is closed.
+   */
+  get revision(): number {
+    this.assertOpen();
+    return this.engineState.revision;
+  }
+
+  /**
+   * Whether a transaction is open, from {@link transaction} or from SQL `BEGIN` / `SAVEPOINT`.
+   *
+   * @throws {SqliteError} If the database is closed.
+   */
+  get inTransaction(): boolean {
+    this.assertOpen();
+    return this.transactions.inTransaction;
+  }
+
+  /**
    * Throw if {@link close} has already been called.
    * @internal
    * @throws {SqliteError} If the database is closed.
    */
   assertOpen(): void {
     if (this.closed) throw new SqliteError("Database is closed", "misuse");
+  }
+
+  /**
+   * Run statements in the environment that all of them share, with what they have worked out about
+   * the schema so far. A clock that asks this database for the time runs in one of its own.
+   * @internal
+   */
+  withEnv<T>(run: (env: ExecutionEnv) => T): T {
+    const env =
+      this.idleEnv ??
+      new ExecutionEnv(this.engineState, this.transactions, [], undefined, {
+        now: () => this.now(),
+        random: () => this.prng.nextSqliteRandom(),
+        randomU64: () => this.prng.nextU64(),
+      });
+    this.idleEnv = null;
+    try {
+      return run(env);
+    } finally {
+      this.idleEnv = env;
+    }
   }
 
   private historyError(error: unknown): never {

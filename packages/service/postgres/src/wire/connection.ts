@@ -2,14 +2,14 @@ import { type BindValue, bindValueToTyped } from "../api/bind.ts";
 import { Database } from "../api/database.ts";
 import type { TextResultSet } from "../api/statement.ts";
 import type { CopyStmt, Expr } from "../ast/nodes.ts";
-import { uniqueKeyOf, uniqueSpecsFor } from "../constraints/enforce.ts";
+import { referencedRow, uniqueKeyOf, uniqueSpecsFor } from "../constraints/enforce.ts";
 import { isPostgresError, PostgresError } from "../errors/error.ts";
 import { runInImplicitTransaction } from "../executor/call.ts";
 import { type CursorData, copyCursors } from "../executor/cursors.ts";
 import { finishCreateIndex, prepareCreateIndex } from "../executor/ddl.ts";
 import { leavesInvalidIndexOnFailure, refusedInTransactionBlock } from "../executor/maintenance.ts";
 import { takeTruncate } from "../executor/publication.ts";
-import { inferColumnName } from "../executor/relation.ts";
+import { type ExecEnv, inferColumnName } from "../executor/relation.ts";
 import { executeCopyFromData } from "../executor/session.ts";
 import { EngineCtx } from "../expressions/context.ts";
 import { parse as parseSql } from "../parser/index.ts";
@@ -19,11 +19,11 @@ import { notifyStatement, type StatementObservation } from "../runtime/statement
 import { statementTimeoutError, timeoutSettingMs } from "../runtime/statement-timeout.ts";
 import { type IndexBuildProgress, recordTransaction, withoutUsageTracking } from "../schema/statistics.ts";
 import { splitStatements } from "../sql/split.ts";
-import type { DatabaseState, IndexMeta, PreparedStatement, TableData } from "../storage/database-state.ts";
+import type { DatabaseState, IndexMeta, PreparedStatement, RowChange, TableData } from "../storage/database-state.ts";
 import { findRole } from "../storage/roles.ts";
 import { resolveCollation } from "../types/collation.ts";
 import { UNIX_EPOCH_MICROS_FROM_PG } from "../types/datetime.ts";
-import { datumText, typeOid, UTC_OUTPUT } from "../types/value.ts";
+import { type Datum, datumText, typeOid, UTC_OUTPUT } from "../types/value.ts";
 import { binaryEncodable, binaryResult, decodeBinaryParam } from "./binary.ts";
 import { type Cluster, LockWait, type Session, type SocketAddresses } from "./cluster.ts";
 import { type DurableCommit, storageFailure } from "./durable.ts";
@@ -58,6 +58,7 @@ import {
   capture,
   mergeWorkspace,
   refreshWorkspace,
+  rowChanges,
   serializationFailure,
   syncSequences,
   tableChanges,
@@ -78,13 +79,17 @@ type TransactionWorkspace = {
   xid: number;
   start: bigint;
   db: Database;
+  /** The committed state the transaction last saw. */
   base: DatabaseState;
+  /** The transaction's own state when it last saw that one. */
+  refreshed: DatabaseState;
   firstSnapshot: boolean;
   revision: number;
   writes: boolean;
   savepoints: Array<{
     name: string;
     base: DatabaseState;
+    refreshed: DatabaseState;
     writes: boolean;
     notifyCount: number;
     listens: Map<string, boolean>;
@@ -553,13 +558,13 @@ export class Connection implements Session {
       ]);
       const isPairArray = (v: unknown): v is [string, string][] =>
         Array.isArray(v) &&
-        v.every((item) => Array.isArray(item) && item.length === 2 && typeof item[0] === "string" && typeof item[1] === "string");
+        v.every(
+          (item) =>
+            Array.isArray(item) && item.length === 2 && typeof item[0] === "string" && typeof item[1] === "string",
+        );
       const isLastValid = (v: unknown): v is DatabaseState["lastSequence"] =>
         v === null ||
-        (isRec(v) &&
-          Object.keys(v).length === 2 &&
-          typeof v.schema === "string" &&
-          typeof v.name === "string");
+        (isRec(v) && Object.keys(v).length === 2 && typeof v.schema === "string" && typeof v.name === "string");
       const isPreparedArray = (v: unknown): v is Prepared[] =>
         Array.isArray(v) &&
         v.every((item) => isRec(item) && typeof item.name === "string" && typeof item.sql === "string");
@@ -1434,9 +1439,11 @@ export class Connection implements Session {
           const start = clockMicros(this.database.state.clock) + UNIX_EPOCH_MICROS_FROM_PG;
           db.state.transactionXid = xid;
           db.state.transactionStart = start;
+          const base = capture(this.database.state);
           this.transaction = {
             db,
-            base: capture(this.database.state),
+            base,
+            refreshed: base,
             xid,
             start,
             savepoints: [],
@@ -1460,6 +1467,7 @@ export class Connection implements Session {
         tx.savepoints.push({
           name: stmt.savepointName!,
           base: tx.base,
+          refreshed: tx.refreshed,
           writes: tx.writes,
           notifyCount: this.pendingNotifies.length,
           listens: new Map(this.pendingListens),
@@ -1480,6 +1488,7 @@ export class Connection implements Session {
           savepoint = tx.savepoints[index]!;
         tx.db.transactions.rollbackToSavepoint(stmt.savepointName!);
         tx.base = savepoint.base;
+        tx.refreshed = savepoint.refreshed;
         tx.writes = savepoint.writes;
         this.pendingNotifies.splice(savepoint.notifyCount);
         this.pendingListens = new Map(savepoint.listens);
@@ -1511,7 +1520,7 @@ export class Connection implements Session {
         )
           throw serializationFailure(true);
         // Refresh before deferred checks, then commit the actual tuples which RETURNING already described.
-        tx.base = refreshWorkspace(tx.base, tx.db.state, this.database.state);
+        this.refresh(tx);
         // deferred triggers and ON COMMIT actions change tuples too
         const replicaBefore = this.cluster.replication.capturing(this.databaseName) ? capture(tx.db.state) : null;
         if (replicaBefore) takeTruncate(tx.db.state);
@@ -1580,7 +1589,7 @@ export class Connection implements Session {
     work.catalogExtensions = snapshot.catalogExtensions;
     work.defaultCollation = snapshot.defaultCollation;
     work.tableStats = snapshot.tableStats;
-    tx.base = capture(snapshot);
+    tx.base = tx.refreshed = capture(snapshot);
     tx.firstSnapshot = true;
     return command("SET");
   }
@@ -1592,12 +1601,18 @@ export class Connection implements Session {
     throw pgError("internal", `savepoint "${name}" does not exist`, "3B001");
   }
 
+  /** Have the open transaction see what has been committed by now. */
+  private refresh(tx: TransactionWorkspace): void {
+    tx.base = refreshWorkspace(tx.base, tx.db.state, this.database.state, tx.refreshed);
+    tx.refreshed = capture(tx.db.state);
+  }
+
   private openWorkspace(text?: string): Database {
     const tx = this.transaction!;
     const isolation = tx.db.state.getSetting("transaction_isolation");
     const takesSnapshot = text !== undefined && !/^(?:set|reset|show|prepare|deallocate)\b/i.test(text);
     if (!tx.firstSnapshot || isolation === "read committed" || isolation === "read uncommitted") {
-      tx.base = refreshWorkspace(tx.base, tx.db.state, this.database.state);
+      this.refresh(tx);
       if (!tx.firstSnapshot) tx.revision = this.cluster.revision(this.databaseName);
     }
     if (takesSnapshot) tx.firstSnapshot = true;
@@ -1773,13 +1788,18 @@ export class Connection implements Session {
 
   private lockChanges(db: Database, before: DatabaseState, text: string): void {
     const ctx = new EngineCtx(db.state);
+    const env: ExecEnv = { ctx, params: null, ctes: new Map(), outer: null };
     for (const change of tableChanges(before, db.state)) {
       const table = change.after ?? change.before!;
+      const removed: Datum[][] = [];
+      const added: Datum[][] = [];
+      for (const row of rowChanges(change.before, change.after)) {
+        if (row.before) removed.push(row.before);
+        if (row.after) added.push(row.after);
+      }
       const columns = table.columns.map((column) => column.name);
-      const render = (row: import("../types/value.ts").Datum[]) =>
-        row.map((value, index) =>
-          value === null ? null : datumText(table.columns[index]!.type.id, value, ctx),
-        );
+      const render = (row: Datum[]) =>
+        row.map((value, index) => (value === null ? null : datumText(table.columns[index]!.type.id, value, ctx)));
       // A removed row keeps its keys when some added row carries the same unique/PK values.
       // Hash the signatures once: scanning `added` per removed row is quadratic in the table (#1288).
       const uniques = this.uniqueKeys(db, table);
@@ -1796,22 +1816,22 @@ export class Connection implements Session {
               .join("\u0001"),
           )
           .join("\u0002");
-      const addedKeys =
-        uniques.length === 0 ? null : new Set(change.added.map((candidate) => signature(render(candidate))));
-      for (const row of change.removed) {
+      const addedKeys = uniques.length === 0 ? null : new Set(added.map((candidate) => signature(render(candidate))));
+      for (const row of removed) {
         const old = render(row);
-        const sameKeys = addedKeys === null ? change.added.length > 0 : addedKeys.has(signature(old));
+        const sameKeys = addedKeys === null ? added.length > 0 : addedKeys.has(signature(old));
         this.takeLock(this.tableRowLockKey(table, columns, old), sameKeys ? "no_key_update" : "update");
       }
-      for (const row of [...change.removed, ...change.added]) {
-        const env = { ctx: new EngineCtx(db.state), params: null, ctes: new Map(), outer: null };
-        for (const spec of uniqueSpecsFor(env, table)) {
-          if (spec.keys.every((key) => !key.expr) && !spec.where) continue;
+      const expressionSpecs = uniqueSpecsFor(env, table).filter(
+        (spec) => spec.where || spec.keys.some((key) => key.expr),
+      );
+      for (const row of [...removed, ...added]) {
+        for (const spec of expressionSpecs) {
           const key = uniqueKeyOf(env, table, spec, row);
           if (key !== null) this.takeLock(this.uniqueKey(table, spec.name, [key]), "exclusive");
         }
         const values = render(row);
-        for (const unique of this.uniqueKeys(db, table)) {
+        for (const unique of uniques) {
           const key = unique.columns.map(
             (column) => values[table.columns.findIndex((item) => item.name === column)] ?? null,
           );
@@ -1822,21 +1842,16 @@ export class Connection implements Session {
       // Rows committed since this transaction's snapshot, keyed by unique spec. Built once so a
       // bulk UPDATE does not rescan the table per written row (#1288).
       const tx = this.transaction;
-      const conflictEnv = { ctx, params: null, ctes: new Map(), outer: null };
       const conflictSpecs =
         tx && ["repeatable read", "serializable"].includes(db.state.getSetting("transaction_isolation") ?? "")
-          ? uniqueSpecsFor(conflictEnv, table)
+          ? uniqueSpecsFor(env, table)
           : null;
       const conflictKeys = new Map<string, Set<string>>();
-      if (tx && conflictSpecs && change.added.length > 0) {
-        const baseline = new Set(
-          tx.base.schemas.get(table.schema)?.tables.get(table.name)?.serializationRows() ?? [],
-        );
-        const current = this.database.state.schemas.get(table.schema)?.tables.get(table.name);
-        for (const candidate of current?.serializationRows() ?? []) {
-          if (baseline.has(candidate)) continue;
+      if (tx && conflictSpecs && added.length > 0) {
+        for (const { after: candidate } of this.committedSince(tx, table)) {
+          if (!candidate) continue;
           for (const spec of conflictSpecs) {
-            const key = uniqueKeyOf(conflictEnv, table, spec, candidate);
+            const key = uniqueKeyOf(env, table, spec, candidate);
             if (key === null) continue;
             const keys = conflictKeys.get(spec.name) ?? new Set<string>();
             keys.add(key);
@@ -1844,42 +1859,25 @@ export class Connection implements Session {
           }
         }
       }
-      for (const row of change.added) {
+      for (const row of added) {
         if (conflictSpecs) {
           for (const spec of conflictSpecs) {
-            const key = uniqueKeyOf(conflictEnv, table, spec, row);
+            const key = uniqueKeyOf(env, table, spec, row);
             if (key === null || !conflictKeys.get(spec.name)?.has(key)) continue;
             if (/\bon\s+conflict\b/i.test(text)) throw serializationFailure();
             throw pgError("internal", `duplicate key value violates unique constraint "${spec.name}"`, "23505");
           }
         }
-        const values = render(row);
         for (const fk of table.constraints) {
-          if (fk.kind !== "foreign_key") continue;
-          const keys = fk.columns.map(
-            (column) => values[table.columns.findIndex((item) => item.name === column)] ?? null,
-          );
-          if (keys.includes(null)) continue;
-          const parent = db.state.findTable([fk.refSchema, fk.refTable]);
-          if (!parent) continue;
-          const parentRow = parent.serializationRows().find((candidate) =>
-            fk.refColumns.every((column, index) => {
-              const at = parent.columns.findIndex((item) => item.name === column);
-              const value = candidate[at];
-              return (
-                value !== null &&
-                value !== undefined &&
-                datumText(parent.columns[at]!.type.id, value, new EngineCtx(db.state)) === keys[index]
-              );
-            }),
-          );
-          if (parentRow)
+          if (fk.kind !== "foreign_key" || !db.state.findTable([fk.refSchema, fk.refTable])) continue;
+          const parent = referencedRow(env, table, fk, row);
+          if (parent)
             this.takeLock(
               this.tableRowLockKey(
-                parent,
-                parent.columns.map((column) => column.name),
-                parentRow.map((value, index) =>
-                  value === null ? null : datumText(parent.columns[index]!.type.id, value, new EngineCtx(db.state)),
+                parent.table,
+                parent.table.columns.map((column) => column.name),
+                parent.row.map((value, index) =>
+                  value === null ? null : datumText(parent.table.columns[index]!.type.id, value, ctx),
                 ),
               ),
               "key_share",
@@ -1887,6 +1885,14 @@ export class Connection implements Session {
         }
       }
     }
+  }
+
+  /** What others have committed to a table since the snapshot of the open transaction. */
+  private committedSince(tx: TransactionWorkspace, { schema, name }: TableData): RowChange[] {
+    return rowChanges(
+      tx.base.schemas.get(schema)?.tables.get(name),
+      this.database.state.schemas.get(schema)?.tables.get(name),
+    );
   }
 
   private runQuery(db: Database, text: string, params: BindValue[]): TextResultSet {
@@ -1979,6 +1985,7 @@ export class Connection implements Session {
       table && from
         ? withoutUsageTracking(db.state, () => db.prepare(`SELECT * ${query.slice(from.index)}`).textResult(...params))
         : result;
+    let overtaken: Set<string> | null = null;
     for (let index = offset; index < result.rows.length; index++) {
       const row = result.rows[index]!;
       const key = table
@@ -1991,19 +1998,20 @@ export class Connection implements Session {
           ["repeatable read", "serializable"].includes(tx.db.state.getSetting("transaction_isolation") ?? "") &&
           table
         ) {
-          const baseline = tx.base.schemas.get(table.schema)?.tables.get(table.name);
-          const current = this.database.state.schemas.get(table.schema)?.tables.get(table.name);
-          const original = baseline?.serializationRows().find(
-            (candidate) =>
-              this.tableRowLockKey(
-                baseline,
-                baseline.columns.map((column) => column.name),
-                candidate.map((value, at) =>
-                  value === null ? null : datumText(baseline.columns[at]!.type.id, value, UTC_OUTPUT),
-                ),
-              ) === key,
-          );
-          if (original && !current?.serializationRows().includes(original)) throw serializationFailure();
+          // rows of the transaction's snapshot that somebody else has changed or removed since
+          if (!overtaken) {
+            overtaken = new Set();
+            const baseline = tx.base.schemas.get(table.schema)?.tables.get(table.name);
+            const columns = baseline?.columns ?? [];
+            const names = columns.map((column) => column.name);
+            for (const { before } of this.committedSince(tx, table)) {
+              const values = before?.map((value, at) =>
+                value === null ? null : datumText(columns[at]!.type.id, value, UTC_OUTPUT),
+              );
+              if (values) overtaken.add(this.tableRowLockKey(baseline!, names, values));
+            }
+          }
+          if (overtaken.has(key)) throw serializationFailure();
         }
         rows.push(row);
         if (rows.length >= limit) break;
@@ -2269,7 +2277,7 @@ export class Connection implements Session {
               snapshotName = replication.exportSnapshot(this.databaseName, capture(this.database.state), this.pid);
             } else if (command.snapshot === "use") {
               const tx = this.transaction!;
-              tx.base = refreshWorkspace(tx.base, tx.db.state, this.database.state);
+              this.refresh(tx);
               tx.firstSnapshot = true;
             }
             row = [slot.name, formatLsn(slot.consistentLsn), snapshotName, slot.plugin];

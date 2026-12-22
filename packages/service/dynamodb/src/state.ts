@@ -1,4 +1,4 @@
-import { Collection, IdSequence } from "@crvouga/emulates-service"
+import { Collection, type Frozen, IdSequence } from "@crvouga/emulates-service"
 import type { SqliteClient } from "@crvouga/emulates-sqlite"
 
 export type AttributeValue = {
@@ -14,6 +14,9 @@ export type AttributeValue = {
   BS?: string[]
 }
 export type Item = Record<string, AttributeValue>
+/** An item, or a value in one, as the store shares it: read only. */
+export type StoredItem = Frozen<Item>
+export type StoredValue = Frozen<AttributeValue>
 export type KeySchemaElement = { AttributeName: string; KeyType: "HASH" | "RANGE" }
 export type DynamoIndex = {
   IndexName: string
@@ -50,5 +53,12 @@ export class DynamoState {
     this.items = new Collection(sqlite, namespace, "dynamodb_items")
     this.streams = new Collection(sqlite, namespace, "dynamodb_streams")
     this.ids = new IdSequence(sqlite, namespace, "dynamodb")
+  }
+  /** How many items each table holds; tables without any are left out. */
+  itemCounts(): ReadonlyMap<string, number> {
+    const counts = new Map<string, number>()
+    for (const { value } of this.items.view())
+      counts.set(value.table, (counts.get(value.table) ?? 0) + 1)
+    return counts
   }
 }

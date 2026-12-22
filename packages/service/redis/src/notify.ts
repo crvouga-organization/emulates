@@ -323,7 +323,7 @@ export function commandEvents(
       break
     case "rename":
     case "renamenx":
-      if (reply.t === "simple" || intOf(reply) === 1) {
+      if (key !== text(args[1]) && (reply.t === "simple" || intOf(reply) === 1)) {
         emit(NOTIFY_GENERIC, "rename_from", key)
         emit(NOTIFY_GENERIC, "rename_to", text(args[1]))
       }

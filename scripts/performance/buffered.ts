@@ -77,9 +77,7 @@ async function fixture(
     }
     const target = engine.name === "sqlite" ? state.getTable("t") : state.findTable(["t"])
     const prototype = Object.getPrototypeOf(target) as Record<string, unknown>
-    for (const name of engine.name === "sqlite"
-      ? ["sortedRows"]
-      : ["serializationRows", "allRows"]) {
+    for (const name of engine.name === "sqlite" ? ["sortedRows"] : ["serializationRows"]) {
       const original = prototype[name] as ((this: { rowCount(): number }) => unknown) | undefined
       if (!original) continue
       prototype[name] = function (this: { rowCount(): number }) {

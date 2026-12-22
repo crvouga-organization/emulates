@@ -1,15 +1,22 @@
 import { compareText, resolveCollation } from "../types/collation.ts";
 import { evalBinary } from "../expressions/operators.ts";
 import type { Expr } from "../ast/nodes.ts";
-import { replicaRole } from "../storage/guc.ts";
 import { pgError } from "../errors/error.ts";
 import type { ExecEnv } from "../executor/relation.ts";
 import { RowScope } from "../executor/relation.ts";
 import { makeEvalScope } from "../executor/select.ts";
 import { evalExpr } from "../expressions/eval.ts";
-import { indexStoreFor } from "../indexes/maintain.ts";
+import { KeyIndex, type KeyOf } from "../indexes/index.ts";
+import { columnsKey, type Key, type KeyColumn, keysAgree, valuesKey } from "../indexes/keys.ts";
+import { columnsIndex, type KeyLookup, keyColumns, uniqueIndex, uniqueIndexKey } from "../indexes/lookup.ts";
 import { EngineCtx } from "../expressions/context.ts";
-import type { ConstraintMeta, DatabaseState, IndexMeta, TableData } from "../storage/database-state.ts";
+import type {
+  ConstraintMeta,
+  DatabaseState,
+  IndexMeta,
+  PendingForeignKey,
+  TableData,
+} from "../storage/database-state.ts";
 import { castTo } from "../types/cast.ts";
 import { datumKey } from "../types/compare.ts";
 import { type Datum, datumText, type TypeId, tv } from "../types/value.ts";
@@ -163,8 +170,8 @@ function _describeKey(env: ExecEnv, table: TableData, spec: UniqueSpec, row: Dat
 }
 
 /**
- * Unique / primary key enforcement (23505). `selfIdx` is the row's own index
- * in table.rows (already inserted / updated in place).
+ * Unique / primary key enforcement (23505). `selfIdx` is the row's own position when the table already
+ * holds it, and the number of rows when it is about to be added.
  */
 export function checkUnique(env: ExecEnv, table: TableData, row: Datum[], selfIdx: number, force = false): void {
   for (const spec of uniqueSpecsFor(env, table)) {
@@ -228,17 +235,20 @@ function checkUniqueSpec(env: ExecEnv, table: TableData, spec: UniqueSpec, row: 
       throw pgError("constraint_unique", `duplicate key value violates unique constraint "${spec.name}"`, "23505");
     return;
   }
-  const key = uniqueKeyOf(env, table, spec, row);
-  if (key !== null) indexStoreFor(env, table, spec).checkUnique(key, selfIdx);
+  const key = uniqueIndexKey(env, table, spec, row);
+  if (key === null) return;
+  const self = selfIdx < table.rowCount() ? table.rowId(selfIdx) : -1;
+  if (uniqueIndex(env, table, spec).first(key, self) !== null) {
+    throw pgError("constraint_unique", `duplicate key value violates unique constraint "${spec.name}"`, "23505");
+  }
 }
 
 /** does `row` conflict with an existing row under `spec`? returns the row index */
 export function findConflict(env: ExecEnv, table: TableData, spec: UniqueSpec, row: Datum[]): number | null {
   if (usesNondeterministicCollation(env, table, spec)) return collationConflict(env, table, spec, row, -1);
-  const key = uniqueKeyOf(env, table, spec, row);
-  if (key === null) return null;
-  const hits = indexStoreFor(env, table, spec).lookup(key);
-  return hits.length > 0 ? hits[0]! : null;
+  const key = uniqueIndexKey(env, table, spec, row);
+  const id = key === null ? null : uniqueIndex(env, table, spec).first(key);
+  return id === null ? null : table.positionOf(id);
 }
 
 export type ExclusionConstraint = Extract<ConstraintMeta, { kind: "exclude" }>;
@@ -316,27 +326,6 @@ export function foreignKeyDeferred(
   return state.constraintModes.get(constraintModeKey(schema, con.name)) ?? con.initiallyDeferred === true;
 }
 
-/** Queue a deferred check of `con` (declared on `table`); one entry per constraint and side is enough. */
-export function deferForeignKey(
-  state: DatabaseState,
-  table: TableData,
-  con: ForeignKeyMeta,
-  side: "referencing" | "referenced",
-  referenced?: string,
-): void {
-  const pending = state.pendingForeignKeys;
-  if (pending.some((p) => p.schema === table.schema && p.table === table.name && p.constraint === con.name)) return;
-  pending.push({
-    schema: table.schema,
-    table: table.name,
-    constraint: con.name,
-    side,
-    ...(referenced !== undefined ? { referenced } : {}),
-  });
-}
-
-const NULL_KEY = "\u0000N";
-
 function referencedTableOf(env: ExecEnv, con: ForeignKeyMeta): TableData {
   const refTable = env.ctx.state.schemas.get(con.refSchema)?.tables.get(con.refTable);
   if (!refTable) {
@@ -345,37 +334,58 @@ function referencedTableOf(env: ExecEnv, con: ForeignKeyMeta): TableData {
   return refTable;
 }
 
-/**
- * The referenced key a referencing row asks for, in the referenced columns' types; `null` when the row
- * needs no referenced row (MATCH SIMPLE with a NULL, MATCH FULL all NULL) and `false` when MATCH FULL
- * is violated by a partly NULL key.
- */
-function wantedKey(env: ExecEnv, table: TableData, con: ForeignKeyMeta, refTable: TableData, row: Datum[]) {
-  const values = con.columns.map((c) => row[table.columnIndex(c)] ?? null);
-  const nulls = values.filter((v) => v === null).length;
-  if (con.match === "simple" && nulls > 0) return null;
-  if (con.match === "full") {
-    if (nulls === values.length) return null;
-    if (nulls > 0) return false;
-  }
-  return values
-    .map((v, i) => {
-      const keyType = refTable.columns[refTable.columnIndex(con.refColumns[i]!)]!.type.id;
-      const localT = table.columns[table.columnIndex(con.columns[i]!)]!.type.id;
-      const cast = castTo(env.ctx, tv(localT, v), keyType, {});
-      return cast.v === null ? NULL_KEY : datumKey(keyType, cast.v);
-    })
-    .join("\u0001");
+/** The row that a referencing row's foreign key names, and its table; null when it names none. */
+export function referencedRow(
+  env: ExecEnv,
+  table: TableData,
+  con: ForeignKeyMeta,
+  row: Datum[],
+): { table: TableData; row: Datum[] } | null {
+  const keys = referencedKeys(env, table, con);
+  const wanted = wantedKey(env, con, keys, row);
+  const id = wanted === null || wanted === false ? null : keys.index.first(wanted);
+  if (id === null) return null;
+  const parent = referencedTableOf(env, con);
+  return { table: parent, row: parent.rowAt(parent.positionOf(id)) };
 }
 
-function referencedKeyOf(con: ForeignKeyMeta, refTable: TableData, row: Datum[]): string {
-  return con.refColumns
-    .map((c) => {
-      const i = refTable.columnIndex(c);
-      const v = row[i] ?? null;
-      return v === null ? NULL_KEY : datumKey(refTable.columns[i]!.type.id, v);
-    })
-    .join("\u0001");
+/** What a foreign key compares: the referencing and the referenced columns, and the index over the latter. */
+interface ReferencedKeys {
+  readonly columns: readonly KeyColumn[];
+  readonly referenced: readonly KeyColumn[];
+  readonly index: KeyLookup;
+}
+
+function referencedKeys(env: ExecEnv, table: TableData, con: ForeignKeyMeta): ReferencedKeys {
+  const refTable = referencedTableOf(env, con);
+  const referenced = keyColumns(refTable, con.refColumns);
+  return { columns: keyColumns(table, con.columns), referenced, index: columnsIndex(refTable, referenced) };
+}
+
+/** The key of a referencing row in the types of the referenced columns; null when one of its values is NULL. */
+function convertedKey(
+  ctx: EngineCtx,
+  columns: readonly KeyColumn[],
+  referenced: readonly KeyColumn[],
+  row: Datum[],
+): Key | null {
+  const types = referenced.map(({ type }) => type);
+  const values = columns.map(({ at, type }, i) => {
+    const value = row[at] ?? null;
+    return value === null || type === types[i] ? value : castTo(ctx, tv(type, value), types[i]!, {}).v;
+  });
+  return valuesKey(types, values);
+}
+
+/**
+ * The referenced key a referencing row asks for; `null` when the row needs no referenced row (MATCH
+ * SIMPLE with a NULL, MATCH FULL all NULL) and `false` when no row can have it: MATCH FULL is violated
+ * by a partly NULL key.
+ */
+function wantedKey(env: ExecEnv, con: ForeignKeyMeta, keys: ReferencedKeys, row: Datum[]): Key | null | false {
+  const nulls = keys.columns.filter(({ at }) => (row[at] ?? null) === null).length;
+  if (nulls > 0) return con.match === "full" && nulls < keys.columns.length ? false : null;
+  return convertedKey(env.ctx, keys.columns, keys.referenced, row) ?? false;
 }
 
 const referencingViolation = (table: TableData, con: ForeignKeyMeta) =>
@@ -385,81 +395,154 @@ const referencingViolation = (table: TableData, con: ForeignKeyMeta) =>
     "23503",
   );
 
-/**
- * Referencing-side FK enforcement: every non-null key must exist in the referenced table (23503).
- * With `defer`, a constraint that is deferred right now is queued for COMMIT instead (DML passes it;
- * DDL validation such as ADD CONSTRAINT never defers, as in PostgreSQL).
- */
-export function checkForeignKeys(env: ExecEnv, table: TableData, row: Datum[], defer = false): void {
-  // DML in session_replication_role = replica skips foreign keys (their triggers are origin triggers)
-  if (defer && replicaRole(env.ctx.state)) return;
+/** A referenced row removed or re-keyed under its referencing rows: RESTRICT is 23001, NO ACTION 23503. */
+function referencedViolation(child: TableData, con: ForeignKeyMeta, action: string) {
+  return action === "restrict"
+    ? pgError(
+        "restrict_violation",
+        `update or delete on table "${con.refTable}" violates RESTRICT setting of foreign key constraint "${con.name}" on table "${child.name}"`,
+        "23001",
+      )
+    : pgError(
+        "constraint_foreign_key",
+        `update or delete on table "${con.refTable}" violates foreign key constraint "${con.name}" on table "${child.name}"`,
+        "23503",
+      );
+}
+
+/** Every non-null key of `row` must exist in the table its foreign key references (23503). */
+export function checkForeignKeys(env: ExecEnv, table: TableData, row: Datum[]): void {
   for (const con of table.constraints) {
     if (con.kind !== "foreign_key") continue;
-    if (defer && foreignKeyDeferred(env.ctx.state, table.schema, con)) {
-      deferForeignKey(env.ctx.state, table, con, "referencing");
-      continue;
-    }
-    const refTable = referencedTableOf(env, con);
-    const wanted = wantedKey(env, table, con, refTable, row);
+    const keys = referencedKeys(env, table, con);
+    const wanted = wantedKey(env, con, keys, row);
     if (wanted === null) continue;
-    if (wanted === false) throw referencingViolation(table, con);
-    let found = false;
-    for (let i = 0; i < refTable.rowCount(); i++) {
-      if (referencedKeyOf(con, refTable, refTable.rowAt(i)) === wanted) {
-        found = true;
-        break;
-      }
-    }
-    if (!found) throw referencingViolation(table, con);
+    if (wanted === false || !keys.index.has(wanted)) throw referencingViolation(table, con);
   }
+}
+
+/** The key a row of `table` was given must exist, unless no row has it any more. */
+function checkReferencingKey(env: ExecEnv, table: TableData, con: ForeignKeyMeta, key: Key | false): void {
+  const keys = referencedKeys(env, table, con);
+  if (key !== false && keys.index.has(key)) return;
+  const held =
+    key === false
+      ? table.serializationRows().some((row) => wantedKey(env, con, keys, row) === false)
+      : referencingRows(env, table, con, key).length > 0;
+  if (held) throw referencingViolation(table, con);
+}
+
+/**
+ * The keys a statement gave to a row must exist, now that the statement has written all of its rows and
+ * unless the row is gone or has others by now: a constraint that is deferred right now is queued for
+ * COMMIT, and one whose columns kept the values of `previous`, the row this one replaced, still holds.
+ */
+export function checkWrittenForeignKeys(env: ExecEnv, table: TableData, row: Datum[], previous: Datum[] | null): void {
+  const { state } = env.ctx;
+  for (const con of table.constraints) {
+    if (con.kind !== "foreign_key") continue;
+    if (previous) {
+      const columns = keyColumns(table, con.columns);
+      const key = columnsKey(columns, row, true);
+      if (columnsKey(columns, previous, true) === key) continue;
+    }
+    const wanted = wantedKey(env, con, referencedKeys(env, table, con), row);
+    if (wanted === null) continue;
+    if (foreignKeyDeferred(state, table.schema, con)) defer(state, table, con, "referencing", wanted);
+    else checkReferencingKey(env, table, con, wanted);
+  }
+}
+
+function defer(
+  state: DatabaseState,
+  { schema, name }: TableData,
+  con: ForeignKeyMeta,
+  side: PendingForeignKey["side"],
+  key: Key | false,
+): void {
+  state.pendingForeignKeys = {
+    previous: state.pendingForeignKeys,
+    schema,
+    table: name,
+    constraint: con.name,
+    side,
+    key,
+  };
 }
 
 /**
  * Run the queued foreign key checks whose constraint is no longer deferred (all of them with `all`,
- * at COMMIT). Each re-validates every row of the referencing table against one set of referenced keys,
- * which covers both sides: a child inserted before its parent and a parent deleted under its child.
- * A failed check stays queued; the caller rolls back.
+ * at COMMIT): a key that rows still reference has to be some row's. A failed check stays queued; the
+ * caller rolls back.
  */
 export function flushDeferredForeignKeys(state: DatabaseState, all = false): void {
   flushDeferredKeys(state, all);
-  if (state.pendingForeignKeys.length === 0) return;
+  if (state.pendingForeignKeys === null) return;
   const env: ExecEnv = { ctx: new EngineCtx(state), params: null, ctes: new Map(), outer: null };
-  for (let i = 0; i < state.pendingForeignKeys.length; ) {
-    const pending = state.pendingForeignKeys[i]!;
-    const table = state.schemas.get(pending.schema)?.tables.get(pending.table);
+  const pending: PendingForeignKey[] = [];
+  for (let one: PendingForeignKey | null = state.pendingForeignKeys; one; one = one.previous) pending.push(one);
+  let kept: PendingForeignKey | null = null;
+  for (const one of pending.reverse()) {
+    const table = state.schemas.get(one.schema)?.tables.get(one.table);
     const con = table?.constraints.find(
-      (c): c is ForeignKeyMeta => c.kind === "foreign_key" && c.name === pending.constraint,
+      (c): c is ForeignKeyMeta => c.kind === "foreign_key" && c.name === one.constraint,
     );
-    if (!table || !con) {
-      state.pendingForeignKeys.splice(i, 1);
-      continue;
-    }
+    if (!table || !con) continue;
     if (!all && foreignKeyDeferred(state, table.schema, con)) {
-      i++;
+      kept = { ...one, previous: kept };
       continue;
     }
-    const refTable = referencedTableOf(env, con);
-    const keys = new Set<string>();
-    for (let r = 0; r < refTable.rowCount(); r++) keys.add(referencedKeyOf(con, refTable, refTable.rowAt(r)));
-    for (let r = 0; r < table.rowCount(); r++) {
-      const wanted = wantedKey(env, table, con, refTable, table.rowAt(r));
-      if (wanted === null || (wanted !== false && keys.has(wanted))) continue;
-      if (pending.side === "referenced" && wanted !== false) {
-        throw pgError(
-          "constraint_foreign_key",
-          `update or delete on table "${pending.referenced ?? refTable.name}" violates foreign key constraint "${con.name}" on table "${table.name}"`,
-          "23503",
-        );
-      }
-      throw referencingViolation(table, con);
-    }
-    state.pendingForeignKeys.splice(i, 1);
+    if (one.side === "referencing" || one.key === false) checkReferencingKey(env, table, con, one.key);
+    else checkReferencedKey(env, table, con, one.key);
   }
+  state.pendingForeignKeys = kept;
 }
 
 export interface ReferencingConstraint {
   table: TableData;
-  constraint: Extract<import("../storage/database-state.ts").ConstraintMeta, { kind: "foreign_key" }>;
+  constraint: ForeignKeyMeta;
+}
+
+/** The key a row of the referenced table has for `con`; null when it holds a NULL, which nothing references. */
+export function referencedKey(table: TableData, con: ForeignKeyMeta, row: Datum[]): Key | null {
+  return columnsKey(keyColumns(table, con.refColumns), row);
+}
+
+/** The rows of the referencing table `child` that hold `key`, by identity. */
+export function referencingRows(env: ExecEnv, child: TableData, con: ForeignKeyMeta, key: Key): number[] {
+  const columns = keyColumns(child, con.columns);
+  const referenced = keyColumns(referencedTableOf(env, con), con.refColumns);
+  if (columns.every(({ type }, i) => keysAgree(type, referenced[i]!.type)))
+    return columnsIndex(child, columns).ids(key);
+  const name = `columns ${columns.map(({ at, type }, i) => `${at} ${type} as ${referenced[i]!.type}`).join(" ")}`;
+  const keyOf: KeyOf<EngineCtx> = (row, ctx) => convertedKey(ctx, columns, referenced, row);
+  return child.derive(name, () => new KeyIndex(keyOf), env.ctx).ids(key);
+}
+
+/**
+ * NO ACTION: rows that hold a key given up by the row they referenced are an error (23503), unless
+ * another row has taken the key.
+ */
+export function checkReferencedKey(env: ExecEnv, child: TableData, con: ForeignKeyMeta, key: Key): void {
+  if (referencedKeys(env, child, con).index.has(key)) return;
+  if (referencingRows(env, child, con, key).length > 0) throw referencedViolation(child, con, "no_action");
+}
+
+/**
+ * What becomes of the rows that reference `key`, which its row no longer has: nothing under NO ACTION
+ * (checked here, or at COMMIT when deferred) and RESTRICT, which never waits.
+ */
+export function rejectReferences(
+  env: ExecEnv,
+  { table: child, constraint: con }: ReferencingConstraint,
+  key: Key,
+  action: "no_action" | "restrict",
+): void {
+  const { state } = env.ctx;
+  if (action === "restrict") {
+    if (referencingRows(env, child, con, key).length > 0) throw referencedViolation(child, con, action);
+  } else if (foreignKeyDeferred(state, child.schema, con)) defer(state, child, con, "referenced", key);
+  else checkReferencedKey(env, child, con, key);
 }
 
 /** all FK constraints in the database that reference `table` */
@@ -476,11 +559,4 @@ export function referencingConstraints(env: ExecEnv, table: TableData): Referenc
     }
   }
   return out;
-}
-
-export function fullRowCheck(env: ExecEnv, table: TableData, row: Datum[], selfIdx: number): void {
-  checkNotNull(env, table, row);
-  checkChecks(env, table, row);
-  checkUnique(env, table, row, selfIdx);
-  checkForeignKeys(env, table, row, true);
 }

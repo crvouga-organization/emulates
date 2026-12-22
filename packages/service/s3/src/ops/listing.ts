@@ -9,10 +9,11 @@
  * `/` delimiter reports prefixes whose objects are all delete markers, `max-keys=0` never touches
  * the bucket (no NoSuchBucket), and markers carry MinIO's `[minio_cache:v2,...]` tag.
  */
+import { compareUtf8, firstWhere } from "@crvouga/emulates-service"
 import type { Ctx, Handler, Handlers } from "../context.js"
 import { xmlResponse } from "../context.js"
 import { fail } from "../errors.js"
-import type { ObjectVersion } from "../state.js"
+import type { StoredVersion } from "../state.js"
 import { el, isoDate, wrap } from "../xml.js"
 import { OWNER_ID, OWNER_NAME } from "./buckets.js"
 
@@ -20,40 +21,12 @@ const MAX_OBJECT_LIST = 1000
 
 // ── strings, Go-style ────────────────────────────────────────────────────────
 
-/** Go's string comparison: UTF-8 byte order, which is code point order. */
-const compare = (a: string, b: string): number => {
-  if (a === b) return 0
-  const length = Math.min(a.length, b.length)
-  for (let index = 0; index < length; index++) {
-    const x = a.charCodeAt(index)
-    const y = b.charCodeAt(index)
-    if (x === y) continue
-    // A surrogate (an astral code point) sorts above every BMP unit in UTF-8.
-    const xs = x >= 0xd800 && x <= 0xdfff
-    const ys = y >= 0xd800 && y <= 0xdfff
-    if (xs !== ys) return xs ? 1 : -1
-    return x < y ? -1 : 1
-  }
-  return a.length - b.length
-}
-const less = (a: string, b: string) => compare(a, b) < 0
+/** Go compares strings by their UTF-8 bytes. */
+const less = (a: string, b: string) => compareUtf8(a, b) < 0
 
+const OUTSIDE_XML = /[^\t\n\r\u{20}-\u{d7ff}\u{e000}-\u{fffd}\u{10000}-\u{10ffff}]/gu
 /** Go's `encoding/xml` replaces characters outside XML's range with U+FFFD. */
-const xmlSafe = (value: string) => {
-  let out = ""
-  for (const char of value) {
-    const code = char.codePointAt(0) as number
-    const allowed =
-      code === 0x09 ||
-      code === 0x0a ||
-      code === 0x0d ||
-      (code >= 0x20 && code <= 0xd7ff) ||
-      (code >= 0xe000 && code <= 0xfffd) ||
-      code >= 0x10000
-    out += allowed ? char : "\ufffd"
-  }
-  return out
-}
+const xmlSafe = (value: string) => value.replace(OUTSIDE_XML, "\ufffd")
 const text = (name: string, value: string | undefined) =>
   value === undefined ? "" : el(name, xmlSafe(value))
 const optional = (name: string, value: string) => (value === "" ? "" : text(name, value))
@@ -62,6 +35,7 @@ const encoder = new TextEncoder()
 const HEX = "0123456789ABCDEF"
 /** MinIO's `s3URLEncode`: `url.QueryEscape` keeping `/` and `*`, encoding `~`. */
 const s3URLEncode = (value: string) => {
+  if (/^[A-Za-z0-9\-_./*]*$/.test(value)) return value
   let out = ""
   for (const byte of encoder.encode(value)) {
     const char = String.fromCharCode(byte)
@@ -194,11 +168,13 @@ const encodeMarker = (name: string, id: string) =>
 
 // ── the walk ─────────────────────────────────────────────────────────────────
 
-/** A walk entry: an object (possibly a `dir/` object) or a directory MinIO walks through. */
-type Entry = { name: string; dir: boolean; key?: string; deleted?: boolean }
+/** An object (possibly a `dir/` object), its versions newest first. */
+type ObjectEntry = { name: string; latest: StoredVersion; versions: StoredVersion[] }
+/** A walk entry: an object, or a directory MinIO walks through. */
+type Entry = ObjectEntry | { name: string; latest?: undefined }
 type Item =
   | { kind: "prefix"; name: string }
-  | { kind: "object"; name: string; version: ObjectVersion }
+  | { kind: "object"; name: string; version: StoredVersion; latest: boolean }
 
 type ListOptions = {
   prefix: string
@@ -218,13 +194,6 @@ type WalkResult = {
   lastSkipped: string
 }
 
-/** Every key of a bucket that still has a version, with its latest version. */
-const latestByKey = (ctx: Ctx) =>
-  ctx.core.state.heads
-    .list({ where: (head) => head.bucket === ctx.bucket })
-    .map(({ value }) => ctx.core.version(ctx.bucket, value.key, value.versionId))
-    .filter((version): version is ObjectVersion => version !== undefined)
-
 /** `maxKeysPlusOne`. */
 const walkLimit = (maxKeys: number, hasMarker: boolean) =>
   (maxKeys < 0 || maxKeys > MAX_OBJECT_LIST ? MAX_OBJECT_LIST : maxKeys) + (hasMarker ? 1 : 0)
@@ -233,35 +202,44 @@ const walkLimit = (maxKeys: number, hasMarker: boolean) =>
  * What MinIO's drive walk emits under a prefix, in its order. Recursive walks (no delimiter, or
  * any delimiter but `/`) emit every object plus each directory they descend into; a `/` walk
  * emits one level: the objects there and the directories below it.
+ *
+ * It starts at the last key before `marker`, because the caller wants to know the last entry it
+ * skips, and goes no further than the caller reads.
  */
-const walkEntries = (ctx: Ctx, prefix: string, recursive: boolean): Entry[] => {
-  const byName = new Map<string, Entry>()
-  const add = (entry: Entry) => byName.set(`${entry.dir ? "d" : "o"}${entry.name}`, entry)
-  for (const latest of latestByKey(ctx)) {
-    const key = latest.key
-    if (!key.startsWith(prefix)) continue
-    const object = { name: key, dir: false, key, deleted: latest.deleteMarker === true }
-    if (recursive) {
-      for (
-        let index = key.indexOf("/");
-        index >= 0 && index < key.length - 1;
-        index = key.indexOf("/", index + 1)
-      ) {
-        const dir = key.slice(0, index + 1)
-        if (dir.startsWith(prefix) && dir !== prefix) add({ name: dir, dir: true })
-      }
-      add(object)
+function* walkEntries(
+  ctx: Ctx,
+  prefix: string,
+  marker: string,
+  recursive: boolean,
+): Generator<Entry> {
+  const records = ctx.core.versionsIn(ctx.bucket)
+  const keyAt = (index: number) => records[index]?.key.key
+  const firstFrom = (name: string) => firstWhere(records, ({ key }) => !less(key.key, name))
+  const before = keyAt(firstFrom(marker) - 1)
+  let at = firstFrom(before === undefined || less(before, prefix) ? prefix : before)
+  let previous = ""
+  for (let key = keyAt(at); key?.startsWith(prefix); key = keyAt(at)) {
+    // A slash at the very end belongs to the object's own name.
+    const end = key.length - 1
+    let slash = key.indexOf("/", prefix.length)
+    if (!recursive && slash >= 0 && slash < end) {
+      const name = key.slice(0, slash + 1)
+      yield { name }
+      at = firstWhere(records, ({ key }) => less(name, key.key) && !key.key.startsWith(name))
       continue
     }
-    const rest = key.slice(prefix.length)
-    const slash = rest.indexOf("/")
-    if (slash >= 0 && slash < rest.length - 1)
-      add({ name: prefix + rest.slice(0, slash + 1), dir: true })
-    else add(object)
+    for (; slash >= 0 && slash < end; slash = key.indexOf("/", slash + 1)) {
+      const name = key.slice(0, slash + 1)
+      // The keys of a directory follow each other, so only the first one enters it.
+      if (previous === name || !previous.startsWith(name)) yield { name }
+    }
+    const from = at
+    while (keyAt(at) === key) at++
+    const versions = records.slice(from, at).map((record) => record.key)
+    versions.reverse()
+    yield { name: key, latest: versions[0] as StoredVersion, versions }
+    previous = key
   }
-  return [...byName.values()].sort(
-    (a, b) => compare(a.name, b.name) || (a.dir ? 1 : 0) - (b.dir ? 1 : 0),
-  )
 }
 
 /**
@@ -279,13 +257,13 @@ const walk = (ctx: Ctx, options: ListOptions, limit: number): WalkResult | undef
   ctx.core.requireBucket(ctx.bucket)
   const recursive = options.delimiter !== "/"
   const skip = (entry: Entry) =>
-    (recursive && entry.dir) ||
+    (recursive && !entry.latest) ||
     less(entry.name, parsed.name) ||
-    (!options.versions && entry.deleted === true)
+    (!options.versions && entry.latest?.deleteMarker === true)
   const entries: Entry[] = []
   let lastSkipped = ""
   let more = false
-  for (const entry of walkEntries(ctx, prefix, recursive)) {
+  for (const entry of walkEntries(ctx, prefix, parsed.name, recursive)) {
     if (skip(entry)) {
       // Only a plain walk sees skipped entries; a metacache holds just the kept ones.
       if (parsed.mode === "plain" && entries.length < limit) lastSkipped = entry.name
@@ -303,12 +281,7 @@ const walk = (ctx: Ctx, options: ListOptions, limit: number): WalkResult | undef
 }
 
 /** `fileInfos` / `fileInfoVersions`: entries → items, collapsing on the delimiter. */
-const toItems = (
-  ctx: Ctx,
-  entries: Entry[],
-  options: ListOptions,
-  versionMarker: string,
-): Item[] => {
+const toItems = (entries: Entry[], options: ListOptions, versionMarker: string): Item[] => {
   const { prefix, delimiter } = options
   const items: Item[] = []
   let previous = ""
@@ -324,19 +297,20 @@ const toItems = (
         continue
       }
     }
-    if (entry.dir || entry.key === undefined) continue
+    if (!entry.latest) continue
+    const { name, latest } = entry
     if (!options.versions) {
-      const latest = ctx.core.head(ctx.bucket, entry.key)
-      if (latest) items.push({ kind: "object", name: entry.name, version: latest })
+      items.push({ kind: "object", name, version: latest, latest: true })
       continue
     }
-    let versions = ctx.core.versionsOf(ctx.bucket, entry.key)
+    let { versions } = entry
     if (afterVersion !== "") {
       const index = versions.findIndex((version) => version.versionId === afterVersion)
       if (index >= 0) versions = versions.slice(index + 1)
       afterVersion = ""
     }
-    for (const version of versions) items.push({ kind: "object", name: entry.name, version })
+    for (const version of versions)
+      items.push({ kind: "object", name, version, latest: version === latest })
   }
   return items
 }
@@ -367,27 +341,27 @@ const paginate = (
   let entries = result.entries
   if (!options.versions || versionMarker === "")
     entries = entries.filter((entry) => less(result.marker, entry.name))
-  let items = toItems(ctx, entries, options, versionMarker)
+  let items = toItems(entries, options, versionMarker)
   let truncated = result.more && items.length > 0
   if (options.maxKeys > 0 && items.length > options.maxKeys) {
     items = items.slice(0, options.maxKeys)
     truncated = true
   }
   const objects: Listing["objects"] = []
-  const prefixes: string[] = []
+  const prefixes = new Set<string>()
   for (const item of items) {
     if (item.kind === "object") objects.push(item)
-    else if (options.delimiter === "/" || !prefixes.includes(item.name)) prefixes.push(item.name)
+    else prefixes.add(item.name)
   }
   const last = items[items.length - 1]
   if (!truncated || !last)
-    return { objects, prefixes, truncated, nextMarker: "", nextVersionId: "" }
+    return { objects, prefixes: [...prefixes], truncated, nextMarker: "", nextVersionId: "" }
   // ListObjects resumes after an entry the walk skipped (a directory, a deleted key) if it is later.
   const next =
     !options.versions && less(last.name, result.lastSkipped) ? result.lastSkipped : last.name
   return {
     objects,
-    prefixes,
+    prefixes: [...prefixes],
     truncated,
     nextMarker: encodeMarker(next, result.id),
     nextVersionId: last.kind === "object" ? versionIdOf(ctx, last.version) : "",
@@ -395,7 +369,7 @@ const paginate = (
 }
 
 /** The version id MinIO reports internally: `""` for objects of a never-versioned bucket. */
-const versionIdOf = (ctx: Ctx, version: ObjectVersion) =>
+const versionIdOf = (ctx: Ctx, version: StoredVersion) =>
   version.versionId === "null" && !ctx.core.bucket(ctx.bucket)?.versioning ? "" : version.versionId
 
 /** `erasureServerPools.listObjectsGeneric`. */
@@ -406,7 +380,10 @@ const listObjects = (ctx: Ctx, options: ListOptions): Listing => {
     ctx.core.requireBucket(ctx.bucket)
     const latest = ctx.core.head(ctx.bucket, prefix)
     if (latest && !latest.deleteMarker)
-      return { ...EMPTY, objects: [{ kind: "object", name: prefix, version: latest }] }
+      return {
+        ...EMPTY,
+        objects: [{ kind: "object", name: prefix, version: latest, latest: true }],
+      }
   }
   const result = walk(ctx, options, walkLimit(maxKeys, marker !== ""))
   return result ? paginate(ctx, result, options, "") : EMPTY
@@ -466,7 +443,7 @@ const canonicalHeader = (name: string) =>
         .replace(/(^|-)([a-z])/g, (_, dash: string, char: string) => dash + char.toUpperCase())
 
 /** The `<UserMetadata>`, `<UserTags>` and `<Internal>` a `metadata=true` listing adds. */
-const metadataElements = (version: ObjectVersion) => {
+const metadataElements = (version: StoredVersion) => {
   const entries: [string, string][] = []
   if (!version.deleteMarker) {
     if (version.contentType !== undefined) entries.push(["content-type", version.contentType])
@@ -490,7 +467,7 @@ const metadataElements = (version: ObjectVersion) => {
 type ObjectFields = { owner: boolean; metadata: boolean; encodingType: string }
 
 /** An `Object` (Contents / Version / DeleteMarker) body, up to and including StorageClass. */
-const objectBody = (version: ObjectVersion, name: string, fields: ObjectFields) =>
+const objectBody = (version: StoredVersion, name: string, fields: ObjectFields) =>
   text("Key", encodeName(name, fields.encodingType)) +
   el("LastModified", isoDate(version.lastModified)) +
   el("ETag", version.etag ? `"${version.etag}"` : "") +
@@ -593,7 +570,7 @@ const listObjectVersions =
         return wrap(
           tag,
           objectBody(item.version, item.name, fields) +
-            el("IsLatest", ctx.core.isLatest(item.version)) +
+            el("IsLatest", item.latest) +
             el("VersionId", item.version.versionId || "null"),
         )
       })

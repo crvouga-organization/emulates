@@ -53,6 +53,16 @@ export function applyStrictValue(value: SqlValue, typeName: string, table: strin
   throw new SqliteError(`unknown datatype for ${table}.${column}: "${typeName}"`, "other");
 }
 
+/** Whether a STRICT column of this type can keep `value`. */
+export function isStrictValue(value: SqlValue, typeName: string): boolean {
+  try {
+    applyStrictValue(value, typeName, "", "");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function cannotStore(storage: string, declared: string, table: string, column: string): never {
   const shown = storage === "integer" ? "INT" : storage.toUpperCase();
   throw new SqliteError(

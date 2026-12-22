@@ -89,7 +89,7 @@ const admin = (runtime: ServiceRuntime<S3API>): AdminRoutes => ({
     const core = runtime.instance(namespace).core
     return Response.json({
       objects: core.state.buckets
-        .list()
+        .view()
         .filter(({ id }) => !bucket || id === bucket)
         .flatMap(({ id }) => core.currentObjects(id))
         .map((value) => ({
@@ -107,10 +107,10 @@ const admin = (runtime: ServiceRuntime<S3API>): AdminRoutes => ({
   "GET /uploads": ({ namespace }) => {
     const state = runtime.instance(namespace).core.state
     return Response.json({
-      uploads: state.uploads.list().map(({ value }) => ({
+      uploads: state.uploads.view().map(({ value }) => ({
         ...value,
         parts: state.parts
-          .list({ where: (part) => part.uploadId === value.id, order: "oldest" })
+          .view({ where: (part) => part.uploadId === value.id, order: "oldest" })
           .map(({ value: part }) => ({
             partNumber: part.partNumber,
             etag: `"${part.etag}"`,

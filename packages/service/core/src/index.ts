@@ -1,5 +1,6 @@
 export type { MountedAPI } from "@crvouga/emulates-core"
 export { requestBaseUrl } from "@crvouga/emulates-core"
+export { firstWhere } from "@crvouga/emulates-sqlite"
 export type { AdminBrand, AdminBrandSource } from "./admin-ui.js"
 export { awsMd5 } from "./aws-md5.js"
 export type { AwsInput, AwsOperation, AwsProtocolOptions } from "./aws-protocol.js"
@@ -15,7 +16,13 @@ export {
 export { awsParseXml, awsXml, awsXmlEscape } from "./aws-xml.js"
 export type { Clock, ClockSource, ClockState, DerivedClock } from "./clock.js"
 export { createClock, deriveClock, externalClock, restoreClock, runtimeClock } from "./clock.js"
-export type { ListRecordsOptions, Stored } from "./collection.js"
+export type {
+  CollectionIndex,
+  Frozen,
+  IndexOptions,
+  ListRecordsOptions,
+  Stored,
+} from "./collection.js"
 export { Collection, RecordLimitError, setRecordLimit } from "./collection.js"
 export type {
   AdminRequest,
@@ -101,7 +108,7 @@ export { codePointLength, coerce, HttpError, jsonRes, jsonRes as jsonResponse } 
 export type { IdempotencyErrors, IdempotencyStoreOptions } from "./idempotency.js"
 export { IdempotencyStore, requestFingerprint, stableStringify } from "./idempotency.js"
 export type { IdBase } from "./ids.js"
-export { IdSequence, idBaseOf, normalizeIdBase, opaqueToken, setIdBase } from "./ids.js"
+export { IdSequence, idBaseOf, nextId, normalizeIdBase, opaqueToken, setIdBase } from "./ids.js"
 export type { Journal, JournalEntry, JournalQuery, ResponseNotes } from "./journal.js"
 export {
   annotateResponse,
@@ -223,6 +230,7 @@ export {
   defineMock,
   STANDARD_ADMIN_ROUTES,
 } from "./surface.js"
+export { compareUtf8 } from "./text-order.js"
 export { type UpstreamOptions, type UpstreamState, upstreamRequest } from "./upstream.js"
 export type { BodyIssue, UnsupportedMediaType } from "./validation.js"
 export { bodyIssues, issuesByField, recordedIssues, unsupportedMediaType } from "./validation.js"

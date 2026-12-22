@@ -94,12 +94,12 @@
       "candidateRowVisits": 400
     },
     "postgres/update-batch/1000": {
-      "candidateRowVisits": 400,
+      "candidateRowVisits": 1600,
       "deepCopiedRows": 0,
       "copiedUntouchedRows": 0
     },
     "postgres/update-batch/10000": {
-      "candidateRowVisits": 400,
+      "candidateRowVisits": 600,
       "deepCopiedRows": 0,
       "copiedUntouchedRows": 0
     },

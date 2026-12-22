@@ -1,21 +1,17 @@
 import type { Expr, OrderByItem } from "../ast/nodes.ts";
-import { uniqueKeyOf, uniqueSpecsFor } from "../constraints/enforce.ts";
-import type { ExecEnv } from "../executor/relation.ts";
-import { RowScope } from "../executor/relation.ts";
+import { type ExecEnv, RowScope } from "../executor/relation.ts";
 import { evalPredicate, evalScalar } from "../executor/select.ts";
-import { indexStoreFor } from "../indexes/maintain.ts";
-import {
-  datumWidth,
-  readIndexRevision,
-  recordIndexUsage,
-  relationUsage,
-  usageTrackingEnabled,
-} from "../schema/statistics.ts";
-import type { IndexMeta, TableData } from "../storage/database-state.ts";
-import { castTo } from "../types/cast.ts";
-import { compareText } from "../types/collation.ts";
-import { datumCompare, datumKey } from "../types/compare.ts";
-import type { Datum, TypeId } from "../types/value.ts";
+import { OrderIndex } from "../indexes/index.ts";
+import { valueKey } from "../indexes/keys.ts";
+import { columnsIndex } from "../indexes/lookup.ts";
+import { datumWidth, recordIndexUsage, relationUsage, usageTrackingEnabled } from "../schema/statistics.ts";
+import type { ColumnMeta, IndexMeta, TableData } from "../storage/database-state.ts";
+import { castTo, isTextType } from "../types/cast.ts";
+import { compareCollated, compareText, resolveCollation } from "../types/collation.ts";
+import { datumCompare } from "../types/compare.ts";
+import { isMultirangeType } from "../types/multirange.ts";
+import { isRangeType } from "../types/range-types.ts";
+import { type Datum, isArrayType, isCompositeType, isEnumType, type TypeId } from "../types/value.ts";
 import { conjunctions } from "./access.ts";
 
 export interface ReadPath {
@@ -218,110 +214,113 @@ export function chooseReadPath(
   }
   return best;
 }
-interface Entry {
-  value: Datum;
-  row: number;
-}
-interface CachedIndex {
-  revision: number;
-  count: number;
-  meta: IndexMeta;
-  entries: Entry[];
-}
-const caches = new WeakMap<TableData, Map<string, CachedIndex>>();
+/** Types that hold values of other types, whose order may change with those. */
+const isNested = (type: TypeId): boolean =>
+  isArrayType(type) || isCompositeType(type) || isRangeType(type) || isMultirangeType(type) || type === "record";
 
-/** Point reads reuse the stores maintained by DML, including across copy-on-write forks. */
-function maintainedPointRows(env: ExecEnv, table: TableData, path: ReadPath): number[] | null {
-  const index = path.index!;
-  const equality = path.conditions.find((b) => b.op === "=" || b.op === "in");
-  if (!index.unique || index.where || index.columns.length !== 1 || !equality) return null;
-  const spec = uniqueSpecsFor(env, table).find(
-    (candidate) =>
-      candidate.name === index.name && !candidate.where && candidate.keys.length === 1 && !candidate.keys[0]!.expr,
-  );
-  if (!spec) return null;
-  const values = [
-    ...new Map(
-      equality.values
-        .filter((value) => value !== null && path.conditions.every((b) => satisfies(env, value, b)))
-        .map((value) => [datumKey(equality.type, value), value]),
-    ).values(),
-  ];
-  if (path.ordered) values.sort((a, b) => compareKey(env, equality.type, a, b));
-  const probe: Datum[] = table.columns.map(() => null);
-  const store = indexStoreFor(env, table, spec);
-  const hits: number[] = [];
-  for (const value of values) {
-    probe[spec.keys[0]!.colIdx] = value;
-    const key = uniqueKeyOf(env, table, spec, probe);
-    if (key !== null) hits.push(...store.lookup(key));
+/** How the values of a column are ordered. The name stands for all that the order depends on. */
+function columnOrder(env: ExecEnv, column: ColumnMeta): { name: string; compare: (a: Datum, b: Datum) => number } {
+  const type = column.type.id;
+  if (isTextType(type)) {
+    const collation = resolveCollation(env.ctx.state, column.collate ?? env.ctx.state.defaultCollation);
+    const { schema, name, locale, deterministic } = collation;
+    return {
+      name: JSON.stringify([schema, name, locale, deterministic]),
+      compare: (a, b) => compareCollated(collation, a as string, b as string),
+    };
   }
-  return hits;
+  if (isEnumType(type)) {
+    const labels = env.ctx.enumLabels(type) ?? [];
+    const places = new Map(labels.map((label, place) => [label, place]));
+    const placeOf = (label: Datum) => places.get(label as string) ?? labels.length;
+    return { name: JSON.stringify(labels), compare: (a, b) => placeOf(a) - placeOf(b) };
+  }
+  return { name: "", compare: (a, b) => datumCompare(type, a, b) };
 }
 
-/** A lazily built, sorted secondary index; mutations invalidate it through the write counters. */
+/** The rows of `table` in the order of its column `at`, without the ones that `where` leaves out. */
+export function orderIndex(env: ExecEnv, table: TableData, at: number, where: Expr | null = null): OrderIndex<ExecEnv> {
+  const column = table.columns[at]!;
+  const { name, compare } = columnOrder(env, column);
+  const columns = where && table.columns.map((c) => ({ name: c.name, type: c.type.id, table: table.name }));
+  const valueOf = (row: Datum[], env: ExecEnv): Datum | undefined =>
+    where && !evalPredicate(env, new RowScope(columns!, row), where) ? undefined : (row[at] ?? null);
+  const condition = where ? ` where ${JSON.stringify(where)}` : "";
+  return table.derive(
+    `order ${at} ${column.type.id} ${name}${condition}`,
+    () => new OrderIndex(valueOf, compare, { remember: where !== null }),
+    env,
+  );
+}
+
+/** The positions of the rows an index path leads to. Rows that do not satisfy the whole WHERE may be among them. */
 export function readIndexRows(env: ExecEnv, table: TableData, path: ReadPath): number[] {
-  const pointRows = maintainedPointRows(env, table, path);
-  if (pointRows !== null) return recordRead(env, table, path, pointRows);
   const index = path.index!;
   const at = table.columnIndex(index.columns[0]!.column!);
-  const type = table.columns[at]!.type.id;
-  const revision = readIndexRevision(table);
-  let cache = caches.get(table);
-  if (!cache) {
-    cache = new Map();
-    caches.set(table, cache);
-  }
-  let saved = cache.get(index.name);
-  if (!saved || saved.revision !== revision || saved.count !== table.rowCount() || saved.meta !== index) {
-    const entries: Entry[] = [];
-    const columns = table.columns.map((c) => ({ name: c.name, type: c.type.id, table: table.name }));
-    for (let i = 0; i < table.rowCount(); i++) {
-      const row = table.rowAt(i);
-      if (index.where && !evalPredicate(env, new RowScope(columns, row), index.where)) continue;
-      entries.push({ value: row[at] ?? null, row: i });
-    }
-    entries.sort((a, b) =>
-      a.value === null ? (b.value === null ? 0 : 1) : b.value === null ? -1 : compareKey(env, type, a.value, b.value),
-    );
-    saved = { revision, count: table.rowCount(), meta: index, entries };
-    cache.set(index.name, saved);
-  }
-  const entries = saved.entries;
-  const lower = (value: Datum, inclusive: boolean) => {
-    let l = 0,
-      r = entries.length;
-    while (l < r) {
-      const m = (l + r) >>> 1,
-        v = entries[m]!.value,
-        c = v === null ? 1 : compareKey(env, type, v, value);
-      if (c < 0 || (c === 0 && !inclusive)) l = m + 1;
-      else r = m;
-    }
-    return l;
-  };
-  const upper = (value: Datum, inclusive: boolean) => lower(value, !inclusive);
-  const equality = path.conditions.find((b) => b.op === "=" || b.op === "in");
-  let candidates: Entry[];
-  if (equality) {
-    const unique = new Map(equality.values.filter((v) => v !== null).map((v) => [datumKey(type, v), v]));
-    candidates = [...unique.values()].flatMap((v) => entries.slice(lower(v, true), upper(v, true)));
+  const column = table.columns[at]!;
+  const type = column.type.id;
+  const { conditions } = path;
+  const equality = conditions.find((b) => b.op === "=" || b.op === "in");
+  // the values an equality asks for, once each and only those the other conditions admit
+  const wanted = equality && [
+    ...new Map(
+      equality.values
+        .filter((value) => value !== null && conditions.every((b) => satisfies(env, value, b)))
+        .map((value) => [valueKey(type, value!), value]),
+    ).values(),
+  ];
+  if (wanted && path.ordered) wanted.sort((a, b) => compareKey(env, type, a, b));
+
+  let ids: number[];
+  if (wanted && !index.where) {
+    const lookup = columnsIndex(table, [{ at, type }]);
+    ids = wanted.flatMap((value) => lookup.ids(valueKey(type, value!)));
+  } else if (isNested(type)) {
+    return recordRead(env, table, path, scanFor(env, table, path, at));
   } else {
-    let start = 0,
-      end = entries.length;
-    for (const b of path.conditions) {
-      const v = b.values[0];
-      if (v === null || v === undefined) {
-        end = 0;
-        break;
+    const order = orderIndex(env, table, at, index.where);
+    if (wanted) {
+      ids = wanted.flatMap((value) => order.ids(order.rank(value), order.rank(value, true)));
+    } else {
+      let from = 0;
+      let to = conditions.length > 0 ? order.rank(null) : order.size;
+      for (const { op, values } of conditions) {
+        const value = values[0] ?? null;
+        if (value === null) to = 0;
+        else if (op === ">" || op === ">=") from = Math.max(from, order.rank(value, op === ">"));
+        else to = Math.min(to, order.rank(value, op === "<="));
       }
-      if (b.op === ">" || b.op === ">=") start = Math.max(start, lower(v, b.op === ">="));
-      if (b.op === "<" || b.op === "<=") end = Math.min(end, upper(v, b.op === "<="));
+      ids = order.ids(from, Math.max(from, to));
     }
-    candidates = entries.slice(start, Math.max(start, end));
   }
-  const hits = candidates.filter((e) => path.conditions.every((b) => satisfies(env, e.value, b))).map((e) => e.row);
-  return recordRead(env, table, path, hits);
+  return recordRead(
+    env,
+    table,
+    path,
+    ids.map((id) => table.positionOf(id)),
+  );
+}
+
+/** What an index on a column of a nested type leads to, without keeping one. */
+function scanFor(env: ExecEnv, table: TableData, path: ReadPath, at: number): number[] {
+  const { type } = table.columns[at]!;
+  const { where } = path.index!;
+  const columns = table.columns.map((c) => ({ name: c.name, type: c.type.id, table: table.name }));
+  const found: { position: number; value: Datum }[] = [];
+  for (let position = 0; position < table.rowCount(); position++) {
+    const row = table.rowAt(position);
+    const value = row[at] ?? null;
+    if (!path.conditions.every((b) => satisfies(env, value, b))) continue;
+    if (where && !evalPredicate(env, new RowScope(columns, row), where)) continue;
+    found.push({ position, value });
+  }
+  if (path.ordered) {
+    found.sort((a, b) => {
+      if (a.value === null || b.value === null) return a.value === b.value ? 0 : a.value === null ? 1 : -1;
+      return compareKey(env, type.id, a.value, b.value);
+    });
+  }
+  return found.map(({ position }) => position);
 }
 
 function recordRead(env: ExecEnv, table: TableData, path: ReadPath, hits: number[]): number[] {

@@ -1,6 +1,6 @@
 import type { Expr, TableConstraint } from "../ast/nodes.ts";
 import { SqliteError, unsupported } from "../errors/index.ts";
-import { IndexStore, serializeIndexEntry } from "../indexes/index.ts";
+import { IndexStore } from "../indexes/index.ts";
 import {
   ColumnarSlab,
   PACK_BLOB,
@@ -520,33 +520,29 @@ function countNonNull(bits: Uint8Array, n: number): number {
 // --- binary index store -------------------------------------------------------
 
 function writeIndexStoreBinary(w: Writer, store: IndexStore, internId: (s: string) => number): void {
-  const entries = store.snapshotKeys();
+  const entries = store.snapshotEntries();
   writeVarintU32(w, entries.length);
-  for (const entry of entries) {
-    const values = store.keyValuesFor(entry.key);
+  for (const { values, rowids } of entries) {
     writeVarintU32(w, values.length);
     for (const v of values) writeTaggedValue(w, v, internId);
-    writeVarintU32(w, entry.rowids.length);
-    for (const id of entry.rowids) writeTaggedValue(w, id, internId);
+    writeVarintU32(w, rowids.length);
+    for (const id of rowids) writeTaggedValue(w, id, internId);
   }
 }
 
 function readIndexStoreBinary(r: Reader, name: string, intern: readonly string[]): IndexStore {
   const count = readVarintU32(r);
-  const entries = new Map<string, Rowid[]>();
-  const keyValues = new Map<string, SqlValue[]>();
+  const entries: { values: SqlValue[]; rowids: Rowid[] }[] = [];
   for (let i = 0; i < count; i++) {
     const valueCount = readVarintU32(r);
     const values: SqlValue[] = [];
     for (let v = 0; v < valueCount; v++) values.push(readTaggedValue(r, intern));
-    const key = serializeIndexEntry(values);
     const rowidCount = readVarintU32(r);
     const rowids: Rowid[] = [];
     for (let ri = 0; ri < rowidCount; ri++) rowids.push(asRowid(readTaggedValue(r, intern)));
-    entries.set(key, rowids);
-    keyValues.set(key, values);
+    entries.push({ values, rowids });
   }
-  return new IndexStore(name, entries, keyValues);
+  return new IndexStore(name, entries);
 }
 
 // --- helpers ------------------------------------------------------------------

@@ -17,7 +17,6 @@ import {
   type IngestAuth,
   type Organization,
   type Settings,
-  type StoredRow,
 } from "./state.js"
 
 const rpc = (code: number, message: string) => ({ code, message })
@@ -148,13 +147,16 @@ const adminRoutes = (runtime: ServiceRuntime<OtelAPI>): AdminRoutes => {
     kind: "log" | "span",
     where: Record<string, unknown>,
     org?: string | null,
-  ): StoredRow[] => {
-    const api = runtime.instance(namespace)
-    return (kind === "log" ? api.logs() : api.spans()).filter(
-      (stored) =>
-        (org === undefined || org === null || stored.org === org) &&
-        matchesWhere(stored.row, where),
-    )
+  ) => {
+    const type = kind === "log" ? "logs" : "traces"
+    return runtime
+      .instance(namespace)
+      .state.view(
+        (stored) =>
+          stored.type === type &&
+          (org === undefined || org === null || stored.org === org) &&
+          matchesWhere(stored.row, where),
+      )
   }
   return {
     "GET /logs": ({ url, namespace }) => {

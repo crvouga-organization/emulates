@@ -1,27 +1,49 @@
-import type { BinaryOp, Expr, SelectStmt } from "../ast/nodes.ts";
-import { SqliteError } from "../errors/index.ts";
+import type { BinaryExpr, BinaryOp, Expr, InExpr, SelectStmt } from "../ast/nodes.ts";
+import { outOfContext, SqliteError } from "../errors/index.ts";
+import type { Relation } from "../executor/relation.ts";
 import { jsonArrow } from "../functions/json.ts";
 import { defaultFunctionRegistry } from "../functions/registry.ts";
 import { castSqlValue } from "../functions/scalar.ts";
-import { compareWithCollation } from "../types/collation.ts";
 import {
-  type Affinity,
-  affinityFromTypeName,
-  applyComparisonAffinity,
   arithmeticValue,
   asSqlReal,
   coerceToNumberPrefix,
-  compareSql,
-  formatRealAsText,
   integerValueSql,
   isSqlReal,
   isTruthySql,
   type SqlValue,
   storageClassOf,
-  utf8Decode,
+  textValue,
 } from "../types/value.ts";
+import { callRowFunction } from "../vtable/fts/functions.ts";
+import {
+  affinityOf,
+  type Comparison,
+  compareValues,
+  comparisonOf,
+  comparisonsOf,
+  Members,
+  membershipOf,
+  rememberColumns,
+  resultColumns,
+} from "./comparison.ts";
 import type { EvalContext } from "./context.ts";
 import { globMatch, likeMatch } from "./like.ts";
+
+const COMPARISONS: ReadonlySet<BinaryOp> = new Set([
+  "=",
+  "==",
+  "!=",
+  "<>",
+  "<",
+  "<=",
+  ">",
+  ">=",
+  "IS",
+  "IS NOT",
+  "IS DISTINCT FROM",
+  "IS NOT DISTINCT FROM",
+]);
 
 function numberValue(value: SqlValue): number {
   return coerceToNumberPrefix(value);
@@ -35,39 +57,40 @@ function isRealStorage(value: SqlValue): boolean {
   return storageClassOf(value) === "real" || isSqlReal(value);
 }
 
-function textValue(value: SqlValue): string {
-  if (value instanceof Uint8Array) return utf8Decode(value);
-  if (
-    typeof value === "object" &&
-    value !== null &&
-    "value" in value &&
-    typeof (value as { value: unknown }).value === "string"
-  ) {
-    return (value as { value: string }).value;
-  }
-  if (isSqlReal(value)) return formatRealAsText(value.value);
-  if (typeof value === "number" && !Number.isInteger(value)) return formatRealAsText(value);
-  return String(value);
-}
-
 function booleanValue(value: boolean): SqlValue {
   return value ? 1 : 0;
 }
 
-function executeSelect(ctx: EvalContext, select: SelectStmt): { columns: string[]; rows: SqlValue[][] } {
+function executeSelect(ctx: EvalContext, select: SelectStmt, limit?: number): Relation {
   if (!ctx.executeSelect) throw new SqliteError("subqueries are not available in this evaluation context", "misuse");
-  return ctx.executeSelect(select);
+  return ctx.executeSelect(select, limit);
 }
 
+/** A name means the nearest column that has it, from a subquery outward to the queries around it. */
 function resolveColumn(ctx: EvalContext, table: string | null, name: string): SqlValue {
-  try {
-    return ctx.resolveColumn(table, name);
-  } catch (error) {
-    if (ctx.parent && error instanceof SqliteError && error.category === "no_such_column") {
-      return resolveColumn(ctx.parent, table, name);
+  for (let scope: EvalContext | undefined = ctx; scope; scope = scope.parent) {
+    if (!scope.findColumn) {
+      try {
+        return scope.resolveColumn(table, name);
+      } catch (error) {
+        if (scope.parent && error instanceof SqliteError && error.category === "no_such_column") continue;
+        throw error;
+      }
     }
-    throw error;
+    const value = scope.findColumn(table, name);
+    if (value !== undefined) return value;
   }
+  return ctx.resolveColumn(table, name);
+}
+
+/** What `make` works out about a node, once per run of a statement where the context can keep it. */
+function noted<T extends object>(ctx: EvalContext, node: object, make: () => T): T {
+  return ctx.note ? ctx.note(node, make) : make();
+}
+
+/** What `make` works out about a node from the schema alone, once per statement where the context can keep it. */
+function planned<T extends object>(ctx: EvalContext, node: object, make: () => T): T {
+  return ctx.plan ? ctx.plan(node, make) : make();
 }
 
 function sqlAnd(left: SqlValue, right: () => SqlValue): SqlValue {
@@ -88,90 +111,62 @@ function sqlOr(left: SqlValue, right: () => SqlValue): SqlValue {
   return 0;
 }
 
-function compareResult(
-  op: BinaryOp,
-  left: SqlValue,
-  right: SqlValue,
-  collation?: string,
-  leftAffinity: Affinity | null = null,
-  rightAffinity: Affinity | null = null,
-): SqlValue {
-  [left, right] = applyComparisonAffinity(left, right, leftAffinity, rightAffinity);
-  if (op === "IS" || op === "IS NOT" || op === "IS DISTINCT FROM" || op === "IS NOT DISTINCT FROM") {
-    const equal =
-      left === null || right === null
-        ? left === right
-        : (collation ? compareWithCollation(left, right, collation) : compareSql(left, right)) === 0;
-    if (op === "IS" || op === "IS NOT DISTINCT FROM") return booleanValue(equal);
-    return booleanValue(!equal);
+function compareResult(op: BinaryOp, left: SqlValue, right: SqlValue, how: Comparison): SqlValue {
+  const order = compareValues(left, right, how);
+  switch (op) {
+    case "IS":
+    case "IS NOT DISTINCT FROM":
+      return booleanValue(order === null ? left === right : order === 0);
+    case "IS NOT":
+    case "IS DISTINCT FROM":
+      return booleanValue(order === null ? left !== right : order !== 0);
   }
-  const comparison = collation ? compareWithCollation(left, right, collation) : compareSql(left, right);
-  if (comparison === null) return null;
+  if (order === null) return null;
   switch (op) {
     case "=":
     case "==":
-      return booleanValue(comparison === 0);
+      return booleanValue(order === 0);
     case "!=":
     case "<>":
-      return booleanValue(comparison !== 0);
+      return booleanValue(order !== 0);
     case "<":
-      return booleanValue(comparison < 0);
+      return booleanValue(order < 0);
     case "<=":
-      return booleanValue(comparison <= 0);
+      return booleanValue(order <= 0);
     case ">":
-      return booleanValue(comparison > 0);
+      return booleanValue(order > 0);
     case ">=":
-      return booleanValue(comparison >= 0);
+      return booleanValue(order >= 0);
     default:
       throw new SqliteError(`unsupported comparison operator: ${op}`, "unsupported");
   }
 }
 
-function evalBinary(op: BinaryOp, leftExpr: Expr, rightExpr: Expr, ctx: EvalContext): SqlValue {
+/** The text that MATCH looks for. */
+export const matchText = (value: SqlValue): string => (value === null ? "" : textValue(value));
+
+function evalBinary(expr: BinaryExpr, ctx: EvalContext): SqlValue {
+  const { op, left: leftExpr, right: rightExpr } = expr;
   if (op === "MATCH") {
-    if (leftExpr.type !== "column") {
-      throw new SqliteError("unable to use function MATCH in the requested context", "unsupported");
-    }
-    const query = textValue(evalExpr(rightExpr, ctx));
-    if (!ctx.matchFts) {
-      throw new SqliteError("unable to use function MATCH in the requested context", "unsupported");
-    }
-    return booleanValue(ctx.matchFts(leftExpr.table, leftExpr.name, query));
+    if (leftExpr.type !== "column" || !ctx.matchFts) throw outOfContext("MATCH");
+    return booleanValue(ctx.matchFts(leftExpr, matchText(evalExpr(rightExpr, ctx))));
   }
 
-  if (
-    leftExpr.type === "row" &&
-    rightExpr.type === "row" &&
-    ["=", "==", "!=", "<>", "<", "<=", ">", ">=", "IS", "IS NOT", "IS DISTINCT FROM", "IS NOT DISTINCT FROM"].includes(
-      op,
-    )
-  ) {
-    return compareRowValues(op, leftExpr.values, rightExpr.values, ctx);
-  }
+  if (op === "AND") return sqlAnd(evalExpr(leftExpr, ctx), () => evalExpr(rightExpr, ctx));
+  if (op === "OR") return sqlOr(evalExpr(leftExpr, ctx), () => evalExpr(rightExpr, ctx));
+  const comparison = COMPARISONS.has(op);
+  if (comparison && (isRow(leftExpr, ctx) || isRow(rightExpr, ctx))) return compareRowValues(expr, ctx);
 
   let left = evalExpr(leftExpr, ctx);
-  if (op === "AND") return sqlAnd(left, () => evalExpr(rightExpr, ctx));
-  if (op === "OR") return sqlOr(left, () => evalExpr(rightExpr, ctx));
   let right = evalExpr(rightExpr, ctx);
-
-  if (op === "->" || op === "->>") {
-    return jsonArrow(left, right, op);
-  }
-
-  if (
-    ["=", "==", "!=", "<>", "<", "<=", ">", ">=", "IS", "IS NOT", "IS DISTINCT FROM", "IS NOT DISTINCT FROM"].includes(
-      op,
-    )
-  ) {
+  if (comparison)
     return compareResult(
       op,
       left,
       right,
-      resolveComparisonCollation(leftExpr, rightExpr, ctx) ?? undefined,
-      resolveComparisonAffinity(leftExpr, ctx),
-      resolveComparisonAffinity(rightExpr, ctx),
+      planned(ctx, expr, () => comparisonOf(leftExpr, rightExpr, ctx)),
     );
-  }
+  if (op === "->" || op === "->>") return jsonArrow(left, right, op);
   if (op === "LIKE" || op === "NOT LIKE" || op === "GLOB" || op === "NOT GLOB") {
     if (left === null || right === null) return null;
     const matches = op.includes("LIKE")
@@ -180,7 +175,7 @@ function evalBinary(op: BinaryOp, leftExpr: Expr, rightExpr: Expr, ctx: EvalCont
     return booleanValue(op.startsWith("NOT") ? !matches : matches);
   }
   if (left === null || right === null) return null;
-  if (["+", "-", "*", "/", "%"].includes(op)) {
+  if (op === "+" || op === "-" || op === "*" || op === "/" || op === "%") {
     left = arithmeticValue(left);
     right = arithmeticValue(right);
   }
@@ -271,189 +266,99 @@ function integerArithmetic(op: "+" | "-" | "*", left: SqlValue, right: SqlValue)
   return safeIntegerResult(result);
 }
 
-function compareRowValues(op: BinaryOp, leftExprs: Expr[], rightExprs: Expr[], ctx: EvalContext): SqlValue {
-  if (leftExprs.length !== rightExprs.length) {
-    throw new SqliteError("row value misused", "misuse");
-  }
-  const isIsFamily = op === "IS" || op === "IS NOT" || op === "IS DISTINCT FROM" || op === "IS NOT DISTINCT FROM";
-  let sawNull = false;
-  for (let i = 0; i < leftExprs.length; i++) {
-    const left = evalExpr(leftExprs[i]!, ctx);
-    const right = evalExpr(rightExprs[i]!, ctx);
-    if (isIsFamily) {
-      const equal = left === null || right === null ? left === right : compareSql(left, right) === 0;
-      if (!equal) {
-        if (op === "IS" || op === "IS NOT DISTINCT FROM") return booleanValue(false);
-        return booleanValue(true);
-      }
-      continue;
-    }
-    if (left === null || right === null) {
-      sawNull = true;
-      continue;
-    }
-    const cmp = compareSql(left, right);
-    if (cmp === null) {
-      sawNull = true;
-      continue;
-    }
-    if (cmp !== 0) {
-      switch (op) {
-        case "=":
-        case "==":
-          return booleanValue(false);
-        case "!=":
-        case "<>":
-          return booleanValue(true);
-        case "<":
-          return booleanValue(cmp < 0);
-        case "<=":
-          return booleanValue(cmp < 0);
-        case ">":
-          return booleanValue(cmp > 0);
-        case ">=":
-          return booleanValue(cmp > 0);
-      }
-    }
-  }
-  if (isIsFamily) {
-    if (op === "IS" || op === "IS NOT DISTINCT FROM") return booleanValue(true);
-    return booleanValue(false);
-  }
-  if (sawNull) return null;
+/** Whether an operand is several values side by side, written out or from a subquery. */
+const isRow = (expr: Expr, ctx: EvalContext): boolean =>
+  expr.type === "row" || (expr.type === "subquery" && resultColumns(expr, ctx).length > 1);
+
+/** The values of a row value, or of the first row of a subquery that stands for one. */
+export function evalRow(expr: Expr, ctx: EvalContext): readonly SqlValue[] {
+  if (expr.type === "row") return expr.values.map((value) => evalExpr(value, ctx));
+  if (expr.type !== "subquery") throw new SqliteError("row value misused", "misuse");
+  const result = executeSelect(ctx, expr.select, 1);
+  rememberColumns(expr, result.columns, ctx);
+  return result.rows[0] ?? result.columns.map(() => null);
+}
+
+function compareRowValues(expr: BinaryExpr, ctx: EvalContext): SqlValue {
+  const { op } = expr;
+  const left = evalRow(expr.left, ctx);
+  const right = evalRow(expr.right, ctx);
+  if (left.length !== right.length) throw new SqliteError("row value misused", "misuse");
+  const how = planned(ctx, expr, () => comparisonsOf(expr.left, expr.right, ctx));
+  const last = left.length - 1;
   switch (op) {
+    case "IS":
+    case "IS NOT DISTINCT FROM":
+      return booleanValue(left.every((value, index) => compareResult("IS", value, right[index]!, how[index]!) === 1));
+    case "IS NOT":
+    case "IS DISTINCT FROM":
+      return booleanValue(
+        left.some((value, index) => compareResult("IS NOT", value, right[index]!, how[index]!) === 1),
+      );
     case "=":
     case "==":
-    case "<=":
-    case ">=":
-      return booleanValue(true);
     case "!=":
-    case "<>":
-    case "<":
-    case ">":
-      return booleanValue(false);
-    default:
-      return null;
-  }
-}
-
-function rowValuesEqual(left: SqlValue[], right: SqlValue[]): boolean | null {
-  if (left.length !== right.length) return false;
-  let sawNull = false;
-  for (let i = 0; i < left.length; i++) {
-    const a = left[i]!;
-    const b = right[i]!;
-    if (a === null || b === null) {
-      sawNull = true;
-      continue;
+    case "<>": {
+      let unknown = false;
+      for (let index = 0; index <= last; index++) {
+        const order = compareValues(left[index]!, right[index]!, how[index]!);
+        if (order === null) unknown = true;
+        else if (order !== 0) return booleanValue(op === "!=" || op === "<>");
+      }
+      return unknown ? null : booleanValue(op === "=" || op === "==");
     }
-    const cmp = compareSql(a, b);
-    if (cmp === null) {
-      sawNull = true;
-      continue;
-    }
-    if (cmp !== 0) return false;
-  }
-  return sawNull ? null : true;
-}
-
-/** COLLATE name on `expr`, if any (does not walk column inheritance). */
-export function explicitCollation(expr: Expr): string | null {
-  switch (expr.type) {
-    case "collate":
-      return expr.collation;
-    case "unary":
-    case "cast":
-      return explicitCollation(expr.expr);
-    case "is_bool":
-      return explicitCollation(expr.expr);
-    case "binary":
-      return explicitCollation(expr.left) ?? explicitCollation(expr.right);
-    case "between":
-      return explicitCollation(expr.expr) ?? explicitCollation(expr.lower) ?? explicitCollation(expr.upper);
-    case "in":
-      return (
-        explicitCollation(expr.expr) ??
-        (Array.isArray(expr.values) ? (expr.values.map(explicitCollation).find((name) => name !== null) ?? null) : null)
-      );
-    case "like":
-      return explicitCollation(expr.expr) ?? explicitCollation(expr.pattern);
-    case "case":
-      return (
-        (expr.base && explicitCollation(expr.base)) ??
-        expr.whens
-          .flatMap((branch) => [branch.when, branch.then])
-          .map(explicitCollation)
-          .find((name) => name !== null) ??
-        (expr.else && explicitCollation(expr.else)) ??
-        null
-      );
-    case "row":
-      return expr.values.map(explicitCollation).find((name) => name !== null) ?? null;
-    default:
-      return null;
-  }
-}
-
-/** Explicit COLLATE wins; otherwise inherit declared column collation (left then right). */
-function resolveComparisonCollation(leftExpr: Expr, rightExpr: Expr, ctx: EvalContext): string | null {
-  const explicit = explicitCollation(leftExpr) ?? explicitCollation(rightExpr);
-  if (explicit) return explicit;
-  return inheritedCollation(leftExpr, ctx) ?? inheritedCollation(rightExpr, ctx);
-}
-
-function inheritedCollation(expr: Expr, ctx: EvalContext): string | null {
-  switch (expr.type) {
-    case "collate":
-      return inheritedCollation(expr.expr, ctx);
-    case "column":
-      return (
-        ctx.resolveCollation?.(expr.table, expr.name) ?? ctx.parent?.resolveCollation?.(expr.table, expr.name) ?? null
-      );
-    case "unary":
-    case "cast":
-      return inheritedCollation(expr.expr, ctx);
-    case "is_bool":
-      return inheritedCollation(expr.expr, ctx);
-    default:
-      return null;
-  }
-}
-
-function resolveComparisonAffinity(expr: Expr, ctx: EvalContext): Affinity | null {
-  switch (expr.type) {
-    case "column":
-      return (
-        ctx.resolveAffinity?.(expr.table, expr.name) ?? ctx.parent?.resolveAffinity?.(expr.table, expr.name) ?? null
-      );
-    case "cast":
-      return affinityFromTypeName(expr.typeName);
-    case "collate":
-      return resolveComparisonAffinity(expr.expr, ctx);
-    default:
-      return null;
-  }
-}
-
-function evalIn(
-  left: SqlValue,
-  values: SqlValue[],
-  not: boolean,
-  leftAffinity: Affinity | null,
-  collation?: string,
-): SqlValue {
-  if (values.length === 0) return booleanValue(not);
-  if (left === null) return null;
-  let sawNull = false;
-  for (const value of values) {
-    if (value === null) {
-      sawNull = true;
-    } else if (compareResult("=", left, value, collation, leftAffinity) === 1) {
-      return booleanValue(!not);
+    default: {
+      // The first pair that is not equal decides, and an unknown pair leaves the rest undecided.
+      for (let index = 0; index < last; index++) {
+        const order = compareValues(left[index]!, right[index]!, how[index]!);
+        if (order === null) return null;
+        if (order !== 0) return booleanValue(op.startsWith("<") ? order < 0 : order > 0);
+      }
+      return compareResult(op, left[last]!, right[last]!, how[last]!);
     }
   }
-  if (sawNull) return null;
-  return booleanValue(not);
+}
+
+function evalIn(expr: InExpr, ctx: EvalContext): SqlValue {
+  const { expr: needle, values } = expr;
+  const needles = needle.type === "row" ? needle.values : [needle];
+  const row = needles.map((part) => evalExpr(part, ctx));
+  let members: Members;
+  if (Array.isArray(values)) {
+    const make = (): Members =>
+      new Members(
+        values.map((value) => {
+          if (needle.type !== "row") return [evalExpr(value, ctx)];
+          if (value.type !== "row" || value.values.length !== row.length)
+            throw new SqliteError("row value misused", "misuse");
+          return value.values.map((part) => evalExpr(part, ctx));
+        }),
+        needles.map((part) => membershipOf(part, undefined, ctx)),
+      );
+    const list = planned(ctx, expr, () => ({ constant: values.every(isConstant) }));
+    members = list.constant ? noted(ctx, values, make) : make();
+  } else {
+    const result = executeSelect(ctx, values);
+    if (result.columns.length !== row.length)
+      throw new SqliteError(`sub-select returns ${result.columns.length} columns - expected ${row.length}`, "other");
+    members = result.lookup(
+      "members",
+      () =>
+        new Members(
+          result.rows,
+          needles.map((part, index) => membershipOf(part, result.columns[index]!, ctx)),
+        ),
+    );
+  }
+  const found = members.includes(row);
+  return found === null ? null : booleanValue(found !== expr.not);
+}
+
+/** Whether the value is written in the statement or bound to it, and so the same for every row. */
+function isConstant(expr: Expr): boolean {
+  if (expr.type === "row") return expr.values.every(isConstant);
+  if (expr.type === "unary") return isConstant(expr.expr);
+  return expr.type === "literal" || expr.type === "null" || expr.type === "parameter";
 }
 
 /**
@@ -474,7 +379,7 @@ export function evalExpr(expr: Expr, ctx: EvalContext): SqlValue {
     case "null":
       return null;
     case "column":
-      return resolveColumn(ctx, expr.table, expr.name);
+      return expr.position !== undefined && ctx.at ? ctx.at(expr.position) : resolveColumn(ctx, expr.table, expr.name);
     case "parameter":
       return ctx.getParameter(expr.name);
     case "collate":
@@ -502,52 +407,22 @@ export function evalExpr(expr: Expr, ctx: EvalContext): SqlValue {
       return booleanValue(truth !== false);
     }
     case "binary":
-      return evalBinary(expr.op, expr.left, expr.right, ctx);
+      return evalBinary(expr, ctx);
     case "between": {
       const value = evalExpr(expr.expr, ctx);
-      const collation =
-        resolveComparisonCollation(expr.expr, expr.lower, ctx) ??
-        resolveComparisonCollation(expr.expr, expr.upper, ctx) ??
-        undefined;
-      const affinity = resolveComparisonAffinity(expr.expr, ctx);
-      const lower = compareResult(">=", value, evalExpr(expr.lower, ctx), collation, affinity);
-      const result = sqlAnd(lower, () => compareResult("<=", value, evalExpr(expr.upper, ctx), collation, affinity));
+      const lower = evalExpr(expr.lower, ctx);
+      const how = planned(ctx, expr, () => ({
+        lower: comparisonOf(expr.expr, expr.lower, ctx),
+        upper: comparisonOf(expr.expr, expr.upper, ctx),
+      }));
+      const result = sqlAnd(compareResult(">=", value, lower, how.lower), () =>
+        compareResult("<=", value, evalExpr(expr.upper, ctx), how.upper),
+      );
       if (result === null) return null;
       return expr.not ? booleanValue(result === 0) : result;
     }
-    case "in": {
-      if (expr.expr.type === "row" && Array.isArray(expr.values)) {
-        const left = expr.expr.values.map((value) => evalExpr(value, ctx));
-        let sawNull = false;
-        let found = false;
-        for (const candidate of expr.values) {
-          if (candidate.type !== "row") {
-            throw new SqliteError("row value misused", "misuse");
-          }
-          const right = candidate.values.map((value) => evalExpr(value, ctx));
-          const eq = rowValuesEqual(left, right);
-          if (eq === true) {
-            found = true;
-            break;
-          }
-          if (eq === null) sawNull = true;
-        }
-        if (found) return booleanValue(!expr.not);
-        if (sawNull) return null;
-        return booleanValue(expr.not);
-      }
-      const left = evalExpr(expr.expr, ctx);
-      const values = Array.isArray(expr.values)
-        ? expr.values.map((value) => evalExpr(value, ctx))
-        : executeSelect(ctx, expr.values).rows.map((row) => row[0] ?? null);
-      return evalIn(
-        left,
-        values,
-        expr.not,
-        resolveComparisonAffinity(expr.expr, ctx),
-        explicitCollation(expr.expr) ?? inheritedCollation(expr.expr, ctx) ?? undefined,
-      );
-    }
+    case "in":
+      return evalIn(expr, ctx);
     case "like": {
       const value = evalExpr(expr.expr, ctx);
       const pattern = evalExpr(expr.pattern, ctx);
@@ -572,17 +447,10 @@ export function evalExpr(expr: Expr, ctx: EvalContext): SqlValue {
       } else {
         const base = evalExpr(expr.base, ctx);
         for (const branch of expr.whens) {
-          if (
-            compareResult(
-              "=",
-              base,
-              evalExpr(branch.when, ctx),
-              resolveComparisonCollation(expr.base, branch.when, ctx) ?? undefined,
-              resolveComparisonAffinity(expr.base, ctx),
-              resolveComparisonAffinity(branch.when, ctx),
-            ) === 1
-          )
-            return evalExpr(branch.then, ctx);
+          const { base: baseExpr } = expr;
+          const when = evalExpr(branch.when, ctx);
+          const how = planned(ctx, branch, () => comparisonOf(baseExpr, branch.when, ctx));
+          if (compareValues(base, when, how) === 0) return evalExpr(branch.then, ctx);
         }
       }
       return expr.else === null ? null : evalExpr(expr.else, ctx);
@@ -591,19 +459,27 @@ export function evalExpr(expr: Expr, ctx: EvalContext): SqlValue {
       return castSqlValue(evalExpr(expr.expr, ctx), expr.typeName);
     case "function": {
       if (expr.args === "*") throw new SqliteError(`wrong number of arguments to function ${expr.name}()`, "misuse");
-      if (expr.name.toLowerCase() === "raise") {
+      if (expr.ofRow) {
+        const [table, ...args] = expr.args;
+        if (table?.type !== "column" || !ctx.fullTextRow) throw outOfContext(expr.name);
+        const row = ctx.fullTextRow(table);
+        return callRowFunction(
+          expr.name,
+          row,
+          args.map((arg) => evalExpr(arg, ctx)),
+        );
+      }
+      const name = expr.name.toLowerCase();
+      if (name === "raise") {
         evalRaiseFunction(expr.args, ctx);
         throw new SqliteError("RAISE() did not abort execution", "misuse");
       }
-      if (
-        expr.name.toLowerCase() === "typeof" &&
-        expr.args.length === 1 &&
-        expr.args[0]?.type === "column" &&
-        ctx.resolveStorageClass
-      ) {
-        return ctx.resolveStorageClass(expr.args[0].table, expr.args[0].name);
+      if (name === "typeof" && expr.args.length === 1 && expr.args[0]?.type === "column") {
+        const value = evalExpr(expr.args[0], ctx);
+        // A REAL column may hold a plain number, which alone cannot tell 1.0 from 1.
+        return typeof value === "number" && affinityOf(expr.args[0], ctx) === "REAL" ? "real" : storageClassOf(value);
       }
-      if (expr.name.toLowerCase() === "iif" || expr.name.toLowerCase() === "if") {
+      if (name === "iif" || name === "if") {
         if (expr.args.length < 2)
           throw new SqliteError(`wrong number of arguments to function ${expr.name}()`, "other");
         for (let i = 0; i + 1 < expr.args.length; i += 2) {
@@ -618,19 +494,21 @@ export function evalExpr(expr: Expr, ctx: EvalContext): SqlValue {
         ctx.functionContext ?? {},
       );
     }
-    case "exists": {
-      const exists = executeSelect(ctx, expr.select).rows.length > 0;
-      return booleanValue(expr.not ? !exists : exists);
-    }
+    case "exists":
+      return booleanValue(executeSelect(ctx, expr.select, 1).rows.length > 0 !== expr.not);
     case "subquery": {
-      const result = executeSelect(ctx, expr.select);
+      const result = executeSelect(ctx, expr.select, 1);
       if (result.columns.length > 1) throw new SqliteError("sub-select returns more than 1 column", "other");
+      rememberColumns(expr, result.columns, ctx);
       return result.rows[0]?.[0] ?? null;
     }
     case "aggregate":
-      throw new SqliteError("window expression requires window evaluation", "misuse");
-    case "window":
-      throw new SqliteError(`misuse of window function ${expr.func.name}()`, "misuse");
+    case "window": {
+      const value = ctx.computed?.get(expr);
+      if (value !== undefined) return value;
+      const [kind, { name }] = expr.type === "window" ? ["window", expr.func] : ["aggregate", expr];
+      throw new SqliteError(`misuse of ${kind} function ${name}()`, "misuse");
+    }
     case "row":
       throw new SqliteError("row value cannot be used as a scalar value", "misuse");
   }

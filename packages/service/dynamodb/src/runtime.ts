@@ -50,24 +50,21 @@ export type DynamoRuntimeOptions = {
 }
 export type DynamoRuntime = ServiceRuntime<DynamoAPI>
 const admin = (runtime: ServiceRuntime<DynamoAPI>): AdminRoutes => ({
-  "GET /tables": ({ namespace }) =>
-    Response.json({
-      tables: runtime
-        .instance(namespace)
-        .state.tables.list()
-        .map(({ value }) => ({
-          ...value,
-          itemCount: runtime
-            .instance(namespace)
-            .state.items.list({ where: (item) => item.table === value.name }).length,
-        })),
-    }),
+  "GET /tables": ({ namespace }) => {
+    const { state } = runtime.instance(namespace)
+    const counts = state.itemCounts()
+    return Response.json({
+      tables: state.tables
+        .view()
+        .map(({ value }) => ({ ...value, itemCount: counts.get(value.name) ?? 0 })),
+    })
+  },
   "GET /items": ({ namespace, url }) => {
     const table = url.searchParams.get("table")
     return Response.json({
       items: runtime
         .instance(namespace)
-        .state.items.list({ where: (item) => !table || item.table === table })
+        .state.items.view({ where: (item) => !table || item.table === table })
         .map(({ value }) => value),
     })
   },
@@ -76,7 +73,7 @@ const admin = (runtime: ServiceRuntime<DynamoAPI>): AdminRoutes => ({
     return Response.json({
       records: runtime
         .instance(namespace)
-        .state.streams.list({
+        .state.streams.view({
           where: (record) => !table || record.table === table,
           order: "oldest",
         })

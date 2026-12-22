@@ -115,12 +115,12 @@ function rebuildConcurrently(env: ExecEnv, schema: SchemaData, index: IndexMeta)
     }
   }
   schema.indexes.set(index.name, { ...index, oid, valid: true });
-  table.indexStores = null;
+  table.dropIndexes();
 }
 
 function rebuild(schema: SchemaData, index: IndexMeta): void {
   if (index.valid === false) schema.indexes.set(index.name, { ...index, valid: true });
-  tableOfIndex(schema, index).indexStores = null;
+  tableOfIndex(schema, index).dropIndexes();
 }
 
 /** Rebuild a set of indexes as one command: nothing changes unless every one can be built. */

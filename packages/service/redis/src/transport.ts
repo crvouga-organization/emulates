@@ -20,7 +20,7 @@
  * @module
  */
 import type { Redis } from "./engine.ts"
-import { encodeReply, err, type Reply, RequestParser } from "./protocol.ts"
+import { err, type Reply, ReplyWriter, RequestParser } from "./protocol.ts"
 import { type ClientStream, type StreamSocket, toSocket } from "./stream.ts"
 
 export interface RespServerOptions {
@@ -76,6 +76,9 @@ export function createRespServer(redis: Redis, options: RespServerOptions = {}):
   }
 }
 
+/** Replies to commands that arrived together are held back until there are this many bytes. */
+const HELD_BYTES = 64 * 1024
+
 function attach(
   redis: Redis,
   socket: StreamSocket,
@@ -95,16 +98,32 @@ function attach(
   // stops reading input then, so nothing pipelined behind it may run.
   let closing = false
   const closeAfterReply = () => {
+    flush()
     closing = true
     pending.length = 0
     socket.end()
   }
+  const held = new ReplyWriter()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const flush = () => {
+    clearTimeout(timer)
+    timer = undefined
+    if (held.size > 0 && !socket.destroyed) socket.write(held.take())
+  }
   const write = (reply: Reply) => {
-    if (!socket.destroyed && !closing) socket.write(encodeReply(reply, session.protocol))
+    if (socket.destroyed || closing) return
+    held.add(reply, session.protocol)
+    if (pending.length === 0 || held.size >= HELD_BYTES) flush()
+    // The next command may take its time (BLPOP, injected latency): replies do not wait for it.
+    else timer ??= setTimeout(flush, 0)
+  }
+  const drop = () => {
+    flush()
+    socket.destroy()
   }
   session.onPush = write
   const stop = redis.onDisconnect((dropped) => {
-    if (dropped === session) socket.destroy()
+    if (dropped === session) drop()
   })
   let finished = false
   const finish = () => {
@@ -142,7 +161,7 @@ function attach(
         } catch {
           // A RedisConnectionError (the session was dropped) or an engine failure: either way the
           // connection cannot continue.
-          socket.destroy()
+          drop()
           break
         }
       }

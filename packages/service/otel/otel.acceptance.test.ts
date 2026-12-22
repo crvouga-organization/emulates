@@ -615,6 +615,64 @@ describe("S18.3 auth quirks", () => {
   })
 })
 
+describe("streams", () => {
+  test("each org's stream has its own rows, and a snapshot brings them back", async () => {
+    const { runtime, fetchImpl } = harness()
+    const send = (event: string, stream: string, environment = "local") =>
+      fetchImpl(`${HOST}/v1/logs`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${INGEST_TOKEN}`,
+          "stream-name": stream,
+        },
+        body: JSON.stringify(
+          logsExport({ ...BACKEND, "deployment.environment.name": environment }, [{ event }]),
+        ),
+      })
+    const ask = async (org: string, path: string, sql?: string) => {
+      const reply = await fetchImpl(`${HOST}/api/${org}/${path}`, {
+        ...(sql === undefined ? {} : { method: "POST", body: JSON.stringify({ query: { sql } }) }),
+        headers: { authorization: `Basic ${O2_AUTH}`, "content-type": "application/json" },
+      })
+      return (await reply.json()) as {
+        list: { name: string; stats: { doc_num: number } }[]
+        stats: { doc_num: number }
+        hits: { event: string }[]
+      }
+    }
+    const counts = async (org: string) =>
+      Object.fromEntries((await ask(org, "streams")).list.map((s) => [s.name, s.stats.doc_num]))
+    const events = async (org: string, stream: string) =>
+      (await ask(org, "_search", `SELECT event FROM "${stream}" ORDER BY event`)).hits.map(
+        (hit) => hit.event,
+      )
+
+    await send("a", "api")
+    await send("b", "api")
+    await send("c", "jobs")
+    await send("d", "api", "production")
+    const before = runtime.snapshots.create()
+    await send("e", "api")
+    await send("f", "extra")
+
+    expect(await counts(DEV_ORG)).toEqual({ api: 3, jobs: 1, extra: 1 })
+    expect(await counts(PROD_ORG)).toEqual({ api: 1 })
+    expect((await ask(DEV_ORG, "streams/api/schema")).stats.doc_num).toBe(3)
+    expect(await events(DEV_ORG, "api")).toEqual(["a", "b", "e"])
+    expect(await events(DEV_ORG, "jobs")).toEqual(["c"])
+    expect(await events(PROD_ORG, "api")).toEqual(["d"])
+    expect(await events(PROD_ORG, "jobs")).toEqual([])
+
+    runtime.snapshots.restore(before.id)
+    expect(await counts(DEV_ORG)).toEqual({ api: 2, jobs: 1 })
+    expect(await events(DEV_ORG, "api")).toEqual(["a", "b"])
+    await runtime.reset()
+    expect(await counts(DEV_ORG)).toEqual({})
+    expect(await events(DEV_ORG, "api")).toEqual([])
+  })
+})
+
 describe("S18.4 admin", () => {
   test("GET /__admin/logs filters by service, event, severity and trace_id; /spans by service and name", async () => {
     const h = harness()

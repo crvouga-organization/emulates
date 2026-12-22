@@ -15,6 +15,8 @@ export class TransactionManager {
   private transactionPrngState: bigint | null = null;
   private savepoints: SavepointSnapshot[] = [];
   private startedBySavepoint = false;
+  /** Checks that have to pass before the transaction can end, by the schema they are about. */
+  private deferred: { schema: string | null; check: (db: DatabaseState) => void }[] = [];
 
   constructor(state: DatabaseState, prng: Prng) {
     this.state = state;
@@ -23,6 +25,16 @@ export class TransactionManager {
 
   get inTransaction(): boolean {
     return this.transactionSnapshot !== null;
+  }
+
+  /** Have `check` run before the transaction is committed, for what `db` has by then. */
+  later(db: DatabaseState, check: (db: DatabaseState) => void): void {
+    const attached = [...this.state.attached].find(([, { state }]) => state === db);
+    this.deferred.push({ schema: attached?.[0] ?? null, check });
+  }
+
+  private checkDeferred(): void {
+    for (const { schema, check } of this.deferred) check(this.state.databaseForSchema(schema));
   }
 
   begin(): void {
@@ -38,15 +50,21 @@ export class TransactionManager {
 
   commit(): void {
     this.requireTransaction("cannot commit - no transaction is active");
+    this.checkDeferred();
+    this.end();
+  }
+
+  private end(): void {
     this.transactionSnapshot = null;
     this.transactionPrngState = null;
     this.savepoints = [];
     this.startedBySavepoint = false;
+    this.deferred = [];
     this.state.thawShared();
   }
 
   rollback(savepoint?: string): void {
-    this.requireTransaction("cannot rollback - no transaction is active");
+    if (savepoint === undefined) this.requireTransaction("cannot rollback - no transaction is active");
     // SQLite keeps total_changes / last_insert_rowid / changes across ROLLBACK
     // (and ROLLBACK TO); only row/schema state is restored.
     const preserved = {
@@ -78,11 +96,7 @@ export class TransactionManager {
     this.state.totalChanges = preserved.totalChanges;
     this.state.changes = preserved.changes;
     this.state.lastInsertRowid = preserved.lastInsertRowid;
-    this.transactionSnapshot = null;
-    this.transactionPrngState = null;
-    this.savepoints = [];
-    this.startedBySavepoint = false;
-    this.state.thawShared();
+    this.end();
   }
 
   savepoint(name: string): void {
@@ -102,15 +116,10 @@ export class TransactionManager {
   }
 
   release(name: string): void {
-    this.requireTransaction("cannot release savepoint - no transaction is active");
     const index = this.findSavepoint(name);
-    this.savepoints.splice(index);
-    if (this.startedBySavepoint && this.savepoints.length === 0) {
-      this.transactionSnapshot = null;
-      this.transactionPrngState = null;
-      this.startedBySavepoint = false;
-      this.state.thawShared();
-    }
+    // To release the savepoint that began the transaction is to commit it.
+    if (this.startedBySavepoint && index === 0) this.commit();
+    else this.savepoints.splice(index);
   }
 
   /** Whether `name` is still on the savepoint stack of the open transaction. */

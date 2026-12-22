@@ -1,332 +1,252 @@
 import { SqliteError } from "../../errors/index.ts";
+import type { FtsDetail } from "./options.ts";
 
-export type FtsQueryNode =
-  | { type: "term"; value: string; prefix: boolean; column: string | null; columns: string[] | null }
-  | {
-      type: "phrase";
-      terms: Array<{ value: string; prefix: boolean }>;
-      column: string | null;
-      columns: string[] | null;
-    }
-  | { type: "near"; children: FtsQueryNode[]; distance: number; column: string | null; columns: string[] | null }
-  | { type: "and"; children: FtsQueryNode[] }
-  | { type: "or"; children: FtsQueryNode[] }
-  | { type: "not"; child: FtsQueryNode }
-  | { type: "true" };
-
-type Tok =
-  | { kind: "TERM"; value: string; prefix: boolean }
-  | { kind: "STRING"; value: string }
-  | { kind: "AND" }
-  | { kind: "OR" }
-  | { kind: "NOT" }
-  | { kind: "NEAR" }
-  | { kind: "LPAREN" }
-  | { kind: "RPAREN" }
-  | { kind: "COLON" }
-  | { kind: "COMMA" }
-  | { kind: "LBRACE" }
-  | { kind: "RBRACE" }
-  | { kind: "EOF" };
-
-/**
- * Parse an FTS5 MATCH expression.
- * Implicit AND between adjacent terms; OR binds looser than AND; NOT is binary (a NOT b).
- */
-export function parseFts5Query(input: string): FtsQueryNode {
-  const tokens = lexFts5(input);
-  let i = 0;
-
-  function peek(): Tok {
-    return tokens[i] ?? { kind: "EOF" };
-  }
-  function next(): Tok {
-    return tokens[i++] ?? { kind: "EOF" };
-  }
-  function expect(kind: Tok["kind"]): Tok {
-    const t = next();
-    if (t.kind !== kind) throw new SqliteError(`fts5: syntax error near "${displayTok(t)}"`, "syntax");
-    return t;
-  }
-
-  function parseExpr(): FtsQueryNode {
-    return parseOr();
-  }
-
-  function parseOr(): FtsQueryNode {
-    let left = parseAnd();
-    while (peek().kind === "OR") {
-      next();
-      const right = parseAnd();
-      if (left.type === "or") left = { type: "or", children: [...left.children, right] };
-      else left = { type: "or", children: [left, right] };
-    }
-    return left;
-  }
-
-  function parseAnd(): FtsQueryNode {
-    let left = parseUnary();
-    while (true) {
-      const p = peek();
-      if (p.kind === "EOF" || p.kind === "RPAREN" || p.kind === "OR" || p.kind === "COMMA" || p.kind === "RBRACE")
-        break;
-      if (p.kind === "AND") {
-        next();
-        const right = parseUnary();
-        if (left.type === "and") left = { type: "and", children: [...left.children, right] };
-        else left = { type: "and", children: [left, right] };
-        continue;
-      }
-      if (p.kind === "NOT") {
-        next();
-        const right = parseUnary();
-        left = { type: "and", children: [left, { type: "not", child: right }] };
-        continue;
-      }
-      // implicit AND
-      if (
-        p.kind === "TERM" ||
-        p.kind === "STRING" ||
-        p.kind === "LPAREN" ||
-        p.kind === "NEAR" ||
-        p.kind === "LBRACE" ||
-        p.kind === "COLON"
-      ) {
-        // COLON alone is invalid here — column filter starts with TERM or LBRACE
-        if (p.kind === "COLON") break;
-        const right = parseUnary();
-        if (left.type === "and") left = { type: "and", children: [...left.children, right] };
-        else left = { type: "and", children: [left, right] };
-        continue;
-      }
-      break;
-    }
-    return left;
-  }
-
-  function parseUnary(): FtsQueryNode {
-    // column filter: {a b} : expr   or   col : expr
-    const filtered = tryParseColumnFilter();
-    if (filtered) return filtered;
-
-    const p = peek();
-    if (p.kind === "LPAREN") {
-      next();
-      const inner = parseExpr();
-      expect("RPAREN");
-      return inner;
-    }
-    if (p.kind === "NEAR") {
-      next();
-      expect("LPAREN");
-      const children: FtsQueryNode[] = [];
-      children.push(parseUnary());
-      while (peek().kind !== "COMMA" && peek().kind !== "RPAREN" && peek().kind !== "EOF") {
-        children.push(parseUnary());
-      }
-      let distance = 10;
-      if (peek().kind === "COMMA") {
-        next();
-        const distTok = next();
-        if (distTok.kind !== "TERM") throw new SqliteError("fts5: syntax error near NEAR", "syntax");
-        distance = Number(distTok.value);
-        if (!Number.isFinite(distance)) throw new SqliteError("fts5: syntax error near NEAR", "syntax");
-      }
-      expect("RPAREN");
-      return { type: "near", children, distance, column: null, columns: null };
-    }
-    if (p.kind === "STRING") {
-      next();
-      const terms = p.value
-        .split(/\s+/)
-        .filter(Boolean)
-        .map((part) => {
-          const prefix = part.endsWith("*");
-          return { value: prefix ? part.slice(0, -1) : part, prefix };
-        });
-      return { type: "phrase", terms, column: null, columns: null };
-    }
-    if (p.kind === "TERM") {
-      next();
-      if (p.prefix && (p.value === "" || p.value.includes("*"))) {
-        throw new SqliteError(`unknown special query: ${p.value}`, "other");
-      }
-      return { type: "term", value: p.value, prefix: p.prefix, column: null, columns: null };
-    }
-    throw new SqliteError(`fts5: syntax error near "${displayTok(p)}"`, "syntax");
-  }
-
-  function tryParseColumnFilter(): FtsQueryNode | null {
-    const save = i;
-    let column: string | null = null;
-    let columns: string[] | null = null;
-
-    if (peek().kind === "LBRACE") {
-      next();
-      columns = [];
-      while (peek().kind !== "RBRACE" && peek().kind !== "EOF") {
-        if (peek().kind === "TERM") {
-          const termTok = next();
-          if (termTok.kind !== "TERM") {
-            i = save;
-            return null;
-          }
-          columns.push(termTok.value.toLowerCase());
-        } else if (peek().kind === "COMMA") {
-          next();
-        } else {
-          i = save;
-          return null;
-        }
-      }
-      if (peek().kind !== "RBRACE") {
-        i = save;
-        return null;
-      }
-      next();
-    } else if (peek().kind === "TERM") {
-      const name = next();
-      if (name.kind !== "TERM") {
-        i = save;
-        return null;
-      }
-      if (peek().kind !== "COLON") {
-        i = save;
-        return null;
-      }
-      column = name.value.toLowerCase();
-    } else {
-      return null;
-    }
-
-    if (peek().kind !== "COLON") {
-      i = save;
-      return null;
-    }
-    next(); // colon
-    const inner = parseUnary();
-    return applyColumn(inner, column, columns);
-  }
-
-  if (tokens.length === 1 && tokens[0]!.kind === "EOF") return { type: "true" };
-  const root = parseExpr();
-  if (peek().kind !== "EOF") throw new SqliteError(`fts5: syntax error near "${displayTok(peek())}"`, "syntax");
-  return root;
+/** A word to look for, or the beginning of one. */
+export interface QueryWord {
+  readonly text: string;
+  readonly prefix: boolean;
 }
 
-function applyColumn(node: FtsQueryNode, column: string | null, columns: string[] | null): FtsQueryNode {
-  switch (node.type) {
-    case "term":
-    case "phrase":
-    case "near":
-      return { ...node, column: column ?? node.column, columns: columns ?? node.columns };
+/** Words that follow one another in a column. */
+export interface Phrase {
+  readonly words: readonly QueryWord[];
+  /** Only where a column begins with it. */
+  readonly first: boolean;
+  /** The columns to look in, or null for all of them. */
+  readonly columns: ReadonlySet<number> | null;
+}
+
+export type FtsQuery =
+  /** Phrases near each other. `within` is how many words may be between all of them, or between each and the next. */
+  | { type: "near"; phrases: readonly Phrase[]; within: number | readonly number[] }
+  | { type: "and" | "or"; children: readonly FtsQuery[] }
+  | { type: "not"; wanted: FtsQuery; unwanted: FtsQuery }
+  /** Nothing matches it. */
+  | { type: "none" };
+
+/** What a query is read against. */
+export interface QueryTarget {
+  readonly columns: readonly string[];
+  readonly detail: FtsDetail;
+  /** The column that the query is about, or null for the table. */
+  readonly column: number | null;
+  /** Splits a text into words the way the table does. */
+  words(text: string): string[];
+}
+
+export const NONE: FtsQuery = { type: "none" };
+
+/** How many words may be between the phrases of a NEAR that does not say. */
+export const DEFAULT_DISTANCE = 10;
+
+/** `left` and `right` joined by AND or OR. */
+export function join(type: "and" | "or", left: FtsQuery, right: FtsQuery): FtsQuery {
+  return { type, children: [...(left.type === type ? left.children : [left]), right] };
+}
+
+const LONE = ["(", ")", "{", "}", ":", ",", "+", "*", "-", "^"] as const;
+const OPERATORS = ["AND", "OR", "NOT"] as const;
+type Kind = "word" | (typeof LONE)[number] | (typeof OPERATORS)[number] | "end" | "invalid";
+
+interface Lexeme {
+  kind: Kind;
+  text: string;
+}
+
+const isOneOf = <T extends string>(list: readonly T[], text: string): text is T =>
+  (list as readonly string[]).includes(text);
+
+function lexemesOf(query: string): Lexeme[] {
+  const lexemes: Lexeme[] = [];
+  const pattern = /\s*(?:("(?:[^"]|"")*"|[\w\u0080-\uffff]+)|(.))/gsy;
+  // SQLite's string ends at a NUL.
+  const [text] = query.split("\0");
+  for (let found = pattern.exec(text!); found; found = pattern.exec(text!)) {
+    const [, word, other] = found;
+    if (word !== undefined) lexemes.push({ kind: isOneOf(OPERATORS, word) ? word : "word", text: word });
+    else if (other!.trim() !== "") lexemes.push({ kind: isOneOf(LONE, other!) ? other : "invalid", text: other! });
+  }
+  lexemes.push({ kind: "end", text: "" });
+  return lexemes;
+}
+
+const syntaxError = (near: string): SqliteError => new SqliteError(`fts5: syntax error near "${near}"`, "syntax");
+
+/** How tightly an operator binds. Words next to each other bind tighter than any. */
+const STRENGTH: Partial<Record<Kind, number>> = { OR: 1, AND: 2, NOT: 3 };
+
+type Columns = Phrase["columns"];
+
+/** Reads a query of an FTS5 table. */
+export function parseFts5Query(text: string, target: QueryTarget): FtsQuery {
+  if (text.startsWith("*")) throw new SqliteError(`unknown special query: ${text.slice(1).trim()}`, "other");
+  const query = new Fts5Parser(text, target).read();
+  return limited(query, target.column === null ? null : new Set([target.column]), target);
+}
+
+/** The query about these columns only, or all of it without any. */
+function limited(query: FtsQuery, columns: Columns, { detail }: QueryTarget): FtsQuery {
+  if (!columns) return query;
+  if (detail === "none") throw new SqliteError("fts5: column queries are not supported (detail=none)", "unsupported");
+  return inColumns(query, columns);
+}
+
+/** Follows the grammar of SQLite, and also when it reports what: a mistake counts once the word after it is read. */
+class Fts5Parser {
+  private readonly lexemes: readonly Lexeme[];
+  private at = 0;
+
+  constructor(
+    text: string,
+    private readonly target: QueryTarget,
+  ) {
+    this.lexemes = lexemesOf(text);
+  }
+
+  read(): FtsQuery {
+    const query = this.expression();
+    this.expect("end");
+    return query;
+  }
+
+  private get next(): Lexeme {
+    const lexeme = this.lexemes[this.at]!;
+    if (lexeme.kind !== "invalid") return lexeme;
+    if (lexeme.text === '"') throw new SqliteError("unterminated string", "syntax");
+    throw syntaxError(lexeme.text);
+  }
+
+  private take(kind: Kind): Lexeme | null {
+    const { next } = this;
+    if (next.kind !== kind) return null;
+    this.at++;
+    if (kind !== "end") void this.next;
+    return next;
+  }
+
+  private expect(kind: Kind): Lexeme {
+    const taken = this.take(kind);
+    if (!taken) throw syntaxError(this.next.text);
+    return taken;
+  }
+
+  private expression(strength = 0): FtsQuery {
+    let left = this.operand();
+    for (;;) {
+      const { kind } = this.next;
+      const own = STRENGTH[kind] ?? 0;
+      if (own <= strength) return left;
+      this.take(kind);
+      const right = this.expression(own);
+      left =
+        kind === "NOT"
+          ? { type: "not", wanted: left, unwanted: right }
+          : join(kind === "OR" ? "or" : "and", left, right);
+    }
+  }
+
+  private operand(): FtsQuery {
+    const columns = this.next.kind === "(" ? null : this.columnFilter();
+    if (this.take("(")) {
+      const inner = this.expression();
+      this.expect(")");
+      return limited(inner, columns, this.target);
+    }
+    // Each has to match. One without any word is left out, unless there is no other.
+    let list = [limited(this.near(), columns, this.target)];
+    while (["word", "^", "{", "-"].includes(this.next.kind)) {
+      const own = this.columnFilter();
+      const item = limited(this.near(), own, this.target);
+      if (item.type === "none") continue;
+      if (list.at(-1)!.type === "none") list = list.slice(0, -1);
+      list.push(item);
+    }
+    return list.length === 1 ? list[0]! : { type: "and", children: list };
+  }
+
+  /** `a :`, `{a b} :`, or one of them after a minus, for all other columns. */
+  private columnFilter(): Columns {
+    const { kind } = this.next;
+    if (kind === "word" && this.lexemes[this.at + 1]!.kind !== ":") return null;
+    if (kind !== "word" && kind !== "{" && kind !== "-") return null;
+    const others = this.take("-") !== null;
+    const columns = new Set<number>();
+    if (this.take("{")) {
+      do columns.add(this.column());
+      while (this.next.kind === "word");
+      this.expect("}");
+    } else columns.add(this.column());
+    this.expect(":");
+    return others
+      ? new Set(this.target.columns.map((_, index) => index).filter((index) => !columns.has(index)))
+      : columns;
+  }
+
+  private column(): number {
+    const name = unquoted(this.expect("word").text);
+    const index = this.target.columns.findIndex((column) => column.toLowerCase() === name.toLowerCase());
+    if (index < 0) throw new SqliteError(`no such column: ${name}`, "no_such_column");
+    return index;
+  }
+
+  /** A phrase, or several in NEAR( ). */
+  private near(): FtsQuery {
+    const first = this.take("^") !== null;
+    const word = this.expect("word");
+    if (first || !this.take("(")) return this.group([this.phrase(word, first)]);
+    const phrases: Phrase[] = [];
+    do phrases.push(this.phrase(this.expect("word"), false));
+    while (this.next.kind === "word");
+    const distance = this.take(",") ? this.expect("word").text : null;
+    this.expect(")");
+    if (word.text !== "NEAR") throw syntaxError(word.text);
+    if (distance !== null && !/^\d+$/.test(distance))
+      throw new SqliteError(`expected integer, got "${distance}"`, "other");
+    const wordy = phrases.filter(({ words }) => words.length > 0);
+    return this.group(wordy.length > 0 ? wordy : phrases.slice(0, 1), distance === null ? undefined : Number(distance));
+  }
+
+  private group(phrases: Phrase[], within = DEFAULT_DISTANCE): FtsQuery {
+    const [phrase] = phrases;
+    if (phrase!.words.length === 0) return NONE;
+    if (this.target.detail !== "full" && (phrases.length > 1 || phrase!.words.length > 1 || phrase!.first)) {
+      const what = phrases.length > 1 ? "NEAR" : "phrase";
+      throw new SqliteError(`fts5: ${what} queries are not supported (detail!=full)`, "unsupported");
+    }
+    return { type: "near", phrases, within };
+  }
+
+  /** `one + two*`, of which the first word is already read. */
+  private phrase(start: Lexeme, first: boolean): Phrase {
+    const words: QueryWord[] = [];
+    for (let word = start; ; word = this.expect("word")) {
+      for (const text of this.target.words(unquoted(word.text))) words.push({ text, prefix: false });
+      const last = words.pop();
+      const prefix = this.take("*") !== null;
+      if (last) words.push({ ...last, prefix });
+      if (!this.take("+")) return { words, first, columns: null };
+    }
+  }
+}
+
+const unquoted = (text: string): string => (text.startsWith('"') ? text.slice(1, -1).replaceAll('""', '"') : text);
+
+/** The query about these columns only. */
+function inColumns(query: FtsQuery, columns: ReadonlySet<number>): FtsQuery {
+  switch (query.type) {
+    case "near": {
+      const phrases = query.phrases.map((phrase) => ({
+        ...phrase,
+        columns: phrase.columns ? new Set([...phrase.columns].filter((column) => columns.has(column))) : columns,
+      }));
+      return { ...query, phrases };
+    }
     case "and":
     case "or":
-      return { ...node, children: node.children.map((child) => applyColumn(child, column, columns)) };
+      return { ...query, children: query.children.map((child) => inColumns(child, columns)) };
     case "not":
-      return { type: "not", child: applyColumn(node.child, column, columns) };
-    case "true":
-      return node;
+      return { ...query, wanted: inColumns(query.wanted, columns), unwanted: inColumns(query.unwanted, columns) };
+    case "none":
+      return query;
   }
-}
-
-function lexFts5(input: string): Tok[] {
-  const tokens: Tok[] = [];
-  let i = 0;
-  while (i < input.length) {
-    const ch = input[i]!;
-    if (/\s/.test(ch)) {
-      i++;
-      continue;
-    }
-    if (ch === "(") {
-      tokens.push({ kind: "LPAREN" });
-      i++;
-      continue;
-    }
-    if (ch === ")") {
-      tokens.push({ kind: "RPAREN" });
-      i++;
-      continue;
-    }
-    if (ch === "{") {
-      tokens.push({ kind: "LBRACE" });
-      i++;
-      continue;
-    }
-    if (ch === "}") {
-      tokens.push({ kind: "RBRACE" });
-      i++;
-      continue;
-    }
-    if (ch === ":") {
-      tokens.push({ kind: "COLON" });
-      i++;
-      continue;
-    }
-    if (ch === ",") {
-      tokens.push({ kind: "COMMA" });
-      i++;
-      continue;
-    }
-    if (ch === '"') {
-      i++;
-      let value = "";
-      while (i < input.length && input[i] !== '"') {
-        if (input[i] === "\\" && i + 1 < input.length) {
-          value += input[i + 1];
-          i += 2;
-          continue;
-        }
-        value += input[i++];
-      }
-      if (input[i] === '"') i++;
-      tokens.push({ kind: "STRING", value });
-      continue;
-    }
-    // bare word
-    let word = "";
-    while (i < input.length && !/[\s(){}:,"]/.test(input[i]!)) word += input[i++];
-    if (!word) {
-      i++;
-      continue;
-    }
-    const upper = word.toUpperCase();
-    if (upper === "AND") tokens.push({ kind: "AND" });
-    else if (upper === "OR") tokens.push({ kind: "OR" });
-    else if (upper === "NOT") tokens.push({ kind: "NOT" });
-    else if (upper === "NEAR") {
-      // NEAR is a keyword only when followed by '('; otherwise it is a bare term.
-      let j = i;
-      while (j < input.length && /\s/.test(input[j]!)) j++;
-      if (input[j] === "(") tokens.push({ kind: "NEAR" });
-      else {
-        const prefix = word.endsWith("*");
-        tokens.push({ kind: "TERM", value: prefix ? word.slice(0, -1) : word, prefix });
-      }
-    } else {
-      const prefix = word.endsWith("*");
-      tokens.push({ kind: "TERM", value: prefix ? word.slice(0, -1) : word, prefix });
-    }
-  }
-  tokens.push({ kind: "EOF" });
-  return tokens;
-}
-
-function displayTok(t: Tok): string {
-  switch (t.kind) {
-    case "TERM":
-      return t.prefix ? `${t.value}*` : t.value;
-    case "STRING":
-      return `"${t.value}"`;
-    case "EOF":
-      return "";
-    default:
-      return t.kind;
-  }
-}
-
-/** FTS3/4 query parser (ENABLE_FTS3_PARENTHESIS style). */
-export function parseFts3Query(input: string): FtsQueryNode {
-  return parseFts5Query(input);
 }

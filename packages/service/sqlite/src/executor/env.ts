@@ -1,62 +1,54 @@
-import type { SelectStmt } from "../ast/nodes.ts";
-import { SqliteError, TriggerRaiseError } from "../errors/index.ts";
-import type { EvalContext } from "../expressions/context.ts";
+import type { ColumnRefExpr, SelectStmt } from "../ast/nodes.ts";
+import { outOfContext, SqliteError, TriggerRaiseError } from "../errors/index.ts";
+import type { ColumnTraits, EvalContext } from "../expressions/context.ts";
 import { defaultFunctionRegistry, type FunctionContext, type FunctionRegistry } from "../functions/registry.ts";
-import { type DatabaseState, splitQualifiedName } from "../storage/database-state.ts";
-import type { Rowid } from "../storage/row.ts";
+import type { DatabaseState } from "../storage/database-state.ts";
+import { AMBIGUOUS, type CellInfo, NO_CELL, type RowShape } from "../storage/row-shape.ts";
 import type { TransactionManager } from "../transactions/manager.ts";
-import {
-  type Affinity,
-  canonicalizeNumber,
-  SqlJsonText,
-  SqlReal,
-  type SqlValue,
-  type StorageClass,
-  storageClassOf,
-} from "../types/value.ts";
-import { type ResultSet, resultValues } from "./result.ts";
+import { canonicalizeNumber, SqlJsonText, SqlReal, type SqlValue } from "../types/value.ts";
+import { FullTextRow } from "../vtable/fts/full-text-row.ts";
+import type { CteScope } from "./cte.ts";
+import type { Journal, Policy } from "./journal.ts";
+import type { Relation } from "./relation.ts";
+import type { ScopeRow } from "./rows.ts";
 
-export interface Cell {
-  /** Pseudo-table cells (such as excluded) require an explicit qualifier. */
-  qualifiedOnly?: boolean;
-  table: string | null;
-  tableLower?: string | null;
-  name: string;
-  nameLower?: string;
-  value: SqlValue;
-  affinity?: Affinity;
-  collate?: string | null;
-  /** Right-hand duplicate of a column merged by JOIN ... USING. */
-  hiddenByUsing?: boolean;
+/** What is known of a SELECT before it runs. */
+export interface Described {
+  /** Its result columns: their names, and what they keep from their expressions for later comparisons. */
+  readonly columns: readonly CellInfo[];
+  readonly needs: readonly Need[];
+  /** It calls a function such as random(), so it may give other rows each time it runs. */
+  readonly varies: boolean;
 }
 
-export function makeCell(
-  table: string | null,
-  name: string,
-  value: SqlValue,
-  extra?: Omit<Partial<Cell>, "table" | "name" | "value" | "tableLower" | "nameLower">,
-): Cell {
-  return {
-    table,
-    tableLower: table?.toLowerCase() ?? null,
-    name,
-    nameLower: name.toLowerCase(),
-    value,
-    ...extra,
-  };
+/** What a SELECT reads from around it: a column of an outer query, or a table of an outer WITH clause. */
+export type Need = ColumnRefExpr | { type: "cte"; name: string };
+
+/** A SELECT that has been checked, and knows how to find its rows. */
+export interface Query extends Described {
+  /** The names that its result columns have for whoever runs the statement. */
+  readonly titles: readonly string[];
+  /** Its rows, or the first `limit` of them. `parent` is the row of the query around it. */
+  run(parent?: EvalContext, limit?: number): Relation;
 }
 
-export interface ScopeRow {
-  cells: Cell[];
-  rowid?: Rowid;
-  /** Output name of the rowid pseudo-column (INTEGER PRIMARY KEY alias when present). */
-  rowidName?: string;
-  sourceTable?: string;
-  /** Set when WHERE MATCH succeeds for this row. */
-  ftsMatch?: import("../vtable/fts5.ts").FtsMatchCursor | null;
+/** Runs the SELECTs inside a statement. */
+export interface SelectRunner {
+  /** Checks a SELECT, reading no row. */
+  describe(stmt: SelectStmt, env: ExecutionEnv, parent?: EvalContext): Described;
+  /** Its rows, or the first `limit` of them. */
+  run(stmt: SelectStmt, env: ExecutionEnv, parent?: EvalContext, limit?: number): Relation;
 }
 
-export type SelectRunner = (stmt: SelectStmt, env: ExecutionEnv, parent?: EvalContext) => ResultSet;
+/** The rows a SELECT gave, up to `limit` of them. It gives the same ones for as long as its needs have these values. */
+export interface KnownRows {
+  limit: number;
+  needs: readonly unknown[];
+  rows: Relation;
+}
+
+const NO_CTES: CteScope = new Map();
+const MAX_DEPTH = 1000;
 
 export interface ExecutionHooks {
   now?: () => Date;
@@ -71,23 +63,31 @@ export class ExecutionEnv {
   readonly functions: FunctionRegistry;
   readonly positional: SqlValue[];
   readonly named: Map<string, SqlValue>;
-  readonly ctes = new Map<string, ResultSet>();
   readonly hooks: ExecutionHooks;
-  selectRunner?: SelectRunner;
-  /** Reuse only proven uncorrelated subqueries, and only during one SELECT execution. */
-  querySubqueries?: WeakMap<SelectStmt, { local: boolean; result?: { columns: string[]; rows: SqlValue[][] } }>;
+  /** The tables that the WITH clauses around the running SELECT declare. */
+  ctes: CteScope = NO_CTES;
+  selects!: SelectRunner;
+  /** The SELECTs read since the last write. See {@link ExecutionEnv.reading}. */
+  knownRows?: WeakMap<SelectStmt, KnownRows>;
+  /** Those of them that read nothing from around them, where they keep the answer they had at first. */
+  firstRows?: WeakMap<SelectStmt, KnownRows>;
+  private kept?: WeakMap<object, object>;
+  private notes?: WeakMap<object, object>;
+  private plans = new WeakMap<object, object>();
+  /** The schema that the plans are for. */
+  private plannedFor: string | number | null = null;
 
-  /** Nesting depth while executing trigger programs. */
+  /** What the statement that writes now can take back, together with the triggers it fires. */
+  journal: Journal | null = null;
+  /** How the statement that fired the running trigger resolves conflicts, if it says so. Then the trigger's do too. */
+  policy: Policy | null = null;
+  /** How many triggers and foreign key actions run inside one another. */
   triggerDepth = 0;
-  /** OLD/NEW column scope for the active trigger program. */
+  /** The OLD and NEW rows of the trigger that runs now. */
   triggerScope: ScopeRow | null = null;
 
-  /** Cap SELECT output rows (used by Statement.get). */
+  /** Cap the rows of the statement itself, not of a SELECT inside it (used by Statement.get). */
   maxRows = Number.POSITIVE_INFINITY;
-  /** When true, skip simple-select / simple-join fast paths (tests only). */
-  forceFullSelect = false;
-  /** When true, skip tryFastInsert (tests only). */
-  forceFullInsert = false;
   includeNamedRows = true;
   includeValues = true;
   /** Source text of the statement currently executing (for sqlite_master.sql). */
@@ -112,13 +112,16 @@ export class ExecutionEnv {
     this.positional.length = 0;
     for (const value of params) this.positional.push(toSqlValue(value));
     this.named.clear();
-    this.ctes.clear();
-    this.querySubqueries = undefined;
+    this.ctes = NO_CTES;
+    this.knownRows = undefined;
+    this.firstRows = undefined;
+    this.kept = undefined;
+    this.notes = undefined;
+    this.journal = null;
+    this.policy = null;
     this.triggerDepth = 0;
     this.triggerScope = null;
     this.maxRows = Number.POSITIVE_INFINITY;
-    this.forceFullSelect = false;
-    this.forceFullInsert = false;
     this.includeNamedRows = true;
     this.includeValues = true;
     this.statementSql = null;
@@ -142,33 +145,149 @@ export class ExecutionEnv {
     this.named.set(name.toLowerCase(), toSqlValue(value));
   }
 
-  // Only database-level hooks are shared. FTS and LIKE state belong to each row.
-  private readonly changes = () => this.state.changes;
-  private readonly totalChanges = () => this.state.totalChanges;
-  private readonly lastInsertRowid = () => this.state.lastInsertRowid;
-  private readonly getFtsTable = (name: string) =>
-    this.state.isFtsTable(name) ? this.state.getVirtualTable(name) : null;
+  /** Run `read`, during which nothing is written, so a SELECT in it need not run twice for the same outer row. */
+  reading<T>(read: () => T): T {
+    if (this.knownRows) return read();
+    this.knownRows = new WeakMap();
+    this.kept = new WeakMap();
+    try {
+      return read();
+    } finally {
+      this.knownRows = undefined;
+      this.kept = undefined;
+    }
+  }
+
+  /**
+   * Run `write`, in which a SELECT that reads nothing from around it keeps the answer it had at
+   * first, whatever is written after that. SQLite does so for the values of an UPDATE.
+   */
+  writing<T>(write: () => T): T {
+    const outer = this.firstRows;
+    this.firstRows = new WeakMap();
+    try {
+      return write();
+    } finally {
+      this.firstRows = outer;
+    }
+  }
+
+  /** Run a trigger for the rows in `scope`. It shares nothing that the statement that fired it has read. */
+  within<T>(scope: ScopeRow, policy: Policy | null, run: () => T): T {
+    const { knownRows, firstRows, kept, ctes, maxRows, triggerScope, policy: outer } = this;
+    this.knownRows = undefined;
+    this.firstRows = undefined;
+    this.kept = undefined;
+    this.ctes = NO_CTES;
+    this.maxRows = Number.POSITIVE_INFINITY;
+    this.triggerScope = scope;
+    this.policy = policy;
+    try {
+      return this.nested(run);
+    } finally {
+      this.knownRows = knownRows;
+      this.firstRows = firstRows;
+      this.kept = kept;
+      this.ctes = ctes;
+      this.maxRows = maxRows;
+      this.triggerScope = triggerScope;
+      this.policy = outer;
+    }
+  }
+
+  /** Run a trigger or a foreign key action. It may lead to others, but not without end. */
+  nested<T>(run: () => T): T {
+    if (this.triggerDepth >= MAX_DEPTH) throw new SqliteError("too many levels of trigger recursion", "other");
+    this.triggerDepth++;
+    try {
+      return run();
+    } finally {
+      this.triggerDepth--;
+    }
+  }
+
+  /** Run `run` for a view, which sees neither the CTEs around it nor the row that fired a trigger. */
+  alone<T>(run: () => T): T {
+    const { ctes, triggerScope } = this;
+    this.ctes = NO_CTES;
+    this.triggerScope = null;
+    try {
+      return run();
+    } finally {
+      this.ctes = ctes;
+      this.triggerScope = triggerScope;
+    }
+  }
+
+  /** What `make` reads for a node of the statement, kept until the next write. */
+  keep<T extends object>(node: object, make: () => T): T {
+    let known = this.kept?.get(node) as T | undefined;
+    if (!known) {
+      known = make();
+      this.kept?.set(node, known);
+    }
+    return known;
+  }
+
+  /** Begin another statement of a script. The one before it may have changed the schema. */
+  begin(sql: string): void {
+    this.statementSql = sql;
+    this.notes = undefined;
+    const { schemaRevision } = this.state;
+    if (schemaRevision === this.plannedFor) return;
+    this.plannedFor = schemaRevision;
+    this.plans = new WeakMap();
+  }
+
+  /** What `make` works out about a node of the statement, once per run. */
+  note<T extends object>(node: object, make: () => T): T {
+    this.notes ??= new WeakMap();
+    let known = this.notes.get(node) as T | undefined;
+    if (!known) {
+      known = make();
+      this.notes.set(node, known);
+    }
+    return known;
+  }
+
+  /** What `make` works out about a node of the statement from the schema alone, until that changes. */
+  plan<T extends object>(node: object, make: () => T): T {
+    let known = this.plans.get(node) as T | undefined;
+    if (!known) {
+      known = make();
+      this.plans.set(node, known);
+    }
+    return known;
+  }
 
   createEvalContext(row: ScopeRow | null = null, parent?: EvalContext): RowContext {
-    const scope = row ?? this.triggerScope;
-    const inheritedParent =
+    return this.createCursor(row?.shape ?? null, parent, row);
+  }
+
+  /** A context for many rows of one shape: assign each to its `row` in turn. */
+  createCursor(shape: RowShape | null, parent?: EvalContext, row: ScopeRow | null = null): RowContext {
+    const { triggerScope } = this;
+    const outer =
       parent ??
-      (row !== null && this.triggerScope !== null && row !== this.triggerScope
-        ? this.createEvalContext(this.triggerScope)
+      (triggerScope && triggerScope !== row
+        ? this.createCursor(triggerScope.shape, undefined, triggerScope)
         : undefined);
-    return new RowContext(this, row, scope, inheritedParent, {
-      changes: this.changes,
-      totalChanges: this.totalChanges,
-      lastInsertRowid: this.lastInsertRowid,
-      now: this.hooks.now,
-      random: this.hooks.random,
-      randomU64: this.hooks.randomU64,
-      caseSensitiveLike: this.state.caseSensitiveLike,
-      ftsMatch: scope?.ftsMatch ?? null,
-      ftsRowid: scope?.rowid,
-      ftsSourceTable: scope?.sourceTable,
-      getFtsTable: this.getFtsTable,
-    });
+    return new RowContext(this, shape, row, outer);
+  }
+
+  createFunctionContext(): FunctionContext {
+    const { state, hooks } = this;
+    return {
+      changes: () => state.changes,
+      totalChanges: () => state.totalChanges,
+      lastInsertRowid: () => state.lastInsertRowid,
+      now: hooks.now,
+      random: hooks.random,
+      randomU64: hooks.randomU64,
+      get caseSensitiveLike() {
+        return state.caseSensitiveLike;
+      },
+    };
   }
 }
 
@@ -176,154 +295,118 @@ const raiseTrigger: NonNullable<EvalContext["raise"]> = (action, message) => {
   throw new TriggerRaiseError(action, message);
 };
 
+const NO_TRAITS: ColumnTraits = {};
+
 // Shared methods avoid repeated name definitions in bundles built with keepNames.
-class RowContext implements EvalContext {
+export class RowContext implements EvalContext {
   readonly functions: FunctionRegistry;
   readonly raise: EvalContext["raise"];
-  readonly cells: Cell[];
-  readonly ftsMatch: EvalContext["ftsMatch"];
+  /** What aggregate and window functions give for the row, by their expression. */
+  computed?: EvalContext["computed"];
+  private functionState: FunctionContext | undefined;
 
   constructor(
     private readonly env: ExecutionEnv,
-    private readonly row: ScopeRow | null,
-    private readonly scope: ScopeRow | null,
+    readonly shape: RowShape | null,
+    /** The row that expressions read now. */
+    public row: ScopeRow | null,
     readonly parent: EvalContext | undefined,
-    readonly functionContext: FunctionContext,
-    private readonly base?: EvalContext,
   ) {
     this.functions = env.functions;
     this.raise = env.triggerScope ? raiseTrigger : undefined;
-    this.cells = scope?.cells ?? [];
-    this.ftsMatch = functionContext.ftsMatch;
   }
 
-  // Clause aliases override this row only. Correlated subqueries see its original columns.
-  withColumnResolver(resolveColumn: EvalContext["resolveColumn"]): EvalContext {
-    const alias = new RowContext(this.env, this.row, this.scope, this.parent, this.functionContext, this);
-    alias.resolveColumn = resolveColumn;
-    return alias;
+  get functionContext(): FunctionContext {
+    this.functionState ??= this.env.createFunctionContext();
+    return this.functionState;
+  }
+
+  at(position: number): SqlValue {
+    return this.row?.at(position) ?? null;
+  }
+
+  describeAt(position: number): ColumnTraits | undefined {
+    return this.shape?.cells[position];
+  }
+
+  findColumn(table: string | null, name: string): SqlValue | undefined {
+    const position = this.shape?.position(table, name) ?? NO_CELL;
+    if (position >= 0) return this.at(position);
+    if (position === AMBIGUOUS) throw ambiguousColumn({ table, name });
+    return this.findSpecial(table, name.toLowerCase())?.value;
   }
 
   resolveColumn(table: string | null, name: string): SqlValue {
-    const { scope, cells } = this;
-    const key = name.toLowerCase();
-    const tableKey = table?.toLowerCase();
-    const tableMatches =
-      table === null || cells.some((cell) => (cell.tableLower ?? cell.table?.toLowerCase()) === tableKey);
-    if (tableMatches && (key === "rowid" || key === "_rowid_" || key === "oid") && scope?.rowid !== undefined) {
-      return scope.rowid;
-    }
-    if (key === "rank" && scope?.sourceTable && this.env.state.isFtsTable(scope.sourceTable)) {
-      const fts = this.env.state.getVirtualTable(scope.sourceTable);
-      if (scope.ftsMatch) return fts.bm25(scope.ftsMatch);
-      return null;
-    }
-    // FTS table-name reference used by aux functions (bm25(docs), …)
-    if (
-      scope?.sourceTable &&
-      key === scope.sourceTable.toLowerCase() &&
-      this.env.state.isFtsTable(scope.sourceTable) &&
-      !cells.some((cell) => (cell.nameLower ?? cell.name.toLowerCase()) === key)
-    ) {
-      return scope.sourceTable;
-    }
-    const matches = cells.filter((cell) => {
-      if ((cell.nameLower ?? cell.name.toLowerCase()) !== key) return false;
-      if (table === null) return !cell.hiddenByUsing && !cell.qualifiedOnly;
-      return (cell.tableLower ?? cell.table?.toLowerCase()) === tableKey;
-    });
-    if (matches.length === 0) {
-      // SQLite: bare TRUE/FALSE are integer 1/0 unless a same-named column is in scope.
-      if (table === null) {
-        if (key === "true") return 1;
-        if (key === "false") return 0;
-      }
-      throw new SqliteError(`no such column: ${table ? `${table}.` : ""}${name}`, "no_such_column");
-    }
-    if (matches.length > 1 && table === null) throw new SqliteError(`ambiguous column name: ${name}`, "other");
-    return matches[0]!.value;
+    const value = this.findColumn(table, name);
+    if (value === undefined) throw noSuchColumn({ table, name });
+    return value;
   }
 
-  resolveStorageClass(table: string | null, name: string): StorageClass {
-    const { cells } = this;
-    const key = name.toLowerCase();
-    if (key === "rank") return "real";
-    const tableKey = table?.toLowerCase();
-    const matches = cells.filter((cell) => {
-      if ((cell.nameLower ?? cell.name.toLowerCase()) !== key) return false;
-      if (table === null) return !cell.hiddenByUsing && !cell.qualifiedOnly;
-      return (cell.tableLower ?? cell.table?.toLowerCase()) === tableKey;
-    });
-    if (matches.length === 0) {
-      if (table === null && (key === "true" || key === "false")) return "integer";
-      throw new SqliteError(`no such column: ${table ? `${table}.` : ""}${name}`, "no_such_column");
-    }
-    if (matches.length > 1 && table === null) throw new SqliteError(`ambiguous column name: ${name}`, "other");
-    const cell = matches[0]!;
-    return cell.affinity === "REAL" && typeof cell.value === "number" ? "real" : storageClassOf(cell.value);
+  describeColumn(table: string | null, name: string): ColumnTraits | undefined {
+    const position = this.shape?.position(table, name) ?? NO_CELL;
+    if (position >= 0) return this.describeAt(position);
+    return position === AMBIGUOUS ? NO_TRAITS : this.findSpecial(table, name.toLowerCase())?.traits;
   }
 
-  resolveAffinity(table: string | null, name: string): Affinity | null {
-    const { cells } = this;
-    const key = name.toLowerCase();
-    const tableKey = table?.toLowerCase();
-    const matches = cells.filter((cell) => {
-      if ((cell.nameLower ?? cell.name.toLowerCase()) !== key) return false;
-      if (table === null) return !cell.hiddenByUsing && !cell.qualifiedOnly;
-      return (cell.tableLower ?? cell.table?.toLowerCase()) === tableKey;
-    });
-    if (matches.length !== 1) return null;
-    return matches[0]!.affinity ?? null;
-  }
-
-  resolveCollation(table: string | null, name: string): string | null {
-    const { cells } = this;
-    const key = name.toLowerCase();
-    const tableKey = table?.toLowerCase();
-    const matches = cells.filter((cell) => {
-      if ((cell.nameLower ?? cell.name.toLowerCase()) !== key) return false;
-      if (table === null) return !cell.hiddenByUsing && !cell.qualifiedOnly;
-      return (cell.tableLower ?? cell.table?.toLowerCase()) === tableKey;
-    });
-    if (matches.length === 0) return null;
-    if (matches.length > 1 && table === null) return null;
-    return matches[0]!.collate ?? null;
+  /** TRUE and FALSE, unless a column has that name. */
+  private findSpecial(table: string | null, key: string): { value: SqlValue; traits: ColumnTraits } | undefined {
+    if (table === null && key === "true") return { value: 1, traits: NO_TRAITS };
+    if (table === null && key === "false") return { value: 0, traits: NO_TRAITS };
+    return undefined;
   }
 
   getParameter(name: string | number): SqlValue {
     return this.env.getBoundParameter(name);
   }
 
-  executeSelect(select: SelectStmt) {
-    const { env } = this;
-    if (!env.selectRunner) throw new SqliteError("select executor is not configured", "misuse");
-    let entry = env.querySubqueries?.get(select);
-    if (env.querySubqueries && !entry) {
-      entry = { local: env.ctes.size === 0 && subqueryHasOnlyLocalColumns(select, env.state) };
-      env.querySubqueries.set(select, entry);
-    }
-    if (entry?.local && entry.result) return entry.result;
-    const result = env.selectRunner(select, env, this.base ?? this);
-    const rows = { columns: result.columns, rows: resultValues(result) };
-    if (entry?.local) entry.result = rows;
-    return rows;
+  note<T extends object>(node: object, make: () => T): T {
+    return this.env.note(node, make);
   }
 
-  matchFts(table: string | null, column: string, query: string) {
-    const { row } = this;
-    if (row?.rowid === undefined || !row.sourceTable) {
-      throw new SqliteError("unable to use function MATCH in the requested context", "unsupported");
-    }
-    if (!this.env.state.isFtsTable(row.sourceTable)) {
-      throw new SqliteError("unable to use function MATCH in the requested context", "unsupported");
-    }
-    const fts = this.env.state.getVirtualTable(row.sourceTable);
-    const cursor = fts.matchCursor(row.rowid, table, column, query);
-    if (cursor) row.ftsMatch = cursor;
-    else row.ftsMatch = null;
-    return cursor !== null;
+  plan<T extends object>(node: object, make: () => T): T {
+    return this.env.plan(node, make);
+  }
+
+  executeSelect(select: SelectStmt, limit?: number): Relation {
+    return this.env.selects.run(select, this.env, this, limit);
+  }
+
+  matchFts(column: ColumnRefExpr, text: string): boolean {
+    const position = this.positionOf(column);
+    const place = position < 0 ? undefined : this.shape!.placeAt(position);
+    const row = place && this.row?.from(place.source);
+    // An outer join has none where nothing matched.
+    if (row === null) return false;
+    if (!(row instanceof FullTextRow)) throw outOfContext("MATCH");
+    const { source, offset } = place!;
+    const found = row.matching(text, offset < row.table.columns.length ? offset : null);
+    // Another row object: a join may read this one again, and match it with something else.
+    if (found && found !== row) this.row!.put(source, found);
+    return found !== null;
+  }
+
+  fullTextRow(column: ColumnRefExpr): FullTextRow {
+    const position = this.positionOf(column);
+    if (position < 0 && this.parent?.fullTextRow) return this.parent.fullTextRow(column);
+    const row = position < 0 ? undefined : this.row?.from(this.shape!.placeAt(position).source);
+    if (!(row instanceof FullTextRow)) throw new SqliteError("no such cursor: 0", "other");
+    return row;
+  }
+
+  private positionOf({ position, table, name }: ColumnRefExpr): number {
+    return position ?? this.shape?.position(table, name) ?? NO_CELL;
   }
 }
+
+type ColumnName = Pick<ColumnRefExpr, "table" | "name">;
+
+const nameOf = ({ table, name }: ColumnName): string => (table ? `${table}.${name}` : name);
+
+export const noSuchColumn = (column: ColumnName): SqliteError =>
+  new SqliteError(`no such column: ${nameOf(column)}`, "no_such_column");
+
+export const ambiguousColumn = (column: ColumnName): SqliteError =>
+  new SqliteError(`ambiguous column name: ${nameOf(column)}`, "other");
 
 export function toSqlValue(value: unknown): SqlValue {
   if (value === null || typeof value === "string" || typeof value === "bigint") return value;
@@ -352,30 +435,4 @@ export function toSqlValue(value: unknown): SqlValue {
 
 function isSharedArrayBufferView(view: ArrayBufferView): boolean {
   return typeof SharedArrayBuffer !== "undefined" && view.buffer instanceof SharedArrayBuffer;
-}
-
-/** Conservative binding proof: joins, views, CTEs and nested subqueries fall through. */
-function subqueryHasOnlyLocalColumns(select: SelectStmt, state: DatabaseState): boolean {
-  if (select.with || select.compound || (select.from && select.from.type !== "table")) return false;
-  const from = select.from;
-  let names = new Set<string>();
-  let qualifier: string | null = null;
-  if (from?.type === "table") {
-    const { schema, bare } = splitQualifiedName(from.name);
-    const table = state.databaseForSchema(schema).tables.get(bare.toLowerCase());
-    if (!table) return false;
-    names = new Set(table.columns.map((column) => column.name.toLowerCase()));
-    if (!table.withoutRowid) for (const name of ["rowid", "_rowid_", "oid"]) names.add(name);
-    qualifier = (from.alias ?? from.name).toLowerCase();
-  }
-  const local = (node: unknown): boolean => {
-    if (node === null || typeof node !== "object") return true;
-    if (Array.isArray(node)) return node.every(local);
-    const value = node as { type?: string; name?: string; table?: string | null };
-    if (value.type === "select" && node !== select) return false;
-    if (value.type === "column")
-      return names.has(value.name!.toLowerCase()) && (!value.table || value.table.toLowerCase() === qualifier);
-    return Object.values(node).every(local);
-  };
-  return local(select);
 }

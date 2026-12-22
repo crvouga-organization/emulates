@@ -5,6 +5,7 @@ import { ForkMap } from "@crvouga/emulates-core";
 import type { CreateTriggerStmt, Expr, SelectStmt, Statement } from "../ast/nodes.ts";
 import { pgError } from "../errors/error.ts";
 import type { Clock } from "../runtime/clock.ts";
+import type { Key } from "../indexes/keys.ts";
 import type { Prng } from "../runtime/prng.ts";
 import type { StatementStats } from "../runtime/statement-stats.ts";
 import { PG_CATALOG_RELATIONS } from "../schema/catalog.ts";
@@ -14,6 +15,7 @@ import { type CatalogExt, EMPTY_CATALOG_EXT } from "./catalog-ext.ts";
 import type { ColumnarSlab } from "./columnar-slab.ts";
 import type { CursorData } from "../executor/cursors.ts";
 import { extensionGucDef, gucDef, gucDefaultDisplay, TRANSACTION_GUCS } from "./guc-catalog.ts";
+import { type Derived, Heap, stepsBetween } from "./heap.ts";
 import { currentRole } from "./roles.ts";
 
 // --- table / relation metadata ---------------------------------------------
@@ -144,6 +146,30 @@ export interface TriggerMeta {
   funcArgs: string[];
 }
 
+/**
+ * A deferred check of a foreign key, and the ones queued before it: a list that snapshots share, so
+ * that queueing a check costs the same however many are waiting.
+ */
+export interface PendingForeignKey {
+  readonly previous: PendingForeignKey | null;
+  /** the referencing table and its constraint */
+  readonly schema: string;
+  readonly table: string;
+  readonly constraint: string;
+  /** whether a referencing row was given the key, or a referenced row gave it up */
+  readonly side: "referencing" | "referenced";
+  /** the key of the referenced row; false for a partly NULL one, which MATCH FULL forbids */
+  readonly key: Key | false;
+}
+
+/** What became of one row from one version of a table to another: `before` is null when it was added, `after` when it was removed. */
+export interface RowChange {
+  /** the row's identity in the earlier version, if it was there */
+  readonly id: number;
+  readonly before: Datum[] | null;
+  readonly after: Datum[] | null;
+}
+
 export class TableData {
   options?: Array<{ name: string; value: string }>;
   /** @internal Optional physical row journal; IDs remain stable across heap splices. */
@@ -155,18 +181,19 @@ export class TableData {
 
   enableDurabilityTracking(ids?: readonly number[], nextId?: number): void {
     if (this.durableChanges && !this.durableUnsafe && !ids) return;
-    this.materializeSlab();
+    const rows = this.serializationRows();
     this.durableIds = new WeakMap();
     this.durableChanges = new ForkMap();
-    this.durableNextId = nextId ?? this.#rows.length;
-    for (let i = 0; i < this.#rows.length; i++) this.durableIds!.set(this.#rows[i]!, ids?.[i] ?? i);
+    this.durableNextId = nextId ?? rows.length;
+    for (let i = 0; i < rows.length; i++) this.durableIds.set(rows[i]!, ids?.[i] ?? i);
     this.durableEpoch = {};
     this.durableUnsafe = false;
   }
 
   durableRowId(row: Datum[]): number {
     const id = this.durableIds?.get(row);
-    if (id === undefined) throw new Error("Untracked durable row");
+    // versions share the identities, and the ones given later belong to later versions
+    if (id === undefined || id >= this.durableNextId) throw new Error("Untracked durable row");
     return id;
   }
 
@@ -177,39 +204,36 @@ export class TableData {
     this.durableUnsafe = false;
   }
 
-  recordDurableRow(row: Datum[], previous?: Datum[]): void {
+  private recordDurableRow(row: Datum[], previous?: Datum[]): void {
     if (!this.durableChanges) return;
     const id = (previous && this.durableIds?.get(previous)) ?? this.durableIds?.get(row) ?? this.durableNextId++;
     this.durableIds!.set(row, id);
     this.durableChanges.set(id, { row, xmin: this.rowXmins.get(row) ?? 2 });
   }
 
-  recordDurableDelete(row: Datum[]): void {
+  private recordDurableDelete(row: Datum[]): void {
     if (this.durableChanges) this.durableChanges.set(this.durableRowId(row), { row: null, xmin: 0 });
   }
 
-  /** @internal Reattach a committed table's row journal after merging a branched transaction. */
+  /**
+   * @internal Reattach a committed table's row journal after merging a branched transaction: the table
+   * holds the rows of `source` without the `removed` and with the `added` ones.
+   */
   inheritDurability(source: TableData, removed: readonly Datum[][], added: readonly Datum[][]): void {
-    if (!source.durableChanges || source.durableUnsafe || !source.durableIds) return;
-    for (const row of removed) if (!source.durableIds.has(row)) return;
-    const addedSet = new Set(added);
-    const nextIds = new WeakMap<Datum[], number>();
-    for (const row of this.serializationRows()) {
-      if (addedSet.has(row)) continue;
-      const existing = source.durableIds.get(row);
-      if (existing === undefined) return;
-      nextIds.set(row, existing);
-    }
-    const nextChanges = source.durableChanges.fork();
+    const { durableChanges, durableIds } = source;
+    if (!durableChanges || source.durableUnsafe || !durableIds) return;
+    if (this.rowCount() !== source.rowCount() - removed.length + added.length) return;
+    for (const row of removed) if (!durableIds.has(row)) return;
+    const nextChanges = durableChanges.fork();
     let nextId = source.durableNextId;
-    for (const row of removed) nextChanges.set(source.durableIds.get(row)!, { row: null, xmin: 0 });
+    for (const row of removed) nextChanges.set(durableIds.get(row)!, { row: null, xmin: 0 });
     for (const row of added) {
       const id = nextId++;
-      nextIds.set(row, id);
+      durableIds.set(row, id);
       nextChanges.set(id, { row, xmin: this.rowXmins.get(row) ?? 2 });
     }
     this.durableChanges = nextChanges;
-    this.durableIds = nextIds;
+    this.durableIds = durableIds;
     this.durableNextId = nextId;
     this.durableEpoch = source.durableEpoch;
     this.durableUnsafe = false;
@@ -227,15 +251,43 @@ export class TableData {
     return copy;
   }
 
-  /** @internal Serialization/SQL scans must not count as public native-array exposure. */
-  serializationRows(): Datum[][] {
+  /** @internal The rows as they are now, for reading: later changes to the table do not reach this array. */
+  serializationRows(): readonly Datum[][] {
     this.materializeSlab();
-    return this.materializedRows();
+    return this.#heap.toArray();
   }
 
-  /** @internal Internal mutable array access, with ordinary public mutableRows kept intact. */
-  writeRows(): Datum[][] {
-    return this.serializationRows();
+  /**
+   * @internal This table as if what made it from `from` had been done to `onto`, all three versions of
+   * one table: the rows of `onto` without the ones that `changes` remove or replace, and then the ones
+   * they add. Null when a row that is to go is not there any more.
+   */
+  rebase(from: TableData, onto: TableData, changes: readonly RowChange[]): TableData | null {
+    if (from === onto && changes.every(({ before }) => before === null)) return this.untrackedFork();
+    onto.materializeSlab();
+    const copy = this.emptyForDurability();
+    copy.#heap = onto.#heap.fork();
+    copy.rowXmins = onto.rowXmins;
+    copy.tuplesShared = onto.tuplesShared = true;
+    const gone: number[] = [];
+    let places: Map<Datum[], number> | null = null;
+    for (const { id, before } of changes) {
+      if (before === null) continue;
+      let position = onto.#heap.positionOf(id);
+      if (position < 0 || onto.#heap.at(position) !== before) {
+        places ??= new Map(onto.serializationRows().map((row, at) => [row, at]));
+        position = places.get(before) ?? -1;
+        if (position < 0) return null;
+      }
+      gone.push(position);
+    }
+    copy.#heap.removeAll(gone.sort((a, b) => a - b));
+    for (const { after } of changes) {
+      if (after === null) continue;
+      copy.rowXmins.set(after, this.rowXmins.get(after) ?? 2);
+      copy.#heap.append(after);
+    }
+    return copy;
   }
 
   /** @internal Ordinary snapshot branches must not inherit a persistence journal. */
@@ -245,24 +297,16 @@ export class TableData {
     copy.slabXmins = this.slabXmins;
     if (this.slab) copy.slab = this.slab;
     else {
-      copy.#rows = this.#rows;
-      copy.#rowPatches = this.#rowPatches?.fork() ?? null;
-      copy.#rowsShared = this.#rowsShared = true;
+      copy.#heap = this.#heap.fork();
       copy.tuplesShared = this.tuplesShared = true;
     }
-    copy.indexStores = this.indexStores
-      ? new Map([...this.indexStores].map(([name, store]) => [name, store.clone()]))
-      : null;
     return copy;
   }
   name: string;
   schema: string;
   columns: ColumnMeta[];
   declare rows: Datum[][];
-  #rows: Datum[][] = [];
-  #rowPatches: ForkMap<number, Datum[]> | null = null;
-  #rowsShared = false;
-  #rowsExposed = false;
+  #heap = new Heap();
   rowXmins = new WeakMap<Datum[], number>();
   slabXmins: number[] | null = null;
   /** Frozen columnar storage after snapshot hydrate; `rows` stays empty until materialized. */
@@ -278,8 +322,6 @@ export class TableData {
   comment: string | undefined;
   /** monotonically increasing oid-like id for catalog output */
   readonly oid: number;
-  /** Derived unique/btree index maps; null until built or invalidated. */
-  indexStores: Map<string, import("../indexes/index.ts").IndexStore> | null = null;
   /** DML replaces tuples; DDL must detach them before changing cells in place. */
   private tuplesShared = false;
 
@@ -300,72 +342,131 @@ export class TableData {
   }
 
   rowCount(): number {
-    return this.slab ? this.slab.rowCount : this.#rows.length;
+    return this.slab ? this.slab.rowCount : this.#heap.count;
   }
 
   rowAt(index: number): Datum[] {
-    if (this.slab) return this.slab.rowAt(index);
-    return this.#rowPatches?.get(index) ?? this.#rows[index] ?? [];
+    this.materializeSlab();
+    return this.#heap.at(index) ?? [];
   }
 
-  /** Replace an existing tuple without copying the array of unchanged row references. */
+  /** The identity of the row at `position`: it stays the row's while others come and go. */
+  rowId(position: number): number {
+    this.materializeSlab();
+    return this.#heap.idAt(position);
+  }
+
+  /** Where the row with this identity is now, or -1 when it is gone. */
+  positionOf(id: number): number {
+    this.materializeSlab();
+    return this.#heap.positionOf(id);
+  }
+
+  /** Add a row and say where it is. A row's `rowXmins` entry is set before it is given to the table. */
+  appendRow(row: Datum[]): number {
+    this.materializeSlab();
+    if (this.durableChanges) this.recordDurableRow(row);
+    return this.#heap.append(row);
+  }
+
   replaceRow(index: number, row: Datum[]): void {
+    this.materializeSlab();
     if (this.durableChanges) this.recordDurableRow(row, this.rowAt(index));
-    if (this.#rowPatches) this.#rowPatches.set(index, row);
-    else this.#rows[index] = row;
+    this.#heap.replace(index, row);
   }
 
-  private materializedRows(): Datum[][] {
-    if (this.#rowsShared) this.#rows = this.#rows.slice();
-    if (this.#rowPatches) for (const [index, row] of this.#rowPatches) this.#rows[index] = row;
-    this.#rowPatches = null;
-    this.#rowsShared = false;
-    return this.#rows;
+  removeRow(index: number): void {
+    this.removeRows([index]);
+  }
+
+  /** Remove the rows at `indexes`, which are in ascending order. */
+  removeRows(indexes: readonly number[]): void {
+    this.materializeSlab();
+    if (this.durableChanges) for (const index of indexes) this.recordDurableDelete(this.rowAt(index));
+    this.#heap.removeAll(indexes);
+  }
+
+  /**
+   * Something worked out from the rows, such as an index, up to date with them. `name` identifies what it
+   * is; a table keeps the ones used most recently, and its later versions carry them forward.
+   */
+  derive<C, D extends Derived<C>>(name: string, create: () => D, context: C): D {
+    this.materializeSlab();
+    return this.#heap.derive(name, create, context);
+  }
+
+  /** Forget what was worked out from the rows. */
+  dropIndexes(): void {
+    this.#heap.forgetDerived();
+  }
+
+  /**
+   * What became of the rows since `earlier`, another version of this table, in the order of the rows
+   * that are left. Null when only comparing the rows can tell.
+   */
+  changesSince(earlier: TableData): RowChange[] | null {
+    const from = earlier.#heap.version;
+    const to = this.#heap.version;
+    if (earlier.slab || this.slab || !from || !to) return null;
+    const path = stepsBetween(from, to);
+    if (!path) return null;
+    const changed = new Map<number, { id: number; before: Datum[] | null; after: Datum[] | null }>();
+    for (const { id, before, after } of path.steps) {
+      const known = changed.get(id);
+      if (known) known.after = after;
+      else changed.set(id, { id, before, after });
+    }
+    return [...changed.values()].filter(({ before, after }) => before !== after).sort((a, b) => a.id - b.id);
+  }
+
+  /**
+   * The rows, for DDL to change in place, cells included (after {@link DatabaseState.ensureWritableTable}).
+   * When the table was read in the meantime, {@link rowsRewritten} has to follow.
+   */
+  rewriteRows(): Datum[][] {
+    this.materializeSlab();
+    if (this.durableChanges) this.durableUnsafe = true;
+    return this.#heap.rewrite();
+  }
+
+  rowsRewritten(): void {
+    this.#heap.forget();
   }
 
   private nativeRows(): Datum[][] {
     if (this.durableChanges) this.durableUnsafe = true;
-    this.#rowsExposed = true;
-    return this.materializedRows();
+    return this.#heap.expose();
   }
 
   private setNativeRows(rows: Datum[][]): void {
     if (this.durableChanges) this.durableUnsafe = true;
-    this.#rows = rows;
-    this.#rowPatches = null;
-    this.#rowsShared = false;
-    this.#rowsExposed = true;
+    this.#heap = new Heap(rows);
+    this.#heap.expose();
   }
 
-  /** All rows for scans; materializes slab once into `rows` when needed. */
-  allRows(): Datum[][] {
-    this.materializeSlab();
-    return this.rows;
+  /** Put `rows`, whose `rowXmins` entries are set, in the place of all there were. */
+  resetRows(rows: Datum[][]): void {
+    if (this.durableChanges) this.durableUnsafe = true;
+    this.slab = null;
+    this.slabXmins = null;
+    this.#heap = new Heap(rows);
   }
 
   attachSlab(slab: ColumnarSlab): void {
     this.slab = slab;
-    this.#rows = [];
-    this.#rowPatches = null;
-    this.#rowsShared = false;
+    this.#heap = new Heap();
   }
 
   materializeSlab(): void {
     if (!this.slab) return;
-    this.#rows = this.slab.materialize();
+    const rows = this.slab.materialize();
     if (this.slabXmins)
-      this.#rows.forEach((row, index) => {
+      rows.forEach((row, index) => {
         this.rowXmins.set(row, this.slabXmins![index] ?? 2);
       });
+    this.#heap = new Heap(rows);
     this.slabXmins = null;
     this.slab = null;
-    this.indexStores = null;
-  }
-
-  /** Writable row storage; materializes slab if needed. */
-  mutableRows(): Datum[][] {
-    this.materializeSlab();
-    return this.rows;
   }
 
   columnIndex(name: string): number {
@@ -391,47 +492,37 @@ export class TableData {
     t.durableUnsafe = this.durableUnsafe;
     t.constraints = this.constraints.map((c) => ({ ...c }));
     t.triggers = this.triggers.map((tr) => ({ ...tr }));
-    t.indexStores = this.indexStores ? new Map([...this.indexStores].map(([k, v]) => [k, v.clone()])) : null;
     return t;
+  }
+
+  /** Copies of the rows, and their xmins. */
+  private copyTuples(): { rows: Datum[][]; xmins: WeakMap<Datum[], number> } {
+    const xmins = new WeakMap<Datum[], number>();
+    const rows = (this.slab ? this.slab.materialize() : this.#heap.toArray()).map((row, index) => {
+      const copy = row.slice();
+      const xmin = this.slabXmins?.[index] ?? this.rowXmins.get(row);
+      if (xmin !== undefined) xmins.set(copy, xmin);
+      return copy;
+    });
+    return { rows, xmins };
   }
 
   clone(): TableData {
     const t = this.cloneMetadata();
     if (t.durableChanges) t.durableUnsafe = true;
-    if (this.slab) {
-      t.#rows = this.slab.materialize().map((r) => r.slice());
-    } else {
-      t.#rows = this.materializedRows().map((r) => r.slice());
-    }
-    t.#rows.forEach((row, index) => {
-      const xmin = this.slabXmins?.[index] ?? this.rowXmins.get(this.#rows[index]!);
-      if (xmin !== undefined) t.rowXmins.set(row, xmin);
-    });
+    const { rows, xmins } = this.copyTuples();
+    t.#heap = new Heap(rows);
+    t.rowXmins = xmins;
     return t;
   }
 
-  /** DML creates new tuple arrays; retain existing tuples and xmin bindings until DDL. */
+  /** DML creates new tuple arrays, so the versions share the unchanged ones and their xmins until DDL. */
   cloneForDml(): TableData {
-    // A trigger can return OLD and stamp it with a new xmin, so its tuples need isolation.
-    if (this.triggers.length > 0) return this.cloneForWrite();
     const t = this.cloneMetadata();
+    this.materializeSlab();
+    t.#heap = this.#heap.fork();
     t.rowXmins = this.rowXmins;
-    if (this.slab) {
-      t.#rows = this.slab.materialize();
-      if (this.slabXmins) {
-        for (let index = 0; index < t.#rows.length; index++)
-          t.rowXmins.set(t.#rows[index]!, this.slabXmins[index] ?? 2);
-      }
-    } else {
-      if (this.#rows.length >= 4096 && !this.#rowsExposed) {
-        this.#rowPatches ??= new ForkMap();
-        t.#rowPatches = this.#rowPatches.fork();
-        t.#rows = this.#rows;
-        t.#rowsShared = this.#rowsShared = true;
-      } else t.#rows = this.materializedRows().slice();
-      this.tuplesShared = true;
-    }
-    t.tuplesShared = true;
+    t.tuplesShared = this.tuplesShared = true;
     return t;
   }
 
@@ -439,13 +530,8 @@ export class TableData {
   ownTuples(): void {
     if (this.durableChanges) this.durableUnsafe = true;
     if (!this.tuplesShared) return;
-    const xmins = new WeakMap<Datum[], number>();
-    this.rows = this.rows.map((row) => {
-      const copy = row.slice();
-      const xmin = this.rowXmins.get(row);
-      if (xmin !== undefined) xmins.set(copy, xmin);
-      return copy;
-    });
+    const { rows, xmins } = this.copyTuples();
+    this.#heap = new Heap(rows);
     this.rowXmins = xmins;
     this.tuplesShared = false;
   }
@@ -960,18 +1046,8 @@ export class DatabaseState {
     newRow: Datum[] | null;
   }> = [];
   constraintModes = unlessCloning(() => new Map<string, boolean>());
-  /**
-   * Foreign keys whose check is deferred to COMMIT (or SET CONSTRAINTS ... IMMEDIATE): the referencing
-   * table and constraint, and which side's change queued it (it picks the error message).
-   */
-  pendingForeignKeys: Array<{
-    schema: string;
-    table: string;
-    constraint: string;
-    side: "referencing" | "referenced";
-    /** for `side: "referenced"`: the referenced table whose row was updated or deleted */
-    referenced?: string;
-  }> = [];
+  /** The foreign key checks deferred to COMMIT (or SET CONSTRAINTS ... IMMEDIATE), the newest first. */
+  pendingForeignKeys: PendingForeignKey | null = null;
   /** most recent sequence touched by nextval/setval, for lastval() */
   lastSequence: { schema: string; name: string } | null = null;
   /** Session currval per sequence; absent entry means currval is undefined. */
@@ -1267,7 +1343,7 @@ export class DatabaseState {
     s.mayHaveOnCommitActions = this.mayHaveOnCommitActions;
     s.pendingTriggers = this.pendingTriggers.slice();
     s.constraintModes = new Map(this.constraintModes);
-    s.pendingForeignKeys = this.pendingForeignKeys.slice();
+    s.pendingForeignKeys = this.pendingForeignKeys;
     s.lastSequence = this.lastSequence ? { ...this.lastSequence } : null;
     s.sequenceCurrval = new Map(this.sequenceCurrval);
     s.tableStats = new Map(this.tableStats);
@@ -1310,7 +1386,7 @@ export class DatabaseState {
     s.mayHaveOnCommitActions = this.mayHaveOnCommitActions;
     s.pendingTriggers = this.pendingTriggers.slice();
     s.constraintModes = new Map(this.constraintModes);
-    s.pendingForeignKeys = this.pendingForeignKeys.slice();
+    s.pendingForeignKeys = this.pendingForeignKeys;
     s.lastSequence = this.lastSequence ? { ...this.lastSequence } : null;
     s.sequenceCurrval = (this.sequenceCurrval = forkable(this.sequenceCurrval)).fork();
     s.tableStats = (this.tableStats = forkable(this.tableStats)).fork();
@@ -1434,7 +1510,7 @@ export class DatabaseState {
     this.prepared = other.prepared;
     this.pendingTriggers = other.pendingTriggers.slice();
     this.constraintModes = new Map(other.constraintModes);
-    this.pendingForeignKeys = other.pendingForeignKeys.slice();
+    this.pendingForeignKeys = other.pendingForeignKeys;
     this.changes = other.changes;
     this.lastSequence = other.lastSequence;
     this.sequenceCurrval = other.sequenceCurrval;

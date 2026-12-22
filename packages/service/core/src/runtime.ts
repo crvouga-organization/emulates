@@ -7,7 +7,7 @@ import {
   Timeline,
 } from "@crvouga/emulates-core"
 import { listOperations, type OpenAPIDocument } from "@crvouga/emulates-openapi"
-import { clearNamespace, type SqliteClient } from "@crvouga/emulates-sqlite"
+import { clearNamespace, recordCount, type SqliteClient } from "@crvouga/emulates-sqlite"
 import { type AdminBrandSource, adminUiRoutes } from "./admin-ui.js"
 import {
   type Clock,
@@ -95,7 +95,7 @@ import { operationPath } from "./path.js"
 import { snapshotBuckets } from "./rate-limit.js"
 import { createRng, type Rng, seedFrom } from "./rng.js"
 import { bootSqlite } from "./service.js"
-import { type NamespaceSnapshot, restoreNamespace, snapshotNamespace } from "./snapshot.js"
+import { captureNamespace, type NamespaceSnapshot, restoreNamespace } from "./snapshot.js"
 import {
   inspectState,
   type StateDeclaration,
@@ -242,8 +242,9 @@ export type RuntimeOptions<T extends ServiceInstance> = {
   maxSnapshots?: number
   /**
    * Record a time-travel checkpoint after every accepted mutation and stamp its id in
-   * `x-emulates-checkpoint`. Default true. Each checkpoint reads the whole namespace, so a
-   * long-running mock that never travels back can turn this off to keep a write's cost its own;
+   * `x-emulates-checkpoint`. Default true. A checkpoint costs what the write changed, but the
+   * rows only it still has stay in memory, and a SQLite client without a `revision` has to read
+   * the whole namespace for it. A long-running mock that never travels back can turn this off;
    * `checkpoint`, `snapshot`, `branch` and `checkout` still capture when called. Wins over
    * `adminControls.checkpointMutations`, which a fleet entry can set for any service.
    */
@@ -393,33 +394,6 @@ export const forwardRequestContext = (source: Request, target: Request): Request
   if (fired) effects.set(target, fired)
   if (accepted) acceptance.set(target, accepted)
   return forwardMountContext(source, target)
-}
-
-/**
- * Merge two sorted snapshot row arrays, retaining byte-identical old objects. Unlike the previous
- * Map/string-key implementation this is allocation-free apart from the result array and O(n).
- */
-const reuseSorted = <T>(
-  fresh: T[],
-  previous: T[] | undefined,
-  compare: (left: T, right: T) => number,
-  equal: (left: T, right: T) => boolean,
-): T[] => {
-  if (!previous || previous.length === 0) return fresh.map((row) => Object.freeze(row))
-  const result = new Array<T>(fresh.length)
-  let unchanged = fresh.length === previous.length
-  let oldIndex = 0
-  for (let index = 0; index < fresh.length; index++) {
-    const row = fresh[index] as T
-    while (oldIndex < previous.length && compare(previous[oldIndex] as T, row) < 0) {
-      oldIndex++
-    }
-    const old = previous[oldIndex]
-    result[index] =
-      old !== undefined && compare(old, row) === 0 && equal(old, row) ? old : Object.freeze(row)
-    if (result[index] !== previous[index]) unchanged = false
-  }
-  return unchanged ? previous : result
 }
 
 /**
@@ -650,7 +624,6 @@ export const createRuntime = <T extends ServiceInstance>(
   const fleetPoints = new WeakMap<object, { namespace: string } & Kept>()
   const timelines = new Map<string, Timeline<ServiceTimelineState>>()
   const branchStorage = new Map<string, string>()
-  const captured = new Map<string, NamespaceSnapshot>()
   const checkpointMutations = (options.checkpointMutations ?? boot.checkpointMutations) !== false
   const credentials = createCredentialRegistry()
   for (const [credential, target] of Object.entries(boot.credentials))
@@ -751,48 +724,12 @@ export const createRuntime = <T extends ServiceInstance>(
     own.place({ now: state.now, pinned: state.pinned ?? state.frozen })
   }
 
-  const capture = (storage: string): ServiceTimelineState => {
-    const fresh = snapshotNamespace(sqlite, storageNamespace(storage))
-    const previous = captured.get(storage)
-    const snapshot: NamespaceSnapshot = {
-      namespace: fresh.namespace,
-      records: reuseSorted(
-        fresh.records,
-        previous?.records,
-        (left, right) =>
-          left.collection < right.collection
-            ? -1
-            : left.collection > right.collection
-              ? 1
-              : left.seq - right.seq,
-        (left, right) => left.id === right.id && left.value === right.value,
-      ),
-      sequences: reuseSorted(
-        fresh.sequences,
-        previous?.sequences,
-        (left, right) =>
-          left.name < right.name
-            ? -1
-            : left.name > right.name
-              ? 1
-              : left.kind < right.kind
-                ? -1
-                : left.kind > right.kind
-                  ? 1
-                  : 0,
-        (left, right) => left.value === right.value,
-      ),
-    }
-    Object.freeze(snapshot.records)
-    Object.freeze(snapshot.sequences)
-    Object.freeze(snapshot)
-    captured.set(storage, snapshot)
-    return Object.freeze({
-      snapshot,
+  const capture = (storage: string): ServiceTimelineState =>
+    Object.freeze({
+      snapshot: captureNamespace(sqlite, storageNamespace(storage)),
       clock: clockOf(namespaceForStorage.get(storage) ?? storage),
       rngState: rngFor(storage).state(),
     })
-  }
 
   const timeline = (name: string = DEFAULT_NAMESPACE): Timeline<ServiceTimelineState> => {
     let found = timelines.get(name)
@@ -831,7 +768,6 @@ export const createRuntime = <T extends ServiceInstance>(
       if (at !== undefined) {
         const point = history.checkout("main", at)
         restoreStorage(namespace, point.value.snapshot)
-        captured.set(namespace, point.value.snapshot)
         rngFor(namespace).setState(point.value.rngState)
         placeClock(namespace, point.value.clock)
       }
@@ -846,7 +782,6 @@ export const createRuntime = <T extends ServiceInstance>(
       if (point) branchRng.setState(point.value.rngState)
       instanceFor(storage, namespace, branchRng)
       if (point) restoreStorage(storage, point.value.snapshot)
-      if (point) captured.set(storage, point.value.snapshot)
     } else if (at !== undefined && history.head(branch)?.id !== at) {
       const point = history.checkout(branch, at)
       if (!instances.has(storage)) {
@@ -856,7 +791,6 @@ export const createRuntime = <T extends ServiceInstance>(
       }
       rngFor(storage).setState(point.value.rngState)
       restoreStorage(storage, point.value.snapshot)
-      captured.set(storage, point.value.snapshot)
     } else {
       if (!instances.has(storage)) {
         const point = history.head(branch)
@@ -894,7 +828,6 @@ export const createRuntime = <T extends ServiceInstance>(
     const point = history.checkout(branchName, checkpointId)
     const storage = ensureBranch(namespace, branchName)
     restoreStorage(storage, point.value.snapshot)
-    captured.set(storage, point.value.snapshot)
     placeClock(namespace, point.value.clock)
     rngFor(storage).setState(point.value.rngState)
   }
@@ -911,7 +844,6 @@ export const createRuntime = <T extends ServiceInstance>(
         namespaceForStorage.delete(storage)
       }
       branchStorage.clear()
-      captured.clear()
       snapshotStore.clear()
       journal.clear()
       metrics.reset()
@@ -939,10 +871,8 @@ export const createRuntime = <T extends ServiceInstance>(
       instances.delete(storage)
       namespaceForStorage.delete(storage)
       rngs.delete(storage)
-      captured.delete(storage)
     }
     timelines.delete(name)
-    captured.delete(name)
     snapshotStore.clear(name)
     journal.clear(name)
     metrics.reset(name)
@@ -1033,7 +963,6 @@ export const createRuntime = <T extends ServiceInstance>(
       if (point.upstream) upstreamModes.set(namespace, point.upstream)
       else upstreamModes.delete(namespace)
       restoreStorage(namespace, point.records)
-      captured.set(namespace, point.records)
     }
     if (point.clock) placeClock(namespace, point.clock)
     // Controls before the service's stream: a restored seed restarts it, then it is placed.
@@ -1259,7 +1188,7 @@ export const createRuntime = <T extends ServiceInstance>(
     const info: SnapshotInfo = {
       id,
       namespace,
-      records: point.records.records.length,
+      records: recordCount(point.records),
       at: point.clock?.now ?? namespaceClock(namespace).now(),
       portable: true,
     }
@@ -1322,7 +1251,6 @@ export const createRuntime = <T extends ServiceInstance>(
   const restore = (from: NamespaceSnapshot, name: string = DEFAULT_NAMESPACE): void => {
     instance(name)
     restoreStorage(name, from)
-    captured.set(name, from)
     // Import legacy snapshots into the canonical history instead of creating a second rollback
     // mechanism. The compatibility method stays synchronous and keeps its original return type.
     const history = timelines.get(name)
@@ -1666,7 +1594,6 @@ export const createRuntime = <T extends ServiceInstance>(
             }
             viewRng.setState(point.value.rngState)
             restoreStorage(storage, point.value.snapshot)
-            captured.set(storage, point.value.snapshot)
           } else {
             storage = ensureBranch(namespace, selectedBranch, at)
           }
@@ -1829,8 +1756,7 @@ export const createRuntime = <T extends ServiceInstance>(
           const unchanged =
             accepted &&
             timeline(namespace).head(selectedBranch)?.id === accepted.id &&
-            current.snapshot.records === accepted.value.snapshot.records &&
-            current.snapshot.sequences === accepted.value.snapshot.sequences &&
+            current.snapshot === accepted.value.snapshot &&
             current.rngState === accepted.value.rngState
           const point =
             unchanged && accepted
@@ -1899,7 +1825,7 @@ export const createRuntime = <T extends ServiceInstance>(
           branch: point.branch,
           parent: point.parent,
           at: point.at,
-          records: point.value.snapshot.records.length,
+          records: recordCount(point.value.snapshot),
         }
       },
       branch: (branchName, branchOptions) => {

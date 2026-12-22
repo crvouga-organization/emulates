@@ -4432,6 +4432,7 @@
       "name": "@crvouga/emulates-sqlite",
       "version": "0.0.0-development",
       "dependencies": {
+        "@crvouga/emulates-core": "workspace:*",
         "@crvouga/emulates-service-sqlite": "workspace:*",
       },
       "devDependencies": {

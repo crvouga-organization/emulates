@@ -59,6 +59,47 @@ describe("the O2 SQL subset", () => {
     ])
   })
 
+  test("ORDER BY an aggregate or an expression of the group, whether or not it is selected", () => {
+    const events = ["c", "a", "b", "b", "a", "b"].map((event, at) => ({ _timestamp: at, event }))
+    const answer = (sql: string) => execute(parseSql(sql), events).map((row) => row.event)
+    const groups = `SELECT event FROM "default" GROUP BY event ORDER BY`
+    expect(answer(`${groups} count(*) DESC`)).toEqual(["b", "a", "c"])
+    expect(answer(`${groups} max(_timestamp)`)).toEqual(["c", "a", "b"])
+    expect(answer(`${groups} upper(event)`)).toEqual(["a", "b", "c"])
+    expect(
+      execute(
+        parseSql(`SELECT count(*) AS n FROM "default" GROUP BY event ORDER BY event DESC`),
+        events,
+      ),
+    ).toEqual([{ n: 1 }, { n: 3 }, { n: 2 }])
+  })
+
+  test("SELECT DISTINCT answers every different row once, and LIMIT counts those", () => {
+    const events = ["c", "b", "b", "a", "a", "b"].map((event, at) => ({ _timestamp: at, event }))
+    const answer = (sql: string) => execute(parseSql(sql), events)
+    const distinct = `SELECT DISTINCT event FROM "default"`
+    expect(answer(distinct)).toEqual([{ event: "b" }, { event: "a" }, { event: "c" }])
+    expect(answer(`${distinct} ORDER BY event LIMIT 2`)).toEqual([{ event: "a" }, { event: "b" }])
+    expect(answer(`${distinct} ORDER BY event LIMIT 2 OFFSET 2`)).toEqual([{ event: "c" }])
+    expect(answer(`SELECT DISTINCT count(*) AS n FROM "default" GROUP BY event`)).toEqual([
+      { n: 1 },
+      { n: 3 },
+      { n: 2 },
+    ])
+  })
+
+  test("false comes before true", () => {
+    const flags = [true, false, true, false].map((ok, at) => ({ _timestamp: at, ok }))
+    const answer = (sql: string) => execute(parseSql(sql), flags).map((row) => row._timestamp)
+    expect(answer(`SELECT _timestamp FROM "default" ORDER BY ok, _timestamp`)).toEqual([1, 3, 0, 2])
+    expect(answer(`SELECT _timestamp FROM "default" WHERE ok < true ORDER BY _timestamp`)).toEqual([
+      1, 3,
+    ])
+    expect(execute(parseSql(`SELECT min(ok) AS lo, max(ok) AS hi FROM "default"`), flags)).toEqual([
+      { lo: false, hi: true },
+    ])
+  })
+
   test("LIMIT and OFFSET, default order newest first", () => {
     expect(run(`SELECT event FROM "default" LIMIT 2 OFFSET 1`).map((r) => r.event)).toEqual([
       "pg_pool_saturated",

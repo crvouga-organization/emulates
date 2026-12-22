@@ -653,7 +653,7 @@ function readTaggedDatum(r: Reader, intern: readonly string[]): Datum {
 
 function writePackedColumn(
   w: Writer,
-  rows: Datum[][],
+  rows: readonly Datum[][],
   col: number,
   internId: (s: string) => number,
   forceId: (s: string) => number,

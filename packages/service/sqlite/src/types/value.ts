@@ -193,6 +193,7 @@ export function applyAffinity(value: SqlValue, affinity: Affinity): SqlValue {
       return String(value);
     case "INTEGER":
     case "NUMERIC": {
+      if (typeof value === "number" && Number.isSafeInteger(value)) return canonicalizeNumber(value);
       if (value instanceof Uint8Array) return value;
       if (typeof value === "bigint") return value;
       if (typeof value === "string" || value instanceof SqlJsonText) {
@@ -223,32 +224,30 @@ export function formatRealAsText(value: number): string {
   return formatRealAsTextSqlite(canonicalizeNumber(value));
 }
 
-/**
- * Apply SQLite comparison affinity rules before comparing two values.
- * A null affinity represents an expression with no affinity.
- */
-export function applyComparisonAffinity(
-  left: SqlValue,
-  right: SqlValue,
-  leftAffinity: Affinity | null,
-  rightAffinity: Affinity | null,
-): [SqlValue, SqlValue] {
-  const leftNumeric = leftAffinity === "INTEGER" || leftAffinity === "REAL" || leftAffinity === "NUMERIC";
-  const rightNumeric = rightAffinity === "INTEGER" || rightAffinity === "REAL" || rightAffinity === "NUMERIC";
-  const leftNone = leftAffinity === null || leftAffinity === "BLOB";
-  const rightNone = rightAffinity === null || rightAffinity === "BLOB";
+/** What a value other than NULL is as text. */
+export function textValue(value: SqlValue): string {
+  if (value instanceof Uint8Array) return utf8Decode(value);
+  if (value instanceof SqlJsonText) return value.value;
+  if (value instanceof SqlReal) return formatRealAsText(value.value);
+  return typeof value === "number" && !Number.isInteger(value) ? formatRealAsText(value) : String(value);
+}
 
-  if (leftNumeric && (rightAffinity === "TEXT" || rightNone)) {
-    const affinity = leftAffinity === "REAL" ? "REAL" : "NUMERIC";
-    return [left, applyAffinity(right, affinity)];
-  }
-  if (rightNumeric && (leftAffinity === "TEXT" || leftNone)) {
-    const affinity = rightAffinity === "REAL" ? "REAL" : "NUMERIC";
-    return [applyAffinity(left, affinity), right];
-  }
-  if (leftAffinity === "TEXT" && rightNone) return [left, applyAffinity(right, "TEXT")];
-  if (rightAffinity === "TEXT" && leftNone) return [applyAffinity(left, "TEXT"), right];
-  return [left, right];
+/**
+ * The affinity SQLite applies to each side of a comparison first, given what each has; null leaves
+ * a side as it is. An expression without affinity has null, which is not the same as a column
+ * without a type: a number is made text for comparing with a TEXT column only if it has none.
+ */
+export function comparisonConversions(
+  left: Affinity | null,
+  right: Affinity | null,
+): [left: Affinity | null, right: Affinity | null] {
+  if (isNumericAffinity(left)) return [null, isNumericAffinity(right) ? null : "NUMERIC"];
+  if (isNumericAffinity(right)) return ["NUMERIC", null];
+  return [left === null && right === "TEXT" ? "TEXT" : null, right === null && left === "TEXT" ? "TEXT" : null];
+}
+
+export function isNumericAffinity(affinity: Affinity | null): boolean {
+  return affinity === "INTEGER" || affinity === "REAL" || affinity === "NUMERIC";
 }
 
 /** Prefix numeric parse for arithmetic / boolean (sqlite3AtoF). */
@@ -297,6 +296,13 @@ export function toInteger(value: SqlValue): number | bigint | null {
     return n === null ? null : Math.trunc(n);
   }
   return null;
+}
+
+/** The number that a value is or that its text spells, or null when it is neither. */
+export function numberOf(value: SqlValue): number | bigint | null {
+  const number = applyAffinity(value, "NUMERIC");
+  const plain = number instanceof SqlReal ? number.value : number;
+  return typeof plain === "number" || typeof plain === "bigint" ? plain : null;
 }
 
 /** SQLite `=` / `IS` equality for two non-NULL values (`NULL = NULL` is false here). */

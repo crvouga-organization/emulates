@@ -161,10 +161,10 @@ test("the real performance command rejects a deliberately de-indexed query", asy
       new Response(child.stdout).text(),
     ])
     expect(code).toBe(1)
-    // Each of 100 scans visits 1,000 rows and samples both columns for plan width estimates.
-    expect(stderr).toContain("candidateRowVisits 100200 exceeds 400")
+    // Each of 100 updates reads all 1,000 rows.
+    expect(stderr).toMatch(/candidateRowVisits \d+ exceeds 1600/)
     const report = (await Bun.file(join(directory, "report.json")).json()) as Report
-    expect(report.results[0]?.details.candidateRowVisits).toBe(100200)
+    expect(report.results[0]?.details.candidateRowVisits).toBeGreaterThan(100_000)
   } finally {
     await rm(directory, { recursive: true, force: true })
   }

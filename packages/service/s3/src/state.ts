@@ -1,4 +1,12 @@
-import { Collection, IdSequence } from "@crvouga/emulates-service"
+import {
+  Collection,
+  type CollectionIndex,
+  compareUtf8,
+  type Frozen,
+  fromBase64,
+  IdSequence,
+  toBase64,
+} from "@crvouga/emulates-service"
 import type { SqliteClient } from "@crvouga/emulates-sqlite"
 
 export type VersioningStatus = "Enabled" | "Suspended"
@@ -68,6 +76,9 @@ export type ObjectVersion = {
   extra?: Record<string, string>
 }
 
+/** A version as it is stored: shared by every reader, so it cannot be changed. */
+export type StoredVersion = Frozen<ObjectVersion>
+
 /** The object fields a multipart upload carries until completion. */
 export type MultipartUpload = Omit<
   ObjectVersion,
@@ -90,20 +101,6 @@ export type MultipartPart = {
   checksums?: Partial<Record<ChecksumAlgorithmName, string>>
 }
 
-const CHUNK = 0x8000
-const encodeBytes = (bytes: Uint8Array) => {
-  const pieces: string[] = []
-  for (let offset = 0; offset < bytes.length; offset += CHUNK)
-    pieces.push(String.fromCharCode(...bytes.subarray(offset, offset + CHUNK)))
-  return btoa(pieces.join(""))
-}
-const decodeBytes = (stored: string) => {
-  const binary = atob(stored)
-  const bytes = new Uint8Array(binary.length)
-  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index)
-  return bytes
-}
-
 /** Object bytes, base64 in a row, written once and shared by every version that points at them. */
 export class BlobStore {
   private readonly inner: Collection<{ data: string; refs: number }>
@@ -116,13 +113,13 @@ export class BlobStore {
   }
   put(bytes: Uint8Array): string {
     const id = this.ids.next("blob-", 16)
-    this.inner.insert(id, { data: encodeBytes(bytes), refs: 1 })
+    this.inner.insert(id, { data: toBase64(bytes), refs: 1 })
     return id
   }
   get(id: string | undefined): Uint8Array<ArrayBuffer> {
     if (!id) return new Uint8Array()
     const row = this.inner.get(id)
-    return row ? decodeBytes(row.data) : new Uint8Array()
+    return row ? fromBase64(row.data) : new Uint8Array()
   }
   retain(id: string | undefined) {
     if (!id) return
@@ -142,6 +139,8 @@ export class S3State {
   readonly buckets: Collection<BucketRecord>
   /** Every version, keyed `[bucket, key, versionId]`. Sequence order is write order. */
   readonly versions: Collection<ObjectVersion>
+  /** Every version by bucket and key in UTF-8 order; those of one key oldest first. */
+  readonly byKey: CollectionIndex<ObjectVersion, StoredVersion>
   /** The latest version of each key, keyed `[bucket, key]`. */
   readonly heads: Collection<{ bucket: string; key: string; versionId: string }>
   /** Bucket sub-resources (policy, lifecycle, tagging, ...), keyed `[bucket, kind]`. */
@@ -154,6 +153,10 @@ export class S3State {
     this.ids = new IdSequence(sqlite, namespace, "s3")
     this.buckets = new Collection(sqlite, namespace, "s3_buckets")
     this.versions = new Collection(sqlite, namespace, "s3_versions")
+    this.byKey = this.versions.index<StoredVersion>({
+      key: (version) => version,
+      order: (a, b) => compareUtf8(a.bucket, b.bucket) || compareUtf8(a.key, b.key),
+    })
     this.heads = new Collection(sqlite, namespace, "s3_heads")
     this.configurations = new Collection(sqlite, namespace, "s3_configurations")
     this.uploads = new Collection(sqlite, namespace, "s3_uploads")

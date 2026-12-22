@@ -201,11 +201,8 @@ function rewriteStoredValues(state: DatabaseState, t: TypeId, change: (rec: PgRe
       );
       if (indexes.length === 0) continue;
       const table = state.ensureWritableTable(found);
-      const rows = table.mutableRows();
-      for (let r = 0; r < rows.length; r++) {
-        const row = rows[r]!.slice();
+      for (const row of table.rewriteRows()) {
         for (const i of indexes) row[i] = rewrite(table.columns[i]!.type.id, row[i] ?? null);
-        table.replaceRow(r, row);
       }
     }
   }

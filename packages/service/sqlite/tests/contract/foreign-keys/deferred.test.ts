@@ -1,4 +1,4 @@
-import { errorParity, execParity, parity, sequenceParity } from "../helpers.ts";
+import { errorParity, execParity, parity, scriptParity, sequenceParity } from "../helpers.ts";
 
 const deferredSchema = [
   "PRAGMA foreign_keys=ON",
@@ -97,4 +97,37 @@ sequenceParity(
     { sql: "COMMIT" },
     { sql: "SELECT id FROM child", query: true },
   ],
+);
+
+scriptParity(
+  "deferred foreign keys are looked at when the transaction ends, however it was begun",
+  [
+    ...deferredSchema,
+    "SAVEPOINT s",
+    "INSERT INTO child VALUES (1, 99)",
+    "SAVEPOINT inner_one",
+    "RELEASE inner_one",
+    "RELEASE s",
+    "INSERT INTO parent VALUES (99)",
+    "RELEASE s",
+    "SELECT * FROM child",
+    "BEGIN",
+    "DELETE FROM parent",
+    "COMMIT",
+    "SAVEPOINT t",
+    "INSERT INTO parent VALUES (99)",
+    "COMMIT",
+    "BEGIN",
+    "INSERT INTO child VALUES (2, 7)",
+    "SAVEPOINT u",
+    "INSERT INTO child VALUES (3, 8)",
+    "INSERT INTO parent VALUES (7)",
+    "ROLLBACK TO u",
+    "COMMIT",
+    "DELETE FROM child WHERE id = 2",
+    "COMMIT",
+    "INSERT INTO child VALUES (4, 4)",
+    "SELECT * FROM child ORDER BY id",
+  ],
+  { counters: false },
 );

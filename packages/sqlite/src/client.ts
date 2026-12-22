@@ -28,4 +28,14 @@ export interface SqliteClient {
   exec(sql: string): void
   prepare(sql: string): SqliteStatement
   transaction<T>(fn: () => T): T
+  /**
+   * Optional: names the database's exact content. Every change gives it a number never used
+   * before, and undoing one brings back the number that went with that content. With it, records
+   * emulates has read or written stay in memory until something else changes the database.
+   * An engine that cannot tell (better-sqlite3, `bun:sqlite`) leaves it out, and every read asks
+   * the database.
+   */
+  readonly revision?: number
+  /** Optional: whether a transaction is open. */
+  readonly inTransaction?: boolean
 }

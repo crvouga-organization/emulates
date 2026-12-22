@@ -390,4 +390,48 @@ describe("RESP protocol errors (#508)", () => {
     }
     expect(seen).toEqual(["SET", "PING", "PING"])
   })
+
+  /** What the parser reads from `bytes` cut into pieces, all handed over in the same memory. */
+  const readInPieces = (bytes: Uint8Array, size: () => number) => {
+    const parser = new RequestParser()
+    const memory = new Uint8Array(bytes.length)
+    const requests: Array<{ name: string; args: Uint8Array[] }> = []
+    for (let at = 0; at < bytes.length; ) {
+      const piece = bytes.subarray(at, at + size())
+      memory.set(piece)
+      requests.push(...parser.push(memory.subarray(0, piece.length)).requests)
+      memory.fill(0, 0, piece.length)
+      at += piece.length
+    }
+    return requests
+  }
+
+  test("requests are the same however their bytes are cut", () => {
+    const bulk = (value: string) => `$${value.length}\r\n${value}\r\n`
+    const parts = Array.from({ length: 40 }, (_, i) =>
+      i % 5 === 4
+        ? `SET inline${i} "a b"\r\n`
+        : `*3\r\n${bulk("SET")}${bulk(`key${i}`)}${bulk("x\r\n$1\r\n".repeat(i))}`,
+    )
+    const bytes = Buffer.from(parts.join(""))
+    const whole = new RequestParser().push(bytes).requests
+    expect(whole).toHaveLength(parts.length)
+    let state = 1
+    for (let round = 0; round < 50; round++) {
+      const size = () => {
+        state = (state * 48271) % 2147483647
+        return 1 + (state % (1 + round * 20))
+      }
+      expect(readInPieces(bytes, size)).toEqual(whole)
+    }
+  })
+
+  test("a large value in many pieces is not copied again for each of them", () => {
+    const value = Buffer.alloc(16 * 1024 * 1024, "0123456789")
+    const head = Buffer.from(`*3\r\n$3\r\nSET\r\n$1\r\nk\r\n$${value.length}\r\n`)
+    const bytes = Buffer.concat([head, value, Buffer.from("\r\n")])
+    const [request, ...more] = readInPieces(bytes, () => 512)
+    expect(more).toEqual([])
+    expect(value.equals(request?.args[1] ?? new Uint8Array(0))).toBe(true)
+  })
 })

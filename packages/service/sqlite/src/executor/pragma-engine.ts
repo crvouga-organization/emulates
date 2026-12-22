@@ -1,7 +1,7 @@
 /**
  * Shared PRAGMA query engine used by statement-form `PRAGMA …` and `pragma_*` TVFs.
  */
-import type { Expr, FromItem, SelectStmt } from "../ast/nodes.ts";
+import type { Expr } from "../ast/nodes.ts";
 import { SqliteError } from "../errors/index.ts";
 import { evalExpr } from "../expressions/eval.ts";
 import { aggregateFunctions } from "../functions/aggregate.ts";
@@ -12,10 +12,13 @@ import { jsonAggregateFunctions, jsonScalarFunctions } from "../functions/json.t
 import { mathFunctions } from "../functions/math.ts";
 import { getScalarFunctions } from "../functions/scalar.ts";
 import { windowFunctions } from "../functions/window.ts";
-import type { DatabaseState, IndexInfo } from "../storage/database-state.ts";
+import { indexOrigin } from "../schema/catalog.ts";
+import type { CellInfo } from "../storage/row-shape.ts";
 import type { Table } from "../storage/table.ts";
-import { isTruthySql, type SqlValue, toInteger } from "../types/value.ts";
+import { type Affinity, affinityFromTypeName, isTruthySql, type SqlValue, toInteger } from "../types/value.ts";
 import type { ExecutionEnv } from "./env.ts";
+import { columnsOfView } from "./source.ts";
+import { isStored, virtualShape } from "./virtual-source.ts";
 
 export interface PragmaQueryResult {
   columns: string[];
@@ -358,24 +361,12 @@ function pragmaTableInfo(args: readonly SqlValue[], env: ExecutionEnv, xinfo: bo
   const tableName = requireNameArg(args, "table_info");
   const table = env.state.tables.get(tableName.toLowerCase());
   if (!table) {
-    const virtual = env.state.virtualTables.get(tableName.toLowerCase());
-    if (virtual?.kind === "geopoly")
-      return {
-        columns: xinfoColumns(xinfo),
-        rows: virtual.columnDefinitions.map((column, cid) => {
-          const row: SqlValue[] = [cid, column.name, column.typeName?.toUpperCase() ?? "", 0, null, 0];
-          if (xinfo) row.push(0);
-          return row;
-        }),
-      };
-    const view = env.state.views.get(tableName.toLowerCase());
-    if (!view) return { columns: xinfoColumns(xinfo), rows: [] };
-    const metadata = selectColumnMetadata(view.select, env.state, new Set([tableName.toLowerCase()]));
+    const columns = columnsWithoutTable(tableName.toLowerCase(), env).filter((column) => xinfo || !column.hidden);
     return {
       columns: xinfoColumns(xinfo),
-      rows: metadata.map((column, cid) => {
-        const values: SqlValue[] = [cid, view.columns?.[cid] ?? column.name, column.typeName, 0, null, 0];
-        if (xinfo) values.push(0);
+      rows: columns.map((column, cid) => {
+        const values: SqlValue[] = [cid, column.name, column.typeName ?? "", 0, null, 0];
+        if (xinfo) values.push(column.hidden ? 1 : 0);
         return values;
       }),
     };
@@ -408,6 +399,30 @@ function pragmaTableInfo(args: readonly SqlValue[], env: ExecutionEnv, xinfo: bo
   return { columns: xinfoColumns(xinfo), rows };
 }
 
+/** The columns of a virtual table or a view. */
+function columnsWithoutTable(name: string, env: ExecutionEnv): readonly CellInfo[] {
+  const virtual = env.state.virtualTables.get(name);
+  if (virtual && !isStored(virtual)) return virtual.columns.map((column) => ({ table: null, name: column }));
+  if (virtual) return virtualShape(virtual, virtual.name).cells.filter((cell) => !cell.rowid);
+  const view = env.state.views.get(name);
+  return view ? columnsOfView(view, env).map((column) => ({ ...column, typeName: typeInView(column) })) : [];
+}
+
+/** How SQLite calls the type of what a view works out, by its affinity. */
+const OWN_TYPES: Record<Affinity, string> = {
+  INTEGER: "INT",
+  REAL: "REAL",
+  NUMERIC: "NUM",
+  TEXT: "TEXT",
+  BLOB: "BLOB",
+};
+
+/** A column of a view has the type that its origin was declared with, unless it is not one for its affinity. */
+function typeInView({ typeName, affinity }: CellInfo): string {
+  if (!affinity) return "";
+  return typeName && affinityFromTypeName(typeName) === affinity ? typeName : OWN_TYPES[affinity];
+}
+
 function xinfoColumns(xinfo: boolean): string[] {
   return xinfo
     ? ["cid", "name", "type", "notnull", "dflt_value", "pk", "hidden"]
@@ -437,23 +452,6 @@ function pragmaIndexList(args: readonly SqlValue[], env: ExecutionEnv): PragmaQu
     rows.push([seq++, index.name, index.unique ? 1 : 0, indexOrigin(index, table), index.where ? 1 : 0]);
   }
   return { columns: ["seq", "name", "unique", "origin", "partial"], rows };
-}
-
-function indexOrigin(index: IndexInfo, table: Table): string {
-  if (!index.originalSql) {
-    const primary = table.constraints.find((constraint) => constraint.type === "primary_key");
-    const names =
-      primary?.columns.map((part) => part.name.toLowerCase()) ??
-      table.columns.filter((column) => column.primaryKey).map((column) => column.name.toLowerCase());
-    if (
-      names.length === index.columns.length &&
-      names.every((name, i) => name === index.columns[i]!.name.toLowerCase())
-    )
-      return "pk";
-  }
-  if (index.originalSql) return "c";
-  if (index.name.toLowerCase().startsWith("sqlite_autoindex_") && index.unique) return "u";
-  return "c";
 }
 
 function pragmaIndexInfo(args: readonly SqlValue[], env: ExecutionEnv, xinfo: boolean): PragmaQueryResult {
@@ -680,55 +678,4 @@ export function coercePragmaInt(value: SqlValue): number {
 
 export function coercePragmaTruthy(value: SqlValue): boolean {
   return isTruthySql(value) === true;
-}
-
-interface ColumnMetadata {
-  name: string;
-  typeName: string;
-  table?: string;
-}
-function selectColumnMetadata(select: SelectStmt, state: DatabaseState, seen: Set<string>): ColumnMetadata[] {
-  const source = (from: FromItem | null): ColumnMetadata[] => {
-    if (!from) return [];
-    if (from.type === "join") return [...source(from.left), ...source(from.right)];
-    if (from.type === "subquery")
-      return selectColumnMetadata(from.select, state, seen).map((c) => ({ ...c, table: from.alias }));
-    if (from.type !== "table") return [];
-    const db = state.databaseForSchema(from.schema);
-    const table = db.tables.get(from.name.toLowerCase());
-    if (table)
-      return table.columns.map((c) => ({
-        name: c.name,
-        typeName: c.typeName ?? "BLOB",
-        table: from.alias ?? from.name,
-      }));
-    const view = db.views.get(from.name.toLowerCase());
-    if (!view || seen.has(from.name.toLowerCase())) return [];
-    const nested = new Set(seen).add(from.name.toLowerCase());
-    return selectColumnMetadata(view.select, db, nested).map((c, i) => ({
-      ...c,
-      name: view.columns?.[i] ?? c.name,
-      table: from.alias ?? from.name,
-    }));
-  };
-  const columns = source(select.from);
-  return select.columns.flatMap((column): ColumnMetadata[] => {
-    if (column.type === "star")
-      return columns.filter((c) => !column.table || c.table?.toLowerCase() === column.table.toLowerCase());
-    const expr = column.expr;
-    const origin =
-      expr.type === "column"
-        ? columns.find(
-            (c) =>
-              c.name.toLowerCase() === expr.name.toLowerCase() &&
-              (!expr.table || c.table?.toLowerCase() === expr.table.toLowerCase()),
-          )
-        : undefined;
-    return [
-      {
-        name: column.alias ?? (expr.type === "column" ? expr.name : (expr.sourceSql ?? expr.type)),
-        typeName: origin?.typeName ?? "",
-      },
-    ];
-  });
 }
