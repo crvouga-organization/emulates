@@ -8,9 +8,34 @@ import {
   vercelPlugin,
 } from "@crvouga/emulates-http-provider"
 import { hmac, opaqueToken } from "@crvouga/emulates-service"
+import {
+  clearVercelAnalyticsEvents,
+  clearVercelSpeedInsightsVitals,
+  listVercelAnalyticsEvents,
+  listVercelSpeedInsightsVitals,
+  registerVercelAnalyticsRoutes,
+  type VercelAnalyticsFilter,
+  type VercelAnalyticsRecord,
+  type VercelSpeedInsightsFilter,
+  type VercelSpeedInsightsRecord,
+} from "./analytics.js"
 import { document, operationIds, supportedOperationIds } from "./generated/openapi.js"
 
+const extendedVercelPlugin: typeof vercelPlugin = {
+  ...vercelPlugin,
+  register(app, store, webhooks, baseUrl, tokenMap) {
+    vercelPlugin.register(app, store, webhooks, baseUrl, tokenMap)
+    registerVercelAnalyticsRoutes(app, store)
+  },
+}
+
 export type { SqliteClient } from "@crvouga/emulates-sqlite"
+export type {
+  VercelAnalyticsFilter,
+  VercelAnalyticsRecord,
+  VercelSpeedInsightsFilter,
+  VercelSpeedInsightsRecord,
+}
 export const VERCEL_NAMESPACE = "vercel"
 type Failure = { errorCode: string; errorMessage: string; errorStep: string }
 type Hook = { url: string; accountId: string }
@@ -26,7 +51,7 @@ export class VercelAPI extends ProviderAPI {
   private readonly fixtures: VercelSeedConfig | undefined
   private readonly webhook: VercelAPIOptions["deploymentWebhook"]
   constructor(options: VercelAPIOptions = {}) {
-    super(vercelPlugin, options)
+    super(extendedVercelPlugin, options)
     this.webhook = options.deploymentWebhook
     this.fixtures = options.fixtures
     if (options.fixtures && !this.store.meta.has("configured-fixtures"))
@@ -120,6 +145,22 @@ export class VercelAPI extends ProviderAPI {
     }
     return statuses
   }
+  analyticsEvents(filter?: VercelAnalyticsFilter): VercelAnalyticsRecord[] {
+    return listVercelAnalyticsEvents(this.store, filter)
+  }
+
+  clearAnalyticsEvents(): number {
+    return clearVercelAnalyticsEvents(this.store)
+  }
+
+  speedInsightsVitals(filter?: VercelSpeedInsightsFilter): VercelSpeedInsightsRecord[] {
+    return listVercelSpeedInsightsVitals(this.store, filter)
+  }
+
+  clearSpeedInsightsVitals(): number {
+    return clearVercelSpeedInsightsVitals(this.store)
+  }
+
   override async reset(): Promise<void> {
     await super.reset()
     if (this.fixtures) {

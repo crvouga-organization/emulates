@@ -76,6 +76,9 @@
         }
       ]
     },
+    "tls": {
+      "$ref": "#/$defs/tls"
+    },
     "cors": {
       "type": "object",
       "required": ["origins"],
@@ -134,6 +137,9 @@
         },
         "host": {
           "type": "string"
+        },
+        "tls": {
+          "$ref": "#/$defs/tls"
         },
         "adminPrefix": {
           "type": "string"
@@ -221,6 +227,34 @@
         {
           "type": "string",
           "pattern": "^(boot|[0-9]+)$"
+        }
+      ]
+    },
+    "tls": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cert": {
+              "type": "string"
+            },
+            "key": {
+              "type": "string"
+            },
+            "ca": {
+              "type": "string"
+            },
+            "hosts": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
         }
       ]
     },

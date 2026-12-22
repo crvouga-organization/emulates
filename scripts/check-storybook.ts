@@ -43,6 +43,10 @@ const NOT_UI: Record<string, string> = {
     "the harness page's entry script; mounts the dashboard its Harness/Dashboard stories draw",
   "packages/service/sqlite/benchmarks/durability-browser.ts":
     "a dev-only benchmark page served with sql.js WebAssembly beside it; run it with bun",
+  "packages/service/google-tag-manager/src/api.ts":
+    "serves the invisible GTM <noscript> iframe HTML; draws no visible UI",
+  "packages/service/google-tag-manager/src/script.ts":
+    "renders the invisible GTM <noscript> iframe HTML; draws no visible UI",
 }
 
 const SKIP_DIRS = new Set([

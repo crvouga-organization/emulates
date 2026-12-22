@@ -138,6 +138,124 @@ paths:
         '429': { $ref: '#/components/responses/GraphError' }
         '500': { $ref: '#/components/responses/GraphError' }
       x-emulates: { supported: true, parity: { enabled: true, safe: true } }
+  /en_US/fbevents.js:
+    get:
+      operationId: GetPixelScript
+      description: Meta Pixel browser script shim defining `fbq`, draining `fbq.queue`, handling consent, and sending `/tr` beacons.
+      security: []
+      responses:
+        '200':
+          description: Meta Pixel browser script
+          content:
+            application/javascript:
+              schema: { type: string }
+      x-emulates:
+        supported: true
+        parity:
+          enabled: false
+          safe: true
+          reason: Semantic browser pixel shim, not Meta's production fbevents.js bundle
+  /tr:
+    get:
+      operationId: GetPixelTrack
+      description: Meta Pixel tracking beacon endpoint (GET / image pixel).
+      security: []
+      parameters:
+        - name: id
+          in: query
+          schema: { type: string, maxLength: 100 }
+        - name: ev
+          in: query
+          schema: { type: string, maxLength: 200 }
+        - name: eid
+          in: query
+          schema: { type: string, maxLength: 200 }
+        - name: dl
+          in: query
+          schema: { type: string, maxLength: 5000 }
+        - name: noscript
+          in: query
+          schema: { type: string, maxLength: 10 }
+        - name: ts
+          in: query
+          schema: { type: string, maxLength: 32 }
+        - name: fbp
+          in: query
+          schema: { type: string, maxLength: 200 }
+        - name: fbc
+          in: query
+          schema: { type: string, maxLength: 200 }
+      responses:
+        '200':
+          description: 1x1 transparent GIF beacon response
+          content:
+            image/gif:
+              schema: { type: string, format: binary }
+      x-emulates:
+        supported: true
+        parity:
+          enabled: false
+          safe: false
+          reason: Sends browser pixel beacon events to a real pixel
+    post:
+      operationId: PostPixelTrack
+      description: Meta Pixel tracking beacon endpoint (POST form / beacon).
+      security: []
+      parameters:
+        - name: id
+          in: query
+          schema: { type: string, maxLength: 100 }
+        - name: ev
+          in: query
+          schema: { type: string, maxLength: 200 }
+        - name: eid
+          in: query
+          schema: { type: string, maxLength: 200 }
+        - name: dl
+          in: query
+          schema: { type: string, maxLength: 5000 }
+        - name: noscript
+          in: query
+          schema: { type: string, maxLength: 10 }
+        - name: ts
+          in: query
+          schema: { type: string, maxLength: 32 }
+        - name: fbp
+          in: query
+          schema: { type: string, maxLength: 200 }
+        - name: fbc
+          in: query
+          schema: { type: string, maxLength: 200 }
+      requestBody:
+        required: false
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: true
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: true
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+          text/plain:
+            schema:
+              type: string
+      responses:
+        '200':
+          description: 1x1 transparent GIF beacon response
+          content:
+            image/gif:
+              schema: { type: string, format: binary }
+      x-emulates:
+        supported: true
+        parity:
+          enabled: false
+          safe: false
+          reason: Sends browser pixel beacon events to a real pixel
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer }

@@ -102,7 +102,8 @@ paths:
         stripped on the Classic v1 hosted UI, which is the only oracle-observed behaviour here).
         Otherwise it renders an account picker of the pool's users in place of the provider's
         sign-in page, or completes at once when POST /__admin/hosted-ui/next-account picked the
-        account. Managed login v2 without branding on the client answers a 400
+        account (optionally scoped by state and/or clientId) or login_hint matches a pickable
+        pool user. Managed login v2 without branding on the client answers a 400
         managed_login_branding_missing page instead of the picker.
       security: []
       x-emulates: { supported: true, parity: { enabled: false, reason: "Best guess from the Cognito docs, not oracle-verified (only Classic stripping prompt before the IdP redirect is oracle-observed); browser redirect flow with an emulator-rendered account picker." } }
@@ -117,6 +118,7 @@ paths:
         - { name: nonce, in: query, required: false, schema: { type: string } }
         - { name: code_challenge, in: query, required: false, schema: { type: string } }
         - { name: code_challenge_method, in: query, required: false, schema: { type: string, enum: [S256] } }
+        - { name: login_hint, in: query, required: false, schema: { type: string }, description: "Preselects the matching pool user (username, sub or sign-in alias) without rendering the picker, or forwards to a configured upstream provider." }
         - { name: prompt, in: query, required: false, schema: { type: string }, description: "none, login, consent and select_account, space-delimited; managed login (v2) only." }
       responses:
         "200":
@@ -147,6 +149,7 @@ paths:
         - { name: nonce, in: query, required: false, schema: { type: string } }
         - { name: code_challenge, in: query, required: false, schema: { type: string } }
         - { name: code_challenge_method, in: query, required: false, schema: { type: string, enum: [S256] } }
+        - { name: login_hint, in: query, required: false, schema: { type: string } }
         - { name: prompt, in: query, required: false, schema: { type: string } }
       responses:
         "200":

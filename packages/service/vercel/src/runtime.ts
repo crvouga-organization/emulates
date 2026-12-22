@@ -1,4 +1,6 @@
 import {
+  type AdminRoutes,
+  parseSince,
   type RuntimeOptions,
   type ServiceRuntime,
   createRuntime as serviceRuntime,
@@ -18,6 +20,56 @@ export type VercelRuntimeOptions = Pick<
 > &
   Pick<VercelAPIOptions, "deploymentWebhook" | "fixtures" | "baseUrl" | "tokens">
 export type VercelRuntime = ServiceRuntime<VercelAPI>
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
+const adminError = (status: number, message: string) =>
+  json(status, { error: { type: "emulates_admin", message } })
+
+const adminRoutes = (runtime: ServiceRuntime<VercelAPI>): AdminRoutes => {
+  const api = (namespace: string) => runtime.instance(namespace)
+  return {
+    "GET /analytics": ({ url, namespace }) => {
+      const since = parseSince(url.searchParams.get("since"))
+      if (since === null) return adminError(400, "since must be epoch ms or ISO-8601")
+      const typeParam = url.searchParams.get("type")
+      if (typeParam !== null && typeParam !== "pageview" && typeParam !== "event") {
+        return adminError(400, 'type must be "pageview" or "event"')
+      }
+      const name = url.searchParams.get("name")
+      const path = url.searchParams.get("path")
+      return json(200, {
+        events: api(namespace).analyticsEvents({
+          ...(typeParam ? { type: typeParam } : {}),
+          ...(name !== null ? { name } : {}),
+          ...(path !== null ? { path } : {}),
+          ...(since !== undefined ? { since } : {}),
+        }),
+      })
+    },
+    "DELETE /analytics": ({ namespace }) =>
+      json(200, { cleared: api(namespace).clearAnalyticsEvents() }),
+    "GET /speed-insights": ({ url, namespace }) => {
+      const since = parseSince(url.searchParams.get("since"))
+      if (since === null) return adminError(400, "since must be epoch ms or ISO-8601")
+      const name =
+        url.searchParams.get("name") ??
+        url.searchParams.get("metric") ??
+        url.searchParams.get("event_name")
+      const page = url.searchParams.get("page") ?? url.searchParams.get("route")
+      return json(200, {
+        vitals: api(namespace).speedInsightsVitals({
+          ...(name !== null ? { name } : {}),
+          ...(page !== null ? { page } : {}),
+          ...(since !== undefined ? { since } : {}),
+        }),
+      })
+    },
+    "DELETE /speed-insights": ({ namespace }) =>
+      json(200, { cleared: api(namespace).clearSpeedInsightsVitals() }),
+  }
+}
+
 export function createRuntime(options: VercelRuntimeOptions = {}): VercelRuntime {
   return serviceRuntime({
     ...options,
@@ -36,6 +88,7 @@ export function createRuntime(options: VercelRuntimeOptions = {}): VercelRuntime
       },
     },
     document,
+    admin: adminRoutes,
     create: ({ sqlite, namespace, publicNamespace, adminPrefix, clock, rng }) =>
       new VercelAPI({
         sqlite,

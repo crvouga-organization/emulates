@@ -1,6 +1,13 @@
 import { Collection, IdSequence } from "@crvouga/emulates-service"
 import type { SqliteClient } from "@crvouga/emulates-sqlite"
-import type { FlagRecord, FlagSpec } from "./flags.js"
+import {
+  type FlagOverride,
+  type FlagOverrideTarget,
+  type FlagRecord,
+  type FlagSpec,
+  overrideTargetMatches,
+  sameOverrideTarget,
+} from "./flags.js"
 
 /**
  * One captured event, reduced to what a test asserts on. `$exception` events keep only their
@@ -37,7 +44,7 @@ export type Settings = {
   queryResults: QueryResult[]
   /** Times `POST /__admin/flags/bump` was called (a marker; nothing else changes). */
   generation: number
-  /** Session-recording posts to `/s/`, counted and discarded. */
+  /** Session-recording posts to `/s/`. */
   recordings: number
 }
 
@@ -48,6 +55,32 @@ export const DEFAULT_SETTINGS: Settings = {
   generation: 0,
   recordings: 0,
 }
+
+/** One `$snapshot` batch posted to `/s/` while session recording is enabled. */
+export type RecordingSnapshotBatch = {
+  uuid?: string
+  distinct_id: string
+  window_id: string | null
+  timestamp: string
+  receivedAtMs: number
+  snapshot_data: unknown[]
+  snapshot_source?: string
+}
+
+/** Stored session recording aggregated by `$session_id`. */
+export type RecordingSession = {
+  session_id: string
+  distinct_id: string
+  window_ids: string[]
+  snapshot_count: number
+  batch_count: number
+  first_received_at_ms: number
+  last_received_at_ms: number
+  snapshots: unknown[]
+  batches: RecordingSnapshotBatch[]
+}
+
+export type RecordingSummary = Omit<RecordingSession, "snapshots" | "batches">
 
 export type ExperimentRecord = {
   id: number
@@ -67,6 +100,7 @@ export class PostHogState {
   readonly flags: Collection<FlagRecord>
   readonly experiments: Collection<ExperimentRecord>
   readonly events: Collection<CapturedEvent>
+  readonly recordings: Collection<RecordingSession>
   readonly settings: Collection<Settings>
   readonly ids: IdSequence
 
@@ -80,6 +114,7 @@ export class PostHogState {
     this.flags = new Collection(sqlite, namespace, projectId ? `flags-${projectId}` : "flags")
     this.experiments = new Collection(sqlite, namespace, "experiments")
     this.events = new Collection(sqlite, namespace, "events")
+    this.recordings = new Collection(sqlite, namespace, "recordings")
     this.settings = new Collection(sqlite, namespace, "settings")
     this.ids = new IdSequence(sqlite, namespace, "posthog")
     this.ensureSeeded()
@@ -166,17 +201,112 @@ export class PostHogState {
     })
   }
 
-  patchFlag(key: string, patch: Partial<FlagRecord>): FlagRecord | undefined {
-    const existing = this.flags.get(key)
-    if (!existing) return undefined
-    const record: FlagRecord = {
-      ...existing,
-      ...patch,
-      version: existing.version + 1,
-      updated_at: new Date(this.now()).toISOString(),
-    }
-    this.flags.insert(key, record)
-    return record
+  patchFlag(
+    key: string,
+    patch: Partial<FlagRecord>,
+    options: { clearFilters?: boolean } = {},
+  ): FlagRecord | undefined {
+    return this.sqlite.transaction(() => {
+      const existing = this.flags.get(key)
+      if (!existing) return undefined
+      const record: FlagRecord = {
+        ...existing,
+        ...patch,
+        version: existing.version + 1,
+        updated_at: new Date(this.now()).toISOString(),
+      }
+      if (options.clearFilters) delete record.filters
+      this.flags.insert(key, record)
+      return record
+    })
+  }
+
+  /** Atomically add or replace one override without clobbering `default` or other overrides. */
+  upsertFlagOverride(key: string, override: FlagOverride): FlagRecord {
+    return this.sqlite.transaction(() => {
+      const existing = this.flags.get(key)
+      if (!existing) {
+        return this.putFlag(key, { default: null, overrides: [override] })
+      }
+      const overrides = existing.overrides.slice()
+      const index = overrides.findIndex((each) => sameOverrideTarget(each, override))
+      if (index === -1) overrides.push(override)
+      else overrides[index] = override
+      const record: FlagRecord = {
+        ...existing,
+        overrides,
+        version: existing.version + 1,
+        updated_at: new Date(this.now()).toISOString(),
+      }
+      this.flags.insert(key, record)
+      return record
+    })
+  }
+
+  /** Atomically remove matching override(s) without changing `default` or other overrides. */
+  removeFlagOverride(key: string, target: FlagOverrideTarget): FlagRecord | undefined {
+    return this.sqlite.transaction(() => {
+      const existing = this.flags.get(key)
+      if (!existing) return undefined
+      const overrides = existing.overrides.filter((each) => !overrideTargetMatches(each, target))
+      const record: FlagRecord = {
+        ...existing,
+        overrides,
+        version: existing.version + 1,
+        updated_at: new Date(this.now()).toISOString(),
+      }
+      this.flags.insert(key, record)
+      return record
+    })
+  }
+
+  /** Append one decoded `$snapshot` batch to a recording session. */
+  appendRecordingBatch(sessionId: string, batch: RecordingSnapshotBatch): RecordingSession {
+    return this.sqlite.transaction(() => {
+      const existing = this.recordings.get(sessionId)
+      const windowIds = existing ? existing.window_ids.slice() : []
+      if (batch.window_id && !windowIds.includes(batch.window_id)) windowIds.push(batch.window_id)
+      const snapshots = existing
+        ? [...existing.snapshots, ...batch.snapshot_data]
+        : [...batch.snapshot_data]
+      const batches = existing ? [...existing.batches, batch] : [batch]
+      const record: RecordingSession = {
+        session_id: sessionId,
+        distinct_id: batch.distinct_id || existing?.distinct_id || "",
+        window_ids: windowIds,
+        snapshot_count: snapshots.length,
+        batch_count: batches.length,
+        first_received_at_ms: existing?.first_received_at_ms ?? batch.receivedAtMs,
+        last_received_at_ms: batch.receivedAtMs,
+        snapshots,
+        batches,
+      }
+      this.recordings.insert(sessionId, record)
+      return record
+    })
+  }
+
+  listRecordings(query: { session_id?: string; distinct_id?: string } = {}): RecordingSummary[] {
+    return this.recordings
+      .list({
+        order: "oldest",
+        where: (session) =>
+          (query.session_id === undefined || session.session_id === query.session_id) &&
+          (query.distinct_id === undefined || session.distinct_id === query.distinct_id),
+      })
+      .map(({ value }) => ({
+        session_id: value.session_id,
+        distinct_id: value.distinct_id,
+        window_ids: value.window_ids,
+        snapshot_count: value.snapshot_count,
+        batch_count: value.batch_count,
+        first_received_at_ms: value.first_received_at_ms,
+        last_received_at_ms: value.last_received_at_ms,
+      }))
+  }
+
+  getRecording(sessionId: string): RecordingSession | undefined {
+    return this.recordings.get(sessionId)
   }
 
   nextEventId(): string {

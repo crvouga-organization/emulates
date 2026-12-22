@@ -2,14 +2,15 @@
 
 Generated from `openapi.yaml`; do not edit by hand.
 
-- operations in spec: **21**
-- supported by the emulator: **21**
-- parity enabled: **21**
+- operations in spec: **24**
+- supported by the emulator: **24**
+- parity enabled: **24**
 
 | operationId | route | emulator | parity | notes |
 | --- | --- | --- | --- | --- |
 | `EvaluateFlags` | `POST /flags` | ✅ supported | ✅ | Person-property conditions and SDK bucketing. Snapshot evaluation is a best guess without live oracle verification. |
 | `Decide` | `POST /decide` | ✅ supported | ✅ |  |
+| `GetArrayScript` | `GET /array/{token}/array.js` | ✅ supported | ✅ |  |
 | `GetRemoteConfig` | `GET /array/{token}/config` | ✅ supported | ✅ |  |
 | `GetRemoteConfigScript` | `GET /array/{token}/config.js` | ✅ supported | ✅ |  |
 | `CaptureBatch` | `POST /batch` | ✅ supported | ⚠️ unsafe (opt-in) |  |
@@ -17,7 +18,9 @@ Generated from `openapi.yaml`; do not edit by hand.
 | `CaptureEventV0` | `POST /i/v0/e` | ✅ supported | ⚠️ unsafe (opt-in) |  |
 | `CaptureRecording` | `POST /s` | ✅ supported | ⚠️ unsafe (opt-in) |  |
 | `GetRecorderScript` | `GET /static/recorder.js` | ✅ supported | ✅ |  |
+| `GetStaticScript` | `GET /static/{script}` | ✅ supported | ✅ |  |
 | `GetVersionedRecorderScript` | `GET /static/{version}/recorder.js` | ✅ supported | ✅ |  |
+| `GetVersionedStaticScript` | `GET /static/{version}/{script}` | ✅ supported | ✅ |  |
 | `ListSurveys` | `GET /api/surveys` | ✅ supported | ✅ |  |
 | `ListWebExperiments` | `GET /api/web_experiments` | ✅ supported | ✅ |  |
 | `ListFeatureFlags` | `GET /api/projects/{projectId}/feature_flags` | ✅ supported | ✅ |  |

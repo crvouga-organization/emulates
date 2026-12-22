@@ -11,7 +11,9 @@ info:
   x-emulates-upstream:
     note: >-
       Hand-authored from upstream Formbricks 6.0.0 (https://github.com/formbricks/formbricks):
-      apps/web/app/api/v1/client/[workspaceId]/environment, apps/web/app/api/v2/client/[workspaceId]/responses,
+      apps/web/app/api/v1/client/[workspaceId]/environment,
+      apps/web/app/api/v1/client/[workspaceId]/responses,
+      apps/web/app/api/v2/client/[workspaceId]/responses,
       apps/web/app/api/v1/management/{responses,surveys}, and the response pipeline's webhook body
       (apps/web/modules/response-pipeline). Docs: https://formbricks.com/docs
 servers:
@@ -62,9 +64,127 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+    options:
+      operationId: PreflightEnvironmentState
+      description: CORS preflight for the client environment state route.
+      security: []
+      x-emulates:
+        supported: true
+        parity:
+          enabled: true
+          safe: true
+      responses:
+        "200":
+          $ref: "#/components/responses/ClientPreflight"
+  /api/v1/client/{workspaceId}/responses:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceId"
+    options:
+      operationId: PreflightClientResponseV1
+      description: CORS preflight for v1 client response creation.
+      security: []
+      x-emulates:
+        supported: true
+        parity:
+          enabled: true
+          safe: true
+      responses:
+        "200":
+          $ref: "#/components/responses/ClientPreflight"
+    post:
+      operationId: CreateClientResponseV1
+      x-emulates:
+        supported: true
+        parity:
+          enabled: true
+          safe: false
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [surveyId, finished, data]
+              properties:
+                surveyId:
+                  type: string
+                  x-emulates-resource-ref:
+                    type: survey
+                    missing: czzzzzzzzzzzzzzzzzzzzzzzz
+                finished:
+                  type: boolean
+                data:
+                  $ref: "#/components/schemas/ResponseData"
+                userId:
+                  type: ["string", "null"]
+                displayId:
+                  type: ["string", "null"]
+                singleUseId:
+                  type: ["string", "null"]
+                endingId:
+                  type: ["string", "null"]
+                language:
+                  type: string
+                  maxLength: 10
+                variables:
+                  type: object
+                ttc:
+                  type: object
+                  additionalProperties:
+                    type: number
+                meta:
+                  type: object
+                  properties:
+                    source:
+                      type: string
+                    url:
+                      type: string
+                    action:
+                      type: string
+                    pagePath:
+                      type: string
+                    utmSource:
+                      type: string
+      responses:
+        "200":
+          description: The created response's id
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                        x-emulates-resource:
+                          type: response
+                          identity: true
+                      quotaFull:
+                        type: boolean
+        "400":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/v2/client/{workspaceId}/responses:
     parameters:
       - $ref: "#/components/parameters/WorkspaceId"
+    options:
+      operationId: PreflightClientResponse
+      description: CORS preflight for v2 client response creation.
+      security: []
+      x-emulates:
+        supported: true
+        parity:
+          enabled: true
+          safe: true
+      responses:
+        "200":
+          $ref: "#/components/responses/ClientPreflight"
     post:
       operationId: CreateClientResponse
       x-emulates:
@@ -402,6 +522,21 @@ components:
         type: string
         enum: [cworkspace000000000000001, cenvironment0000000000001]
   responses:
+    ClientPreflight:
+      description: CORS preflight headers for Formbricks client API routes
+      headers:
+        access-control-allow-origin:
+          schema:
+            type: string
+        access-control-allow-methods:
+          schema:
+            type: string
+        access-control-allow-headers:
+          schema:
+            type: string
+        access-control-max-age:
+          schema:
+            type: string
     Error:
       description: Formbricks' v1 `{code, message, details}` error
       content:

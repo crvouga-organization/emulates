@@ -10,7 +10,7 @@ import {
 import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { document } from "./generated/openapi.js"
 import { accessTokenCredential, META_NAMESPACE, MetaAPI } from "./index.js"
-import { type MetaSettings, OAUTH_CODES } from "./state.js"
+import { deduplicateEvents, type MetaSettings, OAUTH_CODES } from "./state.js"
 
 const graphError = (
   status: number,
@@ -110,7 +110,25 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
 const adminRoutes = (runtime: ServiceRuntime<MetaAPI>): AdminRoutes => ({
-  "GET /events": ({ namespace }) => json(200, { data: runtime.instance(namespace).events() }),
+  "GET /events": ({ namespace, url }) => {
+    const api = runtime.instance(namespace)
+    const pixelId = url.searchParams.get("pixel_id")
+    const source = url.searchParams.get("source")
+    const all = api.events()
+    const filtered = all.filter(
+      (event) => (!pixelId || event.pixelId === pixelId) && (!source || event.source === source),
+    )
+    const dedupSource = pixelId ? all.filter((event) => event.pixelId === pixelId) : all
+    return json(200, { data: filtered, deduplicated: deduplicateEvents(dedupSource) })
+  },
+  "GET /events/deduplicated": ({ namespace, url }) => {
+    const api = runtime.instance(namespace)
+    const pixelId = url.searchParams.get("pixel_id")
+    const events = pixelId
+      ? api.events().filter((event) => event.pixelId === pixelId)
+      : api.events()
+    return json(200, { data: deduplicateEvents(events) })
+  },
   "GET /settings": ({ namespace }) => json(200, runtime.instance(namespace).state.current()),
   "PUT /settings": ({ namespace, body }) => {
     if (!isRecord(body))

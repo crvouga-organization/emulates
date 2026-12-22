@@ -74,6 +74,27 @@ next deployment detail GET. Reads use the same teamId as creation.
 The registration subset, build transitions and error fixtures are a
 **best guess, not oracle-verified**. No build or external delivery takes place.
 
+## Web Analytics & Speed Insights
+
+The emulator serves browser scripts and ingests beacons for `@vercel/analytics` and `@vercel/speed-insights`:
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/_vercel/insights/script.js` | Web Analytics client script (`window.va` / `window.vaq`, `beforeSend`, auto pageview & SPA `pushState`/`popstate`, `track`) |
+| `POST` | `/_vercel/insights/view` | Record a page view beacon |
+| `POST` | `/_vercel/insights/event` | Record a custom event beacon |
+| `GET` | `/_vercel/speed-insights/script.js` | Speed Insights client script (`window.si` / `window.siq`, `beforeSend`, `route`, vitals) |
+| `POST` | `/_vercel/speed-insights/vitals` | Record one or more Speed Insights vitals |
+
+Read back or clear recorded beacons per namespace via the admin API (or `api.analyticsEvents()` / `api.speedInsightsVitals()`):
+
+- `GET /__admin/analytics` — filter with `?type=pageview|event`, `?name=`, `?path=`, `?since=`
+- `DELETE /__admin/analytics` — clear recorded Web Analytics events
+- `GET /__admin/speed-insights` — filter with `?name=` (or `?metric=`), `?page=` (or `?route=`), `?since=`
+- `DELETE /__admin/speed-insights` — clear recorded Speed Insights vitals
+
+Beacon payload shapes and script internals are a **best guess, not oracle-verified** (Vercel does not publish a wire specification for these endpoints).
+
 ## API
 
 - `VercelAPI`: portable provider instance; accepts SQLite, namespace, clock, fixtures and baseUrl.

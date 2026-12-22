@@ -34,6 +34,7 @@ import { moveRefund } from "./refunds.js"
 import { renderCharge, renderCheckoutSession, renderRefund, renderSubscription } from "./render.js"
 import { confirmSetup } from "./setup-intents.js"
 import { shapeForEra } from "./shape.js"
+import type { LinkOutcome, StripeJsConfigPatch, WalletOutcome } from "./stripe-js-config.js"
 import { eraOf, STRIPE_API_VERSION } from "./version.js"
 import { createClockTimers } from "./webhook-timers.js"
 
@@ -186,6 +187,12 @@ export type StripeRuntimeOptions = {
   corpus?: Corpus
   /** Public base URL of hosted pages when the mock sits behind a proxy. */
   publicUrl?: string
+  /** API base URL for Stripe.js `BASE` (defaults to `publicUrl`, then request origin). */
+  apiUrl?: string
+  /** Opt-in: mount Stripe.js Elements inside cross-origin iframes by default. */
+  elementsFrameMode?: boolean
+  /** Origin serving the Elements iframe page when iframe mode is on. */
+  elementsFrameOrigin?: string
   /** Webhook version for accounts without an `apiVersion`. */
   webhookApiVersion?: string
   lifecycle?: StripeAPIOptions["lifecycle"]
@@ -620,6 +627,70 @@ export const createRuntime = (options: StripeRuntimeOptions = {}): StripeRuntime
       runtime.instance(namespace).tick(true)
       return json(200, { status: "ok" })
     },
+    "GET /stripe-js": ({ namespace }) => json(200, runtime.instance(namespace).stripeJs.get()),
+    "PUT /stripe-js": ({ body, namespace }) => {
+      if (!isRecord(body))
+        return adminError(
+          400,
+          'expected {"wallets"?: {"applePay"?: boolean, "googlePay"?: boolean, "link"?: boolean}, "walletOutcome"?: "interactive"|"approve"|"cancel"|"decline", "walletDeclineCard"?: string|null, "linkOutcome"?: "interactive"|"approve"|"cancel"|"otp_failed", "linkEmail"?: string|null, "iframe"?: boolean, "frameOrigin"?: string|null}',
+        )
+      const patch: StripeJsConfigPatch = {}
+      if ("wallets" in body) {
+        if (!isRecord(body.wallets)) return adminError(400, "wallets must be an object")
+        const wallets: NonNullable<StripeJsConfigPatch["wallets"]> = {}
+        for (const key of ["applePay", "googlePay", "link"] as const) {
+          if (key in body.wallets) {
+            if (typeof body.wallets[key] !== "boolean")
+              return adminError(400, `wallets.${key} must be a boolean`)
+            wallets[key] = body.wallets[key] as boolean
+          }
+        }
+        patch.wallets = wallets
+      }
+      if ("walletOutcome" in body) {
+        const valid: readonly WalletOutcome[] = ["interactive", "approve", "cancel", "decline"]
+        if (
+          typeof body.walletOutcome !== "string" ||
+          !valid.includes(body.walletOutcome as WalletOutcome)
+        )
+          return adminError(400, `walletOutcome must be one of ${valid.join(", ")}`)
+        patch.walletOutcome = body.walletOutcome as WalletOutcome
+      }
+      if ("walletDeclineCard" in body) {
+        if (body.walletDeclineCard !== null && typeof body.walletDeclineCard !== "string")
+          return adminError(400, "walletDeclineCard must be a string or null")
+        patch.walletDeclineCard = body.walletDeclineCard
+      }
+      if ("linkOutcome" in body) {
+        const valid: readonly LinkOutcome[] = ["interactive", "approve", "cancel", "otp_failed"]
+        if (
+          typeof body.linkOutcome !== "string" ||
+          !valid.includes(body.linkOutcome as LinkOutcome)
+        )
+          return adminError(400, `linkOutcome must be one of ${valid.join(", ")}`)
+        patch.linkOutcome = body.linkOutcome as LinkOutcome
+      }
+      if ("linkEmail" in body) {
+        if (body.linkEmail !== null && typeof body.linkEmail !== "string")
+          return adminError(400, "linkEmail must be a string or null")
+        patch.linkEmail = body.linkEmail
+      }
+      if ("iframe" in body) {
+        if (typeof body.iframe !== "boolean") return adminError(400, "iframe must be a boolean")
+        patch.iframe = body.iframe
+      }
+      if ("frameOrigin" in body) {
+        if (body.frameOrigin !== null && typeof body.frameOrigin !== "string")
+          return adminError(400, "frameOrigin must be a string or null")
+        patch.frameOrigin = body.frameOrigin
+      }
+      return json(200, runtime.instance(namespace).stripeJs.update(patch))
+    },
+    "DELETE /stripe-js": ({ namespace }) => {
+      const settings = runtime.instance(namespace).stripeJs
+      settings.reset()
+      return json(200, settings.get())
+    },
   })
 
   const runtime = createServiceRuntime<StripeAPI>({
@@ -663,6 +734,17 @@ export const createRuntime = (options: StripeRuntimeOptions = {}): StripeRuntime
           ? {
               publicUrl: `${options.publicUrl.replace(/\/$/, "")}${publicNamespace === "default" ? "" : `${adminPrefix}/ns/${encodeURIComponent(publicNamespace)}`}`,
             }
+          : {}),
+        ...(options.apiUrl
+          ? {
+              apiUrl: `${options.apiUrl.replace(/\/$/, "")}${publicNamespace === "default" ? "" : `${adminPrefix}/ns/${encodeURIComponent(publicNamespace)}`}`,
+            }
+          : {}),
+        ...(options.elementsFrameMode !== undefined
+          ? { elementsFrameMode: options.elementsFrameMode }
+          : {}),
+        ...(options.elementsFrameOrigin !== undefined
+          ? { elementsFrameOrigin: options.elementsFrameOrigin }
           : {}),
         ...(options.webhookApiVersion ? { webhookApiVersion: options.webhookApiVersion } : {}),
         ...(options.requestId ? { requestId: options.requestId } : {}),

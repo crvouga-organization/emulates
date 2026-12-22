@@ -249,6 +249,13 @@ const adminRoutes = (runtime: ServiceRuntime<FirstPromoterAPI>): AdminRoutes => 
     })
     return json(201, { ...api.render(promoter), auth_token: api.state.authToken(promoter) })
   },
+  "GET /clicks": ({ namespace }) =>
+    json(200, {
+      clicks: runtime
+        .instance(namespace)
+        .state.clicks.list({ order: "oldest" })
+        .map((row) => row.value),
+    }),
   "POST /clicks": ({ body, namespace }) => {
     if (!isRecord(body) || typeof body.ref_token !== "string") {
       return adminError(400, 'expected {"ref_token": "<promoter ref token>"}')

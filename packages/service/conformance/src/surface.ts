@@ -32,6 +32,7 @@ import type { createRuntime as createECS } from "@crvouga/emulates-service-ecs"
 import type { createRuntime as createEdamam } from "@crvouga/emulates-service-edamam"
 import type { createRuntime as createElasticsearch } from "@crvouga/emulates-service-elasticsearch"
 import type { createRuntime as createElevenlabs } from "@crvouga/emulates-service-elevenlabs"
+import type { createRuntime as createEmbeds } from "@crvouga/emulates-service-embeds"
 import type { createRuntime as createEmqx } from "@crvouga/emulates-service-emqx"
 import type { createRuntime as createEventBridge } from "@crvouga/emulates-service-eventbridge"
 import type { createRuntime as createExpoPush } from "@crvouga/emulates-service-expo-push"
@@ -48,8 +49,11 @@ import type { createRuntime as createGenebygene } from "@crvouga/emulates-servic
 import type { createRuntime as createGithub } from "@crvouga/emulates-service-github"
 import type { createRuntime as createGoogle } from "@crvouga/emulates-service-google"
 import type { createRuntime as createGoogleAds } from "@crvouga/emulates-service-google-ads"
+import type { createRuntime as createGoogleAnalytics } from "@crvouga/emulates-service-google-analytics"
 import type { createRuntime as createGoogleCalendar } from "@crvouga/emulates-service-google-calendar"
+import type { createRuntime as createGoogleFonts } from "@crvouga/emulates-service-google-fonts"
 import type { createRuntime as createGoogleMaps } from "@crvouga/emulates-service-google-maps"
+import type { createRuntime as createGoogleTagManager } from "@crvouga/emulates-service-google-tag-manager"
 import type { createRuntime as createHealthie } from "@crvouga/emulates-service-healthie"
 import type { createRuntime as createHermes } from "@crvouga/emulates-service-hermes"
 import type { createRuntime as createHiggsfield } from "@crvouga/emulates-service-higgsfield"
@@ -128,7 +132,9 @@ import type { createRuntime as createUnsplash } from "@crvouga/emulates-service-
 import type { createRuntime as createUploadPost } from "@crvouga/emulates-service-upload-post"
 import type { createRuntime as createVanta } from "@crvouga/emulates-service-vanta"
 import type { createRuntime as createVercel } from "@crvouga/emulates-service-vercel"
+import type { createRuntime as createVercelAiGateway } from "@crvouga/emulates-service-vercel-ai-gateway"
 import type { createRuntime as createVercelBlob } from "@crvouga/emulates-service-vercel-blob"
+import type { createRuntime as createVercelBotid } from "@crvouga/emulates-service-vercel-botid"
 import type { createRuntime as createVibe } from "@crvouga/emulates-service-vibe"
 import type { createRuntime as createVpi } from "@crvouga/emulates-service-vpi"
 import type { createRuntime as createWholescripts } from "@crvouga/emulates-service-wholescripts"
@@ -281,4 +287,10 @@ export type SurfaceProof = [
   Assert<typeof createFal>,
   Assert<typeof createHiggsfield>,
   Assert<typeof createSuunto>,
+  Assert<typeof createEmbeds>,
+  Assert<typeof createGoogleAnalytics>,
+  Assert<typeof createGoogleFonts>,
+  Assert<typeof createGoogleTagManager>,
+  Assert<typeof createVercelAiGateway>,
+  Assert<typeof createVercelBotid>,
 ]

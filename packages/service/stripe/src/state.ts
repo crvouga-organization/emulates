@@ -106,6 +106,8 @@ export type PaymentMethodRecord = {
   customer: string | null
   billing_details: Record<string, unknown>
   card: Record<string, unknown> | null
+  /** Present when `type === "link"`. */
+  link?: { email: string | null } | null
   metadata: Metadata
   /** Present while the object is a card the mock can charge from a test token. */
   token: string | null
@@ -208,6 +210,10 @@ export type ChargeRecord = {
   balance_transaction?: string | null
   /** Rendered `payment_method_details.card` (brand, last4, funding, …), never a card number. */
   card?: Record<string, unknown> | null
+  /** Payment method type for `payment_method_details` (defaults to `"card"` when `card` is set). */
+  payment_method_type?: string | null
+  /** Rendered `payment_method_details.link` when `payment_method_type === "link"`. */
+  link?: { country: string | null } | null
   dispute?: string | null
   receipt_email?: string | null
 }

@@ -46,8 +46,8 @@ export type { CorpusAddress } from "./corpus.js"
 export { DEFAULT_CORPUS, PHOENIX_DEMO_ADDRESS, STATE_NAMES } from "./corpus.js"
 export type { OperationId, SupportedOperationId } from "./generated/openapi.js"
 export { document, operationIds, supportedOperationIds } from "./generated/openapi.js"
-export type { AddressComponent, Place, Prediction } from "./places.js"
-export { corpusPlaceId } from "./places.js"
+export type { AddressComponent, AddressFormatOptions, Place, Prediction } from "./places.js"
+export { corpusPlaceId, expandRouteName } from "./places.js"
 export type { ShimOptions } from "./shim.js"
 export { mapsJavaScript } from "./shim.js"
 export type { Settings } from "./state.js"
@@ -88,6 +88,8 @@ export type GoogleMapsAPIOptions = APIOptions & {
   corpus?: readonly CorpusAddress[]
   /** Initial per-namespace settings (accepted keys, public URL for the JS shim). */
   settings?: Partial<Settings>
+  /** Spell out abbreviated directions and street types in route `long_name` (and v1 `longText`). */
+  expandRouteNames?: boolean
   /** The public namespace name, so the JS shim can call back into the same namespace. */
   adminPrefix?: string
   publicNamespace?: string
@@ -101,6 +103,26 @@ export const keyCredential = (request: Request): string | undefined =>
   new URL(request.url).searchParams.get("key") ?? request.headers.get("x-goog-api-key") ?? undefined
 
 const CORS = { "access-control-allow-origin": "*" }
+const CORS_METHODS = "DELETE,GET,HEAD,OPTIONS,PATCH,POST,PUT"
+const DEFAULT_CORS_HEADERS = "content-type, x-goog-api-key, x-goog-fieldmask"
+
+const isPreflightPath = (pathname: string): boolean =>
+  pathname.startsWith("/v1/") ||
+  pathname === "/v1:validateAddress" ||
+  pathname.startsWith("/maps/api/")
+
+const preflightResponse = (request: Request): Response => {
+  const origin = request.headers.get("origin")
+  const requestHeaders = request.headers.get("access-control-request-headers")
+  const headers: Record<string, string> = {
+    "access-control-allow-origin": origin ?? "*",
+    "access-control-allow-methods": CORS_METHODS,
+    "access-control-allow-headers": requestHeaders ?? DEFAULT_CORS_HEADERS,
+    "access-control-max-age": "3600",
+    ...(origin ? { vary: "Origin" } : {}),
+  }
+  return new Response(null, { status: 200, headers })
+}
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body, null, 3), {
@@ -148,7 +170,7 @@ const requestJson = (body: OperationContext["body"]): unknown => {
 const text = (value: unknown): string | undefined =>
   typeof value === "string" ? value : Array.isArray(value) ? String(value[0]) : undefined
 
-const PLACES_V1_FIELDS = ["id", "name", "formattedAddress", "addressComponents"]
+const PLACES_V1_FIELDS = ["id", "name", "formattedAddress", "addressComponents", "location"]
 const PLACES_V1_PRIMARY_TYPES = ["street_address", "premise", "subpremise"]
 
 const parsePlacesAutocomplete = (value: unknown) => {
@@ -221,7 +243,12 @@ export class GoogleMapsAPI implements FetchAPI {
     this.publicNamespace = options.publicNamespace ?? "default"
     this.state = new GoogleMapsState(sqlite, namespace, {
       corpus: options.corpus ?? [],
-      settings: options.settings ?? {},
+      settings: {
+        ...options.settings,
+        ...(options.expandRouteNames !== undefined
+          ? { expandRouteNames: options.expandRouteNames }
+          : {}),
+      },
     })
     const handlers = defineOperations<SupportedOperationId>({
       PlacesV1Autocomplete: (context) => this.autocompleteV1(context),
@@ -255,6 +282,9 @@ export class GoogleMapsAPI implements FetchAPI {
   }
 
   fetch(request: Request): Promise<Response> {
+    if (request.method === "OPTIONS" && isPreflightPath(new URL(request.url).pathname)) {
+      return Promise.resolve(preflightResponse(request))
+    }
     return this.service.fetch(request)
   }
 
@@ -420,15 +450,19 @@ export class GoogleMapsAPI implements FetchAPI {
     }
     const place = placeById(context.params.id ?? "", this.state.corpus())
     if (!place) return apiError({ code: 404, message: "Place not found.", status: "NOT_FOUND" })
+    const formatOptions = { expandRouteNames: this.state.current().expandRouteNames }
     const result = {
       id: place.placeId,
       name: `places/${place.placeId}`,
       formattedAddress: formattedAddress(place),
-      addressComponents: addressComponents(place).map(({ long_name, short_name, types }) => ({
-        longText: long_name,
-        shortText: short_name,
-        types,
-      })),
+      addressComponents: addressComponents(place, formatOptions).map(
+        ({ long_name, short_name, types }) => ({
+          longText: long_name,
+          shortText: short_name,
+          types,
+        }),
+      ),
+      location: { latitude: place.lat, longitude: place.lng },
     }
     const body =
       mask === "*"
@@ -514,10 +548,11 @@ export class GoogleMapsAPI implements FetchAPI {
     }
     const place = placeById(placeId, this.state.corpus())
     if (!place) return this.noted(this.status("PlaceDetails", "NOT_FOUND"), context)
+    const formatOptions = { expandRouteNames: this.state.current().expandRouteNames }
     return this.noted(
       json({
         html_attributions: [],
-        result: pickFields(placeResult(place), fields, "all"),
+        result: pickFields(placeResult(place, formatOptions), fields, "all"),
         status: "OK",
       }),
       context,
@@ -541,7 +576,7 @@ export class GoogleMapsAPI implements FetchAPI {
         ? geocode(address, rows)
         : geocode(zip as string, rows)
     if (!place) return this.noted(json({ results: [], status: "ZERO_RESULTS" }), context)
-    const full = placeResult(place)
+    const full = placeResult(place, { expandRouteNames: this.state.current().expandRouteNames })
     return this.noted(
       json({
         results: [
@@ -576,8 +611,12 @@ export class GoogleMapsAPI implements FetchAPI {
     }
     const place = inputtype === "textquery" ? findPlace(input, this.state.corpus()) : undefined
     if (!place) return this.noted(json({ candidates: [], status: "ZERO_RESULTS" }), context)
+    const formatOptions = { expandRouteNames: this.state.current().expandRouteNames }
     return this.noted(
-      json({ candidates: [pickFields(placeResult(place), fields, ["place_id"])], status: "OK" }),
+      json({
+        candidates: [pickFields(placeResult(place, formatOptions), fields, ["place_id"])],
+        status: "OK",
+      }),
       context,
       place,
     )

@@ -127,12 +127,25 @@ const AUTO_CAPTURED_META: Record<string, "string" | "number"> = {
   locale: "string",
 }
 
+const CLIENT_CORS_HEADERS: Record<string, string> = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET,OPTIONS,PATCH,DELETE,POST,PUT",
+  "access-control-allow-headers":
+    "X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Cache-Control",
+  "access-control-max-age": "7200",
+}
+
+const preflightResponse = () => new Response(null, { status: 200, headers: CLIENT_CORS_HEADERS })
+
 /**
- * `ZResponseInputV2.safeParse` + `transformErrorToDetails` (zod 4 messages, keyed by path, in
- * schema order). Unknown keys are stripped, as zod objects do; `userId` is not part of the v2
- * input at all (it is omitted, so it is ignored).
+ * `ZResponseInput` (v1) / `ZResponseInputV2` (v2) `safeParse` + `transformErrorToDetails`
+ * (zod 4 messages, keyed by path, in schema order). Unknown keys are stripped, as zod objects do;
+ * v1 accepts `userId` while v2 accepts `contactId` (and ignores `userId`).
  */
-const responseInputIssues = (body: Record<string, unknown>): Record<string, string> => {
+const responseInputIssues = (
+  body: Record<string, unknown>,
+  version: "v1" | "v2",
+): Record<string, string> => {
   const details: Record<string, string> = {}
   const expect = (path: string, value: unknown, type: string, optional = false) => {
     if (value === undefined) {
@@ -207,7 +220,11 @@ const responseInputIssues = (body: Record<string, unknown>): Record<string, stri
     }
     expect("meta.userAgent", meta.userAgent, "object", true)
   }
-  nullish("contactId", true)
+  if (version === "v1") {
+    nullish("userId")
+  } else {
+    nullish("contactId", true)
+  }
   return details
 }
 
@@ -366,7 +383,11 @@ export class FormbricksAPI implements FetchAPI {
     })
     const handlers = defineOperations<SupportedOperationId>({
       GetEnvironmentState: (context) => this.environmentState(context),
-      CreateClientResponse: (context) => this.createResponse(context),
+      PreflightEnvironmentState: () => preflightResponse(),
+      PreflightClientResponseV1: () => preflightResponse(),
+      CreateClientResponseV1: (context) => this.createResponse(context, "v1"),
+      PreflightClientResponse: () => preflightResponse(),
+      CreateClientResponse: (context) => this.createResponse(context, "v2"),
       ListResponses: (context) => this.listResponses(context),
       GetResponse: (context) => {
         const id = context.params.responseId ?? ""
@@ -467,7 +488,7 @@ export class FormbricksAPI implements FetchAPI {
       return formbricksError(400, "bad_request", "Invalid ID format")
     }
     const workspaceId = this.state.resolveWorkspace(id)
-    if (!workspaceId) return notFound("Workspace", id, false)
+    if (!workspaceId) return notFound("Workspace", id)
     const surveys = this.state
       .surveysOf(workspaceId)
       .filter((s) => s.type === "app" && s.status === "inProgress")
@@ -493,20 +514,26 @@ export class FormbricksAPI implements FetchAPI {
     )
   }
 
-  private createResponse(context: OperationContext): Response {
+  private createResponse(context: OperationContext, version: "v1" | "v2"): Response {
     const rawId = context.params.workspaceId ?? ""
     const workspaceId = this.state.resolveWorkspace(rawId)
-    if (!workspaceId) return notFound("Workspace", rawId, false)
+    if (!workspaceId) return notFound("Workspace", rawId)
     if (context.body.kind !== "json") {
-      return formbricksError(400, "bad_request", "Invalid JSON in request body", {
-        error: "request body is not valid JSON",
-      })
+      return version === "v1"
+        ? formbricksError(
+            400,
+            "bad_request",
+            "Malformed JSON input, please check your request body",
+          )
+        : formbricksError(400, "bad_request", "Invalid JSON in request body", {
+            error: "request body is not valid JSON",
+          })
     }
     const body =
       zodType(context.body.value) === "object"
         ? (context.body.value as Record<string, unknown>)
         : {}
-    const issues = responseInputIssues(body)
+    const issues = responseInputIssues(body, version)
     if (Object.keys(issues).length > 0) {
       return formbricksError(
         400,
@@ -515,8 +542,12 @@ export class FormbricksAPI implements FetchAPI {
         issues,
       )
     }
-    const contactId = typeof body.contactId === "string" ? body.contactId : null
-    if (contactId && !this.state.current().contactsEnabled) {
+    const contactId = version === "v2" && typeof body.contactId === "string" ? body.contactId : null
+    const userId =
+      version === "v1" && typeof body.userId === "string" && body.userId.length > 0
+        ? body.userId
+        : null
+    if ((contactId || userId) && !this.state.current().contactsEnabled) {
       return formbricksError(
         403,
         "forbidden",
@@ -558,7 +589,14 @@ export class FormbricksAPI implements FetchAPI {
     }
     const now = this.iso()
     const input = (body.meta ?? {}) as Record<string, unknown>
-    const contact = contactId ? this.state.contactOf(contactId, workspaceId) : undefined
+    const contact =
+      version === "v1"
+        ? userId
+          ? this.state.contactByUserId(userId, workspaceId)
+          : undefined
+        : contactId
+          ? this.state.contactOf(contactId, workspaceId)
+          : undefined
     const ttcIn = (body.ttc ?? {}) as Record<string, number>
     const ttc = Object.fromEntries(
       Object.entries(ttcIn).map(([k, v]) => [k, Math.max(v, 0)] as const),
@@ -609,7 +647,14 @@ export class FormbricksAPI implements FetchAPI {
     if (record.finished) this.pipeline("responseFinished", record, survey)
     const ids = { responseId: record.id, surveyId: survey.id }
     if (faultEffect(context.request, "missing_response_id") !== undefined) {
-      return annotateResponse(jsonRes(200, { data: { quotaFull: false } }), { ids })
+      return annotateResponse(
+        jsonRes(
+          200,
+          { data: { quotaFull: false } },
+          { "cache-control": "private, no-store", "access-control-allow-origin": "*" },
+        ),
+        { ids },
+      )
     }
     return annotateResponse(
       jsonRes(

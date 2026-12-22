@@ -12,7 +12,7 @@ fanned out to every matching endpoint. Responses are rendered at the caller's `S
 (`2024-06-20`, `2025-02-24.acacia`, or the vendored latest), and the whole surface is verified by
 differential property tests against Stripe test mode.
 
-- Operation coverage (119 of 123 operations in the vendored spec, with reasons for each gap):
+- Operation coverage (122 of 126 operations in the vendored spec, with reasons for each gap):
   [SUPPORT.md](https://github.com/crvouga-organization/emulates/blob/main/packages/service/stripe/SUPPORT.md)
 - Stripe API reference: https://docs.stripe.com/api · Upstream OpenAPI: https://github.com/stripe/openapi
 
@@ -384,16 +384,48 @@ finalize; a customer credit balance is applied at finalize; `void` works only on
   payment mode, inactive prices, mixed currencies, quantities below 1, `trial_end` under 48 h.
 - `POST /__admin/checkout/sessions/:id/complete {"card": "4242…"}` does the same without a browser;
   `…/expire` and `…/async_payment_succeeded` too.
-- `GET /v3` — the Stripe.js stand-in: `Stripe(pk)`, `elements()` → combined `create("payment"|"card")`
-  or split `create("cardNumber"|"cardExpiry"|"cardCvc")` inputs. Split inputs share card data
-  within their `Elements` group, add no visible labels, and the combined card honors
-  `hidePostalCode`. Card inputs format number/expiry/CVC values, report field-level `empty`,
+- `GET /v3`, `GET /v3/`, and release-train addresses `GET /{train}/stripe.js` (e.g.
+  `/clover/stripe.js`, `/basil/stripe.js`, `/dahlia/stripe.js`, `/acacia/stripe.js`), served as
+  `text/javascript; charset=utf-8` without authentication (verified against `https://js.stripe.com`) —
+  the Stripe.js stand-in: `Stripe(pk, options?)`, `elements(options?)` → combined
+  `create("payment"|"card")` or split `create("cardNumber"|"cardExpiry"|"cardCvc")` inputs. Split
+  inputs share card data within their `Elements` group, add no visible labels, and the combined card
+  honors `hidePostalCode`. Card inputs format number/expiry/CVC values, report field-level `empty`,
   `complete`, `brand`, and validation errors through change events, and refuse tokenization until
-  all required split or combined values are valid. It also provides
-  `confirmPayment`, `confirmSetup`, `confirmCardPayment`, `confirmCardSetup`,
-  `retrievePaymentIntent`, `retrieveSetupIntent`, `createPaymentMethod`, `handleCardAction`. It calls
+  all required split or combined values are valid. It also provides `confirmPayment`, `confirmSetup`,
+  `confirmCardPayment`, `confirmCardSetup`, `retrievePaymentIntent`, `retrieveSetupIntent`,
+  `createPaymentMethod`, `handleCardAction`, and `paymentRequest`. It calls
   `POST /v1/{payment,setup}_intents/:id/confirm` with the publishable key and `client_secret` (the
   requests UI suites already wait for); 3-D Secure cards are authenticated in place.
+- **Separate API and Checkout hosts**: `createRuntime({ publicUrl, apiUrl })` (also
+  `serve --public-url --api-url`) lets hosted Checkout/portal session URLs use `publicUrl` while
+  Stripe.js sends API calls (`BASE`) to `apiUrl` (which defaults to `publicUrl`, then the request
+  origin).
+- **Locales**: `Stripe(pk, { locale })`, `elements({ locale })`, and `elements.update({ locale })`
+  localize Element labels, group headings, placeholders, and validation messages while preserving
+  Stripe's `error.code`. English (`en`) and Spanish (`es`, including regional tags like `es-MX`) are
+  modelled; `"auto"` (or omitted) reads `navigator.languages`, and unsupported locales fall back to
+  English. Exact Spanish error wording is a **best guess, not oracle-verified**.
+- **Wallets (Apple Pay, Google Pay) and Link in Payment Element**: off by default so the element
+  renders card-only unless enabled per namespace via `PUT /__admin/stripe-js` (`wallets: { applePay,
+  googlePay, link }`, `walletOutcome`, `walletDeclineCard`, `linkOutcome`, `linkEmail`), script query
+  params (`?apple_pay=1&google_pay=1&link=1`), or browser-side `Stripe.__emulates`. Honors
+  `wallets: { applePay, googlePay, link: "auto" | "never" }` and `paymentMethodOrder`, updates
+  `paymentRequest().canMakePayment()`, emits `change` with `value.type`, and exposes stable
+  `data-testid`s (`stripe-mock-method-tabs`, `stripe-mock-method-{card,apple_pay,google_pay,link}`,
+  `stripe-mock-wallet-sheet`, `stripe-mock-wallet-{approve,cancel,decline}`,
+  `stripe-mock-link-{panel,email,code,sheet,approve,cancel,otp-fail}`). Approved wallet payments
+  record `card.wallet: { type, dynamic_last4 }` on the PaymentMethod and Charge; approved Link
+  payments create a `type: "link"` PaymentMethod with `link.email`. Dismissed wallet/Link sheet
+  error codes (`wallet_canceled`, `link_canceled`, `link_otp_failed`) and `dynamic_last4` generation
+  are **best guesses, not oracle-verified**.
+- **Cross-origin iframe mode (opt-in)**: enable via `createRuntime({ elementsFrameMode: true,
+  elementsFrameOrigin })`, `PUT /__admin/stripe-js { iframe: true, frameOrigin }`, or
+  `GET /v3?iframe=1&frame_origin=…`. Each Element mounts an `<iframe data-testid="stripe-mock-frame">`
+  pointing to `{frameOrigin}/c/elements/frame`, keeping inputs out of the host document and gating
+  `ready` on the iframe's `postMessage` boot (so a restrictive `frame-src` CSP blocks the frame and
+  prevents `ready`), while preserving `change`, `focus`, `blur`, `loaderror`, `elements.submit()`,
+  `confirmPayment`, `confirmSetup`, and all `data-testid`s inside the frame.
 - Elements look and type like Stripe's. Card Elements take `style` (`base` / `complete` / `empty` /
   `invalid`, with `::placeholder`, `:focus`, `:hover`, `iconColor`…), `classes`, `hideIcon` /
   `showIcon` and `placeholder`, and put `StripeElement--focus|complete|empty|invalid` on the mount
@@ -683,7 +715,8 @@ error wording for refused updates and closes is the emulator's own.
 `POST /__admin/setup_intents/:id/succeed`, `GET /__admin/charges/:id`, `POST /__admin/tick`,
 `PUT /__admin/subscriptions` (also `POST`),
 `GET /__admin/payment-holds`, `PUT|DELETE /__admin/payment-holds/:customer`,
-`POST /__admin/payment-holds/:customer/release`. The
+`POST /__admin/payment-holds/:customer/release`,
+`GET|PUT|DELETE /__admin/stripe-js`. The
 standard ones (`/__admin/health`, reset, snapshots, clock, faults, metrics, `GET /__admin/requests`,
 credentials, webhooks) come from the shared runtime. The journal records operation, status and ids
 only — never bodies, card numbers or emails.
@@ -723,10 +756,11 @@ and the dev proxy attaches the real test-mode credentials server side, refusing 
 
 | Export | Description |
 | --- | --- |
-| `createRuntime` | `(options?) => StripeRuntime` — the emulator with the full contract. Options: `accounts`, `webhooks {endpoints, retryDelaysMs, fetch}`, `corpus`, `publicUrl`, `webhookApiVersion`, `lifecycle`, `tickMs`, `sqlite`, `clock`, `seed`, `adminKey`, `onLog`, `onWebhook`. The runtime adds `webhooks`, `accounts`, `tick()`, `stop()`. |
+| `createRuntime` | `(options?) => StripeRuntime` — the emulator with the full contract. Options: `accounts`, `webhooks {endpoints, retryDelaysMs, fetch}`, `corpus`, `publicUrl`, `apiUrl`, `elementsFrameMode`, `elementsFrameOrigin`, `webhookApiVersion`, `lifecycle`, `tickMs`, `sqlite`, `clock`, `seed`, `adminKey`, `onLog`, `onWebhook`. The runtime adds `webhooks`, `accounts`, `tick()`, `stop()`. |
 | `StripeAPI` | Class; `new StripeAPI(options?)` implements `fetch(request)`. Members: `reset()`, `tick(force?)`, `webhookEvents(account?)`, `webhookDeliveryAttempts(account?)`, `apiWebhookEndpoints()`, `accountIds()`, `scopeFor(account)`, `importStateFrom(source)`, `accounts`, `app`, `sqlite`. |
 | `STRIPE_PRESETS` | The named fault presets above. |
 | `PaymentHolds` | Per-customer holds behind `/__admin/payment-holds` (`set`, `list`, `has`, `release`, `discard`, `clear`); `StripeAPI.holds` is the registry. |
+| `StripeJsSettings` | Per-namespace Stripe.js controls behind `/__admin/stripe-js` (`get`, `update`, `reset`); `StripeAPI.stripeJs` is the registry. |
 | `AccountDirectory` | Keys → accounts (`configure`, `accountFor`, `config`, `list`, `resolve`). |
 | `DEFAULT_WEBHOOK_API_VERSION` | `"2024-06-20"`. |
 | `accountOfKey` | `(key) => string` — the account id of an unconfigured key. |
@@ -759,10 +793,10 @@ plus `port`, `host`; resolves `{url, port, runtime, close}`), `serveTarget` (the
 
 ## Deliberately not modelled
 
-- **Stripe.js internals**: the stand-in covers the calls our UI makes; Payment Element wallets,
-  Link, `paymentRequest` (it reports no wallet), and Payment Element methods other than card are
-  not modelled; Elements render in the page rather than in an iframe. Native
-  PaymentSheet cannot be redirected (member-app native keeps its fake provider).
+- **Stripe.js internals**: the stand-in covers the calls our UI makes; Payment Element methods
+  other than card, Apple Pay, Google Pay, and Link are not modelled, and locales beyond English and
+  Spanish fall back to English. Native PaymentSheet cannot be redirected (member-app native keeps
+  its fake provider).
 - **Connect** (`Stripe-Account`, application fees, transfers), tax, shipping, Radar, mandates,
   meters, quotes, credit notes (their routes answer the unsupported error below), payouts, and
   non-card payment methods (bank debits, wallets).

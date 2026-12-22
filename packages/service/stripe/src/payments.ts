@@ -47,7 +47,25 @@ export const ATTACH_AFTER_CONSUMED =
 export const DETACH_UNATTACHED =
   "The payment method you provided is not attached to a customer so detachment is impossible."
 
-export const cardPayload = (details: CardDetails, seed: string): RecordValue => ({
+export type WalletMethodType = "apple_pay" | "google_pay"
+
+export const walletPayload = (type: WalletMethodType, last4: string): RecordValue => {
+  const token = opaqueToken(`wallet:${type}:${last4}`, 8)
+  let num = 0
+  for (let i = 0; i < token.length; i += 1) num = (num * 31 + token.charCodeAt(i)) % 10_000
+  const dynamic_last4 = String(num).padStart(4, "0")
+  return {
+    dynamic_last4,
+    type,
+    [type]: {},
+  }
+}
+
+export const cardPayload = (
+  details: CardDetails,
+  seed: string,
+  wallet?: WalletMethodType | null,
+): RecordValue => ({
   brand: details.brand,
   checks: details.checks,
   country: details.country,
@@ -63,7 +81,7 @@ export const cardPayload = (details: CardDetails, seed: string): RecordValue => 
   networks: { available: [details.brand], preferred: null },
   regulated_status: "unregulated",
   three_d_secure_usage: { supported: true },
-  wallet: null,
+  wallet: wallet ? walletPayload(wallet, details.last4) : null,
 })
 
 const EMPTY_BILLING_DETAILS = {
@@ -79,7 +97,11 @@ export const newPaymentMethod = (
   scope: RequestScope,
   token: string,
   details: CardDetails = cardDetailsFor(token),
-  extra: { billing_details?: RecordValue; metadata?: Metadata } = {},
+  extra: {
+    billing_details?: RecordValue
+    metadata?: Metadata
+    wallet?: WalletMethodType | null
+  } = {},
 ): PaymentMethodRecord => {
   const id = scope.ids.next("pm_", 24)
   const record: PaymentMethodRecord = {
@@ -88,9 +110,35 @@ export const newPaymentMethod = (
     created: seconds(scope.now),
     customer: null,
     billing_details: { ...EMPTY_BILLING_DETAILS, ...extra.billing_details },
-    card: cardPayload(details, `${details.brand}:${details.last4}:${token}`),
+    card: cardPayload(details, `${details.brand}:${details.last4}:${token}`, extra.wallet),
     metadata: extra.metadata ?? {},
     token,
+  }
+  scope.account.paymentMethods.insert(id, record)
+  return record
+}
+
+/** A new Link payment method (`type: "link"`, `link: { email }`). */
+export const newLinkPaymentMethod = (
+  scope: RequestScope,
+  email: string | null,
+  extra: { billing_details?: RecordValue; metadata?: Metadata } = {},
+): PaymentMethodRecord => {
+  const id = scope.ids.next("pm_", 24)
+  const record: PaymentMethodRecord = {
+    id,
+    type: "link",
+    created: seconds(scope.now),
+    customer: null,
+    billing_details: {
+      ...EMPTY_BILLING_DETAILS,
+      ...extra.billing_details,
+      ...(email !== null ? { email } : {}),
+    },
+    card: null,
+    link: { email },
+    metadata: extra.metadata ?? {},
+    token: null,
   }
   scope.account.paymentMethods.insert(id, record)
   return record
@@ -112,11 +160,15 @@ export const resolvePaymentMethod = (
 }
 
 /** `card[token]=tok_visa` → a new payment method. */
-export const paymentMethodFromToken = (scope: RequestScope, token: string): PaymentMethodRecord => {
+export const paymentMethodFromToken = (
+  scope: RequestScope,
+  token: string,
+  extra: { billing_details?: RecordValue; wallet?: WalletMethodType | null } = {},
+): PaymentMethodRecord => {
   const known = testInstrument(token)
   if (!known || !token.startsWith("tok_"))
     throw invalidRequest(`No such token: '${token}'`, "card[token]", "resource_missing")
-  return newPaymentMethod(scope, known)
+  return newPaymentMethod(scope, known, cardDetailsFor(known), extra)
 }
 
 /**
@@ -127,6 +179,7 @@ export const paymentMethodFromCard = (
   scope: RequestScope,
   number: string,
   param = "card[number]",
+  extra: { billing_details?: RecordValue; wallet?: WalletMethodType | null } = {},
 ): PaymentMethodRecord => {
   const digits = number.replace(/[\s-]/g, "")
   if (!luhnValid(digits))
@@ -134,7 +187,7 @@ export const paymentMethodFromCard = (
       param,
     })
   const token = testInstrument(digits) ?? "tok_visa"
-  return newPaymentMethod(scope, token, detailsForNumber(digits))
+  return newPaymentMethod(scope, token, detailsForNumber(digits), extra)
 }
 
 /**
@@ -288,6 +341,14 @@ export const createCharge = (
     outcome: outcomeFor(input.decline),
     balance_transaction: null,
     card: input.method?.card ?? null,
+    payment_method_type: input.method?.type ?? (input.method?.card ? "card" : null),
+    link:
+      input.method?.type === "link"
+        ? (() => {
+            const addr = input.method.billing_details?.address as RecordValue | undefined
+            return { country: typeof addr?.country === "string" ? addr.country : "US" }
+          })()
+        : null,
     dispute: null,
   }
   if (captured)

@@ -11,9 +11,18 @@ export type Settings = {
    * different address than the request that loaded the script (a rewriting proxy).
    */
   publicUrl: string | null
+  /**
+   * Spell out abbreviated directions and street types in route `long_name` (and v1 `longText`).
+   * Default: `false` (repeats the corpus spelling).
+   */
+  expandRouteNames: boolean
 }
 
-export const DEFAULT_SETTINGS: Settings = { keys: [], publicUrl: null }
+export const DEFAULT_SETTINGS: Settings = {
+  keys: [],
+  publicUrl: null,
+  expandRouteNames: false,
+}
 
 export class GoogleMapsState {
   /** Addresses a suite added to this namespace, on top of the built-in corpus. */

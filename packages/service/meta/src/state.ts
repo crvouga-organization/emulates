@@ -1,9 +1,12 @@
 import { Collection, IdSequence } from "@crvouga/emulates-service"
 import type { SqliteClient } from "@crvouga/emulates-sqlite"
 
+export type EventSource = "browser" | "server"
+
 export type MetaEvent = {
   id: string
   pixelId: string
+  source: EventSource
   event_name: string
   event_time: number
   event_id: string | null
@@ -13,6 +16,62 @@ export type MetaEvent = {
   custom_data: Record<string, unknown>
   test_event_code: string | null
   accepted_at: number
+}
+
+export type DeduplicatedMetaEvent = {
+  pixelId: string
+  event_name: string
+  event_id: string | null
+  event_time: number
+  sources: EventSource[]
+  count: number
+  events: MetaEvent[]
+  custom_data: Record<string, unknown>
+  event_source_url: string | null
+}
+
+/** Meta deduplicates matching `(pixelId, event_name, event_id)` events within 48 hours. */
+export const DEDUPLICATION_WINDOW_SECONDS = 48 * 3600
+
+export const deduplicateEvents = (
+  events: MetaEvent[],
+  windowSeconds: number = DEDUPLICATION_WINDOW_SECONDS,
+): DeduplicatedMetaEvent[] => {
+  const groups: DeduplicatedMetaEvent[] = []
+  for (const event of events) {
+    const source: EventSource = event.source ?? "server"
+    if (event.event_id) {
+      const match = groups.find(
+        (group) =>
+          group.pixelId === event.pixelId &&
+          group.event_name === event.event_name &&
+          group.event_id === event.event_id &&
+          Math.abs(event.event_time - group.event_time) <= windowSeconds,
+      )
+      if (match) {
+        match.events.push(event)
+        match.count += 1
+        if (!match.sources.includes(source)) match.sources.push(source)
+        match.custom_data = { ...match.custom_data, ...event.custom_data }
+        if (!match.event_source_url && event.event_source_url) {
+          match.event_source_url = event.event_source_url
+        }
+        continue
+      }
+    }
+    groups.push({
+      pixelId: event.pixelId,
+      event_name: event.event_name,
+      event_id: event.event_id,
+      event_time: event.event_time,
+      sources: [source],
+      count: 1,
+      events: [event],
+      custom_data: { ...event.custom_data },
+      event_source_url: event.event_source_url,
+    })
+  }
+  return groups
 }
 
 export type MarketingObject = {

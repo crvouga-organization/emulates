@@ -68,6 +68,7 @@ export type ClickRecord = {
   at: string
   source?: string
   url?: string
+  cid?: string
 }
 
 export type CommissionUnit =

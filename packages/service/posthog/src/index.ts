@@ -15,6 +15,7 @@ import {
 import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import type { Hono } from "hono"
 import { decodePostHogBody, tokenFromBody } from "./body.js"
+import { corsPreflightResponse, withCorsHeaders } from "./cors.js"
 import { experimentOperations } from "./experiments.js"
 import {
   adminView,
@@ -31,7 +32,14 @@ import {
 } from "./flags.js"
 import { document, type SupportedOperationId } from "./generated/openapi.js"
 import { validateFilters } from "./release-conditions.js"
-import { type CapturedEvent, PostHogState, type Settings } from "./state.js"
+import {
+  type CapturedEvent,
+  PostHogState,
+  type RecordingSession,
+  type RecordingSummary,
+  type Settings,
+} from "./state.js"
+import { isStaticScript, renderStaticScript, type StaticScriptName } from "./static-scripts.js"
 
 export type { FetchAPI } from "@crvouga/emulates-core"
 export type { SqliteClient } from "@crvouga/emulates-sqlite"
@@ -40,6 +48,8 @@ export { ACME_FLAG_STATE } from "./flag-state-fixture.js"
 export type {
   Evaluation,
   FlagOverride,
+  FlagOverrideTarget,
+  FlagPatch,
   FlagRecord,
   FlagSpec,
   FlagSubject,
@@ -50,14 +60,27 @@ export {
   evaluateFlag,
   normalizeFlagSpec,
   normalizeFlagSpecs,
+  parseFlagOverride,
+  parseFlagPatch,
   parseFlagSpec,
+  parseOverrideTarget,
   payloadString,
 } from "./flags.js"
 export type { OperationId, SupportedOperationId } from "./generated/openapi.js"
 export { document, operationIds, supportedOperationIds } from "./generated/openapi.js"
 export type { FlagStateFile, ImportOptions } from "./import.js"
 export { specsFromState, valueForState } from "./import.js"
-export type { CapturedEvent, ExperimentRecord, QueryResult, Settings } from "./state.js"
+export type {
+  CapturedEvent,
+  ExperimentRecord,
+  QueryResult,
+  RecordingSession,
+  RecordingSnapshotBatch,
+  RecordingSummary,
+  Settings,
+} from "./state.js"
+export type { StaticScriptName } from "./static-scripts.js"
+export { isStaticScript, STATIC_SCRIPTS } from "./static-scripts.js"
 
 export const POSTHOG_NAMESPACE = "posthog"
 
@@ -79,6 +102,14 @@ export type PostHogAPIOptions = APIOptions & {
   projects?: Record<string, string>
   /** Initial per-namespace settings (session recording, canned HogQL results). */
   settings?: Partial<Settings>
+  /** Optional resolver for `/static/*` and `/array/{token}/array.js` (e.g. `posthogDistAssets()`). */
+  readStaticAsset?: (filename: string) => string | undefined
+}
+
+/** Filter for {@link PostHogAPI.recordings} (`GET /__admin/recordings`). */
+export type RecordingQuery = {
+  session_id?: string
+  distinct_id?: string
 }
 
 /** Filter for {@link PostHogAPI.events} (`GET /__admin/events`). */
@@ -218,6 +249,7 @@ export class PostHogAPI implements FetchAPI {
   private readonly projects = new Map<string, PostHogState>()
   private readonly tokens = new Map<string, PostHogState>()
   private readonly adminPrefix: string
+  private readonly readStaticAsset: ((filename: string) => string | undefined) | undefined
   private readonly service: Service
   private project(id: string) {
     return this.projects.get(id) ?? this.state
@@ -239,6 +271,7 @@ export class PostHogAPI implements FetchAPI {
       this.now,
     )
     this.adminPrefix = options.adminPrefix ?? "/__admin"
+    this.readStaticAsset = options.readStaticAsset
     for (const [id, token] of Object.entries(options.projects ?? {})) {
       if (!id || !token || this.tokens.has(token))
         throw new Error("Expected project IDs with distinct tokens")
@@ -254,6 +287,13 @@ export class PostHogAPI implements FetchAPI {
     const handlers = defineOperations<SupportedOperationId>({
       EvaluateFlags: (context) => this.flags(context, "flags"),
       Decide: (context) => this.flags(context, "decide"),
+      GetArrayScript: (context) =>
+        script(
+          renderStaticScript("array.js", {
+            readStaticAsset: this.readStaticAsset,
+            origin: context.url.origin,
+          }),
+        ),
       GetRemoteConfig: (context) =>
         jsonRes(200, remoteConfig(context.params.token ?? "", this.state.current())),
       GetRemoteConfigScript: (context) => {
@@ -268,13 +308,23 @@ export class PostHogAPI implements FetchAPI {
       CaptureBatch: (context) => this.capture(context, "/batch/"),
       CaptureEvent: (context) => this.capture(context, "/e/"),
       CaptureEventV0: (context) => this.capture(context, "/i/v0/e/"),
-      CaptureRecording: () => {
-        this.state.update({ recordings: this.state.current().recordings + 1 })
-        return jsonRes(200, { status: 1 })
-      },
-      GetRecorderScript: () => script("/* emulates: session recording is not modelled */\n"),
-      GetVersionedRecorderScript: () =>
-        script("/* emulates: session recording is not modelled */\n"),
+      CaptureRecording: (context) => this.captureRecording(context),
+      GetRecorderScript: (context) =>
+        script(
+          renderStaticScript("recorder.js", {
+            readStaticAsset: this.readStaticAsset,
+            origin: context.url.origin,
+          }),
+        ),
+      GetStaticScript: (context) => this.staticScript(context, script),
+      GetVersionedRecorderScript: (context) =>
+        script(
+          renderStaticScript("recorder.js", {
+            readStaticAsset: this.readStaticAsset,
+            origin: context.url.origin,
+          }),
+        ),
+      GetVersionedStaticScript: (context) => this.staticScript(context, script),
       ListSurveys: (context) =>
         typeof context.query.token === "string" && context.query.token
           ? jsonRes(200, { surveys: [] })
@@ -335,6 +385,8 @@ export class PostHogAPI implements FetchAPI {
     const url = new URL(request.url)
     // PostHog routes end in `/`; the EMR frontend's raw fetch omits it (`/flags?v=2`).
     if (url.pathname.length > 1) url.pathname = url.pathname.replace(/\/+$/, "")
+    const preflight = corsPreflightResponse(request, url.pathname)
+    if (preflight) return preflight
     const hasBody = request.method !== "GET" && request.method !== "HEAD" && request.body !== null
     const decoded = hasBody ? await decodePostHogBody(request) : undefined
     const headers = new Headers(request.headers)
@@ -353,7 +405,8 @@ export class PostHogAPI implements FetchAPI {
       faultEffects(request).map((e) => e.name),
     )
     if (hasBody && decoded === undefined) this.undecodable.add(routed)
-    return this.service.fetch(routed)
+    const response = await this.service.fetch(routed)
+    return withCorsHeaders(request, response, url.pathname)
   }
 
   async reset(): Promise<void> {
@@ -475,6 +528,84 @@ export class PostHogAPI implements FetchAPI {
     return annotateResponse(jsonRes(200, { status: 1 }), {
       ids: stored.length > 0 ? { eventId: stored[0] as string } : {},
     })
+  }
+
+  private staticScript(context: OperationContext, script: (body: string) => Response): Response {
+    const name = context.params.script ?? ""
+    if (!isStaticScript(name)) return error(404, "invalid_request", "not_found", "Not found.")
+    return script(
+      renderStaticScript(name as StaticScriptName, {
+        readStaticAsset: this.readStaticAsset,
+        origin: context.url.origin,
+      }),
+    )
+  }
+
+  private captureRecording(context: OperationContext): Response {
+    const body = this.body(context)
+    this.state.update({ recordings: this.state.current().recordings + 1 })
+    if (!this.state.current().sessionRecording) {
+      return jsonRes(200, { status: 1 })
+    }
+    const items: unknown[] = Array.isArray(body)
+      ? body
+      : isRecord(body) && Array.isArray(body.batch)
+        ? body.batch
+        : isRecord(body)
+          ? [body]
+          : []
+    const sessionIds: string[] = []
+    for (const item of items) {
+      if (!isRecord(item)) continue
+      const properties = isRecord(item.properties) ? item.properties : {}
+      const rawSession =
+        properties.$session_id ?? item.$session_id ?? properties.session_id ?? item.session_id
+      const sessionId =
+        typeof rawSession === "string" && rawSession.trim().length > 0
+          ? rawSession.trim()
+          : typeof rawSession === "number"
+            ? String(rawSession)
+            : "unknown"
+      const rawWindow = properties.$window_id ?? item.$window_id
+      const windowId =
+        typeof rawWindow === "string" && rawWindow.trim().length > 0 ? rawWindow.trim() : null
+      const distinct =
+        item.distinct_id ?? properties.distinct_id ?? item.$distinct_id ?? properties.$distinct_id
+      const distinctId =
+        typeof distinct === "string" || typeof distinct === "number" ? String(distinct) : ""
+      const rawData = properties.$snapshot_data ?? item.$snapshot_data
+      const snapshotData = Array.isArray(rawData) ? rawData : rawData !== undefined ? [rawData] : []
+      const snapshotSource =
+        typeof properties.$snapshot_source === "string" ? properties.$snapshot_source : undefined
+      const uuid = typeof item.uuid === "string" && item.uuid ? item.uuid : undefined
+      const timestamp =
+        typeof item.timestamp === "string" && item.timestamp
+          ? item.timestamp
+          : new Date(this.now()).toISOString()
+      this.state.appendRecordingBatch(sessionId, {
+        ...(uuid ? { uuid } : {}),
+        distinct_id: distinctId,
+        window_id: windowId,
+        timestamp,
+        receivedAtMs: this.now(),
+        snapshot_data: snapshotData,
+        ...(snapshotSource ? { snapshot_source: snapshotSource } : {}),
+      })
+      sessionIds.push(sessionId)
+    }
+    return annotateResponse(jsonRes(200, { status: 1 }), {
+      ids: sessionIds.length > 0 ? { sessionId: sessionIds[0] as string } : {},
+    })
+  }
+
+  /** Stored session recordings summary list, oldest first. */
+  recordings(query: RecordingQuery = {}): RecordingSummary[] {
+    return this.state.listRecordings(query)
+  }
+
+  /** One stored recording session with all decoded snapshot events. */
+  recording(sessionId: string): RecordingSession | undefined {
+    return this.state.getRecording(sessionId)
   }
 
   /** Captured events, oldest first. */

@@ -18,6 +18,8 @@ export type CorpusAddress = {
   county: string
   lat: number
   lng: number
+  /** Optional explicit route `long_name` (and v1 `longText`); wins over `expandRouteNames`. */
+  long_name?: string
   /** Address Validation controls for this row (admin rows only): pin a verdict, flag units. */
   validation?: ValidationOverrides
 }
