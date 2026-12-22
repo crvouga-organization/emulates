@@ -7,12 +7,19 @@
 export const DEFAULT_VIRTUAL_HOSTS: readonly string[] = ["localhost"]
 export const VIRTUAL_BUCKET_HEADER = "x-emulates-s3-virtual-bucket"
 
+/** `value` without the `character`s it ends with. */
+export const trimEnd = (value: string, character: string): string => {
+  let end = value.length
+  while (end > 0 && value[end - 1] === character) end--
+  return value.slice(0, end)
+}
+
 /** The bucket a `Host` names under one of the base hosts, or `undefined` for a path-style host. */
 export const virtualBucket = (host: string, bases: readonly string[]): string | undefined => {
   if (host.startsWith("[")) return undefined
   const name = host.replace(/:\d+$/, "").toLowerCase()
   const base = [...bases]
-    .map((value) => value.toLowerCase().replace(/^\.+|\.+$/g, ""))
+    .map((value) => trimEnd(value.toLowerCase().replace(/^\.+/, ""), "."))
     .filter((value) => value && name.endsWith(`.${value}`) && name.length > value.length + 1)
     .sort((a, b) => b.length - a.length)[0]
   return base ? name.slice(0, name.length - base.length - 1) : undefined

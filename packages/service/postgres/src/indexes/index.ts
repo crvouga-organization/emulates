@@ -1,121 +1,212 @@
-import { ForkMap } from "@crvouga/emulates-core";
-import { pgError } from "../errors/error.ts";
+import type { Derived, Heap, Step } from "../storage/heap.ts";
+import type { Datum } from "../types/value.ts";
+import type { Key } from "./keys.ts";
 
-/** Btree / hash index over row indices. Keys are pre-serialized (datumKey tuples). */
-export class IndexStore {
-  readonly name: string;
-  readonly unique: boolean;
-  private entries: Map<string, number[]> = new Map();
-  private integerKeys: { value: number; rows: readonly number[] }[] | null = null;
+/** What a row is found by; null leaves the row out. `C` is what working it out needs, if anything. */
+export type KeyOf<C> = (row: Datum[], context: C) => Key | null;
 
-  private shared = false;
-  private ownedBuckets = new WeakSet<number[]>();
+/** The rows of a table by key: their identities, in heap order. */
+export class KeyIndex<C = void> implements Derived<C> {
+  readonly #keyOf: KeyOf<C>;
+  #entries = new Map<Key, number | number[]>();
+  /** Keys as they were worked out, for the ones a function a user may redefine takes part in. */
+  readonly #keys: Map<number, Key> | null;
 
-  private writableBucket(key: string, bucket: number[]): number[] {
-    if (this.ownedBuckets.has(bucket)) return bucket;
-    const copy = bucket.slice();
-    this.entries.set(key, copy);
-    this.ownedBuckets.add(copy);
-    return copy;
+  constructor(keyOf: KeyOf<C>, options: { remember?: boolean } = {}) {
+    this.#keyOf = keyOf;
+    this.#keys = options.remember ? new Map() : null;
   }
 
-  private detach(): void {
-    if (!this.shared) return;
-    if (!(this.entries instanceof ForkMap)) this.entries = new Map(this.entries);
-    this.shared = false;
+  reach(rows: number): number {
+    return Math.max(256, rows >> 1);
   }
 
-  constructor(name: string, unique = false) {
-    this.name = name;
-    this.unique = unique;
+  build(heap: Heap, context: C): void {
+    for (let position = 0; position < heap.count; position++) {
+      const key = this.#keyOf(heap.at(position)!, context);
+      if (key !== null) this.#add(key, heap.idAt(position));
+    }
   }
 
-  get size(): number {
-    return this.entries.size;
+  follow(steps: readonly Step[], context: C): void {
+    for (const { id, before, after } of steps) {
+      const from = this.#keys ? (this.#keys.get(id) ?? null) : before && this.#keyOf(before, context);
+      const to = after && this.#keyOf(after, context);
+      if (from === to) continue;
+      if (from !== null) this.#remove(from, id);
+      if (to !== null) this.#add(to, id);
+    }
   }
 
-  checkUnique(key: string, rowIdx?: number): void {
-    const existing = this.entries.get(key);
-    if (!existing) return;
-    for (const i of existing) {
-      if (rowIdx === undefined || i !== rowIdx) {
-        throw pgError("constraint_unique", `duplicate key value violates unique constraint "${this.name}"`, "23505");
+  has(key: Key): boolean {
+    return this.#entries.has(key);
+  }
+
+  /** The rows with this key; the list is the caller's. */
+  ids(key: Key): number[] {
+    const held = this.#entries.get(key);
+    return held === undefined ? [] : typeof held === "number" ? [held] : held.slice();
+  }
+
+  /** The first row with this key, other than `except`. */
+  first(key: Key, except = -1): number | null {
+    const held = this.#entries.get(key);
+    if (held === undefined) return null;
+    if (typeof held === "number") return held === except ? null : held;
+    return held[0] === except ? held[1]! : held[0]!;
+  }
+
+  #add(key: Key, id: number): void {
+    this.#keys?.set(id, key);
+    const held = this.#entries.get(key);
+    if (held === undefined) this.#entries.set(key, id);
+    else if (typeof held === "number") this.#entries.set(key, held < id ? [held, id] : [id, held]);
+    else if (held[held.length - 1]! < id) held.push(id);
+    else held.splice(placeOf(held, id), 0, id);
+  }
+
+  #remove(key: Key, id: number): void {
+    this.#keys?.delete(id);
+    const held = this.#entries.get(key);
+    if (held === undefined) return;
+    if (typeof held === "number") {
+      if (held === id) this.#entries.delete(key);
+      return;
+    }
+    const at = placeOf(held, id);
+    if (held[at] !== id) return;
+    held.splice(at, 1);
+    if (held.length === 1) this.#entries.set(key, held[0]!);
+  }
+}
+
+/** Where `id` is, or belongs, in an ascending list. */
+function placeOf(ids: readonly number[], id: number): number {
+  let low = 0;
+  let high = ids.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (ids[middle]! < id) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+/** What a row is ordered by; undefined leaves the row out. */
+export type ValueOf<C> = (row: Datum[], context: C) => Datum | undefined;
+
+/** The rows of a table in the order of a value: NULLs last, equal values in heap order. */
+export class OrderIndex<C = void> implements Derived<C> {
+  readonly #valueOf: ValueOf<C>;
+  readonly #compare: (a: Datum, b: Datum) => number;
+  #ids: number[] = [];
+  #values: Datum[] = [];
+  /** Values as they were worked out, for the ones a function a user may redefine takes part in. */
+  readonly #held: Map<number, Datum> | null;
+
+  /** `compare` is only given values that are not NULL. */
+  constructor(valueOf: ValueOf<C>, compare: (a: Datum, b: Datum) => number, options: { remember?: boolean } = {}) {
+    this.#valueOf = valueOf;
+    this.#compare = compare;
+    this.#held = options.remember ? new Map() : null;
+  }
+
+  reach(rows: number): number {
+    return Math.max(16, rows >> 4);
+  }
+
+  build(heap: Heap, context: C): void {
+    const values: Datum[] = [];
+    const ids: number[] = [];
+    const missing: number[] = [];
+    for (let position = 0; position < heap.count; position++) {
+      const value = this.#valueOf(heap.at(position)!, context);
+      if (value === undefined) continue;
+      const id = heap.idAt(position);
+      this.#held?.set(id, value);
+      if (value === null) {
+        missing.push(id);
+        continue;
+      }
+      values.push(value);
+      ids.push(id);
+    }
+    const compare = this.#compare;
+    const order = values.map((_, at) => at);
+    order.sort((a, b) => compare(values[a]!, values[b]!) || a - b);
+    this.#values = order.map((at) => values[at]!);
+    this.#ids = order.map((at) => ids[at]!);
+    for (const id of missing) {
+      this.#values.push(null);
+      this.#ids.push(id);
+    }
+  }
+
+  follow(steps: readonly Step[], context: C): void {
+    for (const { id, before, after } of steps) {
+      const from = this.#held ? this.#held.get(id) : before ? this.#valueOf(before, context) : undefined;
+      const to = after ? this.#valueOf(after, context) : undefined;
+      if (from === to) continue;
+      if (from !== undefined) {
+        const at = this.#place(from, id);
+        this.#ids.splice(at, 1);
+        this.#values.splice(at, 1);
+        this.#held?.delete(id);
+      }
+      if (to !== undefined) {
+        const at = this.#place(to, id);
+        this.#ids.splice(at, 0, id);
+        this.#values.splice(at, 0, to);
+        this.#held?.set(id, to);
       }
     }
   }
 
-  insert(key: string, rowIdx: number): void {
-    if (this.unique) this.checkUnique(key, rowIdx);
-    this.detach();
-    this.integerKeys = null;
-    const existing = this.entries.get(key);
-    if (!existing) {
-      const bucket = [rowIdx];
-      this.ownedBuckets.add(bucket);
-      this.entries.set(key, bucket);
-      return;
+  get size(): number {
+    return this.#ids.length;
+  }
+
+  id(place: number): number {
+    return this.#ids[place]!;
+  }
+
+  value(place: number): Datum {
+    return this.#values[place]!;
+  }
+
+  ids(from: number, to: number): number[] {
+    return this.#ids.slice(from, to);
+  }
+
+  /** How many rows come before `value`, or with `after` before the first one that is greater. */
+  rank(value: Datum, after = false): number {
+    return this.#search((at) => {
+      const compared = this.#order(this.#values[at]!, value);
+      return compared < 0 || (after && compared === 0);
+    });
+  }
+
+  #place(value: Datum, id: number): number {
+    return this.#search((at) => {
+      const compared = this.#order(this.#values[at]!, value);
+      return compared < 0 || (compared === 0 && this.#ids[at]! < id);
+    });
+  }
+
+  #order(a: Datum, b: Datum): number {
+    if (a === null || b === null) return a === b ? 0 : a === null ? 1 : -1;
+    return this.#compare(a, b);
+  }
+
+  /** The first place for which `before` does not hold. */
+  #search(before: (at: number) => boolean): number {
+    let low = 0;
+    let high = this.#ids.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (before(middle)) low = middle + 1;
+      else high = middle;
     }
-    if (existing.includes(rowIdx)) return;
-    this.writableBucket(key, existing).push(rowIdx);
-  }
-
-  remove(key: string, rowIdx: number): void {
-    const existing = this.entries.get(key);
-    if (!existing) return;
-    const at = existing.indexOf(rowIdx);
-    if (at < 0) return;
-    this.detach();
-    this.integerKeys = null;
-    if (existing.length === 1) this.entries.delete(key);
-    else {
-      const remaining = this.writableBucket(key, existing);
-      remaining.splice(at, 1);
-      this.entries.set(key, remaining);
-    }
-  }
-
-  lookup(key: string): readonly number[] {
-    return this.entries.get(key) ?? [];
-  }
-
-  /** Ordered access for a single int2/int4 key (the planner validates the key type). */
-  integerRange(lower: number, upper: number, includeLower: boolean, includeUpper: boolean): number[] {
-    const keys = (this.integerKeys ??= [...this.entries]
-      .map(([key, rows]) => ({ value: Number(key.slice(1)), rows }))
-      .sort((a, b) => a.value - b.value));
-    let lo = 0;
-    let hi = keys.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >>> 1;
-      const value = keys[mid]!.value;
-      if (value < lower || (!includeLower && value === lower)) lo = mid + 1;
-      else hi = mid;
-    }
-    const result: number[] = [];
-    for (let i = lo; i < keys.length; i++) {
-      const key = keys[i]!;
-      if (key.value > upper || (!includeUpper && key.value === upper)) break;
-      result.push(...key.rows);
-    }
-    // Preserve heap scan order before projection (including volatile SELECT targets).
-    return result.sort((a, b) => a - b);
-  }
-
-  clear(): void {
-    this.entries = new Map();
-    this.shared = false;
-    this.integerKeys = null;
-  }
-
-  clone(): IndexStore {
-    const copy = new IndexStore(this.name, this.unique);
-    // Repeated statement savepoints must not copy a growing native Map on every INSERT.
-    if (this.entries.size >= 64 && !(this.entries instanceof ForkMap)) this.entries = new ForkMap(this.entries);
-    copy.entries = this.entries instanceof ForkMap ? this.entries.fork() : this.entries;
-    copy.integerKeys = this.integerKeys;
-    copy.shared = true;
-    this.shared = true;
-    this.ownedBuckets = new WeakSet();
-    return copy;
+    return low;
   }
 }

@@ -224,7 +224,7 @@ sequenceParity(
   ],
 );
 
-matrixBoth("fts4aux CREATE succeeds; column shape matches oracle when populated", (memory, sqlite) => {
+matrixBoth("fts4aux lists the words of its table", (memory, sqlite) => {
   const setup = [
     "CREATE VIRTUAL TABLE docs USING fts4(c)",
     "INSERT INTO docs(c) VALUES ('hello world')",
@@ -234,14 +234,7 @@ matrixBoth("fts4aux CREATE succeeds; column shape matches oracle when populated"
     expect(memory.exec(sql).ok).toBe(true);
     expect(sqlite.exec(sql).ok).toBe(true);
   }
-  const actual = memory.query("SELECT * FROM aux LIMIT 1");
-  const oracle = sqlite.query("SELECT * FROM aux LIMIT 1");
-  expect(oracle.ok).toBe(true);
-  if (actual.ok && actual.columns.length === oracle.columns.length) {
-    expect(actual.columns).toEqual(oracle.columns);
-  } else {
-    expect(actual.columns).not.toEqual(oracle.columns);
-  }
+  expectParity(memory.query("SELECT * FROM aux"), sqlite.query("SELECT * FROM aux"));
 });
 
 matrixBoth("fts3tokenize CREATE succeeds; sqlite-mem scan is a stub", (memory, sqlite) => {

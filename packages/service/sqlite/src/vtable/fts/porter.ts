@@ -1,95 +1,78 @@
-/** Classic Porter stemming algorithm (English). */
+/** Longer words are left as they are. */
+const LONGEST = 64;
+
+/** The stem of an English word in lower case, by Porter's algorithm as SQLite has it. */
 export function porterStem(word: string): string {
-  let w = word.toLowerCase();
-  if (w.length <= 2) return w;
-
-  // Step 1a
-  if (w.endsWith("sses")) w = `${w.slice(0, -2)}`;
-  else if (w.endsWith("ies")) w = `${w.slice(0, -2)}`;
-  else if (w.endsWith("ss")) {
-    /* keep */
-  } else if (w.endsWith("s") && w.length > 3) w = w.slice(0, -1);
-
-  // Step 1b
-  let step1bStar = false;
-  if (w.endsWith("eed")) {
-    const stem = w.slice(0, -3);
-    if (measure(stem) > 0) w = `${stem}ee`;
+  if (word.length < 3 || word.length > LONGEST) return word;
+  let stem = withoutPlural(word);
+  if (stem.length > 3 && stem.endsWith("eed")) {
+    if (measure(stem.slice(0, -3)) > 0) stem = stem.slice(0, -1);
   } else {
-    let stem: string | null = null;
-    if (w.endsWith("ed") && hasVowel(w.slice(0, -2))) stem = w.slice(0, -2);
-    else if (w.endsWith("ing") && hasVowel(w.slice(0, -3))) stem = w.slice(0, -3);
-    if (stem !== null) {
-      w = stem;
-      step1bStar = true;
-    }
+    const cut = stem.endsWith("ed") ? stem.slice(0, -2) : stem.endsWith("ing") ? stem.slice(0, -3) : "";
+    if (/[aeiou]|.y/.test(cut)) stem = completed(cut);
   }
-  if (step1bStar) {
-    if (w.endsWith("at") || w.endsWith("bl") || w.endsWith("iz")) w = `${w}e`;
-    else if (doubleConsonant(w) && !/[lsz]$/.test(w)) w = w.slice(0, -1);
-    else if (measure(w) === 1 && cvc(w)) w = `${w}e`;
+  if (stem.endsWith("y") && /[aeiou]|.y/.test(stem.slice(0, -1))) stem = `${stem.slice(0, -1)}i`;
+  stem = replaceSuffix(stem, DERIVED, 1);
+  stem = replaceSuffix(stem, ADJECTIVES, 1);
+  stem = replaceSuffix(stem, ENDINGS, 2);
+  if (stem.endsWith("e")) {
+    const rest = stem.slice(0, -1);
+    const size = measure(rest);
+    if (size > 1 || (size === 1 && !endsShort(rest))) stem = rest;
   }
-
-  // Step 1c
-  if (w.endsWith("y") && hasVowel(w.slice(0, -1))) w = `${w.slice(0, -1)}i`;
-
-  // Step 2
-  for (const [suf, rep] of STEP2) {
-    if (w.endsWith(suf)) {
-      const stem = w.slice(0, -suf.length);
-      if (measure(stem) > 0) {
-        w = stem + rep;
-        break;
-      }
-    }
-  }
-
-  // Step 3
-  for (const [suf, rep] of STEP3) {
-    if (w.endsWith(suf)) {
-      const stem = w.slice(0, -suf.length);
-      if (measure(stem) > 0) {
-        w = stem + rep;
-        break;
-      }
-    }
-  }
-
-  // Step 4
-  for (const suf of STEP4) {
-    if (w.endsWith(suf)) {
-      const stem = w.slice(0, -suf.length);
-      if (measure(stem) > 1) {
-        w = stem;
-        break;
-      }
-    }
-  }
-  if (w.endsWith("ion")) {
-    const stem = w.slice(0, -3);
-    if (measure(stem) > 1 && /[st]$/.test(stem)) w = stem;
-  }
-
-  // Step 5a
-  if (w.endsWith("e")) {
-    const stem = w.slice(0, -1);
-    const m = measure(stem);
-    if (m > 1 || (m === 1 && !cvc(stem))) w = stem;
-  }
-
-  // Step 5b
-  if (measure(w) > 1 && doubleConsonant(w) && w.endsWith("l")) w = w.slice(0, -1);
-
-  return w;
+  return stem.endsWith("ll") && measure(stem.slice(0, -1)) > 1 ? stem.slice(0, -1) : stem;
 }
 
-const STEP2: Array<[string, string]> = [
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+/** The same for FTS3 and FTS4, which leave out the middle of a long word that they have no stem for. */
+export function porterStem3(word: string): string {
+  if (/^[a-z]{3,20}$/.test(word)) return ENDINGS_ALONE.get(word) ?? porterStem(word);
+  const most = /\d/.test(word) ? 3 : 10;
+  const bytes = encoder.encode(word);
+  if (bytes.length <= 2 * most) return word;
+  return decoder.decode(bytes.slice(0, most)) + decoder.decode(bytes.slice(-most));
+}
+
+/** Words that are nothing but an ending. FTS5 only looks for one after something else. */
+const ENDINGS_ALONE = new Map([
+  ["ies", "i"],
+  ["sses", "ss"],
+  ["eed", "eed"],
+]);
+
+function withoutPlural(word: string): string {
+  if (!word.endsWith("s") || word.endsWith("ss")) return word;
+  return /.(ss|i)es$/.test(word) ? word.slice(0, -2) : word.slice(0, -1);
+}
+
+/** What is left of a word without its -ed or -ing. */
+function completed(stem: string): string {
+  if (/.(at|bl|iz)$/.test(stem)) return `${stem}e`;
+  if (/([^aeioulsz])\1$/.test(stem)) return stem.slice(0, -1);
+  return measure(stem) === 1 && endsShort(stem) ? `${stem}e` : stem;
+}
+
+/** The first suffix that a word ends with decides, even if too little comes before it. */
+function replaceSuffix(word: string, suffixes: readonly (readonly [string, string])[], least: number): string {
+  for (const [suffix, instead] of suffixes) {
+    if (word.length <= suffix.length || !word.endsWith(suffix)) continue;
+    const rest = word.slice(0, -suffix.length);
+    const enough = measure(rest) >= least && (suffix !== "ion" || /[st]$/.test(rest));
+    return enough ? rest + instead : word;
+  }
+  return word;
+}
+
+const DERIVED = [
   ["ational", "ate"],
   ["tional", "tion"],
   ["enci", "ence"],
   ["anci", "ance"],
   ["izer", "ize"],
-  ["abli", "able"],
+  ["logi", "log"],
+  ["bli", "ble"],
   ["alli", "al"],
   ["entli", "ent"],
   ["eli", "e"],
@@ -104,9 +87,9 @@ const STEP2: Array<[string, string]> = [
   ["aliti", "al"],
   ["iviti", "ive"],
   ["biliti", "ble"],
-];
+] as const;
 
-const STEP3: Array<[string, string]> = [
+const ADJECTIVES = [
   ["icate", "ic"],
   ["ative", ""],
   ["alize", "al"],
@@ -114,9 +97,9 @@ const STEP3: Array<[string, string]> = [
   ["ical", "ic"],
   ["ful", ""],
   ["ness", ""],
-];
+] as const;
 
-const STEP4 = [
+const ENDINGS = [
   "al",
   "ance",
   "ence",
@@ -128,6 +111,7 @@ const STEP4 = [
   "ement",
   "ment",
   "ent",
+  "ion",
   "ou",
   "ism",
   "ate",
@@ -135,43 +119,17 @@ const STEP4 = [
   "ous",
   "ive",
   "ize",
-];
+].map((suffix) => [suffix, ""] as const);
 
-function isConsonant(word: string, i: number): boolean {
-  const c = word[i]!;
-  if ("aeiou".includes(c)) return false;
-  if (c === "y") return i === 0 ? true : !isConsonant(word, i - 1);
-  return true;
+/** Which letters are consonants: `c` for each that is one, and `v` for a vowel. A y after a consonant is a vowel. */
+function letters(word: string): string {
+  let kinds = "";
+  for (const letter of word) kinds += "aeiou".includes(letter) || (letter === "y" && kinds.endsWith("c")) ? "v" : "c";
+  return kinds;
 }
 
-function measure(word: string): number {
-  let m = 0;
-  let i = 0;
-  const n = word.length;
-  while (i < n && isConsonant(word, i)) i++;
-  while (i < n) {
-    while (i < n && !isConsonant(word, i)) i++;
-    while (i < n && isConsonant(word, i)) i++;
-    m++;
-  }
-  return m;
-}
+/** How often a consonant follows a vowel. */
+const measure = (word: string): number => letters(word).match(/vc/g)?.length ?? 0;
 
-function hasVowel(word: string): boolean {
-  for (let i = 0; i < word.length; i++) if (!isConsonant(word, i)) return true;
-  return false;
-}
-
-function doubleConsonant(word: string): boolean {
-  const n = word.length;
-  if (n < 2) return false;
-  return word[n - 1] === word[n - 2] && isConsonant(word, n - 1);
-}
-
-function cvc(word: string): boolean {
-  const n = word.length;
-  if (n < 3) return false;
-  if (!isConsonant(word, n - 1) || isConsonant(word, n - 2) || !isConsonant(word, n - 3)) return false;
-  const last = word[n - 1]!;
-  return last !== "w" && last !== "x" && last !== "y";
-}
+/** It ends like "hop": a vowel between two consonants, of which the last is not w, x or y. */
+const endsShort = (word: string): boolean => letters(word).endsWith("cvc") && !/[wxy]$/.test(word);

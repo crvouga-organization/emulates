@@ -25,21 +25,13 @@ import type { Database, Value } from "./store.ts"
 const upper = (bytes: Uint8Array | undefined): string => (bytes ? latin1(bytes).toUpperCase() : "")
 const text = (bytes: Uint8Array | undefined): string => (bytes ? latin1(bytes) : "")
 
-const unknownSubcommand = (name: string, sub: Uint8Array | undefined): Reply =>
-  err(`ERR unknown subcommand '${text(sub)}'. Try ${name.toUpperCase()} HELP.`)
-
 const unsupported = (what: string): Reply =>
   err(`ERR ${what} is not supported by the emulates Redis emulator`)
 
 // ---------------------------------------------------------------------------------------------
 // Encodings and sizes
 
-const isInt64Text = (bytes: Uint8Array): boolean => {
-  if (bytes.length === 0 || bytes.length > 20) return false
-  const value = latin1(bytes)
-  if (!/^(?:0|-?[1-9]\d*)$/.test(value)) return false
-  return parseI64(bytes) !== null
-}
+const isInt64Text = (bytes: Uint8Array): boolean => parseI64(bytes) !== null
 
 /** The `OBJECT ENCODING` name, using the default listpack / intset thresholds of Redis 8.4.0. */
 export function encodingOf(value: Value): string {
@@ -59,8 +51,9 @@ export function encodingOf(value: Value): string {
       return value.fieldExpires?.size ? "listpackex" : "listpack"
     }
     case "set": {
+      if (value.members.size > 512) return "hashtable"
       const members = [...value.members.values()]
-      if (members.every(isInt64Text) && members.length <= 512) return "intset"
+      if (members.every(isInt64Text)) return "intset"
       return members.length <= 128 && members.every((member) => member.length <= 64)
         ? "listpack"
         : "hashtable"
@@ -167,13 +160,7 @@ const LFU_OFF =
 
 export function cmdObject(database: Database, args: Uint8Array[]): Reply {
   const sub = upper(args[0])
-  if (args.length === 0) return arityError("object")
-  if (sub === "HELP") {
-    return args.length === 1 ? arr(OBJECT_HELP.map(simple)) : arityError("object|help")
-  }
-  if (!["ENCODING", "FREQ", "IDLETIME", "REFCOUNT"].includes(sub))
-    return unknownSubcommand("object", args[0])
-  if (args.length !== 2) return arityError(`object|${sub.toLowerCase()}`)
+  if (sub === "HELP") return arr(OBJECT_HELP.map(simple))
   const key = text(args[1])
   const value = database.peek(key)
   if (!value) return nil()
@@ -185,10 +172,8 @@ export function cmdObject(database: Database, args: Uint8Array[]): Reply {
 
 export function cmdMemory(database: Database, args: Uint8Array[]): Reply {
   const sub = upper(args[0])
-  if (args.length === 0) return arityError("memory")
-  if (sub === "PURGE") return args.length === 1 ? ok() : arityError("memory|purge")
+  if (sub === "PURGE") return ok()
   if (sub === "USAGE") {
-    if (args.length < 2) return arityError("memory|usage")
     for (let i = 2; i < args.length; i += 2) {
       if (upper(args[i]) !== "SAMPLES" || i + 1 >= args.length) return syntaxError()
       const samples = parseI64(args[i + 1] ?? utf8(""))
@@ -199,28 +184,21 @@ export function cmdMemory(database: Database, args: Uint8Array[]): Reply {
     const value = database.peek(key)
     return value ? int(memoryUsage(key, value)) : nil()
   }
-  if (["DOCTOR", "STATS", "MALLOC-STATS", "HELP"].includes(sub)) return unsupported(`MEMORY ${sub}`)
-  return unknownSubcommand("memory", args[0])
+  return unsupported(`MEMORY ${sub}`)
 }
 
 /** The slow log never records: the emulator has no wall-clock command latency to threshold on. */
 export function cmdSlowlog(args: Uint8Array[]): Reply {
   const sub = upper(args[0])
-  if (args.length === 0) return arityError("slowlog")
-  if (sub === "HELP")
-    return args.length === 1 ? arr(SLOWLOG_HELP.map(simple)) : arityError("slowlog|help")
-  if (sub === "LEN") return args.length === 1 ? int(0) : arityError("slowlog|len")
-  if (sub === "RESET") return args.length === 1 ? ok() : arityError("slowlog|reset")
-  if (sub === "GET") {
-    if (args.length > 2) return arityError("slowlog|get")
-    if (args.length === 2) {
-      const count = parseI64(args[1] ?? utf8(""))
-      if (count === null || count < -1n)
-        return err("ERR count should be greater than or equal to -1")
-    }
-    return arr([])
+  if (sub === "HELP") return arr(SLOWLOG_HELP.map(simple))
+  if (sub === "LEN") return int(0)
+  if (sub === "RESET") return ok()
+  if (args.length > 2) return arityError("slowlog|get")
+  if (args.length === 2) {
+    const count = parseI64(args[1] ?? utf8(""))
+    if (count === null || count < -1n) return err("ERR count should be greater than or equal to -1")
   }
-  return unknownSubcommand("slowlog", args[0])
+  return arr([])
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -245,29 +223,11 @@ function aclLine(user: AclUser): string {
  */
 export function cmdAcl(users: AclUser[], whoami: string, args: Uint8Array[]): Reply {
   const sub = upper(args[0])
-  if (args.length === 0) return arityError("acl")
   const sorted = [...users].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
-  if (sub === "WHOAMI") return args.length === 1 ? bulk(whoami) : arityError("acl|whoami")
-  if (sub === "USERS")
-    return args.length === 1 ? arr(sorted.map((u) => bulk(u.name))) : arityError("acl|users")
-  if (sub === "LIST")
-    return args.length === 1 ? arr(sorted.map((u) => bulk(aclLine(u)))) : arityError("acl|list")
-  if (
-    [
-      "SETUSER",
-      "GETUSER",
-      "DELUSER",
-      "CAT",
-      "LOG",
-      "GENPASS",
-      "DRYRUN",
-      "LOAD",
-      "SAVE",
-      "HELP",
-    ].includes(sub)
-  )
-    return unsupported(`ACL ${sub}`)
-  return unknownSubcommand("acl", args[0])
+  if (sub === "WHOAMI") return bulk(whoami)
+  if (sub === "USERS") return arr(sorted.map((user) => bulk(utf8(user.name))))
+  if (sub === "LIST") return arr(sorted.map((user) => bulk(utf8(aclLine(user)))))
+  return unsupported(`ACL ${sub}`)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -279,6 +239,57 @@ export const commandNames = (): string[] => COMMAND_TABLE.map((row) => row[0])
 
 export function commandFlags(name: string): string[] {
   return (BY_NAME.get(name)?.[2] ?? "").split(" ").filter(Boolean)
+}
+
+/**
+ * The subcommands there are, with their arities counted like the command table's. Those of `ACL`
+ * that answer that they are unsupported do so whatever their arguments.
+ */
+const SUBCOMMANDS = new Map<string, Map<string, number>>()
+for (const line of [
+  "acl cat -2 deluser -2 dryrun -2 genpass -2 getuser -2 help -2 list 2 load -2 log -2 save -2 setuser -2 users 2 whoami 2",
+  "client getname 2 id 2 info 2 list -2 pause -3 setinfo 4 setname 3 unpause 2",
+  "command count 2 docs -2 getkeys -3 getkeysandflags -3 help 2 info -2 list -2",
+  "config get -3 set -4",
+  "function delete 3 dump 2 flush -2 help 2 kill 2 list -2 load -3 restore -3 stats 2",
+  "memory doctor 2 help 2 malloc-stats 2 purge 2 stats 2 usage -3",
+  "module list 2",
+  "object encoding 3 freq 3 help 2 idletime 3 refcount 3",
+  "pubsub channels -2 numpat 2 numsub -2 shardchannels -2 shardnumsub -2",
+  "script exists -3 flush -2 kill 2 load 3",
+  "slowlog get -2 help 2 len 2 reset 2",
+  "xgroup create -5 createconsumer 5 delconsumer 5 destroy 4 setid -5",
+  "xinfo consumers 4 groups 3 stream -3",
+]) {
+  const [name = "", ...rest] = line.split(" ")
+  const arities = new Map<string, number>()
+  for (let i = 0; i < rest.length; i += 2) arities.set(rest[i] ?? "", Number(rest[i + 1]))
+  SUBCOMMANDS.set(name, arities)
+}
+
+export const isCommand = (name: string): boolean => BY_NAME.has(name)
+
+/**
+ * What is wrong with a call before the command even runs: an unknown subcommand, or a wrong number
+ * of arguments. A command missing from the table is left to its handler, so that
+ * `scripts/command-table.ts` can find a new one.
+ */
+export function refusal(name: string, args: Uint8Array[]): Reply | null {
+  let arity = BY_NAME.get(name)?.[1]
+  if (arity === undefined) return null
+  let full = name
+  const subcommands = SUBCOMMANDS.get(name)
+  if (subcommands && args.length > 0) {
+    const sub = text(args[0]).toLowerCase()
+    arity = subcommands.get(sub)
+    if (arity === undefined)
+      return err(
+        `ERR unknown subcommand '${text(args[0]).slice(0, 128)}'. Try ${name.toUpperCase()} HELP.`,
+      )
+    full = `${name}|${sub}`
+  }
+  const given = args.length + 1
+  return (arity > 0 ? given === arity : given >= -arity) ? null : arityError(full)
 }
 
 const words = (value: string): Reply[] => value.split(" ").filter(Boolean).map(simple)
@@ -346,8 +357,7 @@ function keyPositions(row: CommandRow, args: Uint8Array[]): number[] | Reply {
 export function cmdCommand(args: Uint8Array[]): Reply {
   const sub = upper(args[0])
   if (args.length === 0) return arr(COMMAND_TABLE.map(infoEntry))
-  if (sub === "COUNT")
-    return args.length === 1 ? int(COMMAND_TABLE.length) : arityError("command|count")
+  if (sub === "COUNT") return int(COMMAND_TABLE.length)
   if (sub === "INFO") {
     if (args.length === 1) return arr(COMMAND_TABLE.map(infoEntry))
     return arr(
@@ -388,7 +398,6 @@ export function cmdCommand(args: Uint8Array[]): Reply {
     return syntaxError()
   }
   if (sub === "GETKEYS") {
-    if (args.length < 2) return arityError("command|getkeys")
     const row = BY_NAME.get(text(args[1]).toLowerCase())
     if (!row) return err("ERR Invalid command specified")
     const rest = args.slice(2)
@@ -399,9 +408,7 @@ export function cmdCommand(args: Uint8Array[]): Reply {
     if (!Array.isArray(positions)) return positions
     return arr(positions.map((at) => bulk(rest[at] ?? fromLatin1(""))))
   }
-  if (sub === "GETKEYSANDFLAGS") return unsupported("COMMAND GETKEYSANDFLAGS")
-  if (sub === "HELP") return unsupported("COMMAND HELP")
-  return unknownSubcommand("command", args[0])
+  return unsupported(`COMMAND ${sub}`)
 }
 
 function globToRegExp(pattern: string): RegExp {

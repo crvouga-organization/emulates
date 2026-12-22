@@ -1,4 +1,5 @@
 import type { SqliteClient } from "./client.js"
+import { coreTables } from "./core-tables.js"
 import { type Migration, migrate } from "./migrate.js"
 
 /**
@@ -64,9 +65,5 @@ export const migrateCore = (sqlite: SqliteClient): void => {
 }
 
 /** Delete every record and sequence belonging to `namespace`. */
-export const clearNamespace = (sqlite: SqliteClient, namespace: string): void => {
-  sqlite.transaction(() => {
-    sqlite.prepare("DELETE FROM emulates_records WHERE namespace = ?").run(namespace)
-    sqlite.prepare("DELETE FROM emulates_sequences WHERE namespace = ?").run(namespace)
-  })
-}
+export const clearNamespace = (sqlite: SqliteClient, namespace: string): void =>
+  coreTables(sqlite).clear(namespace)

@@ -8,6 +8,13 @@ import { castTo } from "../types/cast.ts";
 import { datumCompare, datumKey } from "../types/compare.ts";
 import { type Datum, type TypedValue, type TypeId, tv, UNKNOWN } from "../types/value.ts";
 
+/** The rows of a partition that are equal under its ORDER BY, by position: the group each is in and where that begins and ends. */
+interface Peers {
+  readonly group: number[];
+  readonly first: number[];
+  readonly last: number[];
+}
+
 /** Evaluator callback: evaluate `e` in the context of source row `rowIdx`. */
 export type RowEval = (rowIdx: number, e: Expr) => TypedValue;
 
@@ -127,12 +134,19 @@ function computePartition(
     }
     peerGroup[pos] = group;
   }
-  const groupCount = n === 0 ? 0 : peerGroup[n - 1]! + 1;
+  const first: number[] = new Array(n);
+  for (let pos = 0; pos < n; pos++)
+    first[pos] = pos > 0 && peerGroup[pos] === peerGroup[pos - 1] ? first[pos - 1]! : pos;
+  const last: number[] = new Array(n);
+  for (let pos = n - 1; pos >= 0; pos--) {
+    last[pos] = pos < n - 1 && peerGroup[pos] === peerGroup[pos + 1] ? last[pos + 1]! : pos;
+  }
+  const peers: Peers = { group: peerGroup, first, last };
 
   const name = call.name[call.name.length - 1]!;
 
   if (isWindowFunctionName(name)) {
-    computeRankingFunction(ctx, name, call, rowIdxs, peerGroup, groupCount, evalAt, results, spec);
+    computeRankingFunction(ctx, name, call, rowIdxs, peers, evalAt, results, spec);
     return;
   }
 
@@ -142,12 +156,13 @@ function computePartition(
 
   // 3. window aggregate over frames
   const frame = spec.frame ?? defaultFrame(spec);
-  if (!call.filter && (name === "sum" || name === "count") && isRunningRowsFrame(frame, spec)) {
-    computeRunningAgg(ctx, call, name, rowIdxs, evalAt, results);
+  const ends = growingFrame(frame, name, n, peers);
+  if (ends) {
+    computeRunningAgg(ctx, call, name, rowIdxs, ends, evalAt, results);
     return;
   }
   for (let pos = 0; pos < n; pos++) {
-    const [lo, hi] = frameBounds(ctx, frame, pos, rowIdxs, peerGroup, keys, spec, evalAt);
+    const [lo, hi] = frameBounds(ctx, frame, pos, rowIdxs, peers, spec, evalAt);
     const included: number[] = [];
     for (let p = Math.max(lo, 0); p <= Math.min(hi, n - 1); p++) {
       if (excluded(frame, p, pos, peerGroup)) continue;
@@ -200,14 +215,20 @@ function defaultFrame(spec: WindowSpec): FrameSpec {
   };
 }
 
-function isRunningRowsFrame(frame: FrameSpec, spec: WindowSpec): boolean {
-  if (frame.exclusion) return false;
-  if (frame.mode !== "rows") return false;
-  if (frame.start.kind !== "unbounded_preceding") return false;
-  const end =
-    frame.end ??
-    (spec.orderBy.length > 0 ? { kind: "current_row" as const } : { kind: "unbounded_following" as const });
-  return end.kind === "current_row";
+/** Aggregates whose results share what they are collected in, so that only the last one may be handed out. */
+const COLLECTS = /^(array_agg|jsonb?_)/;
+
+/**
+ * Where the frame of each row ends when all of them begin with the partition and leave nothing out: each frame
+ * is then the one before and some more rows, and one accumulator serves them all. Null for other frames.
+ */
+function growingFrame(frame: FrameSpec, name: string, n: number, peers: Peers): ((pos: number) => number) | null {
+  if (frame.exclusion || frame.start.kind !== "unbounded_preceding") return null;
+  const end = frame.end?.kind ?? "current_row";
+  if (end === "unbounded_following") return () => n - 1;
+  if (end !== "current_row") return null;
+  if (COLLECTS.test(name) && peers.first[n - 1] !== 0) return null;
+  return frame.mode === "rows" ? (COLLECTS.test(name) ? null : (pos) => pos) : (pos) => peers.last[pos]!;
 }
 
 function computeRunningAgg(
@@ -215,21 +236,29 @@ function computeRunningAgg(
   call: FuncCall,
   name: string,
   rowIdxs: number[],
+  endOf: (pos: number) => number,
   evalAt: RowEval,
   results: TypedValue[],
 ): void {
+  const argRows: (TypedValue[] | null)[] = rowIdxs.map((rowIdx) => {
+    if (call.filter && evalAt(rowIdx, call.filter).v !== true) return null;
+    return call.star ? [] : call.args.map((a) => evalAt(rowIdx, a));
+  });
   const argTypes: TypeId[] = call.args.map((_, ai) => {
-    for (const rowIdx of rowIdxs) {
-      const v = evalAt(rowIdx, call.args[ai]!);
-      if (v.t !== UNKNOWN) return v.t;
-    }
+    for (const args of argRows) if (args && args[ai]!.t !== UNKNOWN) return args[ai]!.t;
     return UNKNOWN;
   });
   const acc = createAggregate(ctx, name, argTypes);
-  for (const rowIdx of rowIdxs) {
-    const argRows = call.star ? [] : call.args.map((a) => evalAt(rowIdx, a));
-    acc.step(argRows);
-    results[rowIdx] = acc.result();
+  let next = 0;
+  let result: TypedValue | null = null;
+  for (let pos = 0; pos < rowIdxs.length; pos++) {
+    for (const end = endOf(pos); next <= end; next++) {
+      const args = argRows[next];
+      if (args) acc.step(args);
+      result = null;
+    }
+    result ??= acc.result();
+    results[rowIdxs[pos]!] = result;
   }
 }
 
@@ -252,15 +281,14 @@ function frameBounds(
   frame: FrameSpec,
   pos: number,
   rowIdxs: number[],
-  peerGroup: number[],
-  keys: Map<number, SortKey>,
+  peers: Peers,
   spec: WindowSpec,
   evalAt: RowEval,
 ): [number, number] {
   const n = rowIdxs.length;
   const end: FrameBound = frame.end ?? { kind: "current_row" };
-  const lo = boundPos(ctx, frame.mode, frame.start, true, pos, rowIdxs, peerGroup, keys, spec, evalAt, n);
-  const hi = boundPos(ctx, frame.mode, end, false, pos, rowIdxs, peerGroup, keys, spec, evalAt, n);
+  const lo = boundPos(ctx, frame.mode, frame.start, true, pos, rowIdxs, peers, spec, evalAt, n);
+  const hi = boundPos(ctx, frame.mode, end, false, pos, rowIdxs, peers, spec, evalAt, n);
   return [lo, hi];
 }
 
@@ -271,12 +299,12 @@ function boundPos(
   isStart: boolean,
   pos: number,
   rowIdxs: number[],
-  peerGroup: number[],
-  _keys: Map<number, SortKey>,
+  peers: Peers,
   spec: WindowSpec,
   evalAt: RowEval,
   n: number,
 ): number {
+  const peerGroup = peers.group;
   switch (bound.kind) {
     case "unbounded_preceding":
       return 0;
@@ -285,15 +313,7 @@ function boundPos(
     case "current_row": {
       if (mode === "rows") return pos;
       // range/groups: start = first peer, end = last peer
-      const g = peerGroup[pos]!;
-      if (isStart) {
-        let p = pos;
-        while (p > 0 && peerGroup[p - 1] === g) p--;
-        return p;
-      }
-      let p = pos;
-      while (p < n - 1 && peerGroup[p + 1] === g) p++;
-      return p;
+      return isStart ? peers.first[pos]! : peers.last[pos]!;
     }
     case "preceding":
     case "following": {
@@ -338,15 +358,7 @@ function boundPos(
       const cur = evalAt(rowIdxs[pos]!, ob.expr);
       if (cur.v === null) {
         // null ordering group: frame covers the null peers
-        const g = peerGroup[pos]!;
-        if (isStart) {
-          let p = pos;
-          while (p > 0 && peerGroup[p - 1] === g) p--;
-          return p;
-        }
-        let p = pos;
-        while (p < n - 1 && peerGroup[p + 1] === g) p++;
-        return p;
+        return isStart ? peers.first[pos]! : peers.last[pos]!;
       }
       const back = bound.kind === "preceding" ? !desc : desc;
       const boundary = evalBinary(ctx, back ? "-" : "+", cur, offsetTv);
@@ -376,12 +388,12 @@ function computeRankingFunction(
   name: string,
   call: FuncCall,
   rowIdxs: number[],
-  peerGroup: number[],
-  _groupCount: number,
+  peers: Peers,
   evalAt: RowEval,
   results: TypedValue[],
   spec: WindowSpec,
 ): void {
+  const peerGroup = peers.group;
   const n = rowIdxs.length;
   switch (name) {
     case "row_number": {
@@ -471,30 +483,32 @@ function computeRankingFunction(
     case "last_value":
     case "nth_value": {
       const frame = spec.frame ?? defaultFrame(spec);
-      const keys = new Map<number, SortKey>();
-      if (spec.orderBy.length > 0) {
-        for (const i of rowIdxs) keys.set(i, sortKeyFor(ctx, spec.orderBy, i, evalAt));
-      }
       for (let pos = 0; pos < n; pos++) {
-        const [lo0, hi0] = frameBounds(ctx, frame, pos, rowIdxs, peerGroup, keys, spec, evalAt);
-        const included: number[] = [];
-        for (let p = Math.max(lo0, 0); p <= Math.min(hi0, n - 1); p++) {
-          if (excluded(frame, p, pos, peerGroup)) continue;
-          included.push(p);
-        }
+        const [lo0, hi0] = frameBounds(ctx, frame, pos, rowIdxs, peers, spec, evalAt);
+        const lo = Math.max(lo0, 0);
+        const hi = Math.min(hi0, n - 1);
+        // the position of the k-th row of the frame, or of the k-th from its end
+        const at = (k: number, fromEnd = false): number | null => {
+          if (!frame.exclusion) return lo + k - 1 > hi ? null : fromEnd ? hi - k + 1 : lo + k - 1;
+          for (let i = 0; lo + i <= hi; i++) {
+            const p = fromEnd ? hi - i : lo + i;
+            if (!excluded(frame, p, pos, peerGroup) && --k === 0) return p;
+          }
+          return null;
+        };
         const cur = evalAt(rowIdxs[pos]!, call.args[0]!);
-        if (included.length === 0) {
+        if (at(1) === null) {
           results[rowIdxs[pos]!] = tv(cur.t, null);
           continue;
         }
         let targetPos: number | null;
-        if (name === "first_value") targetPos = included[0]!;
-        else if (name === "last_value") targetPos = included[included.length - 1]!;
+        if (name === "first_value") targetPos = at(1);
+        else if (name === "last_value") targetPos = at(1, true);
         else {
           const nth = Number(castTo(ctx, evalAt(rowIdxs[pos]!, call.args[1]!), "int4", {}).v as number);
           if (nth <= 0)
             throw pgError("invalid_parameter_value", "argument of nth_value must be greater than zero", "22016");
-          targetPos = included[nth - 1] ?? null;
+          targetPos = at(nth);
         }
         results[rowIdxs[pos]!] = targetPos === null ? tv(cur.t, null) : evalAt(rowIdxs[targetPos]!, call.args[0]!);
       }

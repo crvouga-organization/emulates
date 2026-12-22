@@ -1,4 +1,4 @@
-import { compareText } from "../types/collation.ts";
+import { compareCollated, compareText, resolveCollation } from "../types/collation.ts";
 import { pgError } from "../errors/error.ts";
 import { evalTrgmBinary } from "../functions/pgtrgm.ts";
 import { evalPgvectorBinary } from "../functions/pgvector.ts";
@@ -33,6 +33,7 @@ import {
   type Numeric,
   numericAbs,
   numericAdd,
+  numericCmp,
   numericDiv,
   numericFromBigInt,
   numericMod,
@@ -97,7 +98,72 @@ function toI8(t: TypeId, v: Datum): bigint {
   return t === "int8" ? (v as bigint) : BigInt(v as number);
 }
 
-const COMPARISONS = new Set(["=", "<>", "<", "<=", ">", ">="]);
+const TRUE: TypedValue = { t: "bool", v: true };
+const FALSE: TypedValue = { t: "bool", v: false };
+const UNDECIDED: TypedValue = { t: "bool", v: null };
+
+/** A boolean value; null is SQL's "unknown". */
+export const truth = (value: boolean | null): TypedValue => (value === null ? UNDECIDED : value ? TRUE : FALSE);
+
+export const COMPARISONS: ReadonlySet<string> = new Set(["=", "<>", "<", "<=", ">", ">="]);
+
+/** Whether a comparison holds for values of which the first is less than, equal to or greater than the second. */
+function holds(op: string, compared: number): boolean {
+  switch (op) {
+    case "=":
+      return compared === 0;
+    case "<>":
+      return compared !== 0;
+    case "<":
+      return compared < 0;
+    case "<=":
+      return compared <= 0;
+    case ">":
+      return compared > 0;
+    default:
+      return compared >= 0;
+  }
+}
+
+type Order = (a: Datum, b: Datum) => number;
+
+// numbers and bigints may be mixed: JavaScript compares what they stand for
+const ascending: Order = (a, b) => (a! < b! ? -1 : a! > b! ? 1 : 0);
+
+/** How values are compared whose type is all it takes to do so. */
+const PLAIN_ORDERS: ReadonlyMap<TypeId, Order> = new Map<TypeId, Order>([
+  ["int2", ascending],
+  ["int4", ascending],
+  ["int8", ascending],
+  ["oid", ascending],
+  ["bool", ascending],
+  ["uuid", ascending],
+  ["date", ascending],
+  ["time", ascending],
+  ["timestamp", ascending],
+  ["timestamptz", ascending],
+  ["float4", (a, b) => datumCompare("float4", a, b)],
+  ["float8", (a, b) => datumCompare("float8", a, b)],
+  ["numeric", (a, b) => numericCmp(a as Numeric, b as Numeric)],
+]);
+
+const PLAIN_TEXT: ReadonlySet<TypeId> = new Set(["text", "varchar", "bpchar", "name"]);
+
+/** Whether two values of the type are compared by {@link comparePlain}. */
+export const hasPlainOrder = (t: TypeId): boolean => PLAIN_ORDERS.has(t) || PLAIN_TEXT.has(t);
+
+/** A comparison within one plain type, which is what most conditions are made of; null for all the others. */
+function comparePlain(ctx: EngineCtx, op: string, l: TypedValue, r: TypedValue): TypedValue | null {
+  if (l.t !== r.t && !(isIntType(l.t) && isIntType(r.t))) return null;
+  const order = PLAIN_ORDERS.get(l.t);
+  if (!order && !PLAIN_TEXT.has(l.t)) return null;
+  if (l.v === null || r.v === null) return UNDECIDED;
+  if (order) return truth(holds(op, order(l.v, r.v)));
+  const collation = resolveCollation(ctx.state, l.collation ?? r.collation ?? ctx.state.defaultCollation);
+  if (collation.deterministic && op === "=") return truth(l.v === r.v);
+  if (collation.deterministic && op === "<>") return truth(l.v !== r.v);
+  return truth(holds(op, compareCollated(collation, l.v as string, r.v as string)));
+}
 
 /** per-operator: types that have operator candidates an unknown can resolve against */
 const ADD_CAPABLE = new Set([
@@ -195,6 +261,8 @@ function resolveUnknowns(ctx: EngineCtx, op: string, l: TypedValue, r: TypedValu
 const AMBIGUOUS_ON_UNKNOWN = new Set(["+", "-", "*", "/", "%", "&", "|", "#", "<<", ">>"]);
 
 export function evalBinary(ctx: EngineCtx, op: string, l0: TypedValue, r0: TypedValue): TypedValue {
+  const plain = COMPARISONS.has(op) ? comparePlain(ctx, op, l0, r0) : null;
+  if (plain !== null) return plain;
   const special = evalRangeOrNetworkBinary(ctx, op, l0, r0);
   if (special !== null) return special;
   const trigram = evalTrgmBinary(ctx, op, l0, r0);
@@ -302,33 +370,13 @@ function resolveJsonUnknowns(ctx: EngineCtx, op: string, l: TypedValue, r: Typed
 function evalComparison(ctx: EngineCtx, op: string, l: TypedValue, r: TypedValue): TypedValue {
   const unified = unifyTypes(l.t, r.t);
   if (unified === null) opNotExist(op, l.t, r.t);
-  if (l.v === null || r.v === null) return tv("bool", null);
+  if (l.v === null || r.v === null) return UNDECIDED;
   const lv = castTo(ctx, l, unified).v;
   const rv = castTo(ctx, r, unified).v;
   const c = isTextType(unified)
     ? compareText(ctx.state, lv as string, rv as string, l.collation ?? r.collation)
     : datumCompare(unified, lv, rv, ctx);
-  let result: boolean;
-  switch (op) {
-    case "=":
-      result = c === 0;
-      break;
-    case "<>":
-      result = c !== 0;
-      break;
-    case "<":
-      result = c < 0;
-      break;
-    case "<=":
-      result = c <= 0;
-      break;
-    case ">":
-      result = c > 0;
-      break;
-    default:
-      result = c >= 0;
-  }
-  return tv("bool", result);
+  return truth(holds(op, c));
 }
 
 // --- arithmetic --------------------------------------------------------------

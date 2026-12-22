@@ -32,6 +32,7 @@ import { typeIdOid } from "../schema/reg-types.ts";
 import type { PublicationData } from "../storage/catalog-ext.ts";
 import type { DatabaseState, TableData } from "../storage/database-state.ts";
 import { datumText, type Datum, UTC_OUTPUT } from "../types/value.ts";
+import { rowChanges } from "./workspace.ts";
 import {
   formatLsn,
   pgNowMicros,
@@ -317,21 +318,11 @@ function diffTable(
   allocate: () => bigint,
   out: CapturedChange[],
 ): void {
-  const oldRows = old?.serializationRows() ?? [];
-  const newRows = table.serializationRows();
-  const olds = new Set(oldRows);
-  const news = new Set(newRows);
-  const removed: Array<{ row: Datum[]; at: number }> = [];
-  oldRows.forEach((row, at) => {
-    if (!news.has(row)) removed.push({ row, at });
-  });
-  const added: Array<{ row: Datum[]; at: number }> = [];
-  newRows.forEach((row, at) => {
-    if (!olds.has(row)) added.push({ row, at });
-  });
-  if (removed.length === 0 && added.length === 0) return;
+  const changes = rowChanges(old, table);
+  const removed = changes.flatMap(({ before }) => (before ? [before] : []));
+  const added = changes.flatMap(({ after }) => (after ? [after] : []));
   const source = old ?? table;
-  // pair removed and added tuples into updates: by replica identity key, then by position
+  // pair removed and added tuples into updates: by replica identity key, then by the row they were
   const pairs: Array<[Datum[], Datum[]]> = [];
   const pairedOld = new Set<Datum[]>();
   const pairedNew = new Set<Datum[]>();
@@ -341,13 +332,13 @@ function diffTable(
     const newKey = keyNames.map((n) => table.columnIndex(n));
     if (oldKey.every((i) => i >= 0) && newKey.every((i) => i >= 0)) {
       const byKey = new Map<string, Datum[]>();
-      for (const { row } of removed) {
+      for (const row of removed) {
         byKey.set(
           JSON.stringify(oldKey.map((i, k) => keyText(source, i, row[i]!, table.columns[newKey[k]!]!.type.id))),
           row,
         );
       }
-      for (const { row } of added) {
+      for (const row of added) {
         const key = JSON.stringify(newKey.map((i) => keyText(table, i, row[i]!, table.columns[i]!.type.id)));
         const match = byKey.get(key);
         if (match && !pairedOld.has(match)) {
@@ -358,18 +349,13 @@ function diffTable(
       }
     }
   }
-  if (oldRows.length === newRows.length) {
-    for (const { row, at } of removed) {
-      if (pairedOld.has(row)) continue;
-      const candidate = newRows[at];
-      if (candidate && !olds.has(candidate) && !pairedNew.has(candidate)) {
-        pairs.push([row, candidate]);
-        pairedOld.add(row);
-        pairedNew.add(candidate);
-      }
-    }
+  for (const { before, after } of changes) {
+    if (!before || !after || pairedOld.has(before) || pairedNew.has(after)) continue;
+    pairs.push([before, after]);
+    pairedOld.add(before);
+    pairedNew.add(after);
   }
-  for (const { row } of removed) {
+  for (const row of removed) {
     if (pairedOld.has(row)) continue;
     out.push({ kind: "delete", lsn: allocate(), table: captured, old: textRow(source, row) });
   }
@@ -384,7 +370,7 @@ function diffTable(
       row: textRow(table, after),
     });
   }
-  for (const { row } of added) {
+  for (const row of added) {
     if (pairedNew.has(row)) continue;
     out.push({ kind: "insert", lsn: allocate(), table: captured, row: textRow(table, row) });
   }

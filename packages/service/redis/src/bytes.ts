@@ -1,24 +1,36 @@
 /** Byte helpers. Keys and Lua strings are Latin-1 so client bytes round-trip. */
 
+const encoder = new TextEncoder()
+const decoder = new TextDecoder("utf-8", { ignoreBOM: true })
+
+// ASCII is the same in Latin-1 and UTF-8, and the platform converts UTF-8 many times faster than
+// a loop does. Short text is not worth the call, and anything else than ASCII needs the loop.
+const DECODE_FROM = 16
+const ENCODE_FROM = 64
+
 export function latin1(bytes: Uint8Array): string {
+  if (bytes.length >= DECODE_FROM) {
+    const ascii = decoder.decode(bytes)
+    if (ascii.length === bytes.length && !ascii.includes("\ufffd")) return ascii
+  }
   let out = ""
   for (let i = 0; i < bytes.length; i++) out += String.fromCharCode(bytes[i] ?? 0)
   return out
 }
 
 export function fromLatin1(value: string): Uint8Array {
+  if (value.length >= ENCODE_FROM) {
+    const ascii = encoder.encode(value)
+    if (ascii.length === value.length) return ascii
+  }
   const out = new Uint8Array(value.length)
   for (let i = 0; i < value.length; i++) out[i] = value.charCodeAt(i) & 0xff
   return out
 }
 
-export function utf8(value: string): Uint8Array {
-  return new TextEncoder().encode(value)
-}
+export const utf8 = (value: string): Uint8Array => encoder.encode(value)
 
-export function utf8Text(bytes: Uint8Array): string {
-  return new TextDecoder("utf-8", { fatal: false }).decode(bytes)
-}
+export const utf8Text = (bytes: Uint8Array): string => decoder.decode(bytes)
 
 export function eqBytes(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false
@@ -38,16 +50,20 @@ export function cmpBytes(a: Uint8Array, b: Uint8Array): number {
 const INT64_MAX = 9223372036854775807n
 const INT64_MIN = -9223372036854775808n
 
+/** A whole number as Redis reads one (`string2ll`): no `+`, no leading zeros, no `-0`. */
 export function parseI64(bytes: Uint8Array): bigint | null {
+  if (bytes.length === 0 || bytes.length > 20) return null
   const text = latin1(bytes)
-  if (!/^-?\d+$/.test(text)) return null
-  try {
-    const value = BigInt(text)
-    if (value > INT64_MAX || value < INT64_MIN) return null
-    return value
-  } catch {
-    return null
-  }
+  if (!/^(?:0|-?[1-9]\d*)$/.test(text)) return null
+  const value = BigInt(text)
+  return value > INT64_MAX || value < INT64_MIN ? null : value
+}
+
+/** A number as `strtod` reads one that is all of `text`: too large a one is infinite. */
+export function parseDouble(text: string): number | null {
+  const named = /^([-+]?)inf(?:inity)?$/i.exec(text)
+  if (named) return named[1] === "-" ? -Infinity : Infinity
+  return /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?$/i.test(text) ? Number(text) : null
 }
 
 export function intReply(value: bigint): number | bigint {

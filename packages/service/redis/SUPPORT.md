@@ -1,7 +1,9 @@
 # Redis (emulates subset) — command support
 
 Work in progress. Replies are checked against the Redis command reference and local Redis 8.4.0
-spot checks. The server reports `redis_version` 7.2.4 and `redis_mode:standalone`.
+spot checks, and about 600 commands against the recorded replies of redis-server 7.2.4
+(`test/fixtures/redis-7.2.4.txt`; `bun scripts/record-replies.ts <server>` records them again). The
+server reports `redis_version` 7.2.4 and `redis_mode:standalone`.
 
 | area | commands | notes |
 | --- | --- | --- |
@@ -9,14 +11,14 @@ spot checks. The server reports `redis_version` 7.2.4 and `redis_mode:standalone
 | strings | `GET`, `SET`, `MGET`, `MSET`, `INCR`, `DECR`, `APPEND`, `GETSET`, `GETDEL`, `GETEX`, `SETBIT`, `GETBIT`, `BITCOUNT` | `NX` `XX` `EX` `PX` `EXAT` `PXAT` `KEEPTTL` `GET`. `BITCOUNT` takes `BYTE`/`BIT` ranges. |
 | HyperLogLog | `PFADD`, `PFCOUNT`, `PFMERGE` | Exact counts: best guess, see #753 below. |
 | expiration | `EXPIRE`, `PEXPIRE`, `EXPIREAT`, `PEXPIREAT`, `TTL`, `PTTL`, `PERSIST` | Injected clock. Negative `EXPIRE` deletes an existing key. |
-| keys | `DEL`, `EXISTS`, `TOUCH`, `TYPE`, `SCAN`, `KEYS`, `RENAME`, `FLUSHDB`, `FLUSHALL` | `SCAN` cursor is a bulk string. |
+| keys | `DEL`, `EXISTS`, `TOUCH`, `TYPE`, `SCAN`, `KEYS`, `RENAME`, `FLUSHDB`, `FLUSHALL` | `SCAN` returns keys in the order they were created, `COUNT` per call. As in Redis, a key that is there from the first call to the last is returned, whatever is deleted in between. |
 | hashes | `HSET`, `HGET`, `HMGET`, `HGETALL`, `HDEL`, `HINCRBY` | |
 | lists | `LPUSH`, `RPUSH`, `LPUSHX`, `RPUSHX`, `LPOP`, `RPOP`, `LRANGE`, `LPOS`, `LMOVE`, `BLPOP`, `BRPOP` | Blocking waits release the command queue; LPOS supports RANK, COUNT and MAXLEN. |
 | sets | `SADD`, `SREM`, `SMEMBERS`, `SISMEMBER`, `SPOP`, `SINTER`/`SUNION`/`SDIFF` and their `STORE` forms, `SINTERCARD` | Members are ordered bytewise. |
 | sorted sets | `ZADD`, `ZRANGE` (`BYSCORE`, `BYLEX`, `REV`, `LIMIT`), `ZRANGESTORE`, `ZRANGEBYLEX`, `ZREVRANGEBYLEX`, `ZLEXCOUNT`, `ZREMRANGEBYLEX`, `ZPOPMIN`, `BZPOPMIN`, `ZINCRBY`, `ZRANK ... WITHSCORE`, `ZUNION`/`ZINTER`/`ZDIFF` and their `STORE` forms, `ZINTERCARD`, `ZRANDMEMBER` | Scores print as Redis 7 does (`1e+20`, `1.5e-7`). RESP3 scores are doubles and `WITHSCORES` replies are `[member, score]` pairs. |
-| streams | `XADD`, `XRANGE`, `XREVRANGE`, `XREAD`, `XGROUP`, `XREADGROUP`, `XACK`, `XPENDING`, `XCLAIM`, `XAUTOCLAIM` | Consumer-group pending entries and claim. `XRANGE`/`XREVRANGE` take `(` exclusive and incomplete (`ms`) IDs. |
-| transactions | `MULTI`, `EXEC`, `DISCARD`, `WATCH`, `UNWATCH` | A watched key change makes `EXEC` a null array. |
-| pub/sub | `SUBSCRIBE`, `UNSUBSCRIBE`, `PSUBSCRIBE`, `PUBLISH`, `PUBSUB`, `SSUBSCRIBE`, `SUNSUBSCRIBE`, `SPUBLISH` | Sharded channels on one node. Keyspace notifications (`notify-keyspace-events`), see below. |
+| streams | `XADD`, `XRANGE`, `XREVRANGE`, `XREAD`, `XGROUP`, `XREADGROUP`, `XACK`, `XPENDING`, `XCLAIM`, `XAUTOCLAIM` | Consumer-group pending entries and claim. `XRANGE`, `XREVRANGE`, `XPENDING` and `XAUTOCLAIM` take `(` exclusive and incomplete (`ms`) IDs. Trims by `MAXLEN` and `MINID`; `~` trims exactly. |
+| transactions | `MULTI`, `EXEC`, `DISCARD`, `WATCH`, `UNWATCH` | Commands are queued without being run: only an unknown command or a wrong number of arguments fails the transaction, every other error is that command's reply in `EXEC`. A watched key change makes `EXEC` a null array; a command that changes nothing does not. |
+| pub/sub | `SUBSCRIBE`, `UNSUBSCRIBE`, `PSUBSCRIBE`, `PUBLISH`, `PUBSUB`, `SSUBSCRIBE`, `SUNSUBSCRIBE`, `SPUBLISH` | Sharded channels on one node. After `HELLO 3` a subscribed connection may run any command. Keyspace notifications (`notify-keyspace-events`), see below. |
 | scripts | `EVAL`, `EVALSHA`, `EVAL_RO`, `EVALSHA_RO`, `SCRIPT LOAD`, `SCRIPT EXISTS`, `SCRIPT FLUSH`, `FUNCTION LOAD`/`LIST`/`DELETE`/`FLUSH`/`STATS`, `FCALL`, `FCALL_RO` | Lua 5.1 with Redis's libraries (see "Lua scripting" below). |
 | replication | `WAIT` | No replicas: answers `0` at once. |
 | cluster | `CLUSTER`, `READONLY`, `ASKING` | Single node: cluster support disabled. |
@@ -30,6 +32,11 @@ against the emulator and an installed local `redis-server` (verified with Redis 
 
 Out of scope: Redis Cluster and Redis 8 modules. Lua coroutines and the other limits listed under
 "Lua scripting" are the only intentional gaps in the script runtime.
+
+Not modelled in streams: `XSETID` (unknown command), `XINFO STREAM ... FULL` (answers as without
+`FULL`) and the `XINFO` fields `lag`, `entries-read`, `entries-added`, `max-deleted-entry-id`,
+`recorded-first-entry-id` and `inactive`. A blocked `XREADGROUP` keeps waiting when its key is
+deleted.
 
 ## Lua scripting (#497, #504, #505)
 
@@ -79,7 +86,7 @@ run). Tests: `test/redis.commands.test.ts`.
 | `OBJECT IDLETIME key` | Seconds since the key was last written or read (not by `OBJECT`/`TYPE`-style peeks), tracked on the injected clock, so `emulator.advance(5000)` makes it `5`; nil for a missing key. Whole seconds from a millisecond clock, whereas Redis uses a coarse 1-second LRU clock. |
 | `OBJECT FREQ key` | The report's exact LFU error (the emulator has no LFU policy); nil for a missing key. |
 | `OBJECT ENCODING key`, `REFCOUNT key`, `HELP` | Encoding names (`int`, `embstr`, `raw`, `listpack`, `quicklist`, `intset`, `hashtable`, `skiplist`, `listpackex`, `stream`) use Redis 8.4.0's default thresholds (best guess beyond `listpack` for a small list, which the report observed). `REFCOUNT` is always `1`. |
-| `HSCAN`, `SSCAN`, `ZSCAN` | `[cursor, [...]]` with `MATCH`, `COUNT`, and `NOVALUES` for `HSCAN`. A compact (listpack/intset) collection is returned whole with cursor `0`, as Redis does; larger ones are paged by element offset, `COUNT` per call (default 10), so a full walk visits each element once. The cursor value is a best guess: Redis's reverse-binary hash-table cursor is not reproduced. Set members are in byte order, zset members in score order. Missing key is `["0", []]`. |
+| `HSCAN`, `SSCAN`, `ZSCAN` | `[cursor, [...]]` with `MATCH`, `COUNT`, and `NOVALUES` for `HSCAN`. A compact (listpack/intset) collection is returned whole with cursor `0`, as Redis does; larger ones are paged in the order their elements were added, `COUNT` per call (default 10), and an element that is there from the first call to the last is returned, whatever is removed in between. The cursor value is a best guess: Redis's reverse-binary hash-table cursor is not reproduced. In a compact collection set members are in byte order, zset members in score order. Missing key is `["0", []]`. |
 | `ZUNIONSTORE` | Full: `WEIGHTS`, `AGGREGATE SUM\|MIN\|MAX`, plain sets as score 1, empty result deletes the destination. |
 | `LMPOP` | Full: `LEFT`/`RIGHT`, `COUNT`, null when every list is empty. |
 | `BLMOVE`, `BRPOPLPUSH` | Full: block (releasing the command queue) until an element arrives or the injected clock passes the timeout; `0` waits forever; reply null on timeout. |

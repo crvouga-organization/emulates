@@ -239,6 +239,54 @@ describe("createRespServer over a Node Duplex", () => {
     await client.connect()
     expect(await client.incr("n")).toBe(1)
   })
+
+  /** A client that writes text and keeps each piece the server wrote. */
+  const raw = () => {
+    fresh()
+    const [serverSide, clientSide] = duplexPair()
+    accepted.push(server.accept(serverSide))
+    const written: string[] = []
+    clientSide.on("data", (chunk: Buffer) => written.push(chunk.toString()))
+    return { send: (text: string) => clientSide.write(text), written }
+  }
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
+
+  test("replies to commands that arrived together leave together", async () => {
+    const { send, written } = raw()
+    send("PING\r\nSET k v\r\nGET k\r\nHGET k f\r\n")
+    await settle()
+    expect(written).toEqual([
+      "+PONG\r\n+OK\r\n$1\r\nv\r\n-WRONGTYPE Operation against a key holding the wrong kind of value\r\n",
+    ])
+  })
+
+  test("a reply does not wait for a command behind it that blocks", async () => {
+    const { send, written } = raw()
+    send("SET k v\r\nBLPOP jobs 0\r\nGET k\r\n")
+    await settle()
+    expect(written).toEqual(["+OK\r\n"])
+    await redis.client().call("RPUSH", "jobs", "job")
+    await settle()
+    expect(written.join("")).toBe("+OK\r\n*2\r\n$4\r\njobs\r\n$3\r\njob\r\n$1\r\nv\r\n")
+  })
+
+  test("a subscribed connection runs other commands in RESP3, and only a few in RESP2", async () => {
+    const { send, written } = raw()
+    send("SUBSCRIBE news\r\nPING\r\nGET k\r\nRESET\r\nHELLO 3\r\n")
+    await settle()
+    expect(written.join("")).toStartWith(
+      "*3\r\n$9\r\nsubscribe\r\n$4\r\nnews\r\n:1\r\n*2\r\n$4\r\npong\r\n$0\r\n\r\n-ERR Can't execute 'get': only",
+    )
+    written.length = 0
+    send("SUBSCRIBE news\r\nPING\r\nGET k\r\n")
+    await settle()
+    await redis.client().call("PUBLISH", "news", "hi")
+    await settle()
+    expect(written).toEqual([
+      ">3\r\n$9\r\nsubscribe\r\n$4\r\nnews\r\n:1\r\n+PONG\r\n_\r\n",
+      ">3\r\n$7\r\nmessage\r\n$4\r\nnews\r\n$2\r\nhi\r\n",
+    ])
+  })
 })
 
 describe("the /transport entry", () => {

@@ -1,4 +1,5 @@
-export { type Fts5Row, Fts5VirtualTable, tokenizeFtsText } from "./fts5.ts";
+export { FtsTable } from "./fts/table.ts";
+export { GeopolyVirtualTable } from "./geopoly.ts";
 export {
   BytecodeVirtualTable,
   DbStatVirtualTable,

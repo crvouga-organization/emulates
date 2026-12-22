@@ -59,15 +59,12 @@ export function relationUsage(map: Map<number, RelationUsage>, oid: number): Rel
   }
   return stats;
 }
-const readRevisions = new WeakMap<TableData, number>();
-export const readIndexRevision = (table: TableData): number => readRevisions.get(table) ?? 0;
 export function recordTableWrite(
   state: DatabaseState,
   table: TableData,
   kind: "insert" | "update" | "delete",
   count: number,
 ): void {
-  readRevisions.set(table, readIndexRevision(table) + 1);
   if (!usageTrackingEnabled(state)) return;
   const stats = relationUsage(state.usageStats.tables, table.oid);
   const n = BigInt(count);

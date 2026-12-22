@@ -130,11 +130,7 @@ function extensionDependents(env: ExecEnv, spec: ExtensionSpec): Array<() => voi
     for (const index of schema.indexes.values()) {
       const viaOpclass = index.columns.some((c) => opclasses.includes(c.opclass?.[c.opclass.length - 1] ?? ""));
       if (!viaOpclass && !uses(index.where) && !index.columns.some((c) => uses(c.expr))) continue;
-      drops.push(() => {
-        schema.indexes.delete(index.name);
-        const indexed = schema.tables.get(index.table);
-        if (indexed) indexed.indexStores = null;
-      });
+      drops.push(() => schema.indexes.delete(index.name));
     }
     for (const view of schema.views.values()) {
       if (uses(view.query)) drops.push(() => schema.views.delete(view.name));

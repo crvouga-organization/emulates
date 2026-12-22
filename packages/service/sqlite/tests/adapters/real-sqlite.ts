@@ -7,7 +7,7 @@ import {
   numericSqliteCodeToName,
   sqliteCodeFromMessage,
 } from "../harness/normalize.ts";
-import { applyTxnSql, failResult, okWithSession } from "../harness/session.ts";
+import { failResult, okWithSession } from "../harness/session.ts";
 import type {
   ContractDb,
   ContractStatement,
@@ -116,7 +116,6 @@ export class RealSqliteAdapter implements ContractDb {
   private lastChanges = 0;
   private lastInsertRowid: number | bigint = 0;
   private closed = false;
-  private txnOpen = false;
 
   constructor() {
     this.db = new BunDatabase(":memory:");
@@ -140,13 +139,13 @@ export class RealSqliteAdapter implements ContractDb {
   }
 
   okWrite(changes: number, lastInsertRowid: number | bigint): QueryResult {
-    return okWithSession([], [], changes, lastInsertRowid, this.readTotalChanges(), this.txnOpen);
+    return okWithSession([], [], changes, lastInsertRowid, this.readTotalChanges(), this.db.inTransaction);
   }
 
   mapStep(error: unknown): QueryResult {
     return mapSqliteError(error, {
       totalChanges: this.readTotalChanges(),
-      inTransaction: this.txnOpen,
+      inTransaction: this.db.inTransaction,
       phase: "step",
     });
   }
@@ -187,7 +186,7 @@ export class RealSqliteAdapter implements ContractDb {
       this.lastChanges,
       this.lastInsertRowid,
       this.readTotalChanges(),
-      this.txnOpen,
+      this.db.inTransaction,
       valueRows,
     );
     result.cellSignatures = signatures;
@@ -204,21 +203,18 @@ export class RealSqliteAdapter implements ContractDb {
         } catch (error) {
           return mapSqliteError(error, {
             totalChanges: this.readTotalChanges(),
-            inTransaction: this.txnOpen,
+            inTransaction: this.db.inTransaction,
             phase: "prepare",
           });
         }
         const result = stmt.run(...(params as never[]));
         this.recordRun(result.changes, result.lastInsertRowid);
-        this.txnOpen = applyTxnSql(sql, this.txnOpen);
         return this.okWrite(this.lastChanges, this.lastInsertRowid);
       }
 
       if (isMultiStatement(sql)) {
         this.db.exec(sql);
         this.refreshCountersFromSqlite();
-        this.txnOpen = applyTxnSql(sql, this.txnOpen);
-        for (const part of sql.split(";")) this.txnOpen = applyTxnSql(part, this.txnOpen);
         return this.okWrite(this.lastChanges, this.lastInsertRowid);
       }
 
@@ -229,12 +225,11 @@ export class RealSqliteAdapter implements ContractDb {
         try {
           this.db.exec(sql);
           this.refreshCountersFromSqlite();
-          this.txnOpen = applyTxnSql(sql, this.txnOpen);
           return this.okWrite(this.lastChanges, this.lastInsertRowid);
         } catch (error) {
           return mapSqliteError(error, {
             totalChanges: this.readTotalChanges(),
-            inTransaction: this.txnOpen,
+            inTransaction: this.db.inTransaction,
             phase: "prepare",
           });
         }
@@ -242,19 +237,18 @@ export class RealSqliteAdapter implements ContractDb {
       try {
         const result = stmt.run();
         this.recordRun(result.changes, result.lastInsertRowid);
-        this.txnOpen = applyTxnSql(sql, this.txnOpen);
         return this.okWrite(this.lastChanges, this.lastInsertRowid);
       } catch (error) {
         return mapSqliteError(error, {
           totalChanges: this.readTotalChanges(),
-          inTransaction: this.txnOpen,
+          inTransaction: this.db.inTransaction,
           phase: "step",
         });
       }
     } catch (error) {
       return mapSqliteError(error, {
         totalChanges: this.readTotalChanges(),
-        inTransaction: this.txnOpen,
+        inTransaction: this.db.inTransaction,
         phase: "step",
       });
     }
@@ -289,13 +283,13 @@ export class RealSqliteAdapter implements ContractDb {
       } catch (prepareError) {
         return mapSqliteError(prepareError, {
           totalChanges: this.readTotalChanges(),
-          inTransaction: this.txnOpen,
+          inTransaction: this.db.inTransaction,
           phase: "prepare",
         });
       }
       return mapSqliteError(error, {
         totalChanges: this.readTotalChanges(),
-        inTransaction: this.txnOpen,
+        inTransaction: this.db.inTransaction,
         phase: "step",
       });
     }
@@ -311,7 +305,7 @@ export class RealSqliteAdapter implements ContractDb {
     } catch (error) {
       const mapped = mapSqliteError(error, {
         totalChanges: this.readTotalChanges(),
-        inTransaction: this.txnOpen,
+        inTransaction: this.db.inTransaction,
         phase: "prepare",
       });
       throw new Error(mapped.error?.message ?? "prepare failed", {
@@ -343,7 +337,6 @@ export class RealSqliteAdapter implements ContractDb {
     this.db.exec("PRAGMA foreign_keys = ON");
     this.lastChanges = 0;
     this.lastInsertRowid = 0;
-    this.txnOpen = false;
   }
 
   close(): void {
@@ -354,7 +347,7 @@ export class RealSqliteAdapter implements ContractDb {
   }
 
   inTransaction(): boolean {
-    return !this.closed && this.txnOpen;
+    return !this.closed && this.db.inTransaction;
   }
 
   totalChanges(): number {

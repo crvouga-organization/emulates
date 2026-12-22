@@ -18,7 +18,11 @@ import type {
 } from "../ast/nodes.ts";
 import { pgError } from "../errors/error.ts";
 import type { EvalScope } from "../expressions/eval.ts";
-import { checkBoolExprType, evalAsPredicate, evalExpr } from "../expressions/eval.ts";
+import { checkCondition, evalAsPredicate, evalExpr } from "../expressions/eval.ts";
+import type { ExprMemo } from "../expressions/memo.ts";
+import { evalBinary } from "../expressions/operators.ts";
+import { ValueList } from "../expressions/value-list.ts";
+import { mayBeVolatile } from "../expressions/volatility.ts";
 import { createAggregate, isAggregateName, isOrderedSetAggregate, unifyAggType } from "../functions/aggregates.ts";
 import { evalFuzzystrmatchFunction } from "../functions/fuzzystrmatch.ts";
 import { evalPgStatStatementsFunction, PG_STAT_STATEMENTS_BODY } from "../functions/pg-stat-statements.ts";
@@ -26,11 +30,14 @@ import { evalPgcryptoFunction } from "../functions/pgcrypto.ts";
 import { evalPgTrgmFunction } from "../functions/pgtrgm.ts";
 import { evalPgvectorFunction } from "../functions/pgvector.ts";
 import { getSrfFunctions, isSrfName, type SrfColumnDefs } from "../functions/srf.ts";
-import { conjunctions, joinKeyFromRow, rowsMatchEqKeys } from "../planner/access.ts";
+import type { Key } from "../indexes/keys.ts";
+import { columnsIndex } from "../indexes/lookup.ts";
+import { type ComparedColumn, comparedKey, conjunctions, equalityType, equalKey } from "../planner/access.ts";
 import { chooseReadPath, readIndexRows } from "../planner/read-path.ts";
 import { checkStatementTimeout } from "../runtime/statement-timeout.ts";
 import { catalogRelation } from "../schema/catalog.ts";
-import type { FunctionData } from "../storage/database-state.ts";
+import { recordSequentialScan } from "../schema/statistics.ts";
+import type { FunctionData, TableData } from "../storage/database-state.ts";
 import { canImplicitCast, castTo, unifyTypes } from "../types/cast.ts";
 import { compareText } from "../types/collation.ts";
 import { datumCompare, datumKey } from "../types/compare.ts";
@@ -58,14 +65,13 @@ import {
   RowScope,
   relationResult,
 } from "./relation.ts";
-import { plainTableScan, scanTableRows } from "./scan.ts";
+import { plainTableScan, scanTableRows, tableRead } from "./scan.ts";
 import { executeSearchCycleCte } from "./search-cycle.ts";
 import {
   activeStatementCache,
   catalogCacheKey,
   hashableEquality,
   keyColumnRefs,
-  mayBeVolatile,
   noteUserFunctionCall,
   OuterAccessTracker,
   plansFor,
@@ -123,105 +129,137 @@ export interface ScopeExtras {
   /** grouped context: bare column refs that survive overrides are errors */
   strictGrouping?: boolean;
   /**
-   * The expression is evaluated against an all-NULL probe row only for its type (plan-time checks,
-   * the output types of a query with no rows). An EXISTS is bool whatever it finds, so its subquery
-   * is analysed over empty relations instead of being run (#897).
+   * The expression is evaluated against a row of NULLs only for its type (plan-time checks, the output
+   * types of a query with no rows): subqueries are analysed over empty relations instead of being run
+   * (#897), and functions that a user wrote, or that have side effects, are not called.
    */
-  typeProbe?: boolean;
+  probing?: boolean;
 }
 
-export function makeEvalScope(env: ExecEnv, scope: RowScope | null, extras?: ScopeExtras): EvalScope {
-  return {
-    lookupColumn(parts) {
-      const v = scope?.lookup(parts);
-      if (v === undefined) return undefined;
-      if (extras?.strictGrouping) {
-        throw pgError(
-          "grouping_error",
-          `column "${parts.join(".")}" must appear in the GROUP BY clause or be used in an aggregate function`,
-          "42803",
-        );
-      }
-      return v;
-    },
-    exprOverride: extras?.exprOverride,
-    param(index) {
-      const p = env.params?.[index - 1];
-      if (p === undefined) throw pgError("undefined_parameter", `there is no parameter $${index}`, "42P02");
-      return p;
-    },
-    execScalarSubquery(q, width = 1) {
-      const rel = subqueryRelation(env, scope, q);
-      if (width > 1) {
-        checkRowSubqueryWidth(rel, width);
-        if (rel.rows.length > 1) {
-          throw pgError(
-            "cardinality_violation",
-            "more than one row returned by a subquery used as an expression",
-            "21000",
-          );
-        }
-        const row = rel.rows[0];
-        return tv("record", row ? rowSubqueryRecord(rel, row) : null);
-      }
-      if (rel.columns.length !== 1) {
-        throw pgError("cardinality_violation", "subquery must return only one column", "42601");
-      }
-      if (rel.rows.length > 1) {
-        throw pgError(
-          "cardinality_violation",
-          "more than one row returned by a subquery used as an expression",
-          "21000",
-        );
-      }
-      const t = rel.columns[0]!.type;
-      return tv(t === UNKNOWN ? "text" : t, rel.rows[0]?.[0] ?? null);
-    },
-    execExistsSubquery(q) {
-      if (extras?.typeProbe) {
-        executeSelectStmt({ ...childEnv(env, scope), shapeOnly: true }, q);
-        return false;
-      }
-      return subqueryExists(env, scope, q);
-    },
-    execColumnSubquery(q, width = 1) {
-      const rel = subqueryRelation(env, scope, q);
-      if (width > 1) {
-        checkRowSubqueryWidth(rel, width);
-        return { type: "record", values: rel.rows.map((row) => rowSubqueryRecord(rel, row)) };
-      }
+/** The values subqueries came up with, for the ones that are asked for again. */
+const subqueryValues = new WeakMap<Relation, ValueList>();
+
+/** What the expressions of a query are evaluated against: a row, and what was worked out over all of them. */
+class QueryScope implements EvalScope {
+  readonly memo: ExprMemo | undefined;
+  readonly probing: boolean;
+  readonly exprOverride: ScopeExtras["exprOverride"];
+  readonly #env: ExecEnv;
+  readonly #row: RowScope | null;
+  readonly #extras: ScopeExtras | undefined;
+  #probe: QueryScope | null = null;
+
+  constructor(env: ExecEnv, row: RowScope | null, extras: ScopeExtras | undefined) {
+    this.probing = extras?.probing === true;
+    this.memo = env.stmtCache?.expressions;
+    this.exprOverride = extras?.exprOverride;
+    this.#env = this.probing && !env.shapeOnly ? { ...env, shapeOnly: true } : env;
+    this.#row = row;
+    this.#extras = extras;
+  }
+
+  typeProbe(): EvalScope {
+    this.#probe ??= new QueryScope(this.#env, this.#row?.nulls() ?? null, { ...this.#extras, probing: true });
+    return this.#probe;
+  }
+
+  lookupColumn(parts: string[]): TypedValue | undefined {
+    const value = this.#row?.lookup(parts);
+    if (value !== undefined && this.#extras?.strictGrouping) {
+      throw pgError(
+        "grouping_error",
+        `column "${parts.join(".")}" must appear in the GROUP BY clause or be used in an aggregate function`,
+        "42803",
+      );
+    }
+    return value;
+  }
+
+  param(index: number): TypedValue {
+    const value = this.#env.params?.[index - 1];
+    if (value === undefined) throw pgError("undefined_parameter", `there is no parameter $${index}`, "42P02");
+    return value;
+  }
+
+  execScalarSubquery(q: SelectStmt, width = 1): TypedValue {
+    const rel = subqueryRelation(this.#env, this.#row, q);
+    if (width > 1) checkRowSubqueryWidth(rel, width);
+    else if (rel.columns.length !== 1) {
+      throw pgError("cardinality_violation", "subquery must return only one column", "42601");
+    }
+    if (rel.rows.length > 1) {
+      throw pgError("cardinality_violation", "more than one row returned by a subquery used as an expression", "21000");
+    }
+    const row = rel.rows[0];
+    if (width > 1) return { t: "record", v: row ? rowSubqueryRecord(rel, row) : null };
+    const { type } = rel.columns[0]!;
+    return { t: type === UNKNOWN ? "text" : type, v: row?.[0] ?? null };
+  }
+
+  execExistsSubquery(q: SelectStmt): boolean {
+    return subqueryExists(this.#env, this.#row, q);
+  }
+
+  execColumnSubquery(q: SelectStmt, width = 1): ValueList {
+    const rel = subqueryRelation(this.#env, this.#row, q);
+    let values = subqueryValues.get(rel);
+    if (values) return values;
+    if (width > 1) {
+      checkRowSubqueryWidth(rel, width);
+      values = new ValueList(
+        "record",
+        rel.rows.map((row) => ({ t: "record", v: rowSubqueryRecord(rel, row) })),
+      );
+    } else {
       if (rel.columns.length !== 1) {
         throw pgError("cardinality_violation", "subquery has too many columns", "42601");
       }
-      const t = rel.columns[0]!.type;
-      return { type: t === UNKNOWN ? "text" : t, values: rel.rows.map((r) => r[0] ?? null) };
-    },
-    aggValue(node) {
-      const map = extras?.aggMap;
-      if (map) {
-        const direct = map.get(node);
-        if (direct !== undefined) return direct;
-        for (const [call, value] of map) {
-          if (exprEq(call, node)) return value;
-        }
+      const t = rel.columns[0]!.type === UNKNOWN ? "text" : rel.columns[0]!.type;
+      values = new ValueList(
+        t,
+        rel.rows.map((row) => ({ t, v: row[0] ?? null })),
+      );
+    }
+    subqueryValues.set(rel, values);
+    return values;
+  }
+
+  aggValue(node: FuncCall): TypedValue | undefined {
+    const map = this.#extras?.aggMap;
+    if (map) {
+      const direct = map.get(node);
+      if (direct !== undefined) return direct;
+      for (const [call, value] of map) {
+        if (exprEq(call, node)) return value;
       }
-      // an aggregate of an enclosing query level, read in its FROM-less subquery
-      return scope?.lookupAgg(node);
-    },
-    windowValue(node) {
-      if (!node.over) return undefined;
-      return extras?.windowAt?.(node);
-    },
-    groupingValue(node) {
-      return extras?.groupingValue?.(node);
-    },
-    callUserFunction(name, args, node) {
-      const bound = bindUserFunctionCall(env, name, args, node.argNames);
-      if (!bound) return undefined;
-      return callSqlFunctionScalar(env, bound.fn, bound.args);
-    },
-    callStatefulFunction: undefined,
-  };
+    }
+    // an aggregate of an enclosing query level, read in its FROM-less subquery
+    return this.#row?.lookupAgg(node);
+  }
+
+  windowValue(node: FuncCall): TypedValue | undefined {
+    return node.over ? this.#extras?.windowAt?.(node) : undefined;
+  }
+
+  groupingValue(node: Expr): TypedValue | undefined {
+    return this.#extras?.groupingValue?.(node);
+  }
+
+  callUserFunction(name: string[], args: TypedValue[], node: FuncCall): TypedValue | undefined {
+    if (this.memo?.builtins.has(node)) return undefined;
+    const env = this.#env;
+    const bound = bindUserFunctionCall(env, name, args, node.argNames);
+    if (!bound) {
+      if (this.memo && env.ctx.state.findFunctions(name).length === 0) this.memo.builtins.add(node);
+      return undefined;
+    }
+    if (this.probing) return { t: bound.fn.returns ?? "text", v: null };
+    return callSqlFunctionScalar(env, bound.fn, bound.args);
+  }
+}
+
+export function makeEvalScope(env: ExecEnv, row: RowScope | null, extras?: ScopeExtras): EvalScope {
+  return new QueryScope(env, row, extras);
 }
 
 // ---------------------------------------------------------------------------
@@ -468,7 +506,10 @@ function catalogKeyCandidates(
   rows: Datum[][],
 ): Datum[][] | null {
   const cache = activeStatementCache(env.ctx.state, env.stmtCache);
-  if (!cache?.catalogRows.has(rows)) return null;
+  if (!cache?.catalogRows.has(rows) && !cache?.withRows.has(rows)) return null;
+  // the rows of a WITH query are only looked up by key when they are read once per outer row
+  const correlatedOnly = !cache.catalogRows.has(rows);
+  if (correlatedOnly && env.outer === null) return null;
   const probe = new RowScope(
     columns,
     columns.map(() => null),
@@ -487,11 +528,15 @@ function catalogKeyCandidates(
       try {
         const refs = keyColumnRefs(other);
         if (!refs || refs.some((parts) => probe.lookup(parts) !== undefined)) continue;
+        if (correlatedOnly && refs.length === 0) continue;
         if (mayBeVolatile(env.ctx.state, other)) continue;
         const colType = columns[colIdx]!.type;
         let value = evalScalar(env, env.outer, other);
         if (value.t === UNKNOWN) value = castTo(env.ctx, value, colType, {});
         if (!hashableEquality(colType, value.t)) continue;
+        const { collation } = columns[colIdx]!;
+        if (!equalityType(env.ctx.state, { type: colType, collation }, { type: value.t, collation: value.collation }))
+          continue;
         if (value.v === null) return [];
         const type = unifyTypes(colType, value.t);
         if (type === null) continue;
@@ -532,6 +577,63 @@ function catalogKeyIndex(
     byColumn.set(id, index);
   }
   return index;
+}
+
+/** The conditions of a WHERE that rows of a FROM item have to meet, and the names of all its FROM items. */
+interface Wanted {
+  readonly where: Expr;
+  readonly labels: ReadonlySet<string>;
+}
+
+/**
+ * The positions, ascending, of the rows of a table that can satisfy an equality between one of its columns
+ * and something of the outer row: what a subquery that runs once per outer row reads instead of the whole
+ * table. The caller still applies the whole WHERE. Null when there is no such equality, or only comparing
+ * every row can tell.
+ */
+function correlatedPositions(
+  env: ExecEnv,
+  table: TableData,
+  label: string,
+  { where, labels }: Wanted,
+): readonly number[] | null {
+  if (env.outer === null || env.executionTrace) return null;
+  const { state } = env.ctx;
+  const alone = labels.size === 1;
+  const isSystem = (name: string) => systemColumns(label).some((c) => c.name === name);
+  const ofOuterRow = (parts: string[]) =>
+    parts.length > 1
+      ? !labels.has(parts[parts.length - 2]!)
+      : alone && !labels.has(parts[0]!) && table.columnIndex(parts[0]!) === -1 && !isSystem(parts[0]!);
+  for (const c of conjunctions(where)) {
+    if (c.type !== "binop" || c.op !== "=") continue;
+    for (const [own, other] of [
+      [c.left, c.right],
+      [c.right, c.left],
+    ] as const) {
+      if (own.type !== "colref") continue;
+      const { parts } = own;
+      if (parts.length === 1 ? !alone : parts[parts.length - 2] !== label) continue;
+      const at = table.columnIndex(parts[parts.length - 1]!);
+      if (at === -1) continue;
+      const refs = keyColumnRefs(other);
+      if (!refs || refs.length === 0 || !refs.every(ofOuterRow) || mayBeVolatile(state, other)) continue;
+      const column = table.columns[at]!;
+      const type = column.type.id;
+      let key: Key | null | undefined;
+      try {
+        const held = { type, collation: column.collate ?? state.defaultCollation };
+        key = equalKey(env.ctx, held, evalScalar(env, env.outer, other));
+      } catch {
+        continue; // comparing the rows raises it, if the query gets that far
+      }
+      if (key === undefined) continue;
+      if (key === null) return [];
+      const ids = columnsIndex(table, [{ at, type }]).ids(key);
+      return ids.map((id) => table.positionOf(id)).sort((a, b) => a - b);
+    }
+  }
+  return null;
 }
 
 /** a row subquery (`(a, b) IN (SELECT x, y ...)`) must project exactly as many columns as the row has fields */
@@ -868,7 +970,7 @@ function executeRecursiveCte(env: ExecEnv, cte: CommonTableExpr, query: SelectSt
   const keyOf = (row: Datum[]) =>
     row.map((v, i) => (v === null ? "\u0000N" : datumKey(columns[i]!.type, v))).join("\u0001");
 
-  let result: Datum[][] = [];
+  const result: Datum[][] = [];
   let working: Datum[][] = [];
   for (const row of base.rows) {
     if (!body.all) {
@@ -913,7 +1015,7 @@ function executeRecursiveCte(env: ExecEnv, cte: CommonTableExpr, query: SelectSt
       }
       next.push(row);
     }
-    result = result.concat(next);
+    for (const row of next) result.push(row);
     if (result.length > MAX_RECURSION_ROWS) {
       throw pgError("program_limit_exceeded", "recursive query result too large", "54000");
     }
@@ -963,9 +1065,10 @@ function materializeItem(
   scope: RowScope | null,
   shapeOnly0 = false,
   where: Expr | null = null,
+  wanted: Wanted | null = null,
 ): Source {
   const started = env.executionTrace ? performance.now() : 0;
-  const source = materializeItemImpl(env, item, scope, shapeOnly0, where);
+  const source = materializeItemImpl(env, item, scope, shapeOnly0, where, wanted);
   if (!shapeOnly0) traceRows(env, item, "scan", source.rel.rows.length, performance.now() - started);
   return source;
 }
@@ -977,6 +1080,8 @@ function materializeItemImpl(
   shapeOnly0 = false,
   /** the WHERE of a query whose whole FROM is this item: a join may filter its inputs by it */
   where: Expr | null = null,
+  /** what the rows of this item have to meet, so that it may leave out others */
+  wanted: Wanted | null = null,
 ): Source {
   const shapeOnly = shapeOnly0 || env.shapeOnly === true;
   switch (item.type) {
@@ -986,13 +1091,20 @@ function materializeItemImpl(
       if (item.name.length === 1) {
         const cteRel = env.ctes.get(item.name[0]!);
         if (cteRel) {
+          env.stmtCache?.withRows.add(cteRel.rows);
           return { rel: renameWithAliases(cteRel, label, item.colAliases, label), rangeVars: new Set([label]) };
         }
       }
       const state = env.ctx.state;
-      const table = state.findTable(item.name);
-      if (table) {
-        table.materializeSlab();
+      const named = state.findTable(item.name);
+      if (named) {
+        const table = tableRead(env, named);
+        const positions =
+          wanted && !shapeOnly && !item.colAliases?.length && plainTableScan(env, table, item)
+            ? correlatedPositions(env, table, label, wanted)
+            : null;
+        // counted as the scan it stands for, whichever way the rows are found
+        if (positions) recordSequentialScan(state, table, table.rowCount());
         const rel: Relation = {
           columns: [
             ...table.columns.map((c) => ({
@@ -1006,12 +1118,14 @@ function materializeItemImpl(
           ],
           rows: shapeOnly
             ? []
-            : scanTableRows(env, table, label, item, () =>
-                table.serializationRows().map((row, i) => {
-                  checkStatementTimeout(state);
-                  return withSystemValues(table, row, i);
-                }),
-              ),
+            : positions
+              ? positions.map((position) => withSystemValues(table, table.rowAt(position), position))
+              : scanTableRows(env, table, label, item, () =>
+                  table.serializationRows().map((row, i) => {
+                    checkStatementTimeout(state);
+                    return withSystemValues(table, row, i);
+                  }),
+                ),
         };
         return { rel: renameWithAliases(rel, label, item.colAliases, label), rangeVars: new Set([label]) };
       }
@@ -1098,7 +1212,7 @@ function materializeItemImpl(
     case "from_func":
       return materializeFunc(env, item, scope);
     case "from_join": {
-      return joinSource(env, item, scope, where);
+      return joinSource(env, item, scope, where, wanted);
     }
     case "from_json_table": {
       const rel = shapeOnly
@@ -1369,14 +1483,20 @@ function joinSource(
   join: Extract<FromItem, { type: "from_join" }>,
   scope: RowScope | null,
   where: Expr | null = null,
+  wanted: Wanted | null = null,
 ): Source {
-  let left = materializeItem(env, join.left, scope);
+  // the WHERE may leave out rows of a side that is never extended with NULLs
+  const plain = !join.natural && !join.using?.length;
+  const wantedLeft = plain && join.kind !== "right" && join.kind !== "full" ? wanted : null;
+  const wantedRight = plain && join.kind !== "left" && join.kind !== "full" ? wanted : null;
+  let left = materializeItem(env, join.left, scope, false, null, wantedLeft);
 
   let usingCols: string[] | null = join.using;
   const kind = join.kind;
 
   const rightIsLateral = isLateralItem(join.right);
-  const buildRight = (leftScope: RowScope | null): Source => materializeItem(env, join.right, leftScope ?? scope);
+  const buildRight = (leftScope: RowScope | null): Source =>
+    materializeItem(env, join.right, leftScope ?? scope, false, null, wantedRight);
 
   // natural join: common visible column names
   let right: Source | null = null;
@@ -1491,7 +1611,7 @@ function collectColrefs(node: unknown, out: ColumnRef[]): void {
 
 type JoinSide = "left" | "right" | "none" | "mixed";
 
-function joinSideOf(expr: Expr, left: Relation, right: Relation): JoinSide {
+function joinSideOf(expr: Expr, left: Relation["columns"], right: Relation["columns"]): JoinSide {
   const refs: ColumnRef[] = [];
   collectColrefs(expr, refs);
   let side: JoinSide = "none";
@@ -1502,12 +1622,8 @@ function joinSideOf(expr: Expr, left: Relation, right: Relation): JoinSide {
   for (const ref of refs) {
     const alias = ref.parts.length >= 2 ? ref.parts[ref.parts.length - 2]! : null;
     const name = ref.parts[ref.parts.length - 1]!;
-    const inLeft = alias
-      ? left.columns.some((c) => c.table === alias)
-      : left.columns.some((c) => !c.hidden && c.name === name);
-    const inRight = alias
-      ? right.columns.some((c) => c.table === alias)
-      : right.columns.some((c) => !c.hidden && c.name === name);
+    const inLeft = left.some((c) => (alias ? c.table === alias : !c.hidden && c.name === name));
+    const inRight = right.some((c) => (alias ? c.table === alias : !c.hidden && c.name === name));
     if (inLeft && !inRight) fold("left");
     else if (inRight && !inLeft) fold("right");
     else fold("mixed");
@@ -1537,8 +1653,8 @@ function checkFullJoinCondition(on: Expr, left: Relation, right: Relation): void
     collectColrefs(c, refs);
     if (refs.length > 0) anyRefs = true;
     if (c.type !== "binop" || c.op !== "=") continue;
-    const ls = joinSideOf(c.left, left, right);
-    const rs = joinSideOf(c.right, left, right);
+    const ls = joinSideOf(c.left, left.columns, right.columns);
+    const rs = joinSideOf(c.right, left.columns, right.columns);
     if ((ls === "left" && rs === "right") || (ls === "right" && rs === "left")) return;
   }
   if (!anyRefs) return;
@@ -1549,37 +1665,85 @@ function checkFullJoinCondition(on: Expr, left: Relation, right: Relation): void
   );
 }
 
-export function extractOnEquijoinKeys(
-  on: Expr,
-  left: Relation,
-  right: Relation,
-): { leftIdxs: number[]; rightIdxs: number[] } | null {
-  const leftIdxs: number[] = [];
-  const rightIdxs: number[] = [];
-  for (const part of conjunctions(on)) {
+/** The columns of two relations that have to hold equal values for their rows to match. */
+export interface JoinKeys {
+  readonly left: readonly ComparedColumn[];
+  readonly right: readonly ComparedColumn[];
+}
+
+function joinKeys(
+  env: ExecEnv,
+  left: Relation["columns"],
+  right: Relation["columns"],
+  pairs: ReadonlyArray<readonly [number, number]>,
+): JoinKeys | null {
+  const keys = pairs.flatMap(([l, r]) => {
+    const as = equalityType(env.ctx.state, left[l]!, right[r]!);
+    return as === null
+      ? []
+      : [{ left: { at: l, type: left[l]!.type, as }, right: { at: r, type: right[r]!.type, as } }];
+  });
+  return keys.length === 0 ? null : { left: keys.map((key) => key.left), right: keys.map((key) => key.right) };
+}
+
+/** The columns a condition compares across two relations; null when it has no such equality that a key can stand for. */
+export function equijoinKeys(
+  env: ExecEnv,
+  condition: Expr,
+  left: Relation["columns"],
+  right: Relation["columns"],
+): JoinKeys | null {
+  const pairs: Array<readonly [number, number]> = [];
+  for (const part of conjunctions(condition)) {
     if (part.type !== "binop" || part.op !== "=") continue;
-    const ls = joinSideOf(part.left, left, right);
-    const rs = joinSideOf(part.right, left, right);
-    let leftExpr: Expr;
-    let rightExpr: Expr;
-    if (ls === "left" && rs === "right") {
-      leftExpr = part.left;
-      rightExpr = part.right;
-    } else if (ls === "right" && rs === "left") {
-      leftExpr = part.right;
-      rightExpr = part.left;
-    } else {
-      continue;
-    }
-    if (leftExpr.type !== "colref" || rightExpr.type !== "colref") continue;
-    const li = resolveColIdx(left.columns, leftExpr.parts);
-    const ri = resolveColIdx(right.columns, rightExpr.parts);
-    if (li === null || ri === null) continue;
-    leftIdxs.push(li);
-    rightIdxs.push(ri);
+    const { left: one, right: other } = part;
+    if (one.type !== "colref" || other.type !== "colref") continue;
+    const sides = [joinSideOf(one, left, right), joinSideOf(other, left, right)];
+    const swapped = sides[0] === "right" && sides[1] === "left";
+    if (!swapped && (sides[0] !== "left" || sides[1] !== "right")) continue;
+    const l = resolveColIdx(left, (swapped ? other : one).parts);
+    const r = resolveColIdx(right, (swapped ? one : other).parts);
+    if (l !== null && r !== null) pairs.push([l, r]);
   }
-  if (leftIdxs.length === 0) return null;
-  return { leftIdxs, rightIdxs };
+  return joinKeys(env, left, right, pairs);
+}
+
+/** The rows of a relation by key, in their order. */
+function rowsByKey(env: ExecEnv, rows: readonly Datum[][], columns: readonly ComparedColumn[]): Map<Key, number[]> {
+  const found = new Map<Key, number[]>();
+  for (let i = 0; i < rows.length; i++) {
+    const key = comparedKey(env.ctx, columns, rows[i]!);
+    if (key === null) continue;
+    const same = found.get(key);
+    if (same) same.push(i);
+    else found.set(key, [i]);
+  }
+  return found;
+}
+
+/**
+ * The rows of `right`, by position, that a row with the columns `left` may go with under `condition`: the
+ * ones an equality in it admits, or all of them. The condition has yet to be checked.
+ */
+export function joinCandidates(
+  env: ExecEnv,
+  left: Relation["columns"],
+  right: Relation,
+  condition: Expr | null,
+): (row: Datum[]) => readonly number[] {
+  return keyCandidates(env, right, condition && equijoinKeys(env, condition, left, right.columns));
+}
+
+function keyCandidates(env: ExecEnv, right: Relation, keys: JoinKeys | null): (row: Datum[]) => readonly number[] {
+  if (!keys) {
+    const every = right.rows.map((_, i) => i);
+    return () => every;
+  }
+  const byKey = rowsByKey(env, right.rows, keys.right);
+  return (row) => {
+    const key = comparedKey(env.ctx, keys.left, row);
+    return (key === null ? undefined : byKey.get(key)) ?? [];
+  };
 }
 
 function combineJoin(
@@ -1591,9 +1755,9 @@ function combineJoin(
   using: string[] | null,
   usingAlias: string | null,
   rangeVars: Set<string>,
-  equijoinOverride: { leftIdxs: number[]; rightIdxs: number[] } | null = null,
+  /** the columns to match by, when there is no `on` or `using` that says so */
+  given: JoinKeys | null = null,
 ): Relation {
-  const ctx = env.ctx;
   if (kind === "full" && on !== null) checkFullJoinCondition(on, left, right);
   let columns: Relation["columns"];
   let usingLeftIdx: number[] = [];
@@ -1657,101 +1821,44 @@ function combineJoin(
     rows.push(row);
   };
 
-  let hashLeftIdxs: number[] = [];
-  let hashRightIdxs: number[] = [];
-  let hashKeyTypes: TypeId[] = [];
-
-  if (equijoinOverride) {
-    hashLeftIdxs = equijoinOverride.leftIdxs;
-    hashRightIdxs = equijoinOverride.rightIdxs;
-    hashKeyTypes = hashLeftIdxs.map((li, k) => {
-      const lt = left.columns[li]!.type;
-      const rt = right.columns[hashRightIdxs[k]!]!.type;
-      const t = unifyTypes(lt, rt);
-      if (t === null) {
-        throw pgError("datatype_mismatch", `JOIN types ${lt} and ${rt} cannot be matched`, "42804");
-      }
-      return t;
-    });
-  } else if (using && using.length > 0) {
-    hashLeftIdxs = usingLeftIdx;
-    hashRightIdxs = usingRightIdx;
-    hashKeyTypes = columns.slice(0, mergedCount).map((c) => c.type);
-  } else if (on !== null && kind !== "cross") {
-    const extracted = extractOnEquijoinKeys(on, left, right);
-    if (extracted) {
-      hashLeftIdxs = extracted.leftIdxs;
-      hashRightIdxs = extracted.rightIdxs;
-      hashKeyTypes = hashLeftIdxs.map((li, k) => {
-        const lt = left.columns[li]!.type;
-        const rt = right.columns[extracted.rightIdxs[k]!]!.type;
-        const t = unifyTypes(lt, rt);
-        if (t === null) {
-          throw pgError("datatype_mismatch", `JOIN types ${lt} and ${rt} cannot be matched`, "42804");
-        }
-        return t;
-      });
-    }
-  }
+  const pairs = usingLeftIdx.map((l, k) => [l, usingRightIdx[k]!] as const);
+  const keys =
+    given ??
+    (pairs.length > 0
+      ? joinKeys(env, left.columns, right.columns, pairs)
+      : on !== null && kind !== "cross"
+        ? equijoinKeys(env, on, left.columns, right.columns)
+        : null);
 
   const matchRows = (lrow: Datum[], rrow: Datum[]): boolean => {
-    if (using && using.length > 0) {
-      const leftTypes = hashLeftIdxs.map((i) => left.columns[i]!.type);
-      const rightTypes = hashRightIdxs.map((i) => right.columns[i]!.type);
-      return rowsMatchEqKeys(ctx, lrow, rrow, hashLeftIdxs, hashRightIdxs, leftTypes, rightTypes, hashKeyTypes);
+    if (pairs.length > 0) {
+      return pairs.every(([l, r]) => {
+        const lc = left.columns[l]!;
+        const rc = right.columns[r]!;
+        const equal = evalBinary(
+          env.ctx,
+          "=",
+          { t: lc.type, v: lrow[l] ?? null, collation: lc.collation },
+          { t: rc.type, v: rrow[r] ?? null, collation: rc.collation },
+        );
+        return equal.v === true;
+      });
     }
     if (on === null) return true; // cross join
-    const row: Datum[] = [];
-    for (let k = 0; k < mergedCount; k++) row.push(null);
-    for (let i = 0; i < left.columns.length; i++) row.push(lrow[i] ?? null);
-    for (let i = 0; i < right.columns.length; i++) row.push(rrow[i] ?? null);
-    const jscope = new RowScope(columns, row, env.outer, rangeVars);
-    return evalPredicate(env, jscope, on, undefined, "ON");
+    return evalPredicate(env, new RowScope(columns, [...lrow, ...rrow], env.outer, rangeVars), on, undefined, "ON");
   };
 
-  const useHashJoin = kind !== "cross" && hashLeftIdxs.length > 0;
-
-  if (useHashJoin) {
-    const leftTypes = hashLeftIdxs.map((i) => left.columns[i]!.type);
-    const rightTypes = hashRightIdxs.map((i) => right.columns[i]!.type);
-    const buckets = new Map<string, number[]>();
-    for (let ri = 0; ri < right.rows.length; ri++) {
-      const key = joinKeyFromRow(right.rows[ri]!, hashRightIdxs, rightTypes, hashKeyTypes, ctx);
-      if (key === null) continue;
-      const bucket = buckets.get(key);
-      if (bucket) bucket.push(ri);
-      else buckets.set(key, [ri]);
+  const candidates = keyCandidates(env, right, keys);
+  for (const lrow of left.rows) {
+    let matched = false;
+    for (const ri of candidates(lrow)) {
+      const rrow = right.rows[ri]!;
+      if (!matchRows(lrow, rrow)) continue;
+      matched = true;
+      rightMatched[ri] = true;
+      emit(lrow, rrow);
     }
-    for (const lrow of left.rows) {
-      let matched = false;
-      const key = joinKeyFromRow(lrow, hashLeftIdxs, leftTypes, hashKeyTypes, ctx);
-      const candidates = key === null ? [] : (buckets.get(key) ?? []);
-      for (const ri of candidates) {
-        const rrow = right.rows[ri]!;
-        if (!matchRows(lrow, rrow)) continue;
-        matched = true;
-        rightMatched[ri] = true;
-        emit(lrow, rrow);
-      }
-      if (!matched && (kind === "left" || kind === "full")) {
-        emit(lrow, null);
-      }
-    }
-  } else {
-    for (const lrow of left.rows) {
-      let matched = false;
-      for (let ri = 0; ri < right.rows.length; ri++) {
-        const rrow = right.rows[ri]!;
-        if (matchRows(lrow, rrow)) {
-          matched = true;
-          rightMatched[ri] = true;
-          emit(lrow, rrow);
-        }
-      }
-      if (!matched && (kind === "left" || kind === "full")) {
-        emit(lrow, null);
-      }
-    }
+    if (!matched && (kind === "left" || kind === "full")) emit(lrow, null);
   }
   if (kind === "right" || kind === "full") {
     for (let ri = 0; ri < right.rows.length; ri++) {
@@ -1765,13 +1872,16 @@ export function buildFrom(env: ExecEnv, items: FromItem[], where: Expr | null = 
   if (items.length === 0) {
     return { rel: { columns: [], rows: [[]] }, rangeVars: new Set() };
   }
-  if (items.length === 1) return materializeItem(env, items[0]!, env.outer, false, where);
+  const labels = where && env.outer ? new Set<string>() : null;
+  if (labels) for (const item of items) fromItemLabels(item, labels);
+  const wanted = where && labels ? { where, labels } : null;
+  if (items.length === 1) return materializeItem(env, items[0]!, env.outer, false, where, wanted);
   // a comma list without LATERAL is an inner join of every item: WHERE conjuncts that read one item
   // filter it before it is paired with the others (#897)
   const pushed =
     where && !items.some(isLateralItem)
       ? (() => {
-          const sources = items.map((item) => materializeItem(env, item, env.outer));
+          const sources = items.map((item) => materializeItem(env, item, env.outer, false, null, wanted));
           return pushDownConjuncts(
             env,
             sources,
@@ -1785,7 +1895,7 @@ export function buildFrom(env: ExecEnv, items: FromItem[], where: Expr | null = 
   for (let index = 0; index < items.length; index++) {
     const item = items[index]!;
     if (acc === null) {
-      acc = pushed?.[index] ?? materializeItem(env, item, env.outer);
+      acc = pushed?.[index] ?? materializeItem(env, item, env.outer, false, null, wanted);
       continue;
     }
     if (isLateralItem(item)) {
@@ -1828,9 +1938,9 @@ export function buildFrom(env: ExecEnv, items: FromItem[], where: Expr | null = 
     } else {
       const accRel: Relation = acc.rel;
       const accVars: Set<string> = acc.rangeVars;
-      const src = pushed?.[index] ?? materializeItem(env, item, env.outer);
+      const src = pushed?.[index] ?? materializeItem(env, item, env.outer, false, null, wanted);
       const rangeVars = new Set([...accVars, ...src.rangeVars]);
-      const eq = where ? extractOnEquijoinKeys(where, accRel, src.rel) : null;
+      const eq = where ? equijoinKeys(env, where, accRel.columns, src.rel.columns) : null;
       if (eq) {
         acc = {
           rel: combineJoin(env, "inner", accRel, src.rel, null, null, null, rangeVars, eq),
@@ -2574,6 +2684,22 @@ function stripHidden(rel: Relation): Relation {
   };
 }
 
+/** The number of rows up to the end of the LIMIT; undefined when it has none, or it is not known before they are computed. */
+function rowsWanted(env: ExecEnv, limit: Expr | null, offset: Expr | null): number | undefined {
+  if (!limit) return undefined;
+  let wanted = 0;
+  for (const count of [limit, offset]) {
+    if (!count) continue;
+    if (count.type !== "number_lit" && count.type !== "param") return undefined;
+    const { t, v } = evalScalar(env, env.outer, count);
+    if (v === null && count === offset) continue;
+    // whatever is no plain count is left to the LIMIT itself, which refuses or rounds it
+    if (v === null || !["int2", "int4", "int8"].includes(t) || Number(v as number | bigint) < 0) return undefined;
+    wanted += Number(v as number | bigint);
+  }
+  return wanted;
+}
+
 function applyLimitOffset(
   env: ExecEnv,
   rel: Relation,
@@ -2917,20 +3043,14 @@ function checkPredicateType(
   kind: string,
   extras?: ScopeExtras,
 ): void {
-  const probe = new RowScope(
-    columns,
-    columns.map(() => null),
-    env.outer,
-    rangeVars,
-  );
-  checkBoolExprType(env.ctx, makeEvalScope(env, probe, { ...extras, typeProbe: true }), e, kind);
+  checkCondition(env.ctx, makeEvalScope(env, new RowScope(columns, [], env.outer, rangeVars), extras), kind, e);
 }
 
 export function executeCore(
   env0: ExecEnv,
   core: SelectCore,
   orderBy: OrderByItem[],
-  opts?: { hasLimit?: boolean },
+  opts?: { hasLimit?: boolean /** how many rows LIMIT and OFFSET get to see */; take?: number },
 ): Relation {
   const env = env0;
   const ctx = env.ctx;
@@ -2944,7 +3064,9 @@ export function executeCore(
       ? env.ctx.state.findTable(item.name)
       : null;
   const pointTable =
-    pointCandidate && item?.type === "from_table" && plainTableScan(env, pointCandidate, item) ? pointCandidate : null;
+    pointCandidate && item?.type === "from_table" && plainTableScan(env, pointCandidate, item)
+      ? tableRead(env, pointCandidate)
+      : null;
   const scanStarted = env.executionTrace ? performance.now() : 0;
   const path =
     !env.shapeOnly && pointTable && item?.type === "from_table"
@@ -3247,6 +3369,17 @@ export function executeCore(
     }
   }
 
+  // rows that LIMIT leaves out are not evaluated when nothing needs them to tell which those are
+  if (
+    opts?.take !== undefined &&
+    opts.take < ctxs.length &&
+    sortSpecs.length === 0 &&
+    !core.distinct &&
+    !projItems.some((p) => p.kind === "srf")
+  ) {
+    ctxs = ctxs.slice(0, opts.take);
+  }
+
   // 8. evaluate projection
   const outColumns: Relation["columns"] = projItems.map((p) => ({
     name: p.name,
@@ -3378,7 +3511,7 @@ export function executeCore(
     const probeExtras: ScopeExtras = {
       aggMap: probeAggs,
       windowAt: () => tv(UNKNOWN, null),
-      typeProbe: true,
+      probing: true,
     };
     const probeType = (expr: Expr): TypeId => {
       if (expr.type === "cast") {
@@ -3488,7 +3621,10 @@ function executeSelectStmtImpl(env0: ExecEnv, stmt: SelectStmt): Relation {
   const env = applyWith(env0, stmt.with);
   let rel: Relation;
   if (stmt.body.type === "select_core") {
-    rel = executeCore(env, stmt.body, stmt.orderBy, { hasLimit: stmt.limit !== null });
+    rel = executeCore(env, stmt.body, stmt.orderBy, {
+      hasLimit: stmt.limit !== null,
+      take: rowsWanted(env, stmt.limit, stmt.offset),
+    });
   } else {
     rel = executeBody(env, stmt.body);
     const specs = outputOrderSpecs(env, rel, stmt.orderBy);

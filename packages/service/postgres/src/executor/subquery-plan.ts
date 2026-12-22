@@ -1,9 +1,11 @@
 import type { Expr, SelectStmt } from "../ast/nodes.ts";
+import { ExprMemo } from "../expressions/memo.ts";
 import { isAggregateName } from "../functions/aggregates.ts";
 import type { DatabaseState } from "../storage/database-state.ts";
 import { currentUserName, sessionUserName } from "../storage/roles.ts";
 import type { Datum, TypedValue, TypeId } from "../types/value.ts";
 import { type Relation, RowScope } from "./relation.ts";
+import type { StatementWrites } from "./writes.ts";
 
 /**
  * Per-statement memo for subqueries and virtual catalogs (#765).
@@ -19,25 +21,34 @@ import { type Relation, RowScope } from "./relation.ts";
  * statement are always seen. Within one statement the memo matches PostgreSQL's statement snapshot.
  */
 export interface StatementCache {
+  /** what is known about the statement's expressions; it stays when the rest is forgotten */
+  readonly expressions: ExprMemo;
   plans: WeakMap<Map<string, Relation>, Map<SelectStmt, SubqueryPlan>>;
   readonly catalogs: Map<string, Relation>;
   /** the row arrays of memoized catalogs, which may carry hash indexes */
   catalogRows: WeakSet<Datum[][]>;
-  /** per catalog row array: `colIdx:type` → key → row positions (ascending) */
+  /** the row arrays of WITH queries, which may carry hash indexes too */
+  withRows: WeakSet<Datum[][]>;
+  /** per such row array: `colIdx:type` → key → row positions (ascending) */
   keyIndexes: WeakMap<Datum[][], Map<string, Map<string, number[]>>>;
-  /** current_user / session_user / search_path everything memoized was computed under */
-  fingerprint: string | null;
+  /** current_user, session_user and search_path as they were when what is memoized was computed */
+  settings: readonly [string, string, string | undefined] | null;
   /** set once the statement calls a volatile user function: from then on nothing is memoized */
   disabled: boolean;
+  /** what the statement writes, when it does: shared with the statements in its WITH clause */
+  readonly writes: StatementWrites | null;
 }
 
-export function newStatementCache(): StatementCache {
+export function newStatementCache(writes: StatementWrites | null = null): StatementCache {
   return {
+    writes,
+    expressions: new ExprMemo(),
     plans: new WeakMap(),
     catalogs: new Map(),
     catalogRows: new WeakSet(),
+    withRows: new WeakSet(),
     keyIndexes: new WeakMap(),
-    fingerprint: null,
+    settings: null,
     disabled: false,
   };
 }
@@ -46,6 +57,7 @@ function resetStatementCache(cache: StatementCache): void {
   cache.plans = new WeakMap();
   cache.catalogs.clear();
   cache.catalogRows = new WeakSet();
+  cache.withRows = new WeakSet();
   cache.keyIndexes = new WeakMap();
 }
 
@@ -55,10 +67,13 @@ function resetStatementCache(cache: StatementCache): void {
  */
 export function activeStatementCache(state: DatabaseState, cache: StatementCache | undefined): StatementCache | null {
   if (!cache || cache.disabled) return null;
-  const fingerprint = `${currentUserName(state)}\u0000${sessionUserName(state)}\u0000${state.getSetting("search_path") ?? ""}`;
-  if (cache.fingerprint !== fingerprint) {
-    if (cache.fingerprint !== null) resetStatementCache(cache);
-    cache.fingerprint = fingerprint;
+  const user = currentUserName(state);
+  const session = sessionUserName(state);
+  const path = state.getSetting("search_path");
+  const { settings } = cache;
+  if (settings === null || settings[0] !== user || settings[1] !== session || settings[2] !== path) {
+    if (settings !== null) resetStatementCache(cache);
+    cache.settings = [user, session, path];
   }
   return cache;
 }
@@ -123,90 +138,14 @@ export class OuterAccessTracker extends RowScope {
     this.touched = true;
     return this.target?.hasRangeVar(name) ?? false;
   }
+  override nulls(): RowScope {
+    return this; // it holds no row of its own
+  }
   override lookupAgg(call: object): TypedValue | undefined {
     const value = this.target?.lookupAgg(call);
     if (value !== undefined) this.touched = true;
     return value;
   }
-}
-
-/** Builtins whose result or side effects differ between calls (PostgreSQL `provolatile = 'v'`). */
-const VOLATILE_BUILTINS: ReadonlySet<string> = new Set([
-  "random",
-  "random_normal",
-  "setseed",
-  "gen_random_uuid",
-  "uuidv4",
-  "uuidv7",
-  "uuid_generate_v1",
-  "uuid_generate_v1mc",
-  "uuid_generate_v4",
-  "gen_random_bytes",
-  "gen_salt",
-  "array_shuffle",
-  "array_sample",
-  "clock_timestamp",
-  "timeofday",
-  "pg_sleep",
-  "pg_sleep_for",
-  "pg_sleep_until",
-  "set_config",
-  "nextval",
-  "setval",
-  "currval",
-  "lastval",
-  "pg_notify",
-  "txid_current",
-  "txid_current_if_assigned",
-  "pg_current_xact_id",
-  "pg_current_xact_id_if_assigned",
-  "pg_cancel_backend",
-  "pg_terminate_backend",
-  "pg_reload_conf",
-  "pg_logical_emit_message",
-]);
-
-const VOLATILE_PREFIXES = ["pg_advisory", "pg_try_advisory", "lo_", "pg_stat_reset", "dblink"];
-
-function isVolatileFunction(state: DatabaseState, name: string[]): boolean {
-  const user = state.findFunctions(name);
-  if (user.some((fn) => fn.volatility !== "immutable" && fn.volatility !== "stable")) return true;
-  const bare = name[name.length - 1]!;
-  return VOLATILE_BUILTINS.has(bare) || VOLATILE_PREFIXES.some((p) => bare.startsWith(p));
-}
-
-/**
- * Whether evaluating `node` could call a volatile function: directly, through a view it reads, or
- * a TABLESAMPLE without REPEATABLE. Conservative: anything unrecognised counts as volatile.
- */
-export function mayBeVolatile(state: DatabaseState, node: unknown): boolean {
-  const seen = new Set<object>();
-  const walk = (n: unknown): boolean => {
-    if (n === null || typeof n !== "object") return false;
-    if (seen.has(n)) return false;
-    seen.add(n);
-    if (Array.isArray(n)) return n.some(walk);
-    const o = n as Record<string, unknown>;
-    // FOR UPDATE / FOR SHARE takes row locks each time it runs
-    if (o.type === "select" && o.lockingClause) return true;
-    if (o.type === "func" && Array.isArray(o.name) && isVolatileFunction(state, o.name as string[])) return true;
-    if (o.type === "from_table" && Array.isArray(o.name)) {
-      const sample = o.tablesample as { repeatable: unknown } | undefined;
-      if (sample && !sample.repeatable) return true;
-      let view: ReturnType<DatabaseState["findView"]> = null;
-      try {
-        view = state.findView(o.name as string[]);
-      } catch {
-        return true;
-      }
-      if (view && !view.materialized && walk(view.query)) return true;
-    }
-    for (const key in o) {
-      if (walk(o[key])) return true;
-    }
-    return false;
-  };
-  return walk(node);
 }
 
 /** Catalogs whose rows change while a statement runs (counters, locks, settings, sequence state). */

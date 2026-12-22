@@ -1,8 +1,8 @@
 /**
  * `checkpointMutations: false` stops the runtime recording a time-travel checkpoint after every
- * write. A checkpoint reads the whole namespace, so with it on a write costs more the more the
- * namespace holds; with it off a write reads nothing back, and time travel still works from the
- * checkpoints a caller takes.
+ * write, and time travel still works from the checkpoints a caller takes. A checkpoint costs what
+ * the write changed. Only with a client that cannot report its revision does it read the whole
+ * namespace, so that a write costs more the more the namespace holds.
  */
 import { describe, expect, test } from "bun:test"
 import { Database } from "@crvouga/emulates-service-sqlite"
@@ -16,11 +16,19 @@ import {
   markMutationAccepted,
 } from "./src/index.js"
 
-/** A client that counts the stored records its statements return. */
-const counting = () => {
+/** A client that counts the stored records its statements return, and perhaps hides its revision. */
+const counting = (reportsRevision: boolean) => {
   const db = new Database()
   let rowsRead = 0
   const client: SqliteClient = {
+    ...(reportsRevision && {
+      get revision() {
+        return db.revision
+      },
+      get inTransaction() {
+        return db.inTransaction
+      },
+    }),
     exec: (sql) => db.exec(sql),
     transaction: (fn) => db.transaction(fn),
     prepare: (sql) => {
@@ -97,18 +105,25 @@ describe("checkpointMutations", () => {
     expect(runtime.instance().items.has("b")).toBe(false)
   })
 
-  test("off, a write reads no stored records back, however many the namespace holds", async () => {
-    const readsForOneWrite = async (held: number, checkpointMutations: boolean) => {
-      const { client, rowsRead } = counting()
+  test("a write reads no stored records back, unless a checkpoint has no revision to go by", async () => {
+    const readsForOneWrite = async (
+      held: number,
+      checkpointMutations: boolean,
+      reportsRevision: boolean,
+    ) => {
+      const { client, rowsRead } = counting(reportsRevision)
       const runtime = itemsRuntime({ checkpointMutations, sqlite: client })
       for (let n = 0; n < held; n++) await write(runtime, `held-${n}`)
       const start = rowsRead()
       await write(runtime, "next")
       return rowsRead() - start
     }
-    expect(await readsForOneWrite(20, false)).toBe(0)
-    expect(await readsForOneWrite(400, false)).toBe(0)
-    expect(await readsForOneWrite(400, true)).toBeGreaterThan(400)
+    for (const reportsRevision of [true, false]) {
+      expect(await readsForOneWrite(20, false, reportsRevision)).toBe(0)
+      expect(await readsForOneWrite(400, false, reportsRevision)).toBe(0)
+    }
+    expect(await readsForOneWrite(400, true, true)).toBe(0)
+    expect(await readsForOneWrite(400, true, false)).toBeGreaterThan(400)
   })
 
   test("the boot control turns it off for a service that does not forward the option", async () => {

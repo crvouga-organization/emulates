@@ -48,24 +48,20 @@ export type SqsRuntimeOptions = {
 export type SqsRuntime = ServiceRuntime<SqsAPI>
 
 const admin = (runtime: ServiceRuntime<SqsAPI>): AdminRoutes => ({
-  "GET /queues": ({ namespace }) =>
-    Response.json({
-      queues: runtime
-        .instance(namespace)
-        .state.queues.list()
-        .map(({ value }) => ({
-          ...value,
-          messages: runtime
-            .instance(namespace)
-            .state.messages.list({ where: (message) => message.queue === value.name }).length,
-        })),
-    }),
+  "GET /queues": ({ namespace }) => {
+    const { state } = runtime.instance(namespace)
+    return Response.json({
+      queues: state.queues
+        .view()
+        .map(({ value }) => ({ ...value, messages: state.messagesIn(value.name).length })),
+    })
+  },
   "GET /messages": ({ namespace, url }) => {
     const queue = url.searchParams.get("queue")
     return Response.json({
       messages: runtime
         .instance(namespace)
-        .state.messages.list({ where: (message) => !queue || message.queue === queue })
+        .state.messages.view({ where: (message) => !queue || message.queue === queue })
         .map(({ value }) => value),
     })
   },
@@ -112,7 +108,7 @@ const admin = (runtime: ServiceRuntime<SqsAPI>): AdminRoutes => ({
         },
         { status: 400 },
       )
-    api.state.messages.insert(message.id, { ...message, receiveCount: count })
+    api.state.putBack({ ...message, receiveCount: count })
     return Response.json({ id: message.id, receiveCount: count })
   },
   "POST /messages/:id/duplicate": ({ namespace, params }) => {
@@ -123,18 +119,11 @@ const admin = (runtime: ServiceRuntime<SqsAPI>): AdminRoutes => ({
         { error: { type: "emulates_admin", message: "message not found" } },
         { status: 404 },
       )
-    api.state.messages.insert(message.id, {
-      ...message,
-      visibleAt: runtime.namespaceClock(namespace).now(),
-    })
+    api.state.putBack({ ...message, visibleAt: runtime.namespaceClock(namespace).now() })
     return Response.json({ id: message.id, visible: true })
   },
-  "POST /queues/:name/drain": ({ namespace, params }) => {
-    const api = runtime.instance(namespace)
-    const rows = api.state.messages.list({ where: (message) => message.queue === params.name })
-    for (const row of rows) api.state.messages.delete(row.id)
-    return Response.json({ drained: rows.length })
-  },
+  "POST /queues/:name/drain": ({ namespace, params }) =>
+    Response.json({ drained: runtime.instance(namespace).state.drain(params.name as string) }),
 })
 
 export const createRuntime = (options: SqsRuntimeOptions = {}): SqsRuntime => {

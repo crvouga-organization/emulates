@@ -26,6 +26,12 @@ export interface ScanHooks {
 
 const hooks: ScanHooks[] = [];
 
+/** `table` as a query reads it: as the statement found it, whatever the statement has written since. */
+export function tableRead(env: ExecEnv, table: TableData): TableData {
+  const found = env.stmtCache?.writes?.before.schemas.get(table.schema)?.tables.get(table.name);
+  return found?.oid === table.oid ? found : table;
+}
+
 export function registerScanHooks(h: ScanHooks): void {
   hooks.push(h);
 }

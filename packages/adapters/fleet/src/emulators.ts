@@ -21,7 +21,7 @@ type Emulator = {
  * ```
  *
  * Its webhooks go through the fleet's `fetch`, when it has one. Time-travel checkpoints after
- * every write are off, since each keeps a copy of the namespace in memory; turn them on with
+ * every write are off, since the rows they alone still have stay in memory; turn them on with
  * `options: { adminControls: { checkpointMutations: true } }`.
  */
 export function httpEmulator<R extends InProcessRuntime>(

@@ -1,56 +1,94 @@
 /** The additional checksum algorithms S3 verifies (`x-amz-checksum-<algorithm>`, base64 of the digest). */
-const table = (polynomial: number) =>
-  Array.from({ length: 256 }, (_, index) => {
-    let value = index
-    for (let bit = 0; bit < 8; bit++) value = value & 1 ? (value >>> 1) ^ polynomial : value >>> 1
-    return value >>> 0
-  })
-const CRC32_TABLE = table(0xedb88320)
-const CRC32C_TABLE = table(0x82f63b78)
-const crc32 = (bytes: Uint8Array, lookup: number[]) => {
-  let crc = 0xffffffff
-  for (const byte of bytes) crc = (lookup[(crc ^ byte) & 0xff] as number) ^ (crc >>> 8)
-  return (crc ^ 0xffffffff) >>> 0
-}
-const POLYNOMIAL_64 = 0x9a6c9329ac4bc9b5n
-/** The reflected CRC-64/NVME table, split into 32-bit halves so the hot loop never allocates. */
-let table64: { hi: Uint32Array; lo: Uint32Array } | undefined
-const crc64nvme = (bytes: Uint8Array) => {
-  if (!table64) {
-    const hi = new Uint32Array(256)
-    const lo = new Uint32Array(256)
-    for (let index = 0; index < 256; index++) {
-      let value = BigInt(index)
-      for (let bit = 0; bit < 8; bit++)
-        value = value & 1n ? (value >> 1n) ^ POLYNOMIAL_64 : value >> 1n
-      hi[index] = Number(value >> 32n)
-      lo[index] = Number(value & 0xffffffffn)
+import { toBase64 } from "@crvouga/emulates-service"
+
+/**
+ * Eight lookup tables in one, so the loops below can take eight bytes at once: table `n` holds
+ * what a byte does to a CRC once `n` more bytes have followed it. SDKs send a CRC with every
+ * upload.
+ */
+type Tables = Int32Array
+
+/** The tables of a reflected polynomial. It and they are in 32-bit halves. */
+const tablesOf = (high: number, low: number): { high: Tables; low: Tables } => {
+  const tables = { high: new Int32Array(8 * 256), low: new Int32Array(8 * 256) }
+  for (let byte = 0; byte < 256; byte++) {
+    let [hi, lo] = [0, byte]
+    for (let table = 0; table < 8; table++) {
+      for (let bit = 0; bit < 8; bit++) {
+        const odd = lo & 1
+        lo = (lo >>> 1) | (hi << 31)
+        hi >>>= 1
+        if (odd) {
+          hi ^= high
+          lo ^= low
+        }
+      }
+      tables.high[table * 256 + byte] = hi
+      tables.low[table * 256 + byte] = lo
     }
-    table64 = { hi, lo }
   }
-  const { hi, lo } = table64
-  let crcHi = 0xffffffff
-  let crcLo = 0xffffffff
-  for (let index = 0; index < bytes.length; index++) {
-    const slot = (crcLo ^ (bytes[index] as number)) & 0xff
-    // crc >> 8, then xor the table entry
-    crcLo = ((crcLo >>> 8) | (crcHi << 24)) ^ (lo[slot] as number)
-    crcHi = (crcHi >>> 8) ^ (hi[slot] as number)
-  }
-  return (BigInt((crcHi ^ 0xffffffff) >>> 0) << 32n) | BigInt((crcLo ^ 0xffffffff) >>> 0)
+  return tables
 }
-const base64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes))
-const big = (value: number | bigint, width: number) => {
-  const out = new Uint8Array(width)
-  let rest = BigInt(value)
-  for (let index = width - 1; index >= 0; index--) {
-    out[index] = Number(rest & 0xffn)
-    rest >>= 8n
-  }
-  return out
+
+/** A 32-bit CRC, or the half of a 64-bit one that `tables` holds, after these eight bytes. */
+const step = (tables: Tables, first: number, second: number): number =>
+  (tables[1792 + (first & 255)] as number) ^
+  (tables[1536 + ((first >>> 8) & 255)] as number) ^
+  (tables[1280 + ((first >>> 16) & 255)] as number) ^
+  (tables[1024 + (first >>> 24)] as number) ^
+  (tables[768 + (second & 255)] as number) ^
+  (tables[512 + ((second >>> 8) & 255)] as number) ^
+  (tables[256 + ((second >>> 16) & 255)] as number) ^
+  (tables[second >>> 24] as number)
+
+const crc32 = (bytes: Uint8Array, { low }: { low: Tables }): number[] => {
+  const words = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  let crc = -1
+  let at = 0
+  for (; at + 8 <= bytes.length; at += 8)
+    crc = step(low, crc ^ words.getInt32(at, true), words.getInt32(at + 4, true))
+  for (; at < bytes.length; at++)
+    crc = (low[(crc ^ (bytes[at] as number)) & 255] as number) ^ (crc >>> 8)
+  return [~crc]
 }
-const subtle = async (algorithm: "SHA-1" | "SHA-256", bytes: Uint8Array) =>
-  new Uint8Array(await crypto.subtle.digest(algorithm, bytes as BufferSource))
+
+const crc64 = (bytes: Uint8Array, { high, low }: { high: Tables; low: Tables }): number[] => {
+  const words = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  let [hi, lo] = [-1, -1]
+  let at = 0
+  for (; at + 8 <= bytes.length; at += 8) {
+    const first = lo ^ words.getInt32(at, true)
+    const second = hi ^ words.getInt32(at + 4, true)
+    hi = step(high, first, second)
+    lo = step(low, first, second)
+  }
+  for (; at < bytes.length; at++) {
+    const slot = (lo ^ (bytes[at] as number)) & 255
+    lo = ((lo >>> 8) | (hi << 24)) ^ (low[slot] as number)
+    hi = (hi >>> 8) ^ (high[slot] as number)
+  }
+  return [~hi, ~lo]
+}
+
+/** The base64 digest of a CRC whose tables are made when the first one is asked for. */
+const crc = <T>(run: (bytes: Uint8Array, tables: T) => number[], make: () => T) => {
+  let tables: T | undefined
+  return (bytes: Uint8Array): string => {
+    tables ??= make()
+    const words = run(bytes, tables)
+    const digest = new DataView(new ArrayBuffer(words.length * 4))
+    words.forEach((word, index) => {
+      digest.setInt32(index * 4, word)
+    })
+    return toBase64(digest.buffer)
+  }
+}
+const CRC32 = crc(crc32, () => tablesOf(0, 0xedb88320))
+const CRC32C = crc(crc32, () => tablesOf(0, 0x82f63b78))
+const CRC64NVME = crc(crc64, () => tablesOf(0x9a6c9329, 0xac4bc9b5))
+
+const subtle = (algorithm: "SHA-1" | "SHA-256", bytes: Uint8Array) =>
+  crypto.subtle.digest(algorithm, bytes as BufferSource)
 
 export const CHECKSUM_ALGORITHMS = ["crc32", "crc32c", "crc64nvme", "sha1", "sha256"] as const
 export type ChecksumAlgorithm = (typeof CHECKSUM_ALGORITHMS)[number]
@@ -59,15 +97,15 @@ export type ChecksumAlgorithm = (typeof CHECKSUM_ALGORITHMS)[number]
 export const checksum = async (algorithm: ChecksumAlgorithm, bytes: Uint8Array) => {
   switch (algorithm) {
     case "crc32":
-      return base64(big(crc32(bytes, CRC32_TABLE), 4))
+      return CRC32(bytes)
     case "crc32c":
-      return base64(big(crc32(bytes, CRC32C_TABLE), 4))
+      return CRC32C(bytes)
     case "crc64nvme":
-      return base64(big(crc64nvme(bytes), 8))
+      return CRC64NVME(bytes)
     case "sha1":
-      return base64(await subtle("SHA-1", bytes))
+      return toBase64(await subtle("SHA-1", bytes))
     case "sha256":
-      return base64(await subtle("SHA-256", bytes))
+      return toBase64(await subtle("SHA-256", bytes))
   }
 }
 

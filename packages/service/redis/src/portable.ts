@@ -1,3 +1,5 @@
+import type { DatabasePoint, SavedKey, Value } from "./store.ts"
+
 /** JSON representation preserves binary values, maps and stream bigint IDs across processes. */
 export const encodePortable = (value: unknown): unknown => {
   if (typeof value === "bigint") return { $redis: "bigint", value: String(value) }
@@ -42,8 +44,56 @@ export const decodePortable = (value: unknown, depth = 0): unknown => {
   return value
 }
 
+/** A database as an `emulates.redis/v1` archive holds it: a map for each property of a key. */
+interface PortableDatabase {
+  values: Map<string, Value>
+  expires: Map<string, number>
+  gens: Map<string, number>
+  /** When each key was last used: in uses of the database, and in clock milliseconds. */
+  lru: Map<string, number>
+  touched?: Map<string, number>
+  order: string[]
+  tick: number
+}
+
+export function toPortable({ keys, gens, tick }: DatabasePoint): PortableDatabase {
+  const column = <T>(of: (key: SavedKey) => T) => new Map(keys.map((key) => [key.key, of(key)]))
+  const expires = new Map<string, number>()
+  for (const key of keys) if (key.expires !== null) expires.set(key.key, key.expires)
+  return {
+    values: column((key) => key.value),
+    expires,
+    gens: new Map(gens),
+    lru: column((key) => key.tick),
+    touched: column((key) => key.usedAt),
+    order: keys.map((key) => key.key),
+    tick,
+  }
+}
+
+/** Reads what `toPortable` wrote, in this version or an earlier one, or throws. */
+export function fromPortable(value: unknown, now: number): DatabasePoint {
+  assertPortableDatabase(value)
+  const { values, expires, gens, lru, touched, order, tick } = value
+  const keys: SavedKey[] = []
+  for (const key of new Set([...order, ...values.keys()])) {
+    const stored = values.get(key)
+    if (!stored) continue
+    // Earlier versions wrote -1 for a stream that has not given out an id.
+    if (stored.kind === "stream" && stored.stream.lastMs < 0n) stored.stream.lastMs = 0n
+    keys.push({
+      key,
+      value: stored,
+      expires: expires.get(key) ?? null,
+      tick: lru.get(key) ?? 0,
+      usedAt: touched?.get(key) ?? now,
+    })
+  }
+  return { keys, gens, tick }
+}
+
 /** Reject malformed tagged state before it can replace a live engine. */
-export function assertPortableDatabase(value: unknown): void {
+function assertPortableDatabase(value: unknown): asserts value is PortableDatabase {
   const object = (v: unknown): v is Record<string, unknown> =>
     v !== null && typeof v === "object" && !Array.isArray(v)
   const stringMap = (v: unknown): v is Map<string, unknown> =>

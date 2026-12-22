@@ -1,5 +1,5 @@
 import { Collection, IdSequence } from "@crvouga/emulates-service"
-import type { SqliteClient } from "@crvouga/emulates-sqlite"
+import { coreTables, type SqliteClient } from "@crvouga/emulates-sqlite"
 
 export type Metadata = Record<string, string>
 
@@ -875,12 +875,9 @@ export class StripeState {
     const sequences = source.sqlite
       .prepare("SELECT name, kind, value FROM emulates_sequences WHERE namespace = ?")
       .all<{ name: string; kind: string; value: number }>(source.namespace)
-    const upsert = this.sqlite.prepare(
-      `INSERT INTO emulates_sequences (namespace, name, kind, value) VALUES (?, ?, ?, ?)
-       ON CONFLICT(namespace, name, kind) DO UPDATE SET value = excluded.value`,
-    )
-    for (const sequence of sequences)
-      upsert.run(this.namespace, sequence.name, sequence.kind, sequence.value)
+    const tables = coreTables(this.sqlite)
+    for (const { name, kind, value } of sequences)
+      tables.putSequence(this.namespace, name, kind, value)
   }
 
   async requestLogUrl() {

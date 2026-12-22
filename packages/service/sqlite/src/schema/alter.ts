@@ -1,7 +1,10 @@
+import type { TableConstraint } from "../ast/nodes.ts";
+import { SqliteError } from "../errors/index.ts";
 import { type Token, tokenize } from "../lexer/tokenize.ts";
 import { parse } from "../parser/index.ts";
 import type { DatabaseState } from "../storage/database-state.ts";
 import type { Table } from "../storage/table.ts";
+import { constraintsOfTable } from "./constraints.ts";
 
 function quote(name: string): string {
   return `"${name.replaceAll('"', '""')}"`;
@@ -94,7 +97,7 @@ export function renameSchemaReferences(
     if (stmt?.type !== "create_table") continue;
     writable.originalSql = sql;
     // Column expressions, CHECKs and foreign-key references all contain executable ASTs.
-    writable.constraints = stmt.constraints;
+    writable.constraints = constraintsOfTable(stmt);
     for (let i = 0; i < stmt.columns.length; i++) {
       const definition = stmt.columns[i]!;
       const column = writable.columns[i];
@@ -103,23 +106,6 @@ export function renameSchemaReferences(
       column.nameLower = definition.name.toLowerCase();
       const generated = definition.constraints.find((constraint) => constraint.type === "generated");
       if (generated?.type === "generated") column.generated = { expr: generated.expr, stored: generated.stored };
-      for (const constraint of definition.constraints) {
-        if (constraint.type === "check")
-          writable.constraints.push({ type: "check", expr: constraint.expr, name: null });
-        if (constraint.type === "references")
-          writable.constraints.push({
-            type: "foreign_key",
-            columns: [definition.name],
-            refTable: constraint.table,
-            refColumns: constraint.columns,
-            onDelete: constraint.onDelete,
-            onUpdate: constraint.onUpdate,
-            match: constraint.match,
-            name: null,
-            deferrable: constraint.deferrable,
-            initiallyDeferred: constraint.initiallyDeferred,
-          });
-      }
     }
     writable.rebuildColIndex();
   }
@@ -180,4 +166,21 @@ export function dropColumnSql(sql: string | null, name: string): string | null {
     start = i + 1;
   }
   return sql;
+}
+
+/** The constraints that a table keeps without a column, by the `sql` that no longer has it. */
+export function constraintsWithout(sql: string | null, table: Table, column: string): TableConstraint[] {
+  const stmt = sql ? parse(sql)[0] : undefined;
+  const constraints = stmt?.type === "create_table" ? constraintsOfTable(stmt) : table.constraints;
+  for (const constraint of constraints) {
+    if (constraint.type === "check") continue;
+    const names = constraint.columns.map((item) => (typeof item === "string" ? item : item.name));
+    if (!names.some((name) => name.toLowerCase() === column.toLowerCase())) continue;
+    const what =
+      constraint.type === "foreign_key"
+        ? `unknown column "${column}" in foreign key definition`
+        : `no such column: ${column}`;
+    throw new SqliteError(`error in table ${table.name} after drop column: ${what}`, "no_such_column");
+  }
+  return constraints;
 }

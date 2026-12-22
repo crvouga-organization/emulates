@@ -47,7 +47,9 @@ Everything is **typed values** (`TypedValue = { t: TypeId, v: Datum }` in [`src/
 | `expressions/` | `evalExpr`, operators, pattern matching, `EngineCtx` |
 | `functions/` | Scalar / aggregate / window / datetime / JSON / array / SRF / tsearch registries |
 | `types/` | `TypedValue`, casts, comparison, numeric, datetime, jsonb, timezone |
-| `storage/` | In-memory schemas, tables, sequences, `DatabaseState` |
+| `storage/` | In-memory schemas, tables, sequences, `DatabaseState`; `heap.ts` holds a table's rows: versions share them and record what they change |
+| `indexes/` | Lookups by key and by order, worked out from a `Heap` when first asked for and brought up to date from its changes: nothing maintains them |
+| `planner/` | Which rows a scan has to read |
 | `schema/` | `pg_catalog` + `information_schema` virtual catalogs, `search_path` |
 | `constraints/` | NOT NULL / PK / UNIQUE / CHECK / FK with referential actions |
 | `transactions/` | BEGIN / COMMIT / SAVEPOINT (clones state + PRNG) |

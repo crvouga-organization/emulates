@@ -177,9 +177,9 @@ Basic auth is required (`401 Unauthorized Access`, text/plain). `{org}` must be 
 **identifier**: a display name (`/api/production/_search`, as release-conductor sends) is the
 same bare 401 real O2 answers, so that bug stays visible.
 
-The SQL subset: `SELECT * | expr [AS alias], … FROM "<stream>" [WHERE …] [GROUP BY …]
-[HAVING …] [ORDER BY expr [ASC|DESC], …] [LIMIT n [OFFSET m]]` with `AND`/`OR`/`NOT`, `=`,
-`!=`/`<>`, `<`, `<=`, `>`, `>=`, `IS [NOT] NULL`, `[NOT] IN`, `[NOT] LIKE`/`ILIKE`,
+The SQL subset: `SELECT [DISTINCT] * | expr [AS alias], … FROM "<stream>" [WHERE …]
+[GROUP BY …] [HAVING …] [ORDER BY expr [ASC|DESC], …] [LIMIT n [OFFSET m]]` with
+`AND`/`OR`/`NOT`, `=`, `!=`/`<>`, `<`, `<=`, `>`, `>=`, `IS [NOT] NULL`, `[NOT] IN`, `[NOT] LIKE`/`ILIKE`,
 `[NOT] BETWEEN` (ISO strings compare against `_timestamp`), and `str_match`,
 `str_match_ignore_case`, `match_all`, `re_match`, `lower`, `upper`, `tostring`, `length`,
 `coalesce`, `count(*)`, `count([DISTINCT] x)`, `min`, `max`, `sum`, `avg`. Rows outside

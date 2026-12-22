@@ -36,7 +36,7 @@ export function executeRenameEnum(env: ExecEnv, enumData: EnumData, newName: str
         table.constraints.some((c) => c.kind === "check" && changed(c.expr));
       if (!touched) continue;
       const writable = state.ensureWritableTable(table);
-      const rows = writable.mutableRows();
+      const rows = writable.rewriteRows();
       writable.columns.forEach((col, index) => {
         const id = retype(col.type.id);
         if (id !== col.type.id) {

@@ -5,6 +5,7 @@
  * validation order, upload-id format and quirks (abort of an unknown upload is a 204, listing
  * with a prefix only matches that exact key, a part-number marker that names no part lists nothing).
  */
+import type { Frozen } from "@crvouga/emulates-service"
 import { sha256Hex } from "../auth.js"
 import { type ChecksumAlgorithm, checksum } from "../checksums.js"
 import { type Ctx, type Handlers, ok, xmlResponse } from "../context.js"
@@ -308,15 +309,17 @@ const findUpload = (ctx: Ctx, uploadId = uploadIdParam(ctx)): MultipartUpload =>
   return upload as MultipartUpload
 }
 
-const partsOf = (ctx: Ctx, uploadId: string): MultipartPart[] =>
+type StoredPart = Frozen<MultipartPart>
+
+const partsOf = (ctx: Ctx, uploadId: string): StoredPart[] =>
   ctx.core.state.parts
-    .list({ where: (part) => part.uploadId === uploadId })
+    .view({ where: (part) => part.uploadId === uploadId })
     .map(({ value }) => value)
     .sort((a, b) => a.partNumber - b.partNumber)
 
 /** Remove an upload and every part it holds. */
 const dropUpload = (ctx: Ctx, uploadId: string) => {
-  for (const row of ctx.core.state.parts.list({ where: (part) => part.uploadId === uploadId })) {
+  for (const row of ctx.core.state.parts.view({ where: (part) => part.uploadId === uploadId })) {
     ctx.core.state.blobs.release(row.value.blob)
     ctx.core.state.parts.delete(row.id)
   }
@@ -734,7 +737,7 @@ export const multipartHandlers: Handlers = {
     const parts: PartInfo[] = []
     const rawChecksums: Uint8Array[] = []
     for (const [index, part] of requested.entries()) {
-      const found = stored.get(part.partNumber) as MultipartPart
+      const found = stored.get(part.partNumber) as StoredPart
       if (canonicalEtag(part.etag) !== found.etag) fail("InvalidPart")
       let partChecksum: string | undefined
       if (algorithm) {
@@ -844,7 +847,7 @@ export const multipartHandlers: Handlers = {
     if (requestedMax < 0) fail("InvalidMaxParts")
     const upload = findUpload(ctx)
     const maxParts = Math.min(requestedMax, MAX_PARTS_LIST)
-    let listed: MultipartPart[] = []
+    let listed: StoredPart[] = []
     let truncated = false
     if (maxParts > 0) {
       let all = partsOf(ctx, upload.id)
@@ -853,7 +856,7 @@ export const multipartHandlers: Handlers = {
       listed = all.slice(0, maxParts)
       truncated = all.length > listed.length
     }
-    const next = truncated ? (listed[listed.length - 1] as MultipartPart).partNumber : 0
+    const next = truncated ? (listed[listed.length - 1] as StoredPart).partNumber : 0
     const partXml = listed
       .map((part) =>
         wrap(
@@ -914,10 +917,10 @@ export const multipartHandlers: Handlers = {
     }
     ctx.core.requireBucket(ctx.bucket)
     const all = ctx.core.state.uploads
-      .list({ where: (upload) => upload.bucket === ctx.bucket, order: "oldest" })
+      .view({ where: (upload) => upload.bucket === ctx.bucket, order: "oldest" })
       .sort((a, b) => a.value.initiated - b.value.initiated || a.seq - b.seq)
       .map(({ value }) => value)
-    let listed: MultipartUpload[]
+    let listed: Frozen<MultipartUpload>[]
     let truncated = false
     let nextUploadIdMarker = ""
     if (!prefix) listed = all
@@ -926,13 +929,12 @@ export const multipartHandlers: Handlers = {
       const uploads = all.filter((upload) => upload.key === prefix)
       let index = 0
       if (uploadIdMarker) {
-        while (index < uploads.length && (uploads[index] as MultipartUpload).id !== uploadIdMarker)
-          index++
+        while (index < uploads.length && uploads[index]?.id !== uploadIdMarker) index++
         index++
       }
       listed = []
       while (index < uploads.length) {
-        const upload = uploads[index] as MultipartUpload
+        const upload = uploads[index] as Frozen<MultipartUpload>
         listed.push(upload)
         nextUploadIdMarker = upload.id
         index++

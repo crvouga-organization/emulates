@@ -67,15 +67,15 @@ export function unsupported(feature: string): never {
   throw new SqliteError(`Unsupported SQLite feature: ${feature}`, "unsupported");
 }
 
+/** For a function that is only of use with the row of a full-text table. */
+export const outOfContext = (name: string): SqliteError =>
+  new SqliteError(`unable to use function ${name} in the requested context`, "unsupported");
+
 export class TriggerRaiseError extends SqliteError {
   readonly action: "IGNORE" | "ABORT" | "FAIL" | "ROLLBACK";
 
   constructor(action: "IGNORE" | "ABORT" | "FAIL" | "ROLLBACK", message?: string) {
-    super(
-      message ?? action,
-      action === "FAIL" ? "constraint" : "other",
-      action === "FAIL" ? "SQLITE_CONSTRAINT" : undefined,
-    );
+    super(message ?? action, action === "FAIL" ? "constraint" : "other", "SQLITE_CONSTRAINT_TRIGGER");
     this.action = action;
   }
 }

@@ -89,7 +89,7 @@ Copy-on-write and index-backed paths (differential + dual-path PBT green):
 - **`IndexStore.clone()`** shares entry maps until the first mutating op (`forkMaps()`); sorted-key cache invalidated on fork.
 - **`IndexStore.lookupPrefix` / `rangeLookup`** use binary search on `orderedKeys()` + `keyValues` rather than linear scans over all entries.
 - **FK checks** (`assertForeignKeyValues`, referential CASCADE/UPDATE) probe INTEGER PK / unique indexes on parent and child before falling back to heap scan.
-- **`tryExecuteSimpleSelect`** handles indexed `ORDER BY col LIMIT n` (no `WHERE`) via `tryIndexedOrder`.
+- Indexed `ORDER BY col LIMIT n` (no `WHERE`) walks the index.
 
 SQLM v3 persists `IndexStore` payloads (v1/v2 blobs still hydrate by rebuilding indexes). Public snapshot API is unchanged.
 
@@ -170,6 +170,58 @@ Indexed range / prefix / `ORDER BY LIMIT` at 1000 rows are no longer scan-class:
 
 CI records `benchmarks/results/ci-baseline.json`. The regression gate **fails closed** if that file was recorded on a different OS than the runner (GitHub Actions is linux). Re-record on ubuntu and commit the file (or download the `ci-latest-linux` workflow artifact).
 
+## One executor path (2026-12-22)
+
+SELECT and writes used to have a fast path for simple statements beside a general one. Whatever the fast
+path did not know was slow: a correlated subquery ran in full for each row, a join without a plain
+equality compared all pairs, a window went over its partition for each row, and MATCH read every document.
+Now every statement takes one path that is planned once and finds rows by rowid, index or hash
+(see [AGENTS.md](../AGENTS.md)). Work that grew with the square of the rows grows with the rows.
+
+Linux x64, Bun 1.4.5, tables of 500 and 2,000 rows, milliseconds for one run of the statement, the best
+of several. "—" took more than a minute and was not waited for.
+
+| Statement | Before, 500 | Before, 2,000 | After, 500 | After, 2,000 | `bun:sqlite`, 2,000 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Correlated scalar subquery | 1,184 | — | 1.4 | 6.7 | 0.69 |
+| Correlated scalar subquery, `LIMIT 10` | 1,116 | — | 0.054 | 0.055 | 0.003 |
+| `NOT EXISTS (…)` | 1,276 | — | 1.2 | 7.0 | 0.47 |
+| `EXISTS (…)` | 321 | 5,385 | 1.6 | 6.1 | 0.75 |
+| Comma join with the equality in `WHERE` | 374 | 5,674 | 0.63 | 2.9 | 0.09 |
+| `FULL JOIN` | 331 | 4,334 | 0.45 | 1.9 | 0.64 |
+| `JOIN … USING` | 168 | 2,089 | 0.35 | 1.4 | 0.27 |
+| `row_number() OVER (PARTITION BY …)` | 187 | 3,101 | 0.44 | 2.2 | 1.4 |
+| Running `sum()` over a window | 199 | 2,971 | 0.27 | 0.94 | 0.90 |
+| `NOT IN (SELECT …)` | 24 | 302 | 0.26 | 1.1 | 0.39 |
+| Join on a column without an index | 33 | 112 | 0.15 | 0.43 | 0.06 |
+| `EXCEPT` | 5.3 | 60 | 0.20 | 0.63 | 0.14 |
+| `count(*)` | 0.83 | 3.2 | 0.013 | 0.012 | 0.0003 |
+| `UPDATE … FROM` | 561 | — | 3.2 | 8.8 | 0.89 |
+| `UPDATE … SET x = (SELECT …)`, correlated | 1,387 | — | 4.3 | 16 | 0.46 |
+| `UPDATE` of every row | 10.2 | 41 | 1.6 | 5.7 | 0.16 |
+| FTS5 `MATCH`, rare word | 0.95 | 5.5 | 0.011 | 0.015 | 0.004 |
+| FTS5 `ORDER BY rank LIMIT 10` | 122 | 2,488 | 0.27 | 0.81 | 0.42 |
+| FTS5 `bm25()` of a common word | 296 | 9,861 | 0.54 | 2.1 | 0.84 |
+| Write in a transaction, database with an FTS5 table | 1.7 | 8.6 | 0.017 | 0.052 | 0.003 |
+
+A prepared statement on 2,000 rows, microseconds per run:
+
+| Statement | Before | After |
+| --- | ---: | ---: |
+| `SELECT` by primary key | 4.0 | 2.8 |
+| `SELECT` by an indexed column, 20 rows | 27 | 12 |
+| `SELECT … WHERE` a column without an index | 10,982 | 831 |
+| `INSERT`, one index | 22 | 3.5 |
+| `INSERT … ON CONFLICT DO UPDATE` | 61 | 4.7 |
+| `UPDATE` by primary key | 29 | 3.8 |
+
+`tests/contract/api/scaling.test.ts` holds the growth: it counts the rows and values that a statement reads
+at two sizes, which a busy machine does not change.
+
+What still grows more than it has to: an R*Tree query for a window looks at every box, `UPDATE` of every
+row rewrites every key of the indexes it touches, and conditions on a view or a subquery are applied to its
+result rather than inside it.
+
 ## Snapshot Performance
 
 SQLM v4 intern + columnar packing. The `1mb` corpus is 1000 identical 1 KB TEXT payloads, so intern collapses the blob (~22 KB) while live rows stay 1000 × 1 KB.
@@ -206,19 +258,18 @@ Per-test databases should `snapshot()` a frozen template once and `open()` per c
 
 ## Remaining bottlenecks
 
-1. **Insert / update row construction** — affinity, index maintenance, trigger/FK checks. Uniqueness uses `IndexStore` / autoindexes. Native insert parity needs a columnar/row-representation rewrite.
+1. **Insert / update row construction** — affinity, index maintenance, trigger/FK checks. About 3.5 µs per prepared insert with one index; native insert parity needs a columnar/row-representation rewrite.
 2. **BEGIN / SAVEPOINT** — copy-on-write: snapshots share frozen table row refs and index maps; clone on first write. Cheap on `hotspot/tx-begin/1000` (~0.03 ms). First write in a large TX still copies that table’s Map shell (not every cell).
-3. **FK referential actions** — parent/child probes use PK and index lookup when keys align; heap scan remains fallback for non-indexed shapes.
-4. **Row representation** — heap rows are `SqlValue[]` parallel to `table.columns`. Per-query `Cell[]` still dominate some full scans; SQLM v4 intern + columnar packing removes the 8–10× hydrate Map amplifier.
-5. **FTS MATCH** still scans virtual-table rows (inverted index exists but is not the MATCH cursor path). Acceptable for small corpora; do not prioritize until product-critical.
-6. **RIGHT/FULL joins** still nested-loop (INNER/LEFT equality joins use index probe or hash-join fallback)
-7. **1M-row / 100 MB snapshot** cases are Bun/desktop-only; not claimed on throttled mobile
+3. **FK referential actions** — parent/child probes use PK and index lookup when keys align; heap scan remains fallback for child columns without an index.
+4. **Row representation** — heap rows are `SqlValue[]` parallel to `table.columns`. A query reads values where they are stored and copies only what it returns; SQLM v4 intern + columnar packing removes the 8–10× hydrate Map amplifier.
+5. **Preparing** — a statement that runs once spends most of its time in the parser and the planner (5–15 µs). Keep statements, or set `statementCacheSize`.
+6. **1M-row / 100 MB snapshot** cases are Bun/desktop-only; not claimed on throttled mobile
 
 ## Local-first guidance (JSON / FTS)
 
 - **`json_extract` / `->>` / `json_set`** are cheap point ops (~tens of µs). Prefer them over expanding JSON into rows.
 - **`json_each`** is intentionally expensive: it materializes relational rows from nested JSON. Avoid in hot paths. Prefer normalizing frequently queried fields, generated/materialized columns, or indexed extracts; reserve `json_each` for genuinely dynamic traversal.
-- **FTS**: benchmark scaling is roughly linear in corpus size while MATCH filters after a virtual-table scan. Realistic search terms and result cardinality matter more than micro-optimizing FTS until it is on a critical path.
+- **FTS**: MATCH reads the rows of its words, not the table, so it costs what it finds: about 0.2 µs per matching row, 1 µs with `bm25()` and 3.5 µs with `highlight()`.
 
 ## Benchmark methodology notes
 

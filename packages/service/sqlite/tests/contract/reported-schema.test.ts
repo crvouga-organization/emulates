@@ -1,38 +1,25 @@
 import { Database as Oracle } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { Database } from "../../src/index.ts";
-import { runInternal } from "../fuzz/fast-path-helpers.ts";
 
 function differential(name: string, statements: string[]): void {
-  for (const forceFullInsert of [false, true]) {
-    test(`${name} (${forceFullInsert ? "full" : "fast"} inserts)`, () => {
-      const memory = new Database();
-      const oracle = new Oracle(":memory:");
+  test(name, () => {
+    const memory = new Database();
+    const oracle = new Oracle(":memory:");
+    const run = (db: Database | Oracle, sql: string): unknown => {
       try {
-        for (const sql of statements) {
-          let expected: unknown;
-          let actual: unknown;
-          try {
-            expected = { rows: oracle.prepare(sql).all() };
-          } catch (error) {
-            expected = { error: (error as Error).message };
-          }
-          try {
-            if (forceFullInsert && /^\s*(INSERT|REPLACE)/i.test(sql)) {
-              const result = runInternal(memory, sql, { forceFullInsert });
-              actual = { rows: result.rows };
-            } else actual = { rows: memory.prepare(sql).all() };
-          } catch (error) {
-            actual = { error: (error as Error).message };
-          }
-          expect(actual, sql).toEqual(expected);
-        }
-      } finally {
-        memory.close();
-        oracle.close();
+        return { rows: db.prepare(sql).all() };
+      } catch (error) {
+        return { error: (error as Error).message };
       }
-    });
-  }
+    };
+    try {
+      for (const sql of statements) expect(run(memory, sql), sql).toEqual(run(oracle, sql));
+    } finally {
+      memory.close();
+      oracle.close();
+    }
+  });
 }
 
 differential("#1035 unqualified upsert target and excluded", [

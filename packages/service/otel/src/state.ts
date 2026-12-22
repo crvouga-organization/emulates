@@ -1,4 +1,9 @@
-import { Collection } from "@crvouga/emulates-service"
+import {
+  Collection,
+  type CollectionIndex,
+  compareUtf8,
+  type Frozen,
+} from "@crvouga/emulates-service"
 import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import type { Row, Scalar } from "./otlp.js"
 
@@ -12,6 +17,13 @@ export type StoredRow = {
   type: StreamType
   row: Row
 }
+
+type StreamName = Pick<StoredRow, "org" | "stream" | "type">
+
+const byStream = (left: StreamName, right: StreamName): number =>
+  compareUtf8(left.org, right.org) ||
+  compareUtf8(left.stream, right.stream) ||
+  compareUtf8(left.type, right.type)
 
 /** An O2 organization: queries route by `identifier`; `name` is what the UI shows. */
 export type Organization = { identifier: string; name: string }
@@ -103,6 +115,7 @@ export class OtelState {
   readonly schemas: Collection<SchemaFields>
   readonly counters: Collection<MetricCounters>
   readonly settings: Collection<Settings>
+  private readonly streamRows: CollectionIndex<StoredRow, Frozen<StoredRow>>
 
   constructor(
     sqlite: SqliteClient,
@@ -110,6 +123,7 @@ export class OtelState {
     private readonly seed: { settings: Partial<Settings> },
   ) {
     this.rows = new Collection(sqlite, namespace, "rows")
+    this.streamRows = this.rows.index({ key: (row) => row, order: byStream })
     this.schemas = new Collection(sqlite, namespace, "schemas")
     this.counters = new Collection(sqlite, namespace, "counters")
     this.settings = new Collection(sqlite, namespace, "settings")
@@ -154,7 +168,7 @@ export class OtelState {
 
   streams(org: string, type: StreamType): string[] {
     return this.schemas
-      .list({ order: "oldest" })
+      .view({ order: "oldest" })
       .map((r) => r.id.split("|"))
       .filter(([o, , t]) => o === org && t === type)
       .map(([, stream]) => stream as string)
@@ -185,6 +199,21 @@ export class OtelState {
     return this.rows
       .list({ order: "oldest", where: (value) => filter(value) })
       .map((stored) => stored.value)
+  }
+
+  /** {@link list} without the copies: what it answers is shared and must not be changed. */
+  view(filter: (row: StoredRow) => boolean): Frozen<StoredRow>[] {
+    return this.rows
+      .view({ order: "oldest", where: (value) => filter(value) })
+      .map((stored) => stored.value)
+  }
+
+  /** What one stream holds, oldest first and shared like {@link view}. */
+  rowsOf(org: string, stream: string, type: StreamType): Frozen<Row>[] {
+    const wanted = { org, stream, type }
+    return this.streamRows
+      .matching((name) => byStream(name, wanted))
+      .map((stored) => stored.key.row)
   }
 
   count(metrics: number, bytes: number): MetricCounters {
