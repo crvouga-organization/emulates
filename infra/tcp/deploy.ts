@@ -1,4 +1,4 @@
-import { type Api, host, listeners, reconcile } from "./stack.js"
+import { type Api, host, listeners, reason, reconcile } from "./stack.js"
 
 function client(base: string, secret: string, cf = false): Api {
   const token = process.env[secret]
@@ -12,7 +12,9 @@ function client(base: string, secret: string, cf = false): Api {
       ...(body ? { body: JSON.stringify(body) } : {}),
     })
     if (!response.ok)
-      throw Error(`${method} ${path.split("?")[0]} returned HTTP ${response.status}`)
+      throw Error(
+        `${method} ${path.split("?")[0]} returned HTTP ${response.status}${reason(await response.text())}`,
+      )
     if (response.status === 204) return
     const payload = await response.json()
     if (cf && !payload.success) throw Error("Cloudflare rejected DNS operation")

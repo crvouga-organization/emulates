@@ -107,6 +107,16 @@ type Step = {
   apply: boolean
   lifecycle?: "present" | "absent"
 }
+/** The provider's own explanation, from a DigitalOcean or Cloudflare error body. */
+export function reason(body: string) {
+  try {
+    const { message, errors } = JSON.parse(body)
+    const text = message ?? errors?.[0]?.message
+    return typeof text === "string" ? `: ${text.replace(/\s+/g, " ").slice(0, 300)}` : ""
+  } catch {
+    return ""
+  }
+}
 const ip = (m: Machine) => m.networks.v4.find((n) => n.type === "public")?.ip_address
 function unique<T>(items: T[], label: string) {
   if (items.length > 1) throw Error(`Ambiguous ${label}`)
