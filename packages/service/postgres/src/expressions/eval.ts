@@ -4,6 +4,7 @@ import type {
   ArrayCtor,
   BetweenExpr,
   CaseExpr,
+  CastExpr,
   Expr,
   FuncCall,
   InExpr,
@@ -17,10 +18,18 @@ import type {
 import { PostgresError, pgError, unsupported } from "../errors/error.ts";
 import { extractDatePart } from "../functions/datetime-fns.ts";
 import { callScalarFunction, hasScalarFunction } from "../functions/scalar.ts";
-import { castTo, isTextType, UTC_CAST_ENV as UTC_LIT_ENV, unifyTypes } from "../types/cast.ts";
+import {
+  castTo,
+  commonType,
+  isNumericType,
+  isTextType,
+  joinsAs,
+  UTC_CAST_ENV as UTC_LIT_ENV,
+  unifyTypes,
+} from "../types/cast.ts";
 import { datumCompare, datumEquals } from "../types/compare.ts";
 import type { JsonbValue } from "../types/jsonb.ts";
-import { resolveTypeName } from "../types/resolve.ts";
+import { type ResolvedType, resolveTypeName } from "../types/resolve.ts";
 import {
   isCompositeType,
   arrayElemType,
@@ -45,9 +54,12 @@ import {
   wrapJsonb,
 } from "../types/value.ts";
 import type { EngineCtx } from "./context.ts";
-import { evalBinary, evalUnary } from "./operators.ts";
-import { likeToRegex, similarToRegex } from "./pattern.ts";
+import type { ExprMemo } from "./memo.ts";
+import { COMPARISONS, evalBinary, evalUnary, hasPlainOrder, truth } from "./operators.ts";
+import { likeRegex } from "./pattern.ts";
 import { evalIsJson, evalSqlJsonFunction } from "./sqljson.ts";
+import { ValueList } from "./value-list.ts";
+import { volatileBuiltinType } from "./volatility.ts";
 
 /**
  * Environment the executor provides for expression evaluation: column
@@ -55,6 +67,12 @@ import { evalIsJson, evalSqlJsonFunction } from "./sqljson.ts";
  * result lookup, and user-defined function invocation.
  */
 export interface EvalScope {
+  /** what the statement knows about its expressions; absent where one is evaluated by itself */
+  readonly memo?: ExprMemo | undefined;
+  /** the same scope for a row of NULLs, to find types with */
+  typeProbe?(): EvalScope;
+  /** set in such a scope: functions with side effects and subqueries give their type, and a NULL, without being run */
+  readonly probing?: boolean;
   lookupColumn(parts: string[]): TypedValue | undefined;
   /**
    * Whole-expression interception (GROUP BY expression matching). Checked
@@ -69,7 +87,7 @@ export interface EvalScope {
    * rows with a single projected column for IN / ANY / ALL / ARRAY(...); with `width` > 1
    * (`(a, b) IN (SELECT x, y ...)`) each row comes back as one record of `width` fields
    */
-  execColumnSubquery?(q: SelectStmt, width?: number): { type: TypeId; values: Datum[] };
+  execColumnSubquery?(q: SelectStmt, width?: number): ValueList;
   /** precomputed aggregate results (keyed by AST node identity) */
   aggValue?(node: FuncCall): TypedValue | undefined;
   /** precomputed window function results */
@@ -88,13 +106,13 @@ export function evalExpr(ctx: EngineCtx, scope: EvalScope, e: Expr): TypedValue 
   }
   switch (e.type) {
     case "null_lit":
-      return tv(UNKNOWN, null);
+      return NULL;
     case "string_lit":
       return tv(UNKNOWN, e.value);
     case "number_lit":
-      return numberLitValue(e.raw);
+      return smallInteger(e.raw) ?? scope.memo?.constants.get(e) ?? kept(scope, e, numberLitValue(e.raw));
     case "bool_lit":
-      return tv("bool", e.value);
+      return truth(e.value);
     case "bitstring_lit":
       return bitstringValue(e.value);
     case "param": {
@@ -115,12 +133,12 @@ export function evalExpr(ctx: EngineCtx, scope: EvalScope, e: Expr): TypedValue 
     case "unop": {
       if (e.op === "not") {
         const b = boolArg(ctx, "NOT", evalExpr(ctx, scope, e.operand));
-        return tv("bool", b === null ? null : !b);
+        return truth(b === null ? null : !b);
       }
       return evalUnary(ctx, e.op, evalExpr(ctx, scope, e.operand));
     }
     case "cast":
-      return evalCast(ctx, scope, e.expr, e.target);
+      return evalCast(ctx, scope, e);
     case "collate": {
       resolveCollation(ctx.state, e.collation);
       return { ...evalExpr(ctx, scope, e.expr), collation: e.collation.join(".") };
@@ -138,31 +156,27 @@ export function evalExpr(ctx: EngineCtx, scope: EvalScope, e: Expr): TypedValue 
     case "is_null": {
       const v = evalExpr(ctx, scope, e.expr);
       const isNull = isPgRecordValue(v) ? recordAllNull(v.v as PgRecord, e.not) : v.v === null;
-      return tv("bool", e.not ? !isNull : isNull);
+      return truth(e.not ? !isNull : isNull);
     }
     case "bool_test": {
       const v = toBool(ctx, evalExpr(ctx, scope, e.expr));
       const result = e.test === "unknown" ? v === null : v === (e.test === "true");
-      return tv("bool", e.not ? !result : result);
+      return truth(e.not ? !result : result);
     }
     case "is_distinct": {
       const l = evalExpr(ctx, scope, e.left);
       const r = evalExpr(ctx, scope, e.right);
-      const unified = unifyTypes(l.t, r.t);
-      if (unified === null) {
+      const type = unifyTypes(l.t, r.t);
+      if (type === null) {
         throw pgError(
           "undefined_function",
           `operator does not exist: ${typeDisplayName(l.t)} = ${typeDisplayName(r.t)}`,
         );
       }
-      const t = unified;
-      const lc = castTo(ctx, l, t, {});
-      const rc = castTo(ctx, r, t, {});
-      let distinct: boolean;
-      if (lc.v === null && rc.v === null) distinct = false;
-      else if (lc.v === null || rc.v === null) distinct = true;
-      else distinct = !datumEquals(t, lc.v, rc.v, ctx);
-      return tv("bool", e.not ? !distinct : distinct);
+      const a = l.t === type ? l.v : literalAs(ctx, scope, e.left, l, type).v;
+      const b = r.t === type ? r.v : literalAs(ctx, scope, e.right, r, type).v;
+      const distinct = a === null || b === null ? a !== b : !datumEquals(type, a, b, ctx);
+      return truth(e.not ? !distinct : distinct);
     }
     case "row":
       return evalRow(ctx, scope, e);
@@ -172,7 +186,13 @@ export function evalExpr(ctx: EngineCtx, scope: EvalScope, e: Expr): TypedValue 
       if (!scope.execColumnSubquery) throw unsupported("subqueries in this context");
       const { type, values } = scope.execColumnSubquery(e.query);
       const elem = type === UNKNOWN ? "text" : type;
-      return tv(`${elem}[]`, makeArray(elem, values));
+      return tv(
+        `${elem}[]`,
+        makeArray(
+          elem,
+          values.map(({ v }) => v),
+        ),
+      );
     }
     case "subscript":
       return evalSubscript(ctx, scope, e);
@@ -232,6 +252,61 @@ export function evalExpr(ctx: EngineCtx, scope: EvalScope, e: Expr): TypedValue 
 
 // --- literals -------------------------------------------------------------------
 
+const NULL: TypedValue = { t: UNKNOWN, v: null };
+
+/** Keep the value of an expression that has the same one for every row. */
+function kept(scope: EvalScope, e: Expr, value: TypedValue): TypedValue {
+  scope.memo?.constants.set(e, value);
+  return value;
+}
+
+/** Whether an expression is made of literals and parameters alone. */
+function isConstant(e: Expr): boolean {
+  switch (e.type) {
+    case "null_lit":
+    case "string_lit":
+    case "number_lit":
+    case "bool_lit":
+    case "bitstring_lit":
+    case "param":
+      return true;
+    case "cast":
+      return isConstant(e.expr);
+    case "array_ctor":
+      return e.items.every(isConstant);
+    default:
+      return false;
+  }
+}
+
+/** The value of a number written with at most nine digits and nothing else, as most are. */
+function smallInteger(raw: string): TypedValue | null {
+  if (raw.length > 9) return null;
+  let value = 0;
+  for (let i = 0; i < raw.length; i++) {
+    const digit = raw.charCodeAt(i) - 48;
+    if (digit < 0 || digit > 9) return null;
+    value = value * 10 + digit;
+  }
+  return { t: "int4", v: value };
+}
+
+/** A literal or parameter as a value of `type`, converted once for all rows. */
+function literalAs(ctx: EngineCtx, scope: EvalScope, e: Expr, value: TypedValue, type: TypeId): TypedValue {
+  const { memo } = scope;
+  const known = memo?.converted.get(e);
+  if (known?.t === type) return known;
+  const result = castTo(ctx, value, type);
+  if (value.collation) return { ...result, collation: value.collation };
+  if (memo && isConstant(e)) memo.converted.set(e, result);
+  return result;
+}
+
+/** An operand as the operator would convert it to compare it with a value of `type`. */
+function comparable(ctx: EngineCtx, scope: EvalScope, e: Expr, value: TypedValue, type: TypeId): TypedValue {
+  return value.t === UNKNOWN && hasPlainOrder(type) && isConstant(e) ? literalAs(ctx, scope, e, value, type) : value;
+}
+
 export function numberLitValue(raw: string): TypedValue {
   let text = raw;
   let negative = false;
@@ -277,62 +352,106 @@ export function evalAsPredicate(ctx: EngineCtx, kind: string, v: TypedValue): bo
   return boolArg(ctx, kind, v) === true;
 }
 
-/** Plan-time: validate AND/OR/NOT operands are boolean (PG 42804), including short-circuited branches. */
-export function checkBoolExprType(ctx: EngineCtx, scope: EvalScope, e: Expr, kind: string): void {
-  if (e.type === "binop" && e.op === "and") {
-    boolArg(ctx, "AND", evalExpr(ctx, scope, e.left));
-    boolArg(ctx, "AND", evalExpr(ctx, scope, e.right));
-    return;
-  }
-  if (e.type === "binop" && e.op === "or") {
-    boolArg(ctx, "OR", evalExpr(ctx, scope, e.left));
-    boolArg(ctx, "OR", evalExpr(ctx, scope, e.right));
-    return;
-  }
-  if (e.type === "unop" && e.op === "not") {
-    boolArg(ctx, "NOT", evalExpr(ctx, scope, e.operand));
-    return;
-  }
-  if (e.type === "cast") {
-    checkBoolExprType(ctx, scope, e.expr, kind);
-    return;
-  }
-  if (e.type === "case") {
-    validateSearchedCaseTree(ctx, scope, e);
-    return;
-  }
-  const v = evalExpr(ctx, scope, e);
-  if (v.t !== "bool" && v.t !== "unknown") {
-    throw pgError("datatype_mismatch", `argument of ${kind} must be type boolean, not type ${typeDisplayName(v.t)}`);
+/** What decides an AND or OR by itself, and what the error about an operand of another type calls it. */
+const LOGIC = {
+  and: { kind: "AND", decides: false },
+  or: { kind: "OR", decides: true },
+} as const;
+
+/** Errors about the data of a row: the others are about the query, and a row of NULLs meets them too. */
+const DATA_ERRORS: ReadonlySet<string> = new Set(["21", "22", "23", "55", "P0"]);
+
+/** What a function said about its arguments, whatever kind of error it chose to say it with. */
+const saidByFunctions = new WeakSet<object>();
+
+/** The value an expression has on a row of NULLs: null when that row's data is at fault, not the expression. */
+function probed(ctx: EngineCtx, probe: EvalScope, e: Expr): TypedValue | null {
+  try {
+    return evalExpr(ctx, probe, e);
+  } catch (error) {
+    if (!(error instanceof PostgresError)) throw error;
+    if (!DATA_ERRORS.has(error.sqlState.slice(0, 2)) && !saidByFunctions.has(error)) throw error;
+    return null;
   }
 }
 
-/** mimic plan-time typing of a short-circuited operand: PG type-checks every branch */
-function checkSkippedBoolArg(ctx: EngineCtx, scope: EvalScope, kind: string, e: Expr): void {
-  boolArg(ctx, kind, evalExpr(ctx, scope, e));
+const probeOf = (scope: EvalScope): EvalScope | undefined => (scope.probing ? scope : scope.typeProbe?.());
+
+/**
+ * Check a condition, or a part of one that may never be evaluated, as PostgreSQL does before it reads a
+ * row: all of it has to make sense and be boolean. It is evaluated once, on a row of NULLs, and
+ * `calculate` says whether what it calculates from constants alone has to work out too.
+ */
+export function checkCondition(ctx: EngineCtx, scope: EvalScope, kind: string, e: Expr, calculate = true): void {
+  const { memo } = scope;
+  if (memo?.conditions.has(e)) return;
+  const probe = probeOf(scope);
+  if (probe) {
+    const value = probed(ctx, probe, e);
+    if (value) boolArg(ctx, kind, value);
+    else if (calculate) checkConstants(ctx, probe, e);
+  }
+  memo?.conditions.add(e);
+}
+
+/**
+ * Raise what is wrong with an expression whatever the row: a literal that is no value of its type, or a
+ * calculation with nothing but constants. PostgreSQL works both out before the first row.
+ */
+function checkConstants(ctx: EngineCtx, probe: EvalScope, e: Expr): void {
+  if (e.type === "subquery_expr" || e.type === "array_query") return;
+  if (isFixed(e)) {
+    evalExpr(ctx, probe, e);
+    return;
+  }
+  if (e.type === "binop" && COMPARISONS.has(e.op)) {
+    for (const [literal, other] of [
+      [e.left, e.right],
+      [e.right, e.left],
+    ] as const) {
+      const type = literal.type === "string_lit" ? typeOf(ctx, probe, other) : null;
+      if (type !== null && type !== UNKNOWN) castTo(ctx, evalExpr(ctx, probe, literal), type);
+    }
+  }
+  for (const part of partsOf(e)) checkConstants(ctx, probe, part);
+}
+
+/** The expressions an expression is directly made of. */
+function partsOf(e: Expr): Expr[] {
+  const parts: Expr[] = [];
+  const add = (value: unknown): void => {
+    if (Array.isArray(value)) for (const item of value) add(item);
+    else if (value !== null && typeof value === "object") {
+      if ("type" in value) parts.push(value as Expr);
+      else for (const item of Object.values(value)) add(item);
+    }
+  };
+  for (const [name, value] of Object.entries(e)) if (name !== "target") add(value);
+  return parts;
+}
+
+/** Whether operators and casts of constants are all there is to an expression. */
+function isFixed(e: Expr): boolean {
+  if (isConstant(e)) return true;
+  if (e.type === "cast") return isFixed(e.expr);
+  if (e.type === "unop") return isFixed(e.operand);
+  return e.type === "binop" && isFixed(e.left) && isFixed(e.right);
+}
+
+function evalLogic(ctx: EngineCtx, scope: EvalScope, op: "and" | "or", leftE: Expr, rightE: Expr): TypedValue {
+  const { kind, decides } = LOGIC[op];
+  const l = boolArg(ctx, kind, evalExpr(ctx, scope, leftE));
+  if (l === decides) {
+    checkCondition(ctx, scope, kind, rightE, !isFixed(leftE));
+    return truth(decides);
+  }
+  const r = boolArg(ctx, kind, evalExpr(ctx, scope, rightE));
+  if (r === decides) return truth(decides);
+  return truth(l === null || r === null ? null : !decides);
 }
 
 function evalBinaryNode(ctx: EngineCtx, scope: EvalScope, op: string, leftE: Expr, rightE: Expr): TypedValue {
-  if (op === "and") {
-    const l = boolArg(ctx, "AND", evalExpr(ctx, scope, leftE));
-    if (l === false) {
-      checkSkippedBoolArg(ctx, scope, "AND", rightE);
-      return tv("bool", false);
-    }
-    const r = boolArg(ctx, "AND", evalExpr(ctx, scope, rightE));
-    if (r === false) return tv("bool", false);
-    return tv("bool", l === null || r === null ? null : true);
-  }
-  if (op === "or") {
-    const l = boolArg(ctx, "OR", evalExpr(ctx, scope, leftE));
-    if (l === true) {
-      checkSkippedBoolArg(ctx, scope, "OR", rightE);
-      return tv("bool", true);
-    }
-    const r = boolArg(ctx, "OR", evalExpr(ctx, scope, rightE));
-    if (r === true) return tv("bool", true);
-    return tv("bool", l === null || r === null ? null : false);
-  }
+  if (op === "and" || op === "or") return evalLogic(ctx, scope, op, leftE, rightE);
   // `(a, b) = (SELECT x, y)`: a row subquery comparison
   if (ROW_COMPARE_OPS.has(op) && rowWidth(leftE) > 1 && rightE.type === "subquery_expr" && rightE.kind === "scalar") {
     if (!scope.execScalarSubquery) throw unsupported("subqueries in this context");
@@ -340,8 +459,12 @@ function evalBinaryNode(ctx: EngineCtx, scope: EvalScope, op: string, leftE: Exp
     const r = scope.execScalarSubquery(rightE.query, rowWidth(leftE));
     return r.v === null ? tv("bool", null) : rowCompare(ctx, op, l.v as PgRecord, r.v as PgRecord);
   }
-  const l = evalExpr(ctx, scope, leftE);
-  const r = evalExpr(ctx, scope, rightE);
+  let l = evalExpr(ctx, scope, leftE);
+  let r = evalExpr(ctx, scope, rightE);
+  if (l.t !== r.t && COMPARISONS.has(op)) {
+    l = comparable(ctx, scope, leftE, l, r.t);
+    r = comparable(ctx, scope, rightE, r, l.t);
+  }
   // row-wise comparison: (a,b) = (c,d)
   if (isPgRecordValue(l) && isPgRecordValue(r) && ["=", "<>", "!=", "<", "<=", ">", ">="].includes(op)) {
     return rowCompare(ctx, op, l.v as PgRecord, r.v as PgRecord);
@@ -418,13 +541,21 @@ function rowCompare(ctx: EngineCtx, op: string, l: PgRecord, r: PgRecord): Typed
 
 // --- CAST -----------------------------------------------------------------------
 
-function evalCast(ctx: EngineCtx, scope: EvalScope, inner: Expr, target: TypeName): TypedValue {
-  const resolved = resolveTypeName(ctx.state, target);
-  const v = evalExpr(ctx, scope, inner);
-  const result = castTo(ctx, v, resolved.column.id, { explicit: true, mod: resolved.column.mod });
-  if (resolved.domain !== null) {
-    applyDomainChecks(ctx, resolved.domain, result);
-  }
+function typeNamed(ctx: EngineCtx, scope: EvalScope, name: TypeName): ResolvedType {
+  const known = scope.memo?.typeNames.get(name);
+  if (known) return known;
+  const resolved = resolveTypeName(ctx.state, name);
+  scope.memo?.typeNames.set(name, resolved);
+  return resolved;
+}
+
+function evalCast(ctx: EngineCtx, scope: EvalScope, e: CastExpr): TypedValue {
+  const known = scope.memo?.constants.get(e);
+  if (known) return known;
+  const { column, domain } = typeNamed(ctx, scope, e.target);
+  const result = castTo(ctx, evalExpr(ctx, scope, e.expr), column.id, { explicit: true, mod: column.mod });
+  if (domain !== null) applyDomainChecks(ctx, domain, result);
+  else if (known === undefined) scope.memo?.constants.set(e, isConstant(e.expr) ? result : null);
   return result;
 }
 
@@ -449,190 +580,183 @@ export function applyDomainChecks(ctx: EngineCtx, domainKey: string, value: Type
 
 // --- CASE -----------------------------------------------------------------------
 
-// Check known types without running guarded expressions. evalCase checks the actual
-// value of each WHEN it reaches, including expressions with no static type hint.
-function validateCaseCondition(ctx: EngineCtx, scope: EvalScope, kind: string, e: Expr): void {
-  const type = caseBranchType(ctx, scope, e);
-  if (type !== null) boolArg(ctx, kind, tv(type, e.type === "string_lit" ? e.value : null));
-  validateCaseSubExpr(ctx, scope, e);
+/** Every condition of a searched CASE has to be boolean, the ones no row gets to included. */
+function checkSearchedCase(ctx: EngineCtx, scope: EvalScope, e: CaseExpr): void {
+  if (e.operand !== null || scope.memo?.conditions.has(e)) return;
+  for (const { when } of e.whens) checkCondition(ctx, scope, "CASE/WHEN", when);
+  scope.memo?.conditions.add(e);
 }
 
-/** Plan-time (PG 42804): every searched CASE/WHEN must be boolean before any branch runs. */
-function validateSearchedCaseTree(ctx: EngineCtx, scope: EvalScope, e: CaseExpr): void {
-  if (e.operand !== null) return;
-  for (const { when, then } of e.whens) {
-    validateCaseCondition(ctx, scope, "CASE/WHEN", when);
-    validateCaseSubExpr(ctx, scope, then);
-  }
-  if (e.elseExpr !== null) validateCaseSubExpr(ctx, scope, e.elseExpr);
-}
-
-function validateCaseSubExpr(ctx: EngineCtx, scope: EvalScope, e: Expr): void {
-  switch (e.type) {
-    case "case":
-      validateSearchedCaseTree(ctx, scope, e);
-      return;
-    case "binop":
-      if (e.op === "and" || e.op === "or") {
-        const kind = e.op.toUpperCase();
-        validateCaseCondition(ctx, scope, kind, e.left);
-        validateCaseCondition(ctx, scope, kind, e.right);
-        return;
-      }
-      validateCaseSubExpr(ctx, scope, e.left);
-      validateCaseSubExpr(ctx, scope, e.right);
-      return;
-    case "unop":
-      if (e.op === "not") {
-        validateCaseCondition(ctx, scope, "NOT", e.operand);
-        return;
-      }
-      validateCaseSubExpr(ctx, scope, e.operand);
-      return;
-    case "cast":
-    case "collate":
-      validateCaseSubExpr(ctx, scope, e.expr);
-      return;
-    case "func":
-      for (const arg of e.args) validateCaseSubExpr(ctx, scope, arg);
-      return;
-    case "row":
-      for (const item of e.items) validateCaseSubExpr(ctx, scope, item);
-      return;
-    case "array_ctor":
-      for (const item of e.items) validateCaseSubExpr(ctx, scope, item);
-      return;
-    default:
-      return;
-  }
-}
-
-/** Type hints for CASE results, without executing an unselected branch (which may have effects). */
-function caseBranchType(ctx: EngineCtx, scope: EvalScope, e: Expr): TypeId | null {
+/**
+ * The type of an expression without evaluating it for the row at hand: the types of a query are settled
+ * before it reads any. Null when only evaluating it can tell.
+ */
+function typeOf(ctx: EngineCtx, scope: EvalScope, e: Expr): TypeId | null {
   switch (e.type) {
     case "null_lit":
     case "string_lit":
       return UNKNOWN;
     case "number_lit":
-      return numberLitValue(e.raw).t;
     case "bool_lit":
-      return "bool";
+    case "bitstring_lit":
+    case "param":
     case "colref":
-      return scope.lookupColumn(e.parts)?.t ?? null;
+      return evalExpr(ctx, scope, e).t;
     case "cast":
-      return resolveTypeName(ctx.state, e.target).column.id;
+      return typeNamed(ctx, scope, e.target).column.id;
     case "collate":
-      return caseBranchType(ctx, scope, e.expr);
-    case "binop": {
-      const left = caseBranchType(ctx, scope, e.left);
-      if (left !== "json" && left !== "jsonb") return null;
-      if (e.op === "->" || e.op === "#>") return left;
-      if (e.op === "->>" || e.op === "#>>") return "text";
-      return null;
-    }
-    case "case": {
-      let type: TypeId = UNKNOWN;
-      const branches = [...e.whens.map((w) => w.then), ...(e.elseExpr ? [e.elseExpr] : [])];
-      for (const branch of branches) {
-        const next = caseBranchType(ctx, scope, branch);
-        if (next === null) return null;
-        if (next === UNKNOWN) continue;
-        const unified = unifyTypes(type, next);
-        if (unified === null) return null;
-        type = unified;
-      }
-      return type;
-    }
+      return typeOf(ctx, scope, e.expr);
+    case "case":
+      return caseType(ctx, scope, e);
     default:
-      return null;
+      break;
   }
+  const known = scope.memo?.types.get(e);
+  if (known !== undefined) return known;
+  const probe = probeOf(scope);
+  const type = (probe && probed(ctx, probe, e)?.t) ?? UNKNOWN;
+  const told = type === UNKNOWN ? null : type;
+  scope.memo?.types.set(e, told);
+  return told;
+}
+
+/**
+ * The type of an expression whose value is one of `branches`, whichever it is: a query has one type for
+ * all its rows. Null when none of theirs can be told.
+ */
+function typeAcross(
+  ctx: EngineCtx,
+  scope: EvalScope,
+  e: Expr,
+  name: string,
+  branches: readonly (Expr | null)[],
+): TypeId | null {
+  const known = scope.memo?.types.get(e);
+  if (known !== undefined) return known;
+  const types = branches.map((branch) => (branch === null ? UNKNOWN : typeOf(ctx, scope, branch)));
+  const told = types.filter((type) => type !== null);
+  const type = told.length === 0 ? null : commonType(name, told);
+  // PostgreSQL converts the literals right away, so each has to be a value of the type
+  if (type !== null && !isTextType(type)) {
+    for (const branch of branches) {
+      if (branch?.type === "string_lit") literalAs(ctx, scope, branch, evalExpr(ctx, scope, branch), type);
+    }
+  }
+  scope.memo?.types.set(e, type);
+  return type;
+}
+
+/** The value of one of an expression's branches as a value of the expression. */
+function branchValue(ctx: EngineCtx, scope: EvalScope, branch: Expr, type: TypeId | null): TypedValue {
+  const value = evalExpr(ctx, scope, branch);
+  if (type === null || value.t === type) return value;
+  if (value.t === UNKNOWN) return literalAs(ctx, scope, branch, value, type);
+  if (!joinsAs(value.t, type)) return value;
+  return { ...castTo(ctx, value, type), collation: value.collation };
+}
+
+function caseType(ctx: EngineCtx, scope: EvalScope, e: CaseExpr): TypeId | null {
+  checkSearchedCase(ctx, scope, e);
+  // the ELSE comes first when PostgreSQL settles the type
+  return typeAcross(ctx, scope, e, "CASE", [e.elseExpr, ...e.whens.map(({ then }) => then)]);
 }
 
 function evalCase(ctx: EngineCtx, scope: EvalScope, e: CaseExpr): TypedValue {
-  validateSearchedCaseTree(ctx, scope, e);
-  let chosen: Expr | null = null;
-  if (e.operand !== null) {
-    const operand = evalExpr(ctx, scope, e.operand);
-    for (const { when, then } of e.whens) {
-      const w = evalExpr(ctx, scope, when);
-      const cmp = evalBinary(ctx, "=", operand, w);
-      if (cmp.v === true) {
-        chosen = then;
-        break;
-      }
-    }
-  } else {
-    for (const { when, then } of e.whens) {
-      const w = evalExpr(ctx, scope, when);
-      if (boolArg(ctx, "CASE/WHEN", w) === true) {
-        chosen = then;
-        break;
-      }
+  const type = caseType(ctx, scope, e);
+  const operand = e.operand && evalExpr(ctx, scope, e.operand);
+  let chosen = e.elseExpr;
+  for (const { when, then } of e.whens) {
+    const test = evalExpr(ctx, scope, when);
+    const holds = operand
+      ? evalBinary(ctx, "=", operand, comparable(ctx, scope, when, test, operand.t)).v
+      : boolArg(ctx, "CASE/WHEN", test);
+    if (holds === true) {
+      chosen = then;
+      break;
     }
   }
-  const resultExpr = chosen ?? e.elseExpr;
-  const result = resultExpr === null ? tv(UNKNOWN, null) : evalExpr(ctx, scope, resultExpr);
-  if (result.t !== UNKNOWN) return result;
-  // NULL/unknown literals inherit the other result branches' type. In particular an empty
-  // LATERAL relation probes with NULL columns: a JSONB CASE must not turn into a text column.
-  const type = caseBranchType(ctx, scope, e);
-  return type !== null && type !== UNKNOWN ? castTo(ctx, result, type, {}) : result;
+  return chosen === null ? { t: type ?? UNKNOWN, v: null } : branchValue(ctx, scope, chosen, type);
 }
 
 // --- IN / BETWEEN ---------------------------------------------------------------
 
+/** The items of an IN when they are the same for every row; null when they are not. */
+function constantItems(ctx: EngineCtx, scope: EvalScope, e: InExpr, items: readonly Expr[]): ValueList | null {
+  const known = scope.memo?.lists.get(e);
+  if (known !== undefined) return known;
+  const list = items.every(isConstant)
+    ? new ValueList(
+        UNKNOWN,
+        items.map((item) => evalExpr(ctx, scope, item)),
+      )
+    : null;
+  scope.memo?.lists.set(e, list);
+  return list;
+}
+
 function evalIn(ctx: EngineCtx, scope: EvalScope, e: InExpr): TypedValue {
-  const left = evalExpr(ctx, scope, e.left);
-  let sawNull = false;
-  let found = false;
-  if (e.list) {
-    for (const item of e.list) {
-      const r = evalExpr(ctx, scope, item);
-      const cmp = evalBinary(ctx, "=", left, r);
-      if (cmp.v === true) {
-        found = true;
-        break;
-      }
-      if (cmp.v === null) sawNull = true;
-    }
-  } else if (e.query) {
+  const tested = evalExpr(ctx, scope, e.left);
+  let list: ValueList | null;
+  if (e.query) {
     if (!scope.execColumnSubquery) throw unsupported("subqueries in this context");
-    const { type, values } = scope.execColumnSubquery(e.query, rowWidth(e.left));
-    for (const value of values) {
-      const cmp = compareMaybeRow(ctx, "=", left, tv(type, value));
-      if (cmp.v === true) {
-        found = true;
-        break;
-      }
-      if (cmp.v === null) sawNull = true;
-    }
+    list = scope.execColumnSubquery(e.query, rowWidth(e.left));
+  } else {
+    list = constantItems(ctx, scope, e, e.list!);
   }
-  let result: boolean | null;
-  // an empty set makes IN false even for a NULL needle; a NULL needle over a
-  // non-empty set yields NULL comparisons (sawNull) per element
-  if (found) result = true;
-  else if (sawNull) result = null;
-  else result = false;
-  if (e.not) result = result === null ? null : !result;
-  return tv("bool", result);
+  const found = list
+    ? comparedWith(ctx, "=", tested, list, "any")
+    : decided(e.list!, (item) => toBool(ctx, compareMaybeRow(ctx, "=", tested, evalExpr(ctx, scope, item))), true);
+  return truth(e.not && found !== null ? !found : found);
+}
+
+/** The first answer that is `decides`, else the opposite, or null when an answer was left open. */
+function decided<T>(items: readonly T[], answer: (item: T) => boolean | null, decides: boolean): boolean | null {
+  let open = false;
+  for (const item of items) {
+    const answered = answer(item);
+    if (answered === decides) return decides;
+    if (answered === null) open = true;
+  }
+  return open ? null : !decides;
+}
+
+/** `tested op ANY (list)` or `tested op ALL (list)`. */
+function comparedWith(
+  ctx: EngineCtx,
+  op: string,
+  tested: TypedValue,
+  list: ValueList,
+  kind: "any" | "all",
+): boolean | null {
+  // `x <> ALL (…)` is NOT IN by another name
+  if (kind === "all" && op === "<>" && (hasPlainOrder(tested.t) || tested.t === "record")) {
+    const found = comparedWith(ctx, "=", tested, list, "any");
+    return found === null ? null : !found;
+  }
+  const values = kind === "any" && op === "=" ? list.find(ctx, tested) : list.values;
+  if (values === true) return true;
+  return decided(values, (value) => toBool(ctx, compareMaybeRow(ctx, op, tested, value)), kind === "any");
 }
 
 function evalBetween(ctx: EngineCtx, scope: EvalScope, e: BetweenExpr): TypedValue {
-  const v = evalExpr(ctx, scope, e.left);
-  let low = evalExpr(ctx, scope, e.low);
-  let high = evalExpr(ctx, scope, e.high);
+  const tested = evalExpr(ctx, scope, e.left);
+  const bound = (b: Expr) => comparable(ctx, scope, b, evalExpr(ctx, scope, b), tested.t);
+  const is = (op: string, other: TypedValue) => toBool(ctx, evalBinary(ctx, op, tested, other));
+  let low = bound(e.low);
+  let high: TypedValue | null = null;
   if (e.symmetric) {
-    const cmp = evalBinary(ctx, ">", low, high);
-    if (cmp.v === true) [low, high] = [high, low];
+    high = bound(e.high);
+    if (evalBinary(ctx, ">", low, high).v === true) [low, high] = [high, low];
   }
-  const geLow = toBool(ctx, evalBinary(ctx, ">=", v, low));
-  const leHigh = toBool(ctx, evalBinary(ctx, "<=", v, high));
-  let result: boolean | null;
-  if (geLow === false || leHigh === false) result = false;
-  else if (geLow === null || leHigh === null) result = null;
-  else result = true;
-  if (e.not) result = result === null ? null : !result;
-  return tv("bool", result);
+  const above = is(">=", low);
+  let within: boolean | null = false;
+  if (above === false && high === null && !scope.probing) {
+    checkCondition(ctx, scope, "AND", e); // the other bound is not evaluated
+  } else {
+    const below = is("<=", high ?? bound(e.high));
+    within = above === false || below === false ? false : above === null || below === null ? null : true;
+  }
+  return truth(e.not && within !== null ? !within : within);
 }
 
 // --- subqueries -----------------------------------------------------------------
@@ -646,46 +770,16 @@ function evalSubquery(ctx: EngineCtx, scope: EvalScope, e: SubqueryExpr): TypedV
     case "exists": {
       if (!scope.execExistsSubquery) throw unsupported("subqueries in this context");
       const exists = scope.execExistsSubquery(e.query);
-      return tv("bool", e.not ? !exists : exists);
+      return truth(e.not ? !exists : exists);
     }
     case "any":
     case "all": {
       if (!scope.execColumnSubquery) throw unsupported("subqueries in this context");
-      const left = evalExpr(ctx, scope, e.left!);
-      const { type, values } = scope.execColumnSubquery(e.query, rowWidth(e.left!));
-      return anyAllCompare(
-        ctx,
-        e.op ?? "=",
-        left,
-        values.map((v) => tv(type, v)),
-        e.kind,
-      );
+      const tested = evalExpr(ctx, scope, e.left!);
+      const list = scope.execColumnSubquery(e.query, rowWidth(e.left!));
+      return truth(comparedWith(ctx, e.op ?? "=", tested, list, e.kind));
     }
   }
-}
-
-export function anyAllCompare(
-  ctx: EngineCtx,
-  op: string,
-  left: TypedValue,
-  rights: TypedValue[],
-  kind: "any" | "all",
-): TypedValue {
-  let sawNull = false;
-  if (kind === "any") {
-    for (const r of rights) {
-      const cmp = toBool(ctx, compareMaybeRow(ctx, op, left, r));
-      if (cmp === true) return tv("bool", true);
-      if (cmp === null) sawNull = true;
-    }
-    return tv("bool", sawNull ? null : false);
-  }
-  for (const r of rights) {
-    const cmp = toBool(ctx, compareMaybeRow(ctx, op, left, r));
-    if (cmp === false) return tv("bool", false);
-    if (cmp === null) sawNull = true;
-  }
-  return tv("bool", sawNull ? null : true);
 }
 
 // --- rows / arrays / subscripts ---------------------------------------------------
@@ -703,7 +797,17 @@ function evalRow(ctx: EngineCtx, scope: EvalScope, e: RowExpr): TypedValue {
 }
 
 function evalArrayCtor(ctx: EngineCtx, scope: EvalScope, e: ArrayCtor): TypedValue {
-  const items = e.items.map((item) => evalExpr(ctx, scope, item));
+  const known = scope.memo?.constants.get(e);
+  if (known) return known;
+  const value = arrayOf(
+    ctx,
+    e.items.map((item) => evalExpr(ctx, scope, item)),
+  );
+  if (known === undefined) scope.memo?.constants.set(e, isConstant(e) ? value : null);
+  return value;
+}
+
+function arrayOf(ctx: EngineCtx, items: readonly TypedValue[]): TypedValue {
   // nested ARRAY[ARRAY[..]] → multidimensional
   if (items.length > 0 && items.every((i) => isArrayType(i.t) && i.v !== null)) {
     const elem = items
@@ -872,27 +976,24 @@ function evalLike(ctx: EngineCtx, scope: EvalScope, e: LikeExpr): TypedValue {
       `operator does not exist: ${typeDisplayName(l0.t)} ${op} ${typeDisplayName(p0.t)}`,
     );
   }
-  // bytea LIKE matches raw bytes, not the hex text form
-  const patternArg = (value: TypedValue): TypedValue =>
-    value.t === "bytea"
-      ? // An internal byte alphabet, not a PostgreSQL text datum: bytea may contain NUL.
-        { t: "bytea", v: value.v === null ? null : String.fromCharCode(...(value.v as Uint8Array)) }
-      : castTo(ctx, value, "text", {});
-  const l = patternArg(l0);
-  const p = patternArg(p0);
-  const escTv = e.escape ? castTo(ctx, evalExpr(ctx, scope, e.escape), "text", {}) : null;
-  if (l.v === null || p.v === null || (escTv !== null && escTv.v === null)) return tv("bool", null);
-  const esc = escTv === null ? "\\" : (escTv.v as string);
-  if (esc.length > 1) throw pgError("invalid_escape_sequence", "invalid escape string");
-  let source: string;
-  if (e.kind === "similar") {
-    source = similarToRegex(p.v as string, esc === "" ? null : esc);
-  } else {
-    source = likeToRegex(p.v as string, esc === "" ? null : esc);
-  }
-  const re = new RegExp(source, e.kind === "ilike" ? "is" : "s");
-  const match = re.test(l.v as string);
-  return tv("bool", e.not ? !match : match);
+  const l = likeText(ctx, l0);
+  const p = likeText(ctx, p0);
+  const escape = e.escape ? castTo(ctx, evalExpr(ctx, scope, e.escape), "text", {}).v : undefined;
+  if (l === null || p === null || escape === null) return truth(null);
+  const esc = (escape as string | undefined) ?? null;
+  if (esc !== null && esc.length > 1) throw pgError("invalid_escape_sequence", "invalid escape string");
+  const match = likeRegex(e.kind, p, esc).test(l);
+  return truth(e.not ? !match : match);
+}
+
+/** What LIKE matches of a value: its text, or for a bytea a character for each byte. */
+function likeText(ctx: EngineCtx, value: TypedValue): string | null {
+  if (value.v === null) return null;
+  if (value.t !== "bytea") return castTo(ctx, value, "text", {}).v as string;
+  const bytes = value.v as Uint8Array;
+  let text = "";
+  for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return text;
 }
 
 // --- function calls --------------------------------------------------------------
@@ -916,7 +1017,7 @@ function evalFuncCall(ctx: EngineCtx, scope: EvalScope, e: FuncCall): TypedValue
   const bare = e.name.length === 1 ? e.name[0]! : e.name.length === 2 && e.name[0] === "pg_catalog" ? e.name[1]! : null;
 
   if (bare !== null && LAZY_FUNCS.has(bare)) {
-    return evalLazyFunc(ctx, scope, bare, e.args);
+    return evalLazyFunc(ctx, scope, bare, e);
   }
 
   // parser-desugared `x op ANY(array)` / `x op ALL(array)`
@@ -945,7 +1046,7 @@ function evalFuncCall(ctx: EngineCtx, scope: EvalScope, e: FuncCall): TypedValue
   if (user !== undefined) return user;
 
   if (bare !== null && hasScalarFunction(bare)) {
-    return callScalarFunction(ctx, bare, args);
+    return scope.probing ? probeFunction(ctx, bare, args) : callScalarFunction(ctx, bare, args);
   }
 
   // a type name called with one argument is a cast: `date(ts)`, `int4('5')`
@@ -967,6 +1068,21 @@ function evalFuncCall(ctx: EngineCtx, scope: EvalScope, e: FuncCall): TypedValue
       })
       .join(", ")}) does not exist`,
   );
+}
+
+/** No function of that name takes arguments of those types. */
+const NO_SUCH_CALL: ReadonlySet<string> = new Set(["42601", "42725", "42804", "42809", "42846", "42883", "42P18"]);
+
+/** Call a function for the type of what it returns. */
+function probeFunction(ctx: EngineCtx, name: string, args: TypedValue[]): TypedValue {
+  const type = volatileBuiltinType(name, args);
+  if (type !== undefined) return { t: type, v: null };
+  try {
+    return callScalarFunction(ctx, name, args);
+  } catch (error) {
+    if (error instanceof PostgresError && !NO_SUCH_CALL.has(error.sqlState)) saidByFunctions.add(error);
+    throw error;
+  }
 }
 
 /** Builtin parameter-name signatures for named-notation calls (f(a => 1)). */
@@ -1027,60 +1143,74 @@ function evalOverlaps(ctx: EngineCtx, scope: EvalScope, args: Expr[]): TypedValu
 }
 
 function evalAnyAllArray(ctx: EngineCtx, scope: EvalScope, kind: "any" | "all", args: Expr[]): TypedValue {
-  const left = evalExpr(ctx, scope, args[0]!);
-  const arrArg = args[1]!;
+  const tested = evalExpr(ctx, scope, args[0]!);
   const opArg = args[2]!;
   const op = opArg.type === "string_lit" ? opArg.value : "=";
-  let arr = evalExpr(ctx, scope, arrArg);
-  if (arr.v === null) return tv("bool", null);
-  if (arr.t === UNKNOWN || typeof arr.v === "string") {
+  let array = evalExpr(ctx, scope, args[1]!);
+  if (array.v === null) return truth(null);
+  if (array.t === UNKNOWN || typeof array.v === "string") {
     // untyped literal: infer element type from the left operand
-    const elemT = left.t === UNKNOWN ? "text" : left.t;
-    arr = castTo(ctx, arr, arrayTypeOf(elemT), {});
+    array = literalAs(ctx, scope, args[1]!, array, arrayTypeOf(tested.t === UNKNOWN ? "text" : tested.t));
   }
-  if (!isPgArray(arr.v)) {
+  if (!isPgArray(array.v)) {
     throw pgError("datatype_mismatch", `op ${kind.toUpperCase()} requires an array`, "42809");
   }
-  const elemType = arr.v.elem;
-  const rights = arr.v.items.map((item) => tv(elemType, item));
-  return anyAllCompare(ctx, op, left, rights, kind);
+  return truth(comparedWith(ctx, op, tested, listOf(scope, array.v), kind));
 }
 
-function evalLazyFunc(ctx: EngineCtx, scope: EvalScope, name: string, argExprs: Expr[]): TypedValue {
+/** The elements of an array; the one array that every row is tested against is only looked through once. */
+function listOf(scope: EvalScope, array: PgArray): ValueList {
+  const known = scope.memo?.arrays.get(array);
+  if (known) return known;
+  const { elem, items } = array;
+  const list = new ValueList(
+    elem,
+    items.map((v) => ({ t: elem, v })),
+  );
+  scope.memo?.arrays.set(array, list);
+  return list;
+}
+
+/** The type `=` compares the first argument of NULLIF in, which is the type of the result. */
+function nullIfType(a: TypeId, b: TypeId): TypeId {
+  if (a === UNKNOWN) return b === UNKNOWN || b === "varchar" ? "text" : b;
+  if (a === "varchar") return "text"; // it has no operators of its own
+  if (!isNumericType(a) || !isNumericType(b) || (a.startsWith("int") && b.startsWith("int"))) return a;
+  if (a.startsWith("float") && b.startsWith("float")) return a;
+  return a === "numeric" && b.startsWith("int") ? a : b === "numeric" && a.startsWith("int") ? b : "float8";
+}
+
+function evalLazyFunc(ctx: EngineCtx, scope: EvalScope, name: string, e: FuncCall): TypedValue {
   switch (name) {
     case "coalesce": {
-      let t: TypeId = UNKNOWN;
-      for (const a of argExprs) {
-        const v = evalExpr(ctx, scope, a);
-        if (v.t !== UNKNOWN) t = t === UNKNOWN ? v.t : (unifyTypes(t, v.t) ?? t);
-        if (v.v !== null) return t === UNKNOWN ? v : castTo(ctx, v, t, {});
+      const type = typeAcross(ctx, scope, e, "COALESCE", e.args);
+      let last: TypedValue = NULL;
+      for (const arg of e.args) {
+        last = branchValue(ctx, scope, arg, type);
+        if (last.v !== null) return last;
       }
-      return tv(t === UNKNOWN ? "text" : t, null);
+      return { t: type ?? (last.t === UNKNOWN ? "text" : last.t), v: null };
     }
     case "nullif": {
-      if (argExprs.length !== 2) throw pgError("undefined_function", "NULLIF requires 2 arguments");
-      const a = evalExpr(ctx, scope, argExprs[0]!);
-      const b = evalExpr(ctx, scope, argExprs[1]!);
-      const cmp = evalBinary(ctx, "=", a, b);
-      if (cmp.v === true) return tv(a.t, null);
-      return a;
+      if (e.args.length !== 2) throw pgError("undefined_function", "NULLIF requires 2 arguments");
+      const [left, right] = e.args as [Expr, Expr];
+      const a = evalExpr(ctx, scope, left);
+      const b = evalExpr(ctx, scope, right);
+      const equal = evalBinary(ctx, "=", comparable(ctx, scope, left, a, b.t), comparable(ctx, scope, right, b, a.t));
+      const type = nullIfType(a.t, b.t);
+      if (equal.v === true) return { t: type, v: null };
+      return type === a.t ? a : { ...castTo(ctx, a, type), collation: a.collation };
     }
     case "greatest":
     case "least": {
       const op = name === "greatest" ? ">" : "<";
+      const type = typeAcross(ctx, scope, e, name.toUpperCase(), e.args);
       let best: TypedValue | null = null;
-      let t: TypeId = UNKNOWN;
-      const vals = argExprs.map((a) => evalExpr(ctx, scope, a));
-      for (const v of vals) {
-        if (v.t !== UNKNOWN) t = t === UNKNOWN ? v.t : (unifyTypes(t, v.t) ?? t);
+      for (const arg of e.args) {
+        const value = branchValue(ctx, scope, arg, type);
+        if (value.v !== null && (best === null || evalBinary(ctx, op, value, best).v === true)) best = value;
       }
-      const finalT = t === UNKNOWN ? "text" : t;
-      for (const v0 of vals) {
-        const v = castTo(ctx, v0, finalT, {});
-        if (v.v === null) continue;
-        if (best === null || evalBinary(ctx, op, v, best).v === true) best = v;
-      }
-      return best ?? tv(finalT, null);
+      return best ?? { t: type ?? "text", v: null };
     }
     default:
       throw pgError("internal", `lazy function ${name} not handled`);

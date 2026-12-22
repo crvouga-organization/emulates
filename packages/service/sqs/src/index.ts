@@ -1,6 +1,8 @@
 import {
   type APIOptions,
   bootSqlite,
+  firstWhere,
+  fromBase64,
   awsMd5 as md5,
   sigV4AccessKeyId,
 } from "@crvouga/emulates-service"
@@ -69,6 +71,9 @@ const sha256 = async (value: string) =>
   [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)))]
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("")
+
+/** A character SQS does not take in a message. */
+const UNSUPPORTED = /[^\t\n\r\u{20}-\u{d7ff}\u{e000}-\u{fffd}\u{10000}-\u{10ffff}]/u
 
 const stringRecord = (value: unknown): Record<string, string> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
@@ -182,20 +187,7 @@ export class SqsAPI {
   async enqueue(queue: SqsQueue, input: Input) {
     const body = typeof input.MessageBody === "string" ? input.MessageBody : ""
     if (!body) throw new TypeError("MessageBody is required")
-    if (
-      [...body].some((character) => {
-        const code = character.codePointAt(0) ?? 0
-        return !(
-          code === 9 ||
-          code === 10 ||
-          code === 13 ||
-          (code >= 0x20 && code <= 0xd7ff) ||
-          (code >= 0xe000 && code <= 0xfffd) ||
-          (code >= 0x10000 && code <= 0x10ffff)
-        )
-      })
-    )
-      throw new TypeError("Invalid characters in MessageBody")
+    if (UNSUPPORTED.test(body)) throw new TypeError("Invalid characters in MessageBody")
     const messageAttributes = (input.MessageAttributes ?? {}) as Record<string, SqsMessageAttribute>
     const attributesMd5 = this.attributeMd5(messageAttributes)
     if (
@@ -254,6 +246,7 @@ export class SqsAPI {
     }
     this.state.messages.insert(id, message)
     this.wake()
+    this.forgetDeduplications()
     if (deduplicationId)
       this.state.deduplications.insert(
         `${queue.name}:${queue.attributes.DeduplicationScope === "messageGroup" ? `${groupId}:` : ""}${deduplicationId}`,
@@ -272,6 +265,16 @@ export class SqsAPI {
       ...(sequenceNumber ? { SequenceNumber: sequenceNumber } : {}),
     }
   }
+  /** Drop the deduplications whose five minutes are over. */
+  private forgetDeduplications() {
+    const now = this.now()
+    const all = this.state.expiries.all()
+    for (const { id } of all.slice(
+      0,
+      firstWhere(all, (each) => each.key > now),
+    ))
+      this.state.deduplications.delete(id)
+  }
   private moveToDlq(message: SqsMessage, queue: SqsQueue): boolean {
     if (!queue.attributes.RedrivePolicy) return false
     try {
@@ -280,9 +283,9 @@ export class SqsAPI {
         maxReceiveCount?: string
       }
       if (message.receiveCount < Number(policy.maxReceiveCount)) return false
-      const target = [...this.state.queues.list()]
-        .map(({ value }) => value)
-        .find((value) => value.arn === policy.deadLetterTargetArn)
+      const target = this.state.queues
+        .view()
+        .find(({ value }) => value.arn === policy.deadLetterTargetArn)?.value
       if (!target) return false
       const { receiptHandle: _receiptHandle, ...rest } = message
       this.state.messages.insert(message.id, {
@@ -302,38 +305,36 @@ export class SqsAPI {
       Math.max(0, Number(input.VisibilityTimeout ?? queue.attributes.VisibilityTimeout ?? 30)) *
       1000
     this.expire(queue)
-    const all = this.state.messages
-      .list({ where: (message) => message.queue === queue.name, order: "oldest" })
-      .map(({ value }) => value)
+    const now = this.now()
+    const held = this.state.messagesIn(queue.name)
+    const fifo = queue.name.endsWith(".fifo")
+    /** Groups of a FIFO queue that wait: a message of theirs is out, or an earlier one is delayed. */
+    const locked = new Set<string | undefined>()
+    if (fifo)
+      for (const { key } of held)
+        if (key.receiveCount > 0 && key.visibleAt > now) locked.add(key.groupId)
     const selected: SqsMessage[] = []
-    for (const [index, message] of all.entries()) {
-      if (selected.length >= max || message.visibleAt > this.now()) continue
-      if (
-        queue.name.endsWith(".fifo") &&
-        message.groupId &&
-        all
-          .slice(0, index)
-          .some(
-            (other) =>
-              other.groupId === message.groupId &&
-              this.state.messages.get(other.id)?.queue === queue.name &&
-              !selected.some((picked) => picked.id === other.id),
-          )
-      )
+    for (const { id, key } of held) {
+      if (selected.length >= max) break
+      if (key.visibleAt > now) {
+        locked.add(key.groupId)
         continue
-      if (this.moveToDlq(message, queue)) continue
+      }
+      if (fifo && locked.has(key.groupId)) continue
+      const message = this.state.messages.get(id)
+      if (!message || this.moveToDlq(message, queue)) continue
       const receiptHandle = this.state.ids.next("rct-", 40)
       const next = {
         ...message,
         receiveCount: message.receiveCount + 1,
-        firstReceivedAt: message.firstReceivedAt ?? this.now(),
-        visibleAt: this.now() + visibility,
+        firstReceivedAt: message.firstReceivedAt ?? now,
+        visibleAt: now + visibility,
         receiptHandle,
         ...(message.receiptHandle
           ? { staleReceiptHandles: [...(message.staleReceiptHandles ?? []), message.receiptHandle] }
           : {}),
       }
-      this.state.messages.insert(message.id, next)
+      this.state.putBack(next)
       selected.push(next)
     }
     if (selected.length === 0) return {}
@@ -374,14 +375,13 @@ export class SqsAPI {
       const queue = this.state.queues.get(name)
       if (!queue) return this.nonExistentQueue()
       if (signal.aborted) return this.response({})
-      this.expire(queue)
       const received = this.receive(queue, input)
-      const remaining = deadline - this.now()
-      if (received.Messages || remaining <= 0) return this.response(received)
+      const now = this.now()
+      if (received.Messages || deadline <= now) return this.response(received)
       // The next moment a delayed or in-flight message of this queue becomes visible.
-      const due = this.state.messages
-        .list({ where: (message) => message.queue === name && message.visibleAt > this.now() })
-        .reduce((soonest, { value }) => Math.min(soonest, value.visibleAt - this.now()), remaining)
+      let due = deadline - now
+      for (const { key } of this.state.messagesIn(name))
+        if (key.visibleAt > now) due = Math.min(due, key.visibleAt - now)
       if (this.options.virtualTime?.() && this.options.advance)
         this.options.advance(Math.max(1, due))
       else await this.pause(Math.min(LONG_POLL_TICK_MS, Math.max(1, due)), signal)
@@ -393,22 +393,15 @@ export class SqsAPI {
       "The specified queue does not exist.",
     )
   }
-  private byReceipt(queue: SqsQueue, receipt: unknown) {
-    return this.state.messages
-      .list({
-        where: (message) => message.queue === queue.name && message.receiptHandle === receipt,
-      })
-      .map(({ value }) => value)[0]
+  private byReceipt(queue: SqsQueue, receipt: string): SqsMessage | undefined {
+    const found = this.state.messagesIn(queue.name).find(({ key }) => key.receiptHandle === receipt)
+    return found && this.state.messages.get(found.id)
   }
-  private bySupersededReceipt(queue: SqsQueue, receipt: unknown) {
-    return this.state.messages
-      .list({
-        where: (message) =>
-          message.queue === queue.name &&
-          typeof receipt === "string" &&
-          (message.staleReceiptHandles ?? []).includes(receipt),
-      })
-      .map(({ value }) => value)[0]
+  /** Whether a message was received with this handle, and with another one since. */
+  private isSuperseded(queue: SqsQueue, receipt: string): boolean {
+    return this.state
+      .messagesIn(queue.name)
+      .some(({ key }) => key.staleReceiptHandles?.includes(receipt))
   }
   async fetch(request: Request): Promise<Response> {
     // No X-Amz-Target: an `Action` parameter (form body or query string) is the AWS query protocol.
@@ -481,7 +474,7 @@ export class SqsAPI {
     }
     if (target === "ListQueues") {
       const queues = this.state.queues
-        .list({
+        .view({
           order: "oldest",
           where: (queue) => queue.name.startsWith(String(input.QueueNamePrefix ?? "")),
         })
@@ -515,11 +508,8 @@ export class SqsAPI {
     if (!queue) return this.nonExistentQueue()
     this.expire(queue)
     if (target === "DeleteQueue") {
-      for (const row of this.state.messages.list({
-        where: (message) => message.queue === queue.name,
-      }))
-        this.state.messages.delete(row.id)
-      for (const row of this.state.deduplications.list({
+      this.state.drain(queue.name)
+      for (const row of this.state.deduplications.view({
         where: (value) => value.queue === queue.name,
       }))
         this.state.deduplications.delete(row.id)
@@ -560,7 +550,7 @@ export class SqsAPI {
     if (target === "ListDeadLetterSourceQueues")
       return this.response({
         queueUrls: this.state.queues
-          .list({
+          .view({
             where: (candidate) => {
               try {
                 return (
@@ -576,29 +566,17 @@ export class SqsAPI {
       })
     if (target === "GetQueueAttributes") {
       const names = Array.isArray(input.AttributeNames) ? input.AttributeNames.map(String) : []
+      const now = this.now()
+      const count = { visible: 0, inFlight: 0, delayed: 0 }
+      for (const { key } of this.state.messagesIn(queue.name))
+        if (key.visibleAt <= now) count.visible++
+        else if (key.receiveCount > 0) count.inFlight++
+        else count.delayed++
       const derived: Record<string, string> = {
         QueueArn: queue.arn,
-        ApproximateNumberOfMessages: String(
-          this.state.messages.list({
-            where: (message) => message.queue === queue.name && message.visibleAt <= this.now(),
-          }).length,
-        ),
-        ApproximateNumberOfMessagesNotVisible: String(
-          this.state.messages.list({
-            where: (message) =>
-              message.queue === queue.name &&
-              message.visibleAt > this.now() &&
-              message.receiveCount > 0,
-          }).length,
-        ),
-        ApproximateNumberOfMessagesDelayed: String(
-          this.state.messages.list({
-            where: (message) =>
-              message.queue === queue.name &&
-              message.receiveCount === 0 &&
-              message.visibleAt > this.now(),
-          }).length,
-        ),
+        ApproximateNumberOfMessages: String(count.visible),
+        ApproximateNumberOfMessagesNotVisible: String(count.inFlight),
+        ApproximateNumberOfMessagesDelayed: String(count.delayed),
         CreatedTimestamp: String(Math.floor(queue.createdAt / 1000)),
         LastModifiedTimestamp: String(Math.floor((queue.modifiedAt ?? queue.createdAt) / 1000)),
         ...queue.attributes,
@@ -684,21 +662,21 @@ export class SqsAPI {
           "PurgeQueueInProgress",
           "Only one PurgeQueue operation is allowed every 60 seconds.",
         )
-      for (const row of this.state.messages.list({
-        where: (message) => message.queue === queue.name,
-      }))
-        this.state.messages.delete(row.id)
+      this.state.drain(queue.name)
       this.state.queues.insert(queue.name, { ...queue, lastPurgeAt: this.now() })
       return this.response({})
     }
     return this.error("UnknownOperationException", `Unknown operation ${target}`)
   }
   private receiptOperation(queue: SqsQueue, input: Input, remove: boolean): Response | undefined {
-    const message = this.byReceipt(queue, input.ReceiptHandle)
+    const receipt = input.ReceiptHandle
+    if (typeof receipt !== "string")
+      return this.error("MissingParameter", "The request must contain the parameter ReceiptHandle.")
+    const message = this.byReceipt(queue, receipt)
     // AWS: "If you use an old ReceiptHandle, the request will succeed, but the message might not
     // be deleted." The emulator answers success and keeps the message, so a consumer that deletes
     // with a superseded handle sees its message come back, as it can on SQS.
-    if (!message && remove && this.bySupersededReceipt(queue, input.ReceiptHandle)) return undefined
+    if (!message && remove && this.isSuperseded(queue, receipt)) return undefined
     if (!message)
       return this.error("ReceiptHandleIsInvalid", "The input receipt handle is invalid.")
     if (remove) this.state.messages.delete(message.id)
@@ -708,20 +686,15 @@ export class SqsAPI {
         return this.error("InvalidParameterValue", "Invalid VisibilityTimeout")
       if (message.visibleAt <= this.now())
         return this.error("MessageNotInflight", "Message is not in flight")
-      this.state.messages.insert(message.id, {
-        ...message,
-        visibleAt: this.now() + visibility * 1000,
-      })
+      this.state.putBack({ ...message, visibleAt: this.now() + visibility * 1000 })
       this.wake()
     }
     return undefined
   }
   private expire(queue: SqsQueue) {
     const cutoff = this.now() - Number(queue.attributes.MessageRetentionPeriod ?? 345600) * 1000
-    for (const row of this.state.messages.list({
-      where: (message) => message.queue === queue.name && message.sentAt < cutoff,
-    }))
-      this.state.messages.delete(row.id)
+    for (const { id, key } of this.state.messagesIn(queue.name))
+      if (key.sentAt < cutoff) this.state.messages.delete(id)
   }
   private validateAttributes(
     attributes: Record<string, string>,
@@ -818,10 +791,11 @@ export class SqsAPI {
     const entries = Object.entries(attributes).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     if (entries.length === 0) return undefined
     if (entries.length > 10) throw new TypeError("Maximum 10 message attributes")
-    const bytes: number[] = []
+    const parts: Uint8Array[] = []
     const append = (value: Uint8Array) => {
-      const size = value.length
-      bytes.push((size >>> 24) & 255, (size >>> 16) & 255, (size >>> 8) & 255, size & 255, ...value)
+      const size = new DataView(new ArrayBuffer(4))
+      size.setUint32(0, value.length)
+      parts.push(new Uint8Array(size.buffer), value)
     }
     const encoder = new TextEncoder()
     for (const [name, value] of entries) {
@@ -841,14 +815,16 @@ export class SqsAPI {
         throw new TypeError("Message attribute value is required")
       append(encoder.encode(name))
       append(encoder.encode(value.DataType))
-      bytes.push(binary ? 2 : 1)
-      append(
-        binary
-          ? Uint8Array.from(atob(value.BinaryValue ?? ""), (char) => char.charCodeAt(0))
-          : encoder.encode(value.StringValue ?? ""),
-      )
+      parts.push(Uint8Array.of(binary ? 2 : 1))
+      append(binary ? fromBase64(value.BinaryValue ?? "") : encoder.encode(value.StringValue ?? ""))
     }
-    return md5(new Uint8Array(bytes))
+    const bytes = new Uint8Array(parts.reduce((total, { length }) => total + length, 0))
+    let at = 0
+    for (const part of parts) {
+      bytes.set(part, at)
+      at += part.length
+    }
+    return md5(bytes)
   }
   private selectedAttributes(attributes: Record<string, SqsMessageAttribute>, names: unknown) {
     const requested = Array.isArray(names) ? names.map(String) : []

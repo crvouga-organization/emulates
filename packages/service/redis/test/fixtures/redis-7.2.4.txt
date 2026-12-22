@@ -1,0 +1,1287 @@
+# Commands and the replies of redis-server 7.2.4 to them, checked by `redis.recorded.test.ts`.
+# Each section starts with an empty server. Add commands, then record the replies (indented; a line
+# break is shown as a space) with `bun scripts/record-replies.ts`.
+
+## ZADD, ZINCRBY
+ZADD z 1 a 2 b
+  :2
+ZADD z GT 5 new
+  :1
+ZADD z LT 5 new2
+  :1
+ZADD z GT CH 0 a 9 b
+  :1
+ZADD z XX 5 never
+  :0
+ZADD z NX XX 1 a
+  -ERR XX and NX options at the same time are not compatible
+ZADD z GT LT 1 a
+  -ERR GT, LT, and/or NX options at the same time are not compatible
+ZADD z GT NX 1 a
+  -ERR GT, LT, and/or NX options at the same time are not compatible
+ZADD z XX GT CH INCR 3 a
+  $1 4
+ZADD z INCR 3 q
+  $1 3
+ZADD z NX INCR 3 q
+  $-1
+ZADD z INCR 3 q 4 r
+  -ERR INCR option supports a single increment-element pair
+ZADD z abc a
+  -ERR value is not a valid float
+ZADD z 1e400 a
+  -ERR value is not a valid float
+ZADD z " 1" a
+  -ERR value is not a valid float
+ZADD z "" a
+  -ERR value is not a valid float
+ZADD z nan a
+  -ERR value is not a valid float
+ZADD z 1
+  -ERR wrong number of arguments for 'zadd' command
+ZADD z
+  -ERR wrong number of arguments for 'zadd' command
+ZADD z infinity a -inf b .5 c 5. d 1E2 e
+  :3
+ZRANGE z 0 -1 WITHSCORES
+  *16 $1 b $4 -inf $1 c $3 0.5 $1 q $1 3 $1 d $1 5 $3 new $1 5 $4 new2 $1 5 $1 e $3 100 $1 a $3 inf
+ZINCRBY z -inf a
+  -ERR resulting score is not a number (NaN)
+ZINCRBY z abc a
+  -ERR value is not a valid float
+ZINCRBY z 1.5 c
+  $1 2
+ZSCORE z a
+  $3 inf
+ZSCORE z none
+  $-1
+ZMSCORE z a none c
+  *3 $3 inf $-1 $1 2
+
+## ranges of a sorted set
+ZADD z 1 a 2 b 2 c 3 d 5 e
+  :5
+ZRANGE z 0 -1 WITHSCORES
+  *10 $1 a $1 1 $1 b $1 2 $1 c $1 2 $1 d $1 3 $1 e $1 5
+ZREVRANGE z 1 3
+  *3 $1 d $1 c $1 b
+ZREVRANGE z -3 -2
+  *2 $1 c $1 b
+ZREVRANGE z 5 100
+  *0
+ZREVRANGE z -100 0
+  *1 $1 e
+ZRANGE z 3 1
+  *0
+ZRANGE z -100 -100
+  *0
+ZRANGE z x 1
+  -ERR value is not an integer or out of range
+ZRANGE z 0 -1 REV
+  *5 $1 e $1 d $1 c $1 b $1 a
+ZRANGEBYSCORE z (2 5 LIMIT 1 2
+  *1 $1 e
+ZRANGEBYSCORE z 2 5 LIMIT 1 -1
+  *3 $1 c $1 d $1 e
+ZRANGEBYSCORE z 2 5 LIMIT -1 2
+  *0
+ZRANGEBYSCORE z 2 5 LIMIT 50 2
+  *0
+ZRANGEBYSCORE z ( 5
+  *5 $1 a $1 b $1 c $1 d $1 e
+ZRANGEBYSCORE z 1e400 inf
+  *0
+ZRANGEBYSCORE z 5 2
+  *0
+ZREVRANGEBYSCORE z 5 2 LIMIT 1 2 WITHSCORES
+  *4 $1 d $1 3 $1 c $1 2
+ZREVRANGEBYSCORE z +inf -inf LIMIT 0 3
+  *3 $1 e $1 d $1 c
+ZREVRANGEBYSCORE z (5 (2
+  *1 $1 d
+ZRANGE z (2 +inf BYSCORE LIMIT 0 2 WITHSCORES
+  *4 $1 d $1 3 $1 e $1 5
+ZRANGE z +inf (2 BYSCORE REV LIMIT 1 2 WITHSCORES
+  *2 $1 d $1 3
+ZRANGE z a b BYSCORE
+  -ERR min or max is not a float
+ZRANGE z 0 1 LIMIT 0 1
+  -ERR syntax error, LIMIT is only supported in combination with either BYSCORE or BYLEX
+ZCOUNT z 2 5
+  :4
+ZCOUNT z (2 (5
+  :1
+ZCOUNT z 5 2
+  :0
+ZCOUNT z a 5
+  -ERR min or max is not a float
+ZCOUNT none a 5
+  -ERR min or max is not a float
+ZRANK z a
+  :0
+ZRANK z none
+  $-1
+ZREVRANK z a
+  :4
+ZREVRANK z a WITHSCORE
+  *2 :4 $1 1
+ZREVRANK z none WITHSCORE
+  *-1
+ZRANK z a BAD
+  -ERR syntax error
+ZADD l 0 a 0 b 0 c 0 d 0 e
+  :5
+ZRANGEBYLEX l [b (d
+  *2 $1 b $1 c
+ZRANGEBYLEX l - + LIMIT 1 2
+  *2 $1 b $1 c
+ZRANGEBYLEX l b d
+  -ERR min or max not valid string range item
+ZREVRANGEBYLEX l + (b LIMIT 1 5
+  *2 $1 d $1 c
+ZREVRANGEBYLEX l (d [b
+  *2 $1 c $1 b
+ZLEXCOUNT l (a [d
+  :3
+ZLEXCOUNT l - +
+  :5
+ZREMRANGEBYLEX l [b [c
+  :2
+ZRANGE l 0 -1
+  *3 $1 a $1 d $1 e
+
+## removing from a sorted set
+ZADD z 1 a 2 b 3 c 4 d 5 e 6 f
+  :6
+ZPOPMIN z 0
+  *0
+ZPOPMAX z 0
+  *0
+ZPOPMIN z -1
+  -ERR value is out of range, must be positive
+ZPOPMIN z abc
+  -ERR value is out of range, must be positive
+ZPOPMIN none 5
+  *0
+ZPOPMAX z
+  *2 $1 f $1 6
+ZPOPMIN z 2
+  *4 $1 a $1 1 $1 b $1 2
+ZREMRANGEBYRANK z x 2
+  -ERR value is not an integer or out of range
+ZREMRANGEBYRANK none x 2
+  -ERR value is not an integer or out of range
+ZREMRANGEBYRANK z 1 0
+  :0
+ZREMRANGEBYRANK z -2 -2
+  :1
+ZREMRANGEBYSCORE z x 2
+  -ERR min or max is not a float
+ZREMRANGEBYSCORE none x 2
+  -ERR min or max is not a float
+ZREMRANGEBYSCORE z 9 1
+  :0
+ZREMRANGEBYSCORE z (3 5
+  :1
+ZREM z none c
+  :1
+EXISTS z
+  :0
+ZADD z 1 a 2 b 3 c
+  :3
+ZREMRANGEBYSCORE z -inf +inf
+  :3
+EXISTS z
+  :0
+
+## lists
+RPUSH q a b a c a d a
+  :7
+LREM q 1 a
+  :1
+LREM q -1 a
+  :1
+LRANGE q 0 -1
+  *5 $1 b $1 a $1 c $1 a $1 d
+LREM q 0 a
+  :2
+LREM q 5 none
+  :0
+LREM q x a
+  -ERR value is not an integer or out of range
+LRANGE q x 1
+  -ERR value is not an integer or out of range
+LRANGE q 0 y
+  -ERR value is not an integer or out of range
+LRANGE none x 1
+  -ERR value is not an integer or out of range
+LRANGE q -2 -1
+  *2 $1 c $1 d
+LRANGE q 5 1
+  *0
+LINDEX q 0
+  $1 b
+LINDEX q -1
+  $1 d
+LINDEX q 9
+  $-1
+LINDEX q x
+  -ERR value is not an integer or out of range
+LSET q 1 changed
+  +OK
+LSET q 9 x
+  -ERR index out of range
+LSET q x x
+  -ERR value is not an integer or out of range
+LSET none 0 x
+  -ERR no such key
+LINSERT q BEFORE changed before
+  :4
+LINSERT q AFTER none x
+  :-1
+LINSERT q AROUND changed x
+  -ERR syntax error
+LINSERT none BEFORE a b
+  :0
+LTRIM q x 1
+  -ERR value is not an integer or out of range
+LTRIM q 0 -2
+  +OK
+LRANGE q 0 -1
+  *3 $1 b $6 before $7 changed
+LTRIM q 5 1
+  +OK
+EXISTS q
+  :0
+RPUSH p a b c a b c
+  :6
+LPOS p b
+  :1
+LPOS p b RANK -1
+  :4
+LPOS p b COUNT 0
+  *2 :1 :4
+LPOS p b RANK 0
+  -ERR RANK can't be zero: use 1 to start from the first match, 2 from the second ... or use negative to start from the end of the list
+LPOS p b COUNT -1
+  -ERR COUNT can't be negative
+LPOS p b MAXLEN 1
+  $-1
+LPOP p 0
+  *0
+LPOP p 2
+  *2 $1 a $1 b
+LPOP p -1
+  -ERR value is out of range, must be positive
+LPOP p x
+  -ERR value is out of range, must be positive
+LPOP none
+  $-1
+LPOP none 2
+  *-1
+RPOP p 10
+  *4 $1 c $1 b $1 a $1 c
+EXISTS p
+  :0
+
+## moving between lists
+RPUSH a 1 2 3
+  :3
+LMOVE a b LEFT RIGHT
+  $1 1
+LMOVE a b LEFT UP
+  -ERR syntax error
+LMOVE none b LEFT RIGHT
+  $-1
+RPOPLPUSH a b
+  $1 3
+LRANGE b 0 -1
+  *2 $1 3 $1 1
+EXPIRE a 100
+  :1
+LMOVE a a LEFT RIGHT
+  $1 2
+TTL a
+  :100
+RPOPLPUSH a a
+  $1 2
+TTL a
+  :100
+RPOPLPUSH a b
+  $1 2
+EXISTS a
+  :0
+SET s x
+  +OK
+RPOPLPUSH b s
+  -WRONGTYPE Operation against a key holding the wrong kind of value
+RPOPLPUSH s b
+  -WRONGTYPE Operation against a key holding the wrong kind of value
+RPOPLPUSH none s
+  $-1
+LMPOP 2 none b LEFT COUNT 2
+  *2 $1 b *2 $1 2 $1 3
+LMPOP 0 b LEFT
+  -ERR numkeys should be greater than 0
+LMPOP 1 b UP
+  -ERR syntax error
+LMPOP 1 b LEFT COUNT 0
+  -ERR count should be greater than 0
+LMPOP 1 b LEFT
+  *2 $1 b *1 $1 1
+LMPOP 1 b LEFT
+  *-1
+
+## blocking commands that need not wait, and their timeouts
+RPUSH l a b c d e
+  :5
+SET s 1
+  +OK
+BLPOP none -1
+  -ERR timeout is negative
+BLPOP none abc
+  -ERR timeout is not a float or out of range
+BLPOP none 1e400
+  -ERR timeout is out of range
+BLPOP none inf
+  -ERR timeout is out of range
+BLPOP none nan
+  -ERR timeout is not a float or out of range
+BLPOP none 9223372036854775807
+  -ERR timeout is out of range
+BLPOP l -1
+  -ERR timeout is negative
+BLPOP l 0
+  *2 $1 l $1 a
+BLPOP s 0
+  -WRONGTYPE Operation against a key holding the wrong kind of value
+BLPOP none l s 0
+  *2 $1 l $1 b
+BLPOP none s l 0
+  -WRONGTYPE Operation against a key holding the wrong kind of value
+BRPOP l " 1"
+  -ERR timeout is not a float or out of range
+BRPOP l ""
+  -ERR timeout is not a float or out of range
+BRPOP l .5
+  *2 $1 l $1 e
+BRPOP l 1.
+  *2 $1 l $1 d
+BZPOPMIN none -1
+  -ERR timeout is negative
+BZPOPMAX none 1e400
+  -ERR timeout is out of range
+ZADD z 1 a 2 b
+  :2
+BZPOPMAX none z 0
+  *3 $1 z $1 b $1 2
+BZPOPMIN z 0
+  *3 $1 z $1 a $1 1
+BLMOVE l l2 LEFT LEFT abc
+  -ERR timeout is not a float or out of range
+BLMOVE l l2 UP LEFT 0
+  -ERR syntax error
+BLMOVE l l2 LEFT LEFT 0
+  $1 c
+BRPOPLPUSH l l2 -1
+  -ERR timeout is negative
+XREAD BLOCK -1 STREAMS none $
+  -ERR timeout is negative
+XREAD BLOCK abc STREAMS none $
+  -ERR timeout is not an integer or out of range
+WAIT 0 -1
+  -ERR timeout is negative
+WAIT 0 abc
+  -ERR timeout is not an integer or out of range
+
+## strings
+SET s hello
+  +OK
+GETRANGE s 1 3
+  $3 ell
+GETRANGE s -3 -1
+  $3 llo
+GETRANGE s x 3
+  -ERR value is not an integer or out of range
+GETRANGE none 0 3
+  $0
+GETRANGE s 9 1
+  $0
+GETRANGE s -100 100
+  $5 hello
+GETRANGE s -1 -100
+  $0
+SETRANGE s 1 a
+  :5
+SETRANGE s 7 b
+  :8
+GET s
+  $8 hallo  b
+SETRANGE s -1 x
+  -ERR offset is out of range
+SETRANGE s 536870912 x
+  -ERR string exceeds maximum allowed size (proto-max-bulk-len)
+SETRANGE none 5 ""
+  :0
+EXISTS none
+  :0
+STRLEN none
+  :0
+APPEND s !
+  :9
+APPEND new x
+  :1
+LPUSH l a
+  :1
+MGET s l none
+  *3 $9 hallo  b! $-1 $-1
+GET l
+  -WRONGTYPE Operation against a key holding the wrong kind of value
+GETEX s EX 0
+  -ERR invalid expire time in 'getex' command
+GETEX s EX x
+  -ERR value is not an integer or out of range
+GETEX s EX 10 PX 10
+  -ERR syntax error
+GETEX s EX 100
+  $9 hallo  b!
+TTL s
+  :100
+GETEX s PERSIST
+  $9 hallo  b!
+TTL s
+  :-1
+SET s v NX GET
+  $9 hallo  b!
+SET s v XX EX 10 PX 10
+  -ERR syntax error
+SET s v EX 0
+  -ERR invalid expire time in 'set' command
+SET s v BAD
+  -ERR syntax error
+SET s v KEEPTTL EX 1
+  -ERR syntax error
+SET l v GET
+  -WRONGTYPE Operation against a key holding the wrong kind of value
+SETNX s v
+  :0
+SETNX fresh v
+  :1
+GETDEL fresh
+  $1 v
+GETSET s w
+  $9 hallo  b!
+
+## numbers in strings and hashes
+SET n 10
+  +OK
+INCR n
+  :11
+INCRBY n -20
+  :-9
+INCRBY n x
+  -ERR value is not an integer or out of range
+INCRBY n +5
+  -ERR value is not an integer or out of range
+SET n 022
+  +OK
+INCR n
+  -ERR value is not an integer or out of range
+SET n " 5"
+  +OK
+INCR n
+  -ERR value is not an integer or out of range
+SET n -0
+  +OK
+INCR n
+  -ERR value is not an integer or out of range
+SET n 9223372036854775807
+  +OK
+INCR n
+  -ERR increment or decrement would overflow
+DECRBY n -9223372036854775808
+  -ERR decrement would overflow
+SET n 1.5
+  +OK
+INCR n
+  -ERR value is not an integer or out of range
+INCRBYFLOAT n 0.1
+  $3 1.6
+INCRBYFLOAT n abc
+  -ERR value is not a valid float
+INCRBYFLOAT n 1e2
+  $5 101.6
+INCRBYFLOAT n inf
+  -ERR increment would produce NaN or Infinity
+SET f 0.1
+  +OK
+INCRBYFLOAT f 0.2
+  $3 0.3
+SET f 3.0
+  +OK
+INCRBYFLOAT f 1
+  $1 4
+SET f 5e3
+  +OK
+INCRBYFLOAT f 0
+  $4 5000
+HSET h a 1 b x
+  :2
+HINCRBY h a 5
+  :6
+HINCRBY h b 5
+  -ERR hash value is not an integer
+HINCRBY h a x
+  -ERR value is not an integer or out of range
+HINCRBY h c 9223372036854775807
+  :9223372036854775807
+HINCRBY h c 1
+  -ERR increment or decrement would overflow
+HINCRBYFLOAT h a 0.1
+  $3 6.1
+HINCRBYFLOAT h b 1
+  -ERR hash value is not a float
+HINCRBYFLOAT h a x
+  -ERR value is not a valid float
+HGETALL h
+  *6 $1 a $3 6.1 $1 b $1 x $1 c $19 9223372036854775807
+
+## bits
+SETBIT b 7 1
+  :0
+SETBIT b 7 1
+  :1
+SETBIT b 7 2
+  -ERR bit is not an integer or out of range
+SETBIT b -1 1
+  -ERR bit offset is not an integer or out of range
+SETBIT b 4294967296 1
+  -ERR bit offset is not an integer or out of range
+GETBIT b 7
+  :1
+GETBIT b 1000
+  :0
+GETBIT b x
+  -ERR bit offset is not an integer or out of range
+SET s foobar
+  +OK
+BITCOUNT s
+  :26
+BITCOUNT s 0 0
+  :4
+BITCOUNT s 1 1
+  :6
+BITCOUNT s 1 1 BYTE
+  :6
+BITCOUNT s 5 30 BIT
+  :17
+BITCOUNT s -2 -5
+  :0
+BITCOUNT s 0
+  -ERR syntax error
+BITCOUNT s 0 1 BAD
+  -ERR syntax error
+BITCOUNT none
+  :0
+
+## sets
+SADD s a b c
+  :3
+SADD s a
+  :0
+SPOP s -1
+  -ERR value is out of range, must be positive
+SPOP s x
+  -ERR value is out of range, must be positive
+SPOP s 0
+  *0
+SPOP none 2
+  *0
+SPOP none
+  $-1
+SRANDMEMBER s 0
+  *0
+SRANDMEMBER s x
+  -ERR value is not an integer or out of range
+SRANDMEMBER none 2
+  *0
+SMOVE s t a
+  :1
+SMOVE s t none
+  :0
+SMOVE none t a
+  :0
+SMOVE s s b
+  :1
+SET str x
+  +OK
+SMOVE s str b
+  -WRONGTYPE Operation against a key holding the wrong kind of value
+SMISMEMBER s b none
+  *2 :1 :0
+SMISMEMBER none a
+  *1 :0
+SINTERCARD 2 s none
+  :0
+SINTERCARD 0 s
+  -ERR numkeys should be greater than 0
+SINTERCARD 1 s LIMIT -1
+  -ERR LIMIT can't be negative
+SREM s b none
+  :1
+SREM s c
+  :1
+EXISTS s
+  :0
+
+## hashes
+HSET h a 1
+  :1
+HSET h a
+  -ERR wrong number of arguments for 'hset' command
+HSET h a 2 b
+  -ERR wrong number of arguments for 'hset' command
+HSETNX h a 5
+  :0
+HSETNX h b 5
+  :1
+HMGET h a none
+  *2 $1 1 $-1
+HMGET none a
+  *1 $-1
+HSTRLEN h a
+  :1
+HDEL h none
+  :0
+HDEL h a b
+  :2
+EXISTS h
+  :0
+HSET h a 1
+  :1
+
+## scans
+SCAN x
+  -ERR invalid cursor
+SCAN 18446744073709551616
+  -ERR invalid cursor
+SCAN 0 COUNT 0
+  -ERR syntax error
+SCAN 0 COUNT x
+  -ERR value is not an integer or out of range
+SCAN 0 COUNT
+  -ERR syntax error
+SCAN 0 BAD
+  -ERR syntax error
+SCAN 0
+  *2 $1 0 *0
+SET k v
+  +OK
+SCAN 0
+  *2 $1 0 *1 $1 k
+SCAN 0 TYPE hash
+  *2 $1 0 *0
+SCAN 0 MATCH x*
+  *2 $1 0 *0
+HSET h f v
+  :1
+HSCAN h 0
+  *2 $1 0 *2 $1 f $1 v
+HSCAN h 0 COUNT 0
+  -ERR syntax error
+HSCAN h x
+  -ERR invalid cursor
+HSCAN none 0
+  *2 $1 0 *0
+SSCAN h 0
+  -WRONGTYPE Operation against a key holding the wrong kind of value
+SADD s 3 1 2
+  :3
+SSCAN s 0
+  *2 $1 0 *3 $1 1 $1 2 $1 3
+ZADD z 1 a
+  :1
+ZSCAN z 0
+  *2 $1 0 *2 $1 a $1 1
+
+## keys and expiry
+SET a 1 EX 100
+  +OK
+SET b 2
+  +OK
+RENAME b a
+  +OK
+TTL a
+  :-1
+SET c 3 EX 50
+  +OK
+RENAME c a
+  +OK
+TTL a
+  :50
+RENAME none a
+  -ERR no such key
+RENAME a a
+  +OK
+RENAMENX a a
+  :0
+SET d 1
+  +OK
+RENAMENX a d
+  :0
+COPY a d
+  :0
+COPY a d REPLACE
+  :1
+TTL d
+  :50
+COPY a a
+  -ERR source and destination objects are the same
+COPY a e DB 1
+  :1
+COPY a e DB x
+  -ERR value is not an integer or out of range
+DEL a none d
+  :2
+EXISTS a a d
+  :0
+SET e 1
+  +OK
+EXPIRE e 100 NX
+  :1
+EXPIRE e 200 NX
+  :0
+EXPIRE e 50 GT
+  :0
+EXPIRE e 50 LT
+  :1
+EXPIRE e 60 XX
+  :1
+EXPIRE e 60 XX GT
+  :0
+EXPIRE e 60 NX XX
+  -ERR NX and XX, GT or LT options at the same time are not compatible
+EXPIRE e 60 GT LT
+  -ERR GT and LT options at the same time are not compatible
+EXPIRE e 60 BAD
+  -ERR Unsupported option BAD
+EXPIRE e x
+  -ERR value is not an integer or out of range
+EXPIRE e 9223372036854775807
+  -ERR invalid expire time in 'expire' command
+PEXPIRE e 9223372036854775807
+  -ERR invalid expire time in 'pexpire' command
+TTL e
+  :60
+PERSIST e
+  :1
+PERSIST e
+  :0
+EXPIRE e 60 GT
+  :0
+EXPIRE e 60 LT
+  :1
+TTL e
+  :60
+EXPIRE none 60
+  :0
+EXPIRE e -1
+  :1
+EXISTS e
+  :0
+TTL none
+  :-2
+TYPE none
+  +none
+OBJECT ENCODING none
+  $-1
+OBJECT BAD x
+  -ERR unknown subcommand 'BAD'. Try OBJECT HELP.
+OBJECT ENCODING
+  -ERR wrong number of arguments for 'object|encoding' command
+SELECT 16
+  -ERR DB index is out of range
+SELECT x
+  -ERR value is not an integer or out of range
+DBSIZE
+  :0
+
+## streams: adding and trimming
+XADD s 1-0 f a
+  $3 1-0
+XADD s 2-0 f b
+  $3 2-0
+XADD s 3-0 f c
+  $3 3-0
+XADD s 3-0 f c
+  -ERR The ID specified in XADD is equal or smaller than the target stream top item
+XADD s 2-5 f c
+  -ERR The ID specified in XADD is equal or smaller than the target stream top item
+XADD s 0-0 f c
+  -ERR The ID specified in XADD must be greater than 0-0
+XADD s x f c
+  -ERR Invalid stream ID specified as stream command argument
+XADD s 3-* f d
+  $3 3-1
+XADD s 10 f e
+  $4 10-0
+XADD s 10-* f
+  -ERR wrong number of arguments for 'xadd' command
+XADD s MAXLEN x 11-0 f e
+  -ERR value is not an integer or out of range
+XADD s MAXLEN -1 11-0 f e
+  -ERR The MAXLEN argument must be >= 0.
+XADD s MAXLEN 5 MINID 3 11-0 f e
+  -ERR syntax error, MAXLEN and MINID options at the same time are not compatible
+XADD s MINID 2 11-0 f g
+  $4 11-0
+XADD none NOMKSTREAM 1-1 f v
+  $-1
+XLEN s
+  :5
+XRANGE s - +
+  *5 *2 $3 2-0 *2 $1 f $1 b *2 $3 3-0 *2 $1 f $1 c *2 $3 3-1 *2 $1 f $1 d *2 $4 10-0 *2 $1 f $1 e *2 $4 11-0 *2 $1 f $1 g
+XRANGE s (2-0 10
+  *3 *2 $3 3-0 *2 $1 f $1 c *2 $3 3-1 *2 $1 f $1 d *2 $4 10-0 *2 $1 f $1 e
+XRANGE s 3 3
+  *2 *2 $3 3-0 *2 $1 f $1 c *2 $3 3-1 *2 $1 f $1 d
+XRANGE s x +
+  -ERR Invalid stream ID specified as stream command argument
+XRANGE s - + COUNT 2
+  *2 *2 $3 2-0 *2 $1 f $1 b *2 $3 3-0 *2 $1 f $1 c
+XREVRANGE s + - COUNT 1
+  *1 *2 $4 11-0 *2 $1 f $1 g
+XREVRANGE s 10 (3-0
+  *2 *2 $4 10-0 *2 $1 f $1 e *2 $3 3-1 *2 $1 f $1 d
+XDEL s 11-0 5-0
+  :1
+XDEL s x
+  -ERR Invalid stream ID specified as stream command argument
+XADD s 11-0 f again
+  -ERR The ID specified in XADD is equal or smaller than the target stream top item
+XTRIM s MAXLEN 1 LIMIT 5
+  -ERR syntax error, LIMIT cannot be used without the special ~ option
+XTRIM s MAXLEN 2
+  :2
+XTRIM s MINID 11
+  :2
+XTRIM s MINID x
+  -ERR Invalid stream ID specified as stream command argument
+XTRIM s MAXLEN
+  -ERR wrong number of arguments for 'xtrim' command
+XRANGE s - +
+  *0
+XDEL s 10-0
+  :0
+XDEL s 10-1
+  :0
+XLEN s
+  :0
+EXISTS s
+  :1
+TYPE s
+  +stream
+
+## streams: reading
+XADD s 1-0 f a
+  $3 1-0
+XADD s 2-0 f b
+  $3 2-0
+XADD s 3-0 f c
+  $3 3-0
+XREAD COUNT 10 STREAMS s 5
+  *-1
+XREAD COUNT 10 STREAMS s 0
+  *1 *2 $1 s *3 *2 $3 1-0 *2 $1 f $1 a *2 $3 2-0 *2 $1 f $1 b *2 $3 3-0 *2 $1 f $1 c
+XREAD COUNT 1 STREAMS s 1
+  *1 *2 $1 s *1 *2 $3 2-0 *2 $1 f $1 b
+XREAD COUNT 0 STREAMS s 2
+  *1 *2 $1 s *1 *2 $3 3-0 *2 $1 f $1 c
+XREAD STREAMS s x
+  -ERR Invalid stream ID specified as stream command argument
+XREAD STREAMS s
+  -ERR wrong number of arguments for 'xread' command
+XREAD STREAMS s none 0 0
+  *1 *2 $1 s *3 *2 $3 1-0 *2 $1 f $1 a *2 $3 2-0 *2 $1 f $1 b *2 $3 3-0 *2 $1 f $1 c
+XREAD STREAMS s $
+  *-1
+XREAD STREAMS s >
+  -ERR The > ID can be specified only when calling XREADGROUP using the GROUP <group> <consumer> option.
+XREAD GROUP g c STREAMS s 0
+  -ERR The GROUP option is only supported by XREADGROUP. You called XREAD instead.
+XREAD COUNT x STREAMS s 0
+  -ERR value is not an integer or out of range
+
+## streams: consumer groups
+XADD s 1-0 f a
+  $3 1-0
+XADD s 2-0 f b
+  $3 2-0
+XADD s 3-0 f c
+  $3 3-0
+XADD s 4-0 f d
+  $3 4-0
+XGROUP CREATE s g 0
+  +OK
+XGROUP CREATE s g 0
+  -BUSYGROUP Consumer Group name already exists
+XGROUP CREATE s h x
+  -ERR Invalid stream ID specified as stream command argument
+XGROUP CREATE none g $
+  -ERR The XGROUP subcommand requires the key to exist. Note that for CREATE you may want to use the MKSTREAM option to create an empty stream automatically.
+XGROUP CREATE none g $ MKSTREAM
+  +OK
+XREADGROUP GROUP g c COUNT 3 STREAMS s >
+  *1 *2 $1 s *3 *2 $3 1-0 *2 $1 f $1 a *2 $3 2-0 *2 $1 f $1 b *2 $3 3-0 *2 $1 f $1 c
+XREADGROUP GROUP g c STREAMS s 0
+  *1 *2 $1 s *3 *2 $3 1-0 *2 $1 f $1 a *2 $3 2-0 *2 $1 f $1 b *2 $3 3-0 *2 $1 f $1 c
+XREADGROUP GROUP g c COUNT 1 STREAMS s 1
+  *1 *2 $1 s *1 *2 $3 2-0 *2 $1 f $1 b
+XREADGROUP GROUP none c STREAMS s >
+  -NOGROUP No such key 's' or consumer group 'none' in XREADGROUP with GROUP option
+XREADGROUP GROUP g c STREAMS none2 >
+  -NOGROUP No such key 'none2' or consumer group 'g' in XREADGROUP with GROUP option
+XPENDING s g
+  *4 :3 $3 1-0 $3 3-0 *1 *2 $1 c $1 3
+XPENDING s none
+  -NOGROUP No such key 's' or consumer group 'none'
+XPENDING s g x + 10
+  -ERR Invalid stream ID specified as stream command argument
+XPENDING s g - +
+  -ERR syntax error
+XDEL s 2-0
+  :1
+XREADGROUP GROUP g c STREAMS s 0
+  *1 *2 $1 s *3 *2 $3 1-0 *2 $1 f $1 a *2 $3 2-0 *-1 *2 $3 3-0 *2 $1 f $1 c
+XREADGROUP GROUP g c STREAMS s 1
+  *1 *2 $1 s *2 *2 $3 2-0 *-1 *2 $3 3-0 *2 $1 f $1 c
+XCLAIM s g d 0 1-0 JUSTID
+  *1 $3 1-0
+XCLAIM s g d 0 4-0
+  *0
+XCLAIM s g d 0 4-0 FORCE JUSTID
+  *1 $3 4-0
+XCLAIM s g d x 4-0
+  -ERR Invalid min-idle-time argument for XCLAIM
+XAUTOCLAIM s g e 0 (1-0 COUNT 1
+  *3 $3 3-0 *0 *1 $3 2-0
+XAUTOCLAIM s g e 0 0 COUNT 1 JUSTID
+  *3 $3 3-0 *1 $3 1-0 *0
+XAUTOCLAIM s g e 0 - JUSTID
+  *3 $3 0-0 *3 $3 1-0 $3 3-0 $3 4-0 *0
+XAUTOCLAIM s g e 0 x
+  -ERR Invalid stream ID specified as stream command argument
+XAUTOCLAIM s g e 0 0 COUNT 0
+  -ERR COUNT must be > 0
+XPENDING s g
+  *4 :3 $3 1-0 $3 4-0 *1 *2 $1 e $1 3
+XACK s g 1-0 9-0
+  :1
+XACK s none 1-0
+  :0
+XACK s g x
+  -ERR Invalid stream ID specified as stream command argument
+XGROUP CREATECONSUMER s g f
+  :1
+XGROUP CREATECONSUMER s g f
+  :0
+XGROUP DELCONSUMER s g e
+  :2
+XPENDING s g
+  *4 :0 $-1 $-1 *-1
+XGROUP SETID s g 0
+  +OK
+XGROUP SETID s none 0
+  -NOGROUP No such consumer group 'none' for key name 's'
+XGROUP DESTROY s none
+  :0
+XGROUP DESTROY s g
+  :1
+XGROUP BAD s
+  -ERR unknown subcommand 'BAD'. Try XGROUP HELP.
+XINFO GROUPS none2
+  -ERR no such key
+
+## transactions
+SET k abc
+  +OK
+RPUSH l a
+  :1
+MULTI
+  +OK
+MULTI
+  -ERR MULTI calls can not be nested
+SET k
+  -ERR wrong number of arguments for 'set' command
+EXEC
+  -EXECABORT Transaction discarded because of previous errors.
+MULTI
+  +OK
+INCR k
+  +QUEUED
+EXEC
+  *1 -ERR value is not an integer or out of range
+MULTI
+  +OK
+LPUSH k x
+  +QUEUED
+GET k
+  +QUEUED
+EXEC
+  *2 -WRONGTYPE Operation against a key holding the wrong kind of value $3 abc
+MULTI
+  +OK
+EXPIRE k x
+  +QUEUED
+GET k
+  +QUEUED
+EXEC
+  *2 -ERR value is not an integer or out of range $3 abc
+MULTI
+  +OK
+GET l
+  +QUEUED
+SET k v NX XX
+  +QUEUED
+OBJECT BAD x
+  -ERR unknown subcommand 'BAD'. Try OBJECT HELP.
+EXEC
+  -EXECABORT Transaction discarded because of previous errors.
+MULTI
+  +OK
+BAD
+  -ERR unknown command 'BAD', with args beginning with:
+GET k
+  +QUEUED
+EXEC
+  -EXECABORT Transaction discarded because of previous errors.
+MULTI
+  +OK
+SET k 5
+  +QUEUED
+INCR k
+  +QUEUED
+GET k
+  +QUEUED
+EXEC
+  *3 +OK :6 $1 6
+MULTI
+  +OK
+DEL k
+  +QUEUED
+LPUSH k x
+  +QUEUED
+SELECT 1
+  +QUEUED
+SET other 1
+  +QUEUED
+SELECT 0
+  +QUEUED
+EXEC
+  *5 :1 :1 +OK +OK +OK
+EXISTS other
+  :0
+MULTI
+  +OK
+SET k 1
+  +QUEUED
+DISCARD
+  +OK
+LRANGE k 0 -1
+  *1 $1 x
+EXEC
+  -ERR EXEC without MULTI
+DISCARD
+  -ERR DISCARD without MULTI
+MULTI
+  +OK
+WATCH k
+  -ERR WATCH inside MULTI is not allowed
+EXEC
+  *0
+
+## what disturbs a watched key
+HSET h f v
+  :1
+SADD s a
+  :1
+ZADD z 1 a
+  :1
+SET k v
+  +OK
+WATCH h s z k none
+  +OK
+HDEL h none
+  :0
+HSETNX h f v
+  :0
+SREM s none
+  :0
+SADD s a
+  :0
+ZREM z none
+  :0
+ZADD z 1 a
+  :0
+ZREMRANGEBYSCORE z 5 6
+  :0
+SETNX k v
+  :0
+GETEX k PERSIST
+  $1 v
+DEL none
+  :0
+SPOP s 0
+  *0
+LREM none 0 a
+  :0
+MULTI
+  +OK
+PING
+  +QUEUED
+EXEC
+  *1 +PONG
+WATCH h
+  +OK
+HSET h f v
+  :0
+MULTI
+  +OK
+PING
+  +QUEUED
+EXEC
+  *-1
+WATCH none
+  +OK
+SET none 1
+  +OK
+MULTI
+  +OK
+PING
+  +QUEUED
+EXEC
+  *-1
+WATCH k
+  +OK
+UNWATCH
+  +OK
+SET k 2
+  +OK
+MULTI
+  +OK
+PING
+  +QUEUED
+EXEC
+  *1 +PONG
+
+## names and texts that are not ASCII, and line breaks
+SET ключ é
+  +OK
+GET ключ
+  $2 é
+RPUSH ä 1
+  :1
+BLPOP ä 1
+  *2 $2 ä $1 1
+LPUSH ö x
+  :1
+LMPOP 1 ö LEFT
+  *2 $2 ö *1 $1 x
+ZADD ü 1 x
+  :1
+BZPOPMIN ü 1
+  *3 $2 ü $1 x $1 1
+XADD ß 1-1 f v
+  $3 1-1
+XREAD STREAMS ß 0
+  *1 *2 $2 ß *1 *2 $3 1-1 *2 $1 f $1 v
+XGROUP CREATE ß grüppe 0
+  +OK
+XREADGROUP GROUP grüppe größe STREAMS ß >
+  *1 *2 $2 ß *1 *2 $3 1-1 *2 $1 f $1 v
+XREADGROUP GROUP nö c STREAMS ß >
+  -NOGROUP No such key 'ß' or consumer group 'nö' in XREADGROUP with GROUP option
+XPENDING ß grüppe
+  *4 :1 $3 1-1 $3 1-1 *1 *2 $7 größe $1 1
+XPENDING ß nö
+  -NOGROUP No such key 'ß' or consumer group 'nö'
+CLIENT SETNAME é
+  -ERR Client names cannot contain spaces, newlines or special characters.
+CLIENT SETNAME "a b"
+  -ERR Client names cannot contain spaces, newlines or special characters.
+CLIENT SETNAME name
+  +OK
+CLIENT GETNAME
+  $4 name
+FOO é
+  -ERR unknown command 'FOO', with args beginning with: 'é'
+ÉTÉ
+  -ERR unknown command 'ÉTÉ', with args beginning with:
+"a\r\n+OK\r\nb"
+  -ERR unknown command 'a  +OK  b', with args beginning with:
+OBJECT "a\r\nb"
+  -ERR unknown subcommand 'a  b'. Try OBJECT HELP.
+KEYS *ß*
+  *1 $2 ß
+RENAME ß ß2
+  +OK
+TYPE ß2
+  +stream
+PUBLISH ñ hi
+  :0
+EVAL "return redis.status_reply('x\\r\\ny é')" 0
+  +x  y é
+EVAL "return redis.error_reply('My x\\r\\ny é')" 0
+  -My x  y é
+EVAL "return 'é\\r\\n'" 0
+  $4 é
+EXPIRE ключ 1 é
+  -ERR Unsupported option é
+
+## calls that are refused before they run
+GET
+  -ERR wrong number of arguments for 'get' command
+GET a b
+  -ERR wrong number of arguments for 'get' command
+SET a
+  -ERR wrong number of arguments for 'set' command
+NOSUCH a b c
+  -ERR unknown command 'NOSUCH', with args beginning with: 'a' 'b' 'c'
+CONFIG BAD
+  -ERR unknown subcommand 'BAD'. Try CONFIG HELP.
+CONFIG
+  -ERR wrong number of arguments for 'config' command
+CONFIG GET
+  -ERR wrong number of arguments for 'config|get' command
+CLIENT BAD
+  -ERR unknown subcommand 'BAD'. Try CLIENT HELP.
+CLIENT SETNAME
+  -ERR wrong number of arguments for 'client|setname' command
+SCRIPT BAD
+  -ERR unknown subcommand 'BAD'. Try SCRIPT HELP.
+XGROUP CREATE s
+  -ERR wrong number of arguments for 'xgroup|create' command
+XINFO STREAM
+  -ERR wrong number of arguments for 'xinfo|stream' command
+ACL BAD
+  -ERR unknown subcommand 'BAD'. Try ACL HELP.
+MEMORY USAGE
+  -ERR wrong number of arguments for 'memory|usage' command
+AUTH secret
+  -ERR AUTH <password> called without any password configured for the default user. Are you sure your configuration is correct?
+AUTH default secret
+  +OK
+AUTH someone secret
+  -WRONGPASS invalid username-password pair or user is disabled.
+AUTH a b c
+  -ERR syntax error
+EVAL "return redis.call('nosuch')" 0
+  -ERR Unknown Redis command called from script script: 206396248e12c6e742fd7296250433c8d7343b74, on @user_script:1.
+EVAL "return redis.call('get')" 0
+  -ERR Wrong number of args calling Redis command from script script: f187dee77f607f7cff00bbabc9df38507582c78d, on @user_script:1.
+EVAL "return 1" x
+  -ERR value is not an integer or out of range
+EVAL "return 1" 5
+  -ERR Number of keys can't be greater than number of args
+EVAL "return 1" -1
+  -ERR Number of keys can't be negative

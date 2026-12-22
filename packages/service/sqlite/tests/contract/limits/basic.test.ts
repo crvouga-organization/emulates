@@ -7,3 +7,17 @@ parity("LIMIT with OFFSET skips rows", data, "SELECT id FROM t ORDER BY id LIMIT
 parity("comma LIMIT syntax treats first value as offset", data, "SELECT id FROM t ORDER BY id LIMIT 2,3");
 parity("LIMIT larger than result set", data, "SELECT id FROM t ORDER BY id LIMIT 99 OFFSET 4");
 parity("LIMIT zero returns no rows", data, "SELECT id FROM t ORDER BY id LIMIT 0");
+
+for (const tail of [
+  "LIMIT 3",
+  "LIMIT 2 OFFSET 2",
+  "LIMIT 0",
+  "LIMIT -1",
+  "LIMIT -1 OFFSET 3",
+  "LIMIT 99 OFFSET 4",
+  "LIMIT 2 OFFSET 99",
+]) {
+  parity(`${tail} of rows that are not sorted`, data, `SELECT id FROM t ${tail}`);
+  parity(`${tail} of distinct rows`, data, `SELECT DISTINCT id > 2 FROM t ${tail}`);
+  parity(`${tail} of a compound`, data, `SELECT id FROM t UNION ALL SELECT id + 10 FROM t ${tail}`);
+}

@@ -1,4 +1,5 @@
-import type { SqliteClient } from "@crvouga/emulates-sqlite"
+import { nextId } from "@crvouga/emulates-service"
+import { type CoreTables, coreTables, type SqliteClient } from "@crvouga/emulates-sqlite"
 
 /** 32-bit FNV-1a with an avalanche finish. */
 const mix = (input: string): number => {
@@ -35,28 +36,18 @@ export const uuidFrom = (input: string): string => {
  * secrets are hex strings of `2 * bytes` characters (Medplum's `generateSecret`).
  */
 export class IdSource {
+  private readonly tables: CoreTables
+
   constructor(
-    private readonly sqlite: SqliteClient,
+    sqlite: SqliteClient,
     private readonly namespace: string,
     private readonly salt: string,
-  ) {}
+  ) {
+    this.tables = coreTables(sqlite)
+  }
 
   private next(name: string): number {
-    return this.sqlite.transaction(() => {
-      const row = this.sqlite
-        .prepare(
-          "SELECT value FROM emulates_sequences WHERE namespace = ? AND name = ? AND kind = 'id'",
-        )
-        .get<{ value: number }>(this.namespace, name)
-      const value = (row?.value ?? 0) + 1
-      this.sqlite
-        .prepare(
-          `INSERT INTO emulates_sequences (namespace, name, kind, value) VALUES (?, ?, 'id', ?)
-           ON CONFLICT(namespace, name, kind) DO UPDATE SET value = excluded.value`,
-        )
-        .run(this.namespace, name, value)
-      return value
-    })
+    return nextId(this.tables, this.namespace, name)
   }
 
   uuid(): string {

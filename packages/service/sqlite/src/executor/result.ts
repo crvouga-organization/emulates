@@ -14,9 +14,9 @@ export interface ResultSet {
   lastInsertRowid: number | bigint;
 }
 
-// Public rows erase SQLite's numeric storage class. Keep engine values for nested
-// SELECTs without leaking wrappers into the public API or snapshot wire format.
-const engineValues = new WeakMap<ResultSet, SqlValue[][]>();
+// Public rows erase SQLite's numeric storage class. Engine values are kept beside them
+// without leaking wrappers into the public API or snapshot wire format.
+const engineValues = new WeakMap<ResultSet, readonly SqlValue[][]>();
 
 export function emptyResult(changes = 0, lastInsertRowid: number | bigint = 0): ResultSet {
   return { columns: [], rows: [], values: [], changes, lastInsertRowid };
@@ -31,7 +31,7 @@ export function exportSqlValue(value: SqlValue): QueryValue {
 
 export function valuesToResult(
   columns: string[],
-  values: SqlValue[][],
+  values: readonly SqlValue[][],
   changes = 0,
   lastInsertRowid: number | bigint = 0,
   options?: { named?: boolean; keepValues?: boolean },
@@ -53,16 +53,13 @@ export function valuesToResult(
     changes,
     lastInsertRowid,
   };
-  engineValues.set(
-    result,
-    values.map((row) => row.map((value) => (isSqlJsonText(value) ? value.value : value))),
-  );
+  engineValues.set(result, values);
   return result;
 }
 
 export function resultValues(result: ResultSet): SqlValue[][] {
   const raw = engineValues.get(result);
-  if (raw) return raw.map((row) => [...row]);
+  if (raw) return raw.map((row) => row.map((value) => (isSqlJsonText(value) ? value.value : value)));
   if (result.values.length > 0 || result.rows.length === 0) {
     return result.values.map((row) => [...row]);
   }

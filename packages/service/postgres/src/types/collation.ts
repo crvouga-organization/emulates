@@ -1,6 +1,7 @@
 import { pgError, unsupported } from "../errors/error.ts";
 import type { EngineCtx } from "../expressions/context.ts";
 import type { DatabaseState } from "../storage/database-state.ts";
+import { cmpString } from "./compare.ts";
 
 export interface CollationDefinition {
   oid: number;
@@ -25,14 +26,18 @@ const builtins: Record<string, string> = {
   unicode: "und",
 };
 
+const definitions = new Map<string, CollationDefinition>();
+
 export function resolveCollation(state: DatabaseState, name: string | string[]): CollationDefinition {
+  const known = typeof name === "string" ? definitions.get(name) : undefined;
+  if (known) return known;
   const parts = typeof name === "string" ? name.split(".") : name;
   const unqualified = typeof name === "string" ? name : parts.at(-1)!;
   if (unqualified === "default" || unqualified === "pg_catalog.default")
     return resolveCollation(state, state.defaultCollation);
   const builtin = builtins[unqualified] ?? (parts[0] === "pg_catalog" ? builtins[parts.slice(1).join(".")] : undefined);
-  if (builtin !== undefined)
-    return {
+  if (builtin !== undefined) {
+    const definition: CollationDefinition = {
       oid: builtin === "C" ? 950 : 12340,
       schema: "pg_catalog",
       name: unqualified,
@@ -40,6 +45,9 @@ export function resolveCollation(state: DatabaseState, name: string | string[]):
       locale: builtin,
       deterministic: true,
     };
+    if (typeof name === "string") definitions.set(name, definition);
+    return definition;
+  }
   const key = Array.isArray(name) ? name.join(".") : name;
   const explicit = state.collations.get(key);
   if (explicit) return explicit;
@@ -75,12 +83,15 @@ function collator(def: CollationDefinition): Intl.Collator {
   return value;
 }
 
-export function compareText(state: DatabaseState, a: string, b: string, name?: string | string[]): number {
-  const def = resolveCollation(state, name ?? state.defaultCollation);
-  const binary = () => (a < b ? -1 : a > b ? 1 : 0);
-  if (def.locale === "C") return binary();
+/** Order of two texts under a collation. */
+export function compareCollated(def: CollationDefinition, a: string, b: string): number {
+  if (def.locale === "C") return cmpString(a, b);
   const result = collator(def).compare(a, b);
-  return result || (def.deterministic ? binary() : 0);
+  return result || (def.deterministic ? cmpString(a, b) : 0);
+}
+
+export function compareText(state: DatabaseState, a: string, b: string, name?: string | string[]): number {
+  return compareCollated(resolveCollation(state, name ?? state.defaultCollation), a, b);
 }
 
 export function createCollation(

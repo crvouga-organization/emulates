@@ -53,17 +53,17 @@ export function categorizeErrorMessage(message: string): ErrorCategory {
   if (/check constraint failed/.test(msg)) return "constraint_check";
   if (/foreign key constraint failed/.test(msg)) return "constraint_foreign";
   if (/constraint failed/.test(msg)) return "constraint";
-  if (/cannot start a transaction|cannot commit|cannot rollback|no transaction is active/.test(msg)) {
+  if (/cannot start a transaction|cannot commit|cannot rollback|no transaction is active|no such savepoint/.test(msg)) {
     return "transaction";
   }
   if (/cannot store .+ value in .+ column/.test(msg)) return "datatype_mismatch";
   if (/unknown datatype/.test(msg)) return "other";
   if (/datatype mismatch|type mismatch/.test(msg)) return "datatype_mismatch";
-  if (/unable to use function match/.test(msg)) return "unsupported";
+  if (/unable to use function/.test(msg)) return "unsupported";
   if (/cannot insert into generated column|cannot update generated column/.test(msg)) return "misuse";
   if (/misuse of window function|window expression requires window/.test(msg)) return "misuse";
   if (/unsupported|not supported|not yet implemented/.test(msg)) return "unsupported";
-  if (/misuse|bad parameter|api misuse|expected \d+ values, received/.test(msg)) return "misuse";
+  if (/misuse|bad parameter|api misuse|may not be modified|expected \d+ values, received/.test(msg)) return "misuse";
 
   return "other";
 }

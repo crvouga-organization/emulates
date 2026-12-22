@@ -802,7 +802,7 @@ export function executeCreateTableAs(env: ExecEnv, stmt: CreateTableAsStmt): Exe
     for (const row of rel.rows) {
       const stored = row.slice();
       table.rowXmins.set(stored, env.ctx.rowVersionXid());
-      table.mutableRows().push(stored);
+      table.appendRow(stored);
     }
   }
   schema.tables.set(name, table);
@@ -910,7 +910,6 @@ export function finishCreateIndex(env: ExecEnv, stmt: CreateIndexStmt, prepared:
     throw failure;
   }
   schema.indexes.set(name, index);
-  table.indexStores = null;
   return commandResult("CREATE INDEX", 0);
 }
 
@@ -1304,7 +1303,6 @@ export function executeAlterTable(env: ExecEnv, stmt: AlterTableStmt): ExecResul
   const loggedChange = planLoggedChange(state, table, stmt.actions);
 
   for (const action of stmt.actions) {
-    const rows = table.mutableRows();
     switch (action.kind) {
       case "add_column": {
         if (table.columnIndex(action.column.name) !== -1) {
@@ -1331,6 +1329,7 @@ export function executeAlterTable(env: ExecEnv, stmt: AlterTableStmt): ExecResul
         table.constraints.push(...built.constraints);
         state.getSchema(table.schema).foreignKeysChanged();
         // fill the new column for existing rows
+        const rows = table.rewriteRows();
         for (let i = 0; i < rows.length; i++) {
           const row = rows[i]!;
           let v: Datum = null;
@@ -1352,6 +1351,7 @@ export function executeAlterTable(env: ExecEnv, stmt: AlterTableStmt): ExecResul
             row[idx] = castTo(env.ctx, evalScalar(env, scope, col.generated), col.type.id, { assignment: true }).v;
           }
         }
+        table.rowsRewritten();
         if (col.notNull) {
           for (const row of rows) {
             if ((row[table.columnIndex(col.name)] ?? null) === null) {
@@ -1401,7 +1401,7 @@ export function executeAlterTable(env: ExecEnv, stmt: AlterTableStmt): ExecResul
           return true;
         });
         table.columns.splice(idx, 1);
-        for (const row of rows) row.splice(idx, 1);
+        for (const row of table.rewriteRows()) row.splice(idx, 1);
         // drop indexes referencing the column
         for (const [iname, idxMeta] of [...schema.indexes]) {
           const uses =
@@ -1421,6 +1421,7 @@ export function executeAlterTable(env: ExecEnv, stmt: AlterTableStmt): ExecResul
         }
         const resolved = resolveTypeName(state, action.typeName);
         const col = table.columns[idx]!;
+        const rows = table.rewriteRows();
         for (let i = 0; i < rows.length; i++) {
           const row = rows[i]!;
           const old = row[idx] ?? null;
@@ -1445,6 +1446,7 @@ export function executeAlterTable(env: ExecEnv, stmt: AlterTableStmt): ExecResul
           table.rowXmins.set(next, table.rowXmins.get(rows[i]!) ?? 2);
           rows[i] = next;
         }
+        table.rowsRewritten();
         col.type = resolved.column;
         col.domain = resolved.domain;
         // the storage strategy belongs to the type: a new type starts from its own default
@@ -1460,7 +1462,7 @@ export function executeAlterTable(env: ExecEnv, stmt: AlterTableStmt): ExecResul
       case "set_not_null": {
         const col = alterableColumn(table, action.column);
         const idx = table.columnIndex(action.column);
-        for (const row of rows) {
+        for (const row of table.serializationRows()) {
           if ((row[idx] ?? null) === null) {
             throw pgError(
               "not_null_violation",
@@ -1498,7 +1500,7 @@ export function executeAlterTable(env: ExecEnv, stmt: AlterTableStmt): ExecResul
           }
           for (const cn of con.columns) {
             const col = table.columns[table.columnIndex(cn)]!;
-            for (const row of rows) {
+            for (const row of table.serializationRows()) {
               if ((row[table.columnIndex(cn)] ?? null) === null) {
                 throw pgError(
                   "not_null_violation",
@@ -1839,7 +1841,6 @@ export function executeAlterIndex(env: ExecEnv, stmt: AlterIndexStmt): ExecResul
         constraint.name = to;
       }
     }
-    writable.indexStores = null;
   }
   // the index object is shared with transaction snapshots: replace it instead of renaming in place
   schema.indexes.delete(idxName);
@@ -1891,9 +1892,7 @@ export function executeDrop(env: ExecEnv, stmt: DropStmt): ExecResult {
         }
         if (stmt.cascade) {
           for (const r of refs) {
-            const child = state.ensureWritableTable(
-              state.getSchema(r.table.schema).tables.get(r.table.name)!,
-            );
+            const child = state.ensureWritableTable(state.getSchema(r.table.schema).tables.get(r.table.name)!);
             child.constraints = child.constraints.filter((c) => c.name !== r.constraint.name);
           }
         }
@@ -1952,8 +1951,6 @@ export function executeDrop(env: ExecEnv, stmt: DropStmt): ExecResult {
           );
         }
         found.schema.indexes.delete(found.index.name);
-        const indexed = found.schema.tables.get(found.index.table);
-        if (indexed) indexed.indexStores = null;
         break;
       }
       case "sequence": {
@@ -2072,8 +2069,7 @@ export function executeTruncate(env: ExecEnv, stmt: TruncateStmt): ExecResult {
     const t = state.findTable(parts);
     if (!t) throw pgError("undefined_table", `relation "${parts.join(".")}" does not exist`, "42P01");
     // TRUNCATE of a partitioned table empties its partitions
-    const targets = isPartitioned(state, t) ? leafPartitions(state, t) : [t];
-    return targets.map((target) => state.ensureWritableTable(target));
+    return isPartitioned(state, t) ? leafPartitions(state, t) : [t];
   });
   const set = new Set(tables);
   if (stmt.cascade) {
@@ -2104,8 +2100,8 @@ export function executeTruncate(env: ExecEnv, stmt: TruncateStmt): ExecResult {
     }
   }
   for (const t of set) {
-    const writable = state.ensureWritableTable(t);
-    writable.mutableRows().length = 0;
+    const writable = state.ensureWritableTableForDml(t);
+    writable.resetRows([]);
     if (stmt.restartIdentity) {
       const schema = state.getSchema(writable.schema);
       for (const seq of [...schema.sequences.values()]) {

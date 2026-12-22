@@ -1,111 +1,76 @@
 import type { IndexedColumn } from "../ast/nodes.ts";
 import { SqliteError } from "../errors/index.ts";
-import type { Cell, ExecutionEnv } from "../executor/env.ts";
+import type { ExecutionEnv } from "../executor/env.ts";
+import { contextOf } from "../executor/generated.ts";
 import type { EvalContext } from "../expressions/context.ts";
 import { evalExpr } from "../expressions/eval.ts";
-import { defaultFunctionRegistry } from "../functions/registry.ts";
 import type { IndexInfo } from "../storage/database-state.ts";
-import { normalizeColumnName, type Row } from "../storage/row.ts";
+import type { Row } from "../storage/row.ts";
 import type { Table } from "../storage/table.ts";
 import { normalizeForCollation } from "../types/collation.ts";
-import { applyAffinity, isTruthySql, type SqlValue } from "../types/value.ts";
+import { isTruthySql, type SqlValue } from "../types/value.ts";
 
-/** Heap cells for evaluating index expressions / partial `WHERE` via `ExecutionEnv`. */
-export function heapRowCells(table: Table, row: Row, env?: ExecutionEnv): Cell[] {
-  const alias = table.name;
-  const baseCells: Cell[] = table.columns
-    .filter((column) => !column.generated || column.generated.stored)
-    .map((column) => ({
-      table: alias,
-      name: column.name,
-      value: table.cell(row, normalizeColumnName(column.name)),
-      affinity: column.affinity,
-      collate: column.collate,
-    }));
-  const cells = [...baseCells];
-  if (env) {
-    for (const column of table.columns) {
-      if (!column.generated || column.generated.stored) continue;
-      const ctx = env.createEvalContext({ cells: baseCells, sourceTable: table.name });
-      const value = applyAffinity(evalExpr(column.generated.expr, ctx), column.affinity);
-      cells.push({
-        table: alias,
-        name: column.name,
-        value,
-        affinity: column.affinity,
-        collate: column.collate,
-      });
-    }
-  } else {
-    for (const column of table.columns) {
-      if (!column.generated || column.generated.stored) continue;
-      cells.push({
-        table: alias,
-        name: column.name,
-        value: null,
-        affinity: column.affinity,
-        collate: column.collate,
-      });
-    }
+/**
+ * Works out the key of a row in an index, or null when the WHERE of the index leaves the row out.
+ * `context` gives the row to expressions; most indexes have none and never ask for it.
+ */
+export type KeyReader = (row: Row, context: () => EvalContext) => SqlValue[] | null;
+
+type Keyed = Pick<IndexInfo, "columns" | "where">;
+
+export function keyReader({ columns, where }: Keyed, table: Table): KeyReader {
+  const parts = columns.map(({ name, expr, collate }) => {
+    const offset = expr ? undefined : storedOffset(name, table);
+    const collation = collate ?? "BINARY";
+    return { offset, expr: expr ?? { type: "column" as const, table: null, name }, collation };
+  });
+  return (row, context) => {
+    if (where && isTruthySql(evalExpr(where, context())) !== true) return null;
+    return parts.map(({ offset, expr, collation }) =>
+      normalizeForCollation(offset === undefined ? evalExpr(expr, context()) : (row.values[offset] ?? null), collation),
+    );
+  };
+}
+
+/** The columns that alone decide the key of a row, or null when expressions take part in it. */
+export function keyColumns({ columns, where }: Keyed, table: Table): number[] | null {
+  if (where) return null;
+  const offsets: number[] = [];
+  for (const { name, expr } of columns) {
+    const offset = expr ? undefined : storedOffset(name, table);
+    if (offset === undefined) return null;
+    offsets.push(offset);
   }
-  cells.sort((a, b) => {
-    const ai = table.columns.findIndex((column) => column.name.toLowerCase() === a.name.toLowerCase());
-    const bi = table.columns.findIndex((column) => column.name.toLowerCase() === b.name.toLowerCase());
-    return ai - bi;
-  });
-  return cells;
+  return offsets;
 }
 
-/** Indexed-column values for one heap row (expression indexes included when `ctx` is set). */
-export function indexKeyValues(
-  columns: readonly IndexedColumn[],
-  row: Row,
-  ctx?: EvalContext | null,
-  table?: Table,
-): SqlValue[] {
-  return columns.map((column) => {
-    let raw: SqlValue;
-    if (column.expr && ctx) {
-      raw = evalExpr(column.expr, ctx);
-    } else if (ctx) {
-      // Bare column refs (including VIRTUAL generated columns) come from scope, not heap storage.
-      raw = ctx.resolveColumn(null, column.name);
-    } else if (table) {
-      raw = table.cell(row, normalizeColumnName(column.name));
-    } else {
-      raw = null;
-    }
-    return normalizeForCollation(raw, column.collate ?? "BINARY");
-  });
+/** Where rows keep the value of a column. No row has one for a VIRTUAL generated column. */
+function storedOffset(name: string, table: Table): number | undefined {
+  const offset = table.columnOffset(name.toLowerCase());
+  return offset === undefined || table.virtualColumns.includes(offset) ? undefined : offset;
 }
 
-/** Rebuild `index.store` from `table` using the same keys as DML maintenance. */
-export function rebuildIndexFromTable(index: IndexInfo, table: Table, ctxForRow: (row: Row) => EvalContext): void {
+/** Fill an index from the rows of its table. */
+export function rebuildIndex(index: IndexInfo, table: Table, env: ExecutionEnv): void {
+  const keyOf = keyReader(index, table);
   index.store.clear();
   for (const row of table.scan()) {
-    const ctx = ctxForRow(row);
-    if (index.where && isTruthySql(evalExpr(index.where, ctx)) !== true) continue;
-    index.store.insert(indexKeyValues(index.columns, row, ctx, table), row.rowid, index.unique);
+    const key = keyOf(row, contextOf(table, row, env));
+    if (!key) continue;
+    if (index.unique && index.store.lookup(key).length > 0) throw notUnique(table, index.columns, index.name);
+    index.store.insert(key, row.rowid, index.unique);
   }
 }
 
-/** Snapshot / no-`ExecutionEnv` evaluator for index expressions / partial predicates. */
-export function tableRowEvalContext(table: Table, row: Row): EvalContext {
-  return {
-    functions: defaultFunctionRegistry,
-    resolveColumn: (qualifier, name) => {
-      if (qualifier && qualifier.toLowerCase() !== table.name.toLowerCase()) {
-        throw new SqliteError(`no such column: ${qualifier}.${name}`, "no_such_column");
-      }
-      const key = name.toLowerCase();
-      if (key === "rowid" || key === "_rowid_" || key === "oid") return row.rowid;
-      if (!table.hasColumn(key) && key !== "rowid") {
-        throw new SqliteError(`no such column: ${name}`, "no_such_column");
-      }
-      return table.cell(row, key);
-    },
-    getParameter: () => {
-      throw new SqliteError("parameters are not allowed in index predicates", "misuse");
-    },
-  };
+/** The error for a second row with the same values in the columns of a unique index. */
+export function notUnique(
+  table: Table,
+  columns: readonly IndexedColumn[],
+  indexName: string,
+  code = "SQLITE_CONSTRAINT_UNIQUE",
+): SqliteError {
+  const what = columns.some((column) => column.expr)
+    ? `index '${indexName}'`
+    : columns.map((column) => `${table.name}.${column.name}`).join(", ");
+  return new SqliteError(`UNIQUE constraint failed: ${what}`, "constraint_unique", code);
 }

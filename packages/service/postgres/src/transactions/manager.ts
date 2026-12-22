@@ -2,7 +2,7 @@ import { flushDeferredForeignKeys } from "../constraints/enforce.ts";
 import { pgError } from "../errors/error.ts";
 import { endTransactionCursors } from "../executor/cursors.ts";
 import { runOnCommitActions } from "../executor/on-commit.ts";
-import { captureSequenceValues } from "../executor/sequence-rollback.ts";
+import { restoreSnapshot } from "../executor/sequence-rollback.ts";
 import { flushConstraintTriggers } from "../executor/triggers.ts";
 import { releaseAdvisoryLocks } from "../functions/advisory-fns.ts";
 import { assert } from "../runtime/assert.ts";
@@ -63,23 +63,8 @@ export class TransactionManager {
     // A savepoint may be restored repeatedly. Keep its catalog maps independent
     // when the live branch replaces a table after the first ROLLBACK TO.
     // The snapshot's hold is still alive here, so its objects stay copy-on-write.
-    const prepared = this.state.prepared;
-    const currval = this.state.sequenceCurrval;
-    const lastSequence = this.state.lastSequence;
-    const sequences = captureSequenceValues(this.state, snap.state);
     const custom = [...this.state.settings.keys()].filter((name) => name.includes("."));
-    this.state.restoreFrom(snap.state.cloneShallow(), true);
-    this.state.prepared = prepared;
-    this.state.sequenceCurrval = currval;
-    this.state.lastSequence = lastSequence;
-    for (const seq of sequences) {
-      const found = this.state.schemas.get(seq.schema)?.sequences.get(seq.name);
-      if (found?.oid !== seq.oid) continue;
-      const writable = this.state.ensureWritableSequence(found);
-      writable.lastValue = seq.lastValue;
-      writable.isCalled = seq.isCalled;
-      writable.logCount = seq.logCount;
-    }
+    restoreSnapshot(this.state, snap.state, snap.state.cloneShallow());
     this.state.prng.setState(snap.prngState);
     // a custom parameter defined in the rolled-back work stays defined, as an empty placeholder
     for (const name of custom) if (!this.state.settings.has(name)) this.state.settings.set(name, "");
@@ -128,7 +113,7 @@ export class TransactionManager {
     this.state.transactionStart = null;
     this.state.localSettings.clear();
     this.state.pendingTriggers = [];
-    this.state.pendingForeignKeys = [];
+    this.state.pendingForeignKeys = null;
     this.state.constraintModes.clear();
     endTransactionCursors(this.state, true);
     releaseAdvisoryLocks(this.state, "xact");
@@ -148,7 +133,7 @@ export class TransactionManager {
     this.state.transactionStart = null;
     this.state.localSettings.clear();
     this.state.pendingTriggers = [];
-    this.state.pendingForeignKeys = [];
+    this.state.pendingForeignKeys = null;
     this.state.constraintModes.clear();
     endTransactionCursors(this.state, false);
     releaseAdvisoryLocks(this.state, "xact");

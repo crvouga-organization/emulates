@@ -40,6 +40,8 @@ reset, timeline, clock, journal, metrics and fault controls. No AWS account is n
 
 Implemented AWS operations: `CreateStream`, `DeleteStream`, `ListStreams`, `DescribeStream`, `DescribeStreamSummary`, `PutRecord`, `PutRecords`, `GetShardIterator`, `GetRecords`, `ListShards`, `UpdateShardCount`, `AddTagsToStream`, `RemoveTagsFromStream`, `ListTagsForStream`.
 
+A record goes to the shard that its `ExplicitHashKey`, or else the MD5 of its `PartitionKey`, falls into, and is read from that shard only ([PutRecord](https://docs.aws.amazon.com/kinesis/latest/APIReference/API_PutRecord.html)). `UpdateShardCount` takes effect at once: it closes the open shards and opens new ones that split the hash keys evenly. Closed shards stay listed and readable, and `NextShardIterator` is `null` at their end ([GetRecords](https://docs.aws.amazon.com/kinesis/latest/APIReference/API_GetRecords.html)). Best guess, not oracle-verified: AWS reaches the new count by splits and merges, so it can list more shards in between. A shard iterator holds its own position, so reading a stream stores nothing.
+
 Operations outside this list fail explicitly. This package emulates API state, not AWS infrastructure,
 production quotas, billing, IAM enforcement, or provider consoles. Service-specific omissions and
 oracle evidence are recorded in [the AWS coverage ledger](../../../docs/AWS_COVERAGE.md).

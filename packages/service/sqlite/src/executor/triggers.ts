@@ -1,19 +1,18 @@
-import type { CreateTriggerStmt, DropTriggerStmt, Statement } from "../ast/nodes.ts";
+import type { CreateTriggerStmt, DropTriggerStmt, Expr } from "../ast/nodes.ts";
 import { SqliteError, TriggerRaiseError } from "../errors/index.ts";
 import { evalExpr } from "../expressions/eval.ts";
+import { assertSchemaFunctionsSafe } from "../functions/schema-safety.ts";
 import { normalizeMasterSql } from "../schema/master-sql.ts";
-import type { TriggerInfo } from "../storage/database-state.ts";
-import { splitQualifiedName } from "../storage/database-state.ts";
+import { type DatabaseState, splitQualifiedName, type TriggerInfo } from "../storage/database-state.ts";
 import type { Row } from "../storage/row.ts";
-import { normalizeColumnName } from "../storage/row.ts";
-import type { Table } from "../storage/table.ts";
+import { type CellInfo, RowShape } from "../storage/row-shape.ts";
 import { isTruthySql, type SqlValue } from "../types/value.ts";
-import type { ExecutionEnv, ScopeRow } from "./env.ts";
+import type { ExecutionEnv } from "./env.ts";
 import { executeStatement } from "./execute.ts";
+import type { Policy } from "./journal.ts";
+import { Names } from "./names.ts";
 import { emptyResult, type ResultSet } from "./result.ts";
-
-const MAX_TRIGGER_DEPTH = 1000;
-const activeTriggers = new WeakMap<ExecutionEnv, Set<string>>();
+import { JoinedRow, type JoinedShape, joinShapes } from "./rows.ts";
 
 export function executeCreateTrigger(stmt: CreateTriggerStmt, env: ExecutionEnv): ResultSet {
   const { schema, bare } = splitQualifiedName(stmt.name);
@@ -55,137 +54,120 @@ export function executeDropTrigger(stmt: DropTriggerStmt, env: ExecutionEnv): Re
   return emptyResult(0, env.state.lastInsertRowid);
 }
 
-export function fireInsertTriggers(
-  timing: "BEFORE" | "AFTER" | "INSTEAD",
-  table: Table,
-  values: Map<string, SqlValue>,
-  oldRow: Row | null,
-  env: ExecutionEnv,
-): "ok" | "ignore" {
-  return runTriggers(table, "INSERT", timing, oldRow, values, null, env);
-}
+type Event = TriggerInfo["event"];
+type Timing = TriggerInfo["timing"];
 
-export function fireUpdateTriggers(
-  timing: "BEFORE" | "AFTER" | "INSTEAD",
-  table: Table,
-  oldRow: Row,
-  newValues: Map<string, SqlValue>,
-  updatedColumns: Set<string>,
-  env: ExecutionEnv,
-): "ok" | "ignore" {
-  return runTriggers(table, "UPDATE", timing, oldRow, newValues, updatedColumns, env);
-}
+/** The columns that an UPDATE sets, by their place in a row, and what to. */
+export type Changes = ReadonlyMap<number, SqlValue>;
 
-export function fireDeleteTriggers(
-  timing: "BEFORE" | "AFTER" | "INSTEAD",
-  table: Table,
-  oldRow: Row,
-  env: ExecutionEnv,
-): "ok" | "ignore" {
-  return runTriggers(table, "DELETE", timing, oldRow, null, null, env);
-}
+/** The triggers of a table or view. */
+export class Triggers {
+  private readonly own: readonly TriggerInfo[];
+  private readonly known = new Map<Event, EventTriggers>();
 
-function runTriggers(
-  table: Table,
-  event: TriggerInfo["event"],
-  timing: TriggerInfo["timing"],
-  oldRow: Row | null,
-  newValues: Map<string, SqlValue> | null,
-  updatedColumns: Set<string> | null,
-  env: ExecutionEnv,
-): "ok" | "ignore" {
-  const db = env.state.databaseForTable(table);
-  if (db.triggers.size === 0) return "ok";
-  const triggers = [...db.triggers.values()].filter(
-    (trigger) =>
-      trigger.tableName.toLowerCase() === table.name.toLowerCase() &&
-      trigger.event === event &&
-      trigger.timing === timing,
-  );
-
-  for (const trigger of triggers) {
-    if (event === "UPDATE" && trigger.updateColumns) {
-      const watched = new Set(trigger.updateColumns.map((name) => name.toLowerCase()));
-      if (!updatedColumns || ![...updatedColumns].some((name) => watched.has(name.toLowerCase()))) continue;
-    }
-    if (trigger.when) {
-      const scope = triggerScope(table, oldRow, newValues);
-      if (isTruthySql(evalExpr(trigger.when, env.createEvalContext(scope))) !== true) continue;
-    }
-    const result = executeTriggerProgram(trigger, table, oldRow, newValues, env);
-    if (result === "ignore") return "ignore";
+  constructor(
+    db: DatabaseState,
+    name: string,
+    private readonly shape: RowShape,
+    private readonly env: ExecutionEnv,
+  ) {
+    this.own = [...db.triggers.values()].filter((trigger) => trigger.tableName.toLowerCase() === name.toLowerCase());
   }
-  return "ok";
+
+  /** Those for one kind of write. */
+  on(event: Event): EventTriggers {
+    let triggers = this.known.get(event);
+    if (!triggers) {
+      const own = this.own.filter((trigger) => trigger.event === event);
+      triggers = new EventTriggers(event, own, this.shape, this.env);
+      this.known.set(event, triggers);
+    }
+    return triggers;
+  }
 }
 
-function executeTriggerProgram(
-  trigger: TriggerInfo,
-  table: Table,
-  oldRow: Row | null,
-  newValues: Map<string, SqlValue> | null,
-  env: ExecutionEnv,
-): "ok" | "ignore" {
-  if (env.triggerDepth >= MAX_TRIGGER_DEPTH) {
-    throw new SqliteError("too many levels of trigger recursion", "other");
+interface Trigger {
+  info: TriggerInfo;
+  when: Expr | null;
+  /** The columns of UPDATE OF, by their place in a row. */
+  watched: ReadonlySet<number> | null;
+}
+
+class EventTriggers {
+  /** The newest first, as SQLite fires them. */
+  private readonly triggers: readonly Trigger[];
+  private readonly shape: JoinedShape;
+
+  constructor(
+    event: Event,
+    triggers: readonly TriggerInfo[],
+    { cells, rowidAt }: RowShape,
+    private readonly env: ExecutionEnv,
+  ) {
+    const rows =
+      triggers.length === 0 ? [] : event === "UPDATE" ? ["old", "new"] : [event === "INSERT" ? "new" : "old"];
+    // Only OLD.x and NEW.x mean a column of the row. A bare x does not.
+    const as = (table: string): CellInfo[] =>
+      cells.map((cell) => ({ ...cell, table, tableLower: table, qualifiedOnly: true }));
+    this.shape = joinShapes(rows.map((name) => new RowShape(as(name), rowidAt)));
+    this.triggers = triggers
+      .map((info) => {
+        assertSchemaFunctionsSafe(info.when);
+        assertSchemaFunctionsSafe(info.body);
+        const when = info.when && env.alone(() => new Names(env, env.createCursor(this.shape)).bind(info.when!));
+        const watched =
+          info.updateColumns &&
+          new Set(
+            info.updateColumns.map((name) => cells.findIndex((cell) => cell.name.toLowerCase() === name.toLowerCase())),
+          );
+        return { info, when, watched };
+      })
+      .reverse();
   }
-  let active = activeTriggers.get(env);
-  if (!active) activeTriggers.set(env, (active = new Set()));
-  const triggerKey = `${table.name.toLowerCase()}.${trigger.name.toLowerCase()}`;
-  if (!env.state.recursiveTriggers && active.has(triggerKey)) return "ok";
-  active.add(triggerKey);
-  env.triggerDepth++;
-  const savedScope = env.triggerScope;
-  const savedLastInsertRowid = env.state.lastInsertRowid;
-  env.triggerScope = triggerScope(table, oldRow, newValues);
-  try {
-    for (const statement of trigger.body) {
-      executeTriggerStatement(statement, env);
+
+  /** Whether any fires at this time, for an update of the columns in `changes`. */
+  has(timing: Timing, changes?: Pick<Changes, "keys">): boolean {
+    return this.triggers.some((trigger) => trigger.info.timing === timing && isWatched(trigger, changes));
+  }
+
+  /**
+   * Runs those for one row. `policy` is what the statement that writes it says about conflicts, if
+   * it says anything. Returns false when one of them says RAISE(IGNORE), which leaves the row as it is.
+   */
+  fire(timing: Timing, old: Row | null, now: Row | null, policy: Policy | null, changes?: Changes): boolean {
+    const scope = new JoinedRow(this.shape, old && now ? [old, now] : [old ?? now]);
+    for (const trigger of this.triggers) {
+      if (trigger.info.timing !== timing || !isWatched(trigger, changes)) continue;
+      if (!this.env.within(scope, policy, () => this.run(trigger))) return false;
     }
-    return "ok";
-  } catch (error) {
-    if (error instanceof TriggerRaiseError) {
-      if (error.action === "IGNORE") return "ignore";
-      if (error.action === "ROLLBACK") {
-        env.transactions.rollback();
-        throw error;
-      }
+    return true;
+  }
+
+  private run({ info, when }: Trigger): boolean {
+    const env = this.env;
+    const { state } = env;
+    const { active } = env.journal!;
+    if (when && isTruthySql(evalExpr(when, env.createEvalContext(env.triggerScope))) !== true) return true;
+    if (active.has(info) && !state.recursiveTriggers) return true;
+    const { lastInsertRowid, changes } = state;
+    const outermost = !active.has(info);
+    active.add(info);
+    try {
+      for (const statement of info.body) executeStatement(statement, env);
+      return true;
+    } catch (error) {
+      if (error instanceof TriggerRaiseError && error.action === "IGNORE") return false;
       throw error;
+    } finally {
+      if (outermost) active.delete(info);
+      state.lastInsertRowid = lastInsertRowid;
+      state.changes = changes;
     }
-    throw error;
-  } finally {
-    env.state.lastInsertRowid = savedLastInsertRowid;
-    env.triggerScope = savedScope;
-    env.triggerDepth--;
-    active.delete(triggerKey);
   }
 }
 
-function executeTriggerStatement(statement: Statement, env: ExecutionEnv): void {
-  executeStatement(statement, env);
-}
-
-function triggerScope(table: Table, oldRow: Row | null, newValues: Map<string, SqlValue> | null): ScopeRow {
-  const cells: ScopeRow["cells"] = [];
-  for (const column of table.columns) {
-    const key = normalizeColumnName(column.name);
-    cells.push({
-      table: "old",
-      name: column.name,
-      value: oldRow ? table.cell(oldRow, key) : null,
-      affinity: column.affinity,
-      collate: column.collate,
-    });
-    cells.push({
-      table: "new",
-      name: column.name,
-      value: newValues ? (newValues.get(key) ?? null) : null,
-      affinity: column.affinity,
-      collate: column.collate,
-    });
-  }
-  return {
-    cells,
-    rowid: oldRow?.rowid ?? undefined,
-    sourceTable: table.name,
-  };
+function isWatched({ watched }: Trigger, changes: Pick<Changes, "keys"> | undefined): boolean {
+  if (!watched || !changes) return true;
+  for (const offset of changes.keys()) if (watched.has(offset)) return true;
+  return false;
 }

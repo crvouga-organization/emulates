@@ -45,11 +45,11 @@ Do **not** reopen these as gaps. Differential evidence exists:
 | `PRAGMA case_sensitive_like` | [`tests/contract/expressions/like-glob-gaps.test.ts`](../tests/contract/expressions/like-glob-gaps.test.ts) |
 | INDEXED BY missing-index pin | [`tests/contract/indexes/indexed-by.test.ts`](../tests/contract/indexes/indexed-by.test.ts) |
 | Snapshot omissions (triggers / ATTACH / FTS) | `SNP-omit-01`…`03` in [`tests/contract/catalog/snp.test.ts`](../tests/contract/catalog/snp.test.ts) |
-| Simple-select partial-index WHERE (residual conjuncts) | [`tests/contract/select/partial-index-where.test.ts`](../tests/contract/select/partial-index-where.test.ts), [`tests/fuzz/simple-select-where.test.ts`](../tests/fuzz/simple-select-where.test.ts) |
+| Partial-index WHERE (residual conjuncts) | [`tests/contract/select/partial-index-where.test.ts`](../tests/contract/select/partial-index-where.test.ts), [`tests/fuzz/simple-select-where.test.ts`](../tests/fuzz/simple-select-where.test.ts) |
 | Integer `+`/`-`/`*` i64 overflow → REAL | [`tests/contract/expressions/integer-overflow.test.ts`](../tests/contract/expressions/integer-overflow.test.ts), fuzz `expressions.test.ts` |
 | `randomblob` / `zeroblob` SQLITE_TOOBIG | [`tests/contract/limits/toobig.test.ts`](../tests/contract/limits/toobig.test.ts) |
 | FTS5 prefix `*` parse error (oracle message) | [`tests/contract/fts/parse-errors.test.ts`](../tests/contract/fts/parse-errors.test.ts) |
-| Dual-path fast ≡ full (simple SELECT / INSERT) | [`tests/fuzz/fast-path.test.ts`](../tests/fuzz/fast-path.test.ts) |
+| Same rows with and without indexes | [`tests/fuzz/access-paths.test.ts`](../tests/fuzz/access-paths.test.ts) |
 | LEFT JOIN TLP metamorphic | [`tests/fuzz/metamorphic/tlp.test.ts`](../tests/fuzz/metamorphic/tlp.test.ts) |
 | Mixed DST with FTS ops (outcome compare; no checkpoint) | [`tests/fuzz/dst/ops.ts`](../tests/fuzz/dst/ops.ts), `mixed-stateful.test.ts` |
 
@@ -165,9 +165,10 @@ Columns: Area | SQLite 3.51 behavior | Current coverage | Severity | What proof 
 
 | Area | SQLite 3.51 behavior | Current coverage | Severity | What proof is missing | Suggested test type |
 | --- | --- | --- | --- | --- | --- |
-| MATCH / tokenizers / bm25 / highlight / snippet | Core surface | Thin / PARTIAL — `fts/*`, fuzz `fts.test.ts` | medium | Exhaustive matchinfo formats; external-content backfill; advanced trigger maintenance | differential / fuzz |
+| MATCH / tokenizers / bm25 / highlight / snippet / matchinfo / content tables | Core surface | Proven — `fts/*`, fuzz `fts.test.ts` and `full-text.test.ts` | low | `languageid=` and its hidden column (loud when used); FTS4 `matchinfo` `y`/`b` with NOT; rows where SQLite tells of positions left from an earlier row | differential / fuzz |
 | Shadow-table `changes()` | Oracle shadow writes inflate changes | Intentional — `fts/changes.test.ts`, `FTS-chg-01` | intentional | — | — |
-| fts3tokenize / fts4aux | CREATE stubs | Thin — comprehensive FTS tests | medium | Behavior beyond CREATE success | differential |
+| fts5vocab / fts4aux | Words of a table | Proven — `fts/vocabulary.test.ts`, fuzz `full-text.test.ts` | low | — | differential |
+| fts3tokenize | CREATE stub | Thin — comprehensive FTS tests | medium | Behavior beyond CREATE success | differential |
 | `FTS-series-01` catalog | Construct ID | Smoke — `SELECT 1 AS v` in `catalog/fts.test.ts` | low | Promote to real FTS construct | differential |
 | Snapshot of FTS | Not in SQLM | Intentional — `SNP-omit-03` | intentional | — | — |
 
@@ -175,7 +176,7 @@ Columns: Area | SQLite 3.51 behavior | Current coverage | Severity | What proof 
 
 | Area | SQLite 3.51 behavior | Current coverage | Severity | What proof is missing | Suggested test type |
 | --- | --- | --- | --- | --- | --- |
-| rtree / dbstat / bytecode / tables_used | Oracle modules | Proven (stubs where documented) — `modules/scope3-modules.test.ts` | low | — | — |
+| rtree / dbstat / bytecode / tables_used | Oracle modules | Proven (stubs where documented) — `modules/*` | low | — | — |
 | `json_each` / `json_tree` | TVFs | Proven — `json/tvf-*` | medium | TVF on SQL NULL document | differential |
 | All `pragma_*` eponymous TVFs | Correlated args (Kysely) | Proven — `pragma/tvf.test.ts`, `PRG-tvf-01` | low | — | — |
 | `generate_series` | Extension | Unproven vs oracle (N/A) — ISOLATED | low | Intentional extension pin | intentional pin |
@@ -265,7 +266,7 @@ Columns: Area | SQLite 3.51 behavior | Current coverage | Severity | What proof 
 | Deterministic simulation harness | Long mixed sequences + snapshot + nested savepoints + PRAGMA | Proven (partial) — `tests/fuzz/dst/` + `mixed-stateful` (UPSERT/FK/trigger/RETURNING/ATTACH/FTS/schema variants) | medium | DROP/RENAME COLUMN dump parity in mixed arb; broader schema mutation | simulation |
 | Expression / schema / query / bind / error fuzz expansion | Broad adversarial coverage | Proven (partial) — joins/subqueries/datetime/LIKE/windows/json/affinity-binds/triggers/generated/FK/counters; i64 overflow / TOOBIG edges | medium | Grammar-weighted generators | fuzz |
 | Metamorphic oracles | TLP / NoREC | Proven (partial) — `tests/fuzz/metamorphic/` incl. INNER + LEFT join TLP | medium | FULL OUTER TLP; larger multi-join | metamorphic |
-| Dual-path executor parity | Fast vs full SELECT/INSERT must agree | Proven — `tests/fuzz/fast-path.test.ts` (`ExecutionEnv.forceFullSelect` / `forceFullInsert`) | low | Extend to UPDATE/DELETE fast paths if added | property |
+| Access paths | An index never changes which rows a query gives | Proven — `tests/fuzz/access-paths.test.ts` (with indexes, without them, and SQLite); there is one executor path | low | — | property |
 | SQLLogicTest | External corpus | Proven (partial) — trimmed `vendor/sqllogictest/` | medium | Larger upstream ingest | corpus |
 | Property invariants without oracle | Snapshot≡restore; rollback PRNG; counters | Partial — ISOLATED determinism + snapshot + robustness bit-flip | medium | More README invariants | property |
 | Fail-closed for claimed-but-unproven | Inventory + requirements gate | Proven for oracle names / requirements unknown=0 | medium | Optionally fail on smoke-baseline growth; browser gate | gate |

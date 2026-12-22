@@ -34,9 +34,29 @@ function escapeRegexChar(c: string): string {
   return /[.*+?^${}()|[\]\\]/.test(c) ? `\\${c}` : c;
 }
 
+export type LikeKind = "like" | "ilike" | "similar";
+
+/** Patterns that were matched lately: a condition matches one against row after row. */
+const patterns = new Map<string, RegExp>();
+const PATTERNS_KEPT = 256;
+
+/** What a LIKE, ILIKE or SIMILAR TO pattern matches. `escape` is null for the default, empty for none. */
+export function likeRegex(kind: LikeKind, pattern: string, escape: string | null): RegExp {
+  const name = `${kind} ${escape === null ? "" : `${escape.length}${escape}`} ${pattern}`;
+  let regex = patterns.get(name);
+  if (!regex) {
+    regex =
+      kind === "similar"
+        ? similarRegex(pattern, escape)
+        : new RegExp(likeToRegex(pattern, escape), kind === "ilike" ? "is" : "s");
+    if (patterns.size >= PATTERNS_KEPT) patterns.clear();
+    patterns.set(name, regex);
+  }
+  return regex;
+}
+
 export function likeMatch(text: string, pattern: string, escape: string | null, caseInsensitive: boolean): boolean {
-  const re = new RegExp(likeToRegex(pattern, escape), caseInsensitive ? "is" : "s");
-  return re.test(text);
+  return likeRegex(caseInsensitive ? "ilike" : "like", pattern, escape).test(text);
 }
 
 /** SIMILAR TO pattern → anchored RegExp source (SQL regex dialect). */
@@ -77,14 +97,13 @@ export function similarToRegex(pattern: string, escape: string | null): string {
   return `${out})$`;
 }
 
-export function similarToMatch(text: string, pattern: string, escape: string | null): boolean {
-  let re: RegExp;
+function similarRegex(pattern: string, escape: string | null): RegExp {
+  const source = similarToRegex(pattern, escape);
   try {
-    re = new RegExp(similarToRegex(pattern, escape), "s");
+    return new RegExp(source, "s");
   } catch {
     throw pgError("invalid_regular_expression", "invalid regular expression", "2201B");
   }
-  return re.test(text);
 }
 
 /**

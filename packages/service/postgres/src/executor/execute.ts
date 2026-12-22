@@ -1,9 +1,8 @@
 import { executeExplain } from "./explain.ts";
 import { createCollation } from "../types/collation.ts";
-import { flushDeferredKeys } from "../constraints/enforce.ts";
 import type { AlterTableStmt, Statement } from "../ast/nodes.ts";
 import { pgError } from "../errors/error.ts";
-import { flushConstraintTriggers, setConstraints } from "./triggers.ts";
+import { setConstraints } from "./triggers.ts";
 // side effect: registers the pg_catalog / information_schema builder
 import "../schema/catalog-tables.ts";
 import "./triggers-exec.ts";
@@ -34,7 +33,7 @@ import {
   executeRefreshMatView,
   executeTruncate,
 } from "./ddl.ts";
-import { executeDelete, executeInsert, executeUpdate, withStatementRollback } from "./dml.ts";
+import { executeDelete, executeInsert, executeUpdate } from "./dml.ts";
 import { executeCreateExtension } from "./extensions.ts";
 import { executeAnalyze, executeReindex } from "./maintenance.ts";
 import { dispatch692 } from "./ext-692.ts";
@@ -44,7 +43,9 @@ import { executeDo } from "./plpgsql.ts";
 import { executeCall } from "./call.ts";
 import { commandResult, type ExecEnv, type ExecResult, relationResult } from "./relation.ts";
 import { executeSelectStmt, setStatementRunner } from "./select.ts";
+import { withStatementRollback } from "./statement-rollback.ts";
 import { newStatementCache } from "./subquery-plan.ts";
+import { writesInWith, writing } from "./writes.ts";
 import {
   executeCopy,
   executeDeallocate,
@@ -95,7 +96,7 @@ const MEMOIZED_STATEMENTS: ReadonlySet<Statement["type"]> = new Set(["select", "
 export function executeStatement(env0: ExecEnv, stmt: Statement): ExecResult {
   // every statement starts a fresh memo: what an earlier statement changed is always seen
   const env: ExecEnv = MEMOIZED_STATEMENTS.has(stmt.type)
-    ? { ...env0, stmtCache: newStatementCache() }
+    ? { ...env0, stmtCache: newStatementCache(env0.stmtCache?.writes) }
     : { ...env0, stmtCache: undefined };
   if (env.ctx.state.catalogExt.eventTriggers.size > 0 && ddlCommandTag(stmt) !== null) {
     // an event trigger's error takes back the command
@@ -107,18 +108,9 @@ export function executeStatement(env0: ExecEnv, stmt: Statement): ExecResult {
 function executeStatementCore(env: ExecEnv, stmt: Statement): ExecResult {
   beforeStatement(env.ctx.state, txManagerFor(env.ctx.state), stmt);
   if (!RESHAPES_TABLES.has(stmt.type)) {
-    if (stmt.type === "insert" || stmt.type === "update" || stmt.type === "delete" || stmt.type === "merge") {
-      const flush =
-        env.ctx.state.pendingTriggers.length > 0 ||
-        env.ctx.state.findTable(stmt.table)?.triggers.some((t) => t.constraint) === true;
-      // The statement's implicit savepoint (O(1), #710) is taken before the target table is
-      // resolved, so a failing row also takes back the rows the statement wrote before it.
-      return withStatementRollback(env, () => {
-        const result = dispatchStatement(env, stmt);
-        if (flush) flushConstraintTriggers(env.ctx.state);
-        flushDeferredKeys(env.ctx.state);
-        return result;
-      });
+    // a query whose WITH clause writes does so as a whole or not at all, as the writing statements do
+    if (stmt.type === "select" && writesInWith(stmt.with)) {
+      return writing(env, stmt.with, (writer) => dispatchStatement(writer, stmt));
     }
     return dispatchStatement(env, stmt);
   }
@@ -135,13 +127,13 @@ function dispatchStatement(env: ExecEnv, stmt: Statement): ExecResult {
     case "select":
       return relationResult(executeSelectStmt(env, stmt), "SELECT");
     case "insert":
-      return executeInsert(env, stmt, true);
+      return executeInsert(env, stmt);
     case "update":
-      return executeUpdate(env, stmt, true);
+      return executeUpdate(env, stmt);
     case "delete":
       return executeDelete(env, stmt);
     case "merge":
-      return executeMerge(env, stmt, true);
+      return executeMerge(env, stmt);
     case "create_collation":
       createCollation(env.ctx, stmt);
       return commandResult("CREATE COLLATION", 0);

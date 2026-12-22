@@ -192,7 +192,8 @@ prepare failure.
 Set `new Database({ statementCacheSize: 64 })` on a template to share up to 64 parsed
 SELECT statements and their parameter slots with its in-memory snapshot forks.
 `prepare()` always returns a fresh handle. `query()` uses the same cache. Each execution
-uses the fork's bindings, schema, tables, transaction and clock.
+uses the fork's bindings, schema, tables, transaction and clock. A database also keeps how
+it found the rows of a cached SELECT, until the schema changes.
 
 The default is zero (disabled). The size must be a non-negative safe integer. Entries
 are keyed by exact SQL text and evicted least recently used first. SQL longer than
@@ -322,10 +323,9 @@ named `true`/`false` shadows the literal.
 9. **Do not bind `Date` objects**: store unixepoch integers or ISO text. Do not bind `DataView` / non-`Uint8Array` typed arrays.
 10. **Do not use `Number.isInteger` for SQL REAL vs INTEGER**: use SQL `typeof()`.
 11. **Do not import `emulates/sqlite/unstable` in application code** unless you accept breakage in any release.
-12. **Known issue:** a column-level `UNIQUE` followed by another column constraint (for example
-    `email TEXT UNIQUE NOT NULL`, `UNIQUE DEFAULT ...`, `UNIQUE CHECK (...)`) is currently not
-    enforced. Put `UNIQUE` last (`email TEXT NOT NULL UNIQUE`), use a table constraint
-    (`UNIQUE (email)`), or `CREATE UNIQUE INDEX`; all of those are enforced.
+12. **Known issue:** the `ON CONFLICT` clause of a constraint in `CREATE TABLE` (for example
+    `email TEXT UNIQUE ON CONFLICT REPLACE`) is read but has no effect: a conflict fails the statement.
+    Write `INSERT OR REPLACE` or `INSERT ... ON CONFLICT (email) DO UPDATE` instead.
 
 ## API
 

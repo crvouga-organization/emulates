@@ -31,11 +31,31 @@ export function emptyRelation(): Relation {
   return { columns: [], rows: [] };
 }
 
+/** Where column references lead among the columns of a relation; -1 when to none of them. */
+const places = new WeakMap<readonly RelColumn[], Map<string[], number>>();
+const PLACES_KEPT = 1024;
+
+/** The place of the column that `parts` names, or -1. */
+function placeOf(columns: readonly RelColumn[], parts: string[]): number {
+  const name = parts[parts.length - 1]!;
+  const table = parts.length > 1 ? parts[parts.length - 2]! : null;
+  let place = -1;
+  for (let i = 0; i < columns.length; i++) {
+    const c = columns[i]!;
+    // qualified lookups see hidden columns (per-side copies of USING columns)
+    if (c.name !== name || (table === null ? c.hidden && !c.system : c.table !== table)) continue;
+    if (place !== -1) throw pgError("ambiguous_column", `column reference "${name}" is ambiguous`);
+    place = i;
+  }
+  return place;
+}
+
 /**
  * Row-level name resolution scope. Chains to an outer scope for correlated
  * subqueries and LATERAL.
  */
 export class RowScope {
+  #places: Map<string[], number> | null = null;
   /**
    * The aggregate values of the group this scope represents, keyed by call node: a subquery reads
    * the aggregates that belong to this query level (PostgreSQL's agglevelsup) from here.
@@ -52,44 +72,35 @@ export class RowScope {
 
   /** Resolve a (possibly qualified) column reference. undefined = not found. */
   lookup(parts: string[]): TypedValue | undefined {
-    if (parts.length === 1) {
-      const name = parts[0]!;
-      let found: TypedValue | undefined;
-      let count = 0;
-      for (let i = 0; i < this.columns.length; i++) {
-        const c = this.columns[i]!;
-        if (c.name === name && (!c.hidden || c.system)) {
-          count++;
-          if (count > 1) {
-            throw pgError("ambiguous_column", `column reference "${name}" is ambiguous`);
-          }
-          found = { ...tv(c.type, this.row[i] ?? null), collation: c.collation };
-        }
-      }
-      if (found !== undefined) return found;
-      // whole-row reference to a range variable
-      if (this.rangeVars.has(name)) {
-        return this.wholeRow(name);
-      }
-      return this.parent?.lookup(parts);
+    if (this.#places === null) {
+      this.#places = places.get(this.columns) ?? new Map();
+      if (this.#places.size === 0) places.set(this.columns, this.#places);
     }
-    const table = parts[parts.length - 2]!;
-    const name = parts[parts.length - 1]!;
-    let found: TypedValue | undefined;
-    let count = 0;
-    // qualified lookups see hidden columns (per-side copies of USING columns)
-    for (let i = 0; i < this.columns.length; i++) {
-      const c = this.columns[i]!;
-      if (c.table === table && c.name === name) {
-        count++;
-        if (count > 1) {
-          throw pgError("ambiguous_column", `column reference "${name}" is ambiguous`);
-        }
-        found = { ...tv(c.type, this.row[i] ?? null), collation: c.collation };
-      }
+    let place = this.#places.get(parts);
+    if (place === undefined) {
+      place = placeOf(this.columns, parts);
+      if (this.#places.size >= PLACES_KEPT) this.#places.clear();
+      this.#places.set(parts, place);
     }
-    if (found !== undefined) return found;
+    if (place !== -1) {
+      const { type, collation } = this.columns[place]!;
+      return { t: type, v: this.row[place] ?? null, collation };
+    }
+    // whole-row reference to a range variable
+    if (parts.length === 1 && this.rangeVars.has(parts[0]!)) return this.wholeRow(parts[0]!);
     return this.parent?.lookup(parts);
+  }
+
+  /** The same scope for a row of NULLs. */
+  nulls(): RowScope {
+    const scope = new RowScope(
+      this.columns,
+      this.columns.map(() => null),
+      this.parent,
+      this.rangeVars,
+    );
+    scope.aggs = this.aggs;
+    return scope;
   }
 
   /** Build a record value from all columns belonging to a range variable. */
@@ -227,15 +238,18 @@ function figureColumnName(e: import("../ast/nodes.ts").Expr): { name: string; st
     }
     case "collate":
       return figureColumnName(e.expr);
-    case "case":
-      return named("case", 1);
+    case "case": {
+      const otherwise = e.elseExpr ? figureColumnName(e.elseExpr) : null;
+      return otherwise && otherwise.strength > 1 ? otherwise : named("case", 1);
+    }
     case "array_ctor":
     case "array_query":
       return named("array");
     case "row":
       return named("row");
     case "subquery_expr":
-      return e.kind === "exists" ? named("exists") : named("?column?", 0);
+      if (e.kind === "exists") return named("exists");
+      return e.kind === "scalar" ? (outputColumnName(e.query.body) ?? named("?column?", 0)) : named("?column?", 0);
     case "bool_lit":
       return named("bool", 1);
     case "extract":
@@ -259,6 +273,15 @@ function figureColumnName(e: import("../ast/nodes.ts").Expr): { name: string; st
     default:
       return named("?column?", 0);
   }
+}
+
+/** A scalar subquery is named after the column it returns, unless that is one of a `*`. */
+function outputColumnName(body: import("../ast/nodes.ts").SelectBody): { name: string; strength: number } | null {
+  if (body.type === "values") return { name: "column1", strength: 2 };
+  if (body.type !== "select_core") return outputColumnName(body.left);
+  const target = body.targets[0];
+  if (!target || target.expr.type === "star") return null;
+  return { name: target.alias ?? inferColumnName(target.expr), strength: 2 };
 }
 
 /** column name PG infers for an expression without an alias */

@@ -65,14 +65,31 @@ All methods are synchronous; do not `await` them.
 | `CORE_MIGRATIONS` | `readonly Migration[]` | Core schema: `emulates_records` (namespaced JSON records) and `emulates_sequences`. |
 | `migrateCore` | `(sqlite) => void` | `migrate(sqlite, CORE_MIGRATIONS)`. |
 | `clearNamespace` | `(sqlite, namespace: string) => void` | Delete every record and sequence in a namespace (what an emulator's `reset()` does). |
+| `coreTables` | `(sqlite) => CoreTables` | The one reader and writer of the two core tables: records, sequences, `capture` and `restore`. See below. |
+| `recordCount` | `(snapshot: NamespaceRows) => number` | How many records a captured snapshot holds, without listing them. |
+
+### `coreTables` and the client's revision
+
+The database is where the state lives. A client that also has `revision` and `inTransaction`, as the
+default one does, lets `coreTables` keep a copy of the rows in memory: `revision` names the
+database's exact content, so the copy is used only while nothing else has written, and goes back with
+a transaction that is rolled back. Lists then cost a look at each record, and a `capture` or `restore`
+costs the rows that changed. Any other client is asked with a query every time.
+
+Write the core tables through `coreTables`, or through `Collection` and `IdSequence` in
+`@crvouga/emulates-service`. Writing them with SQL of your own is safe, but drops the copy, so the
+next list reads the collection again.
 
 Types:
 
-- `SqliteClient`: `{ exec(sql): void; prepare(sql): SqliteStatement; transaction<T>(fn: () => T): T }`.
-  Duck-typed; `transaction` must run `fn` immediately and return its result.
+- `SqliteClient`: `{ exec(sql): void; prepare(sql): SqliteStatement; transaction<T>(fn: () => T): T }`,
+  and optionally `revision: number` and `inTransaction: boolean`. Duck-typed; `transaction` must run
+  `fn` immediately and return its result.
 - `SqliteStatement`: `run(...params)`, `all<T>(...params): T[]`, `get<T>(...params): T | undefined`.
 - `SqliteRunResult`: `{ changes: number; lastInsertRowid: number | bigint }`.
 - `SqliteValue`: `null | number | bigint | string | Uint8Array | boolean`.
+- `NamespaceRows`: `{ namespace; records: RecordRow[]; sequences: SequenceRow[] }`, everything one
+  namespace holds.
 - `Migration`: `{ id: string; sql: string }`. Ids are stored in `schema_migrations`; keep them unique
   and never edit an applied migration.
 

@@ -342,8 +342,7 @@ export class OtelAPI implements FetchAPI {
         stream_type: type,
         storage_type: "disk",
         stats: {
-          doc_num: this.state.list((r) => r.org === org && r.stream === name && r.type === type)
-            .length,
+          doc_num: this.state.rowsOf(org, name, type).length,
         },
       })),
     })
@@ -363,8 +362,7 @@ export class OtelAPI implements FetchAPI {
       stream_type: type,
       storage_type: "disk",
       stats: {
-        doc_num: this.state.list((r) => r.org === org && r.stream === stream && r.type === type)
-          .length,
+        doc_num: this.state.rowsOf(org, stream, type).length,
       },
       schema: names.map((name) => ({ name, type: fields[name] })),
       settings: { partition_keys: {}, full_text_search_keys: [], data_retention: 30 },
@@ -415,13 +413,10 @@ export class OtelAPI implements FetchAPI {
     }
     const start = typeof query.start_time === "number" ? query.start_time : 0
     const end = typeof query.end_time === "number" && query.end_time > 0 ? query.end_time : Infinity
-    const rows = this.state
-      .list((r) => r.org === org && r.stream === parsed.stream && r.type === type)
-      .map((r) => r.row)
-      .filter((row) => {
-        const ts = Number(row._timestamp)
-        return ts >= start && ts <= end
-      })
+    const rows = this.state.rowsOf(org, parsed.stream, type).filter((row) => {
+      const ts = Number(row._timestamp)
+      return ts >= start && ts <= end
+    })
     let hits: Row[]
     try {
       hits = execute(parsed, rows)

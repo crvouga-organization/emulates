@@ -1,7 +1,7 @@
 /**
  * The subset of OpenObserve's SQL our clients send to `POST /api/{org}/_search`:
  *
- *   SELECT * | <expr> [AS alias], … FROM "<stream>"
+ *   SELECT [DISTINCT] * | <expr> [AS alias], … FROM "<stream>"
  *   [WHERE <predicate>] [GROUP BY <expr>, …] [HAVING <predicate>]
  *   [ORDER BY <expr> [ASC|DESC], …] [LIMIT n [OFFSET m]]
  *
@@ -32,9 +32,20 @@ type Token =
   | { t: "num"; v: number }
   | { t: "op"; v: string }
 
+const NUMBER = /\d+(\.\d+)?/y
+const WORD = /[A-Za-z_][A-Za-z0-9_]*/y
+const OPERATOR = /<=|>=|<>|!=|[=<>(),*;+-]/y
+
 const tokenize = (sql: string): Token[] => {
   const tokens: Token[] = []
   let i = 0
+  /** What `pattern` finds right here, which is then behind us. */
+  const take = (pattern: RegExp): string | undefined => {
+    pattern.lastIndex = i
+    const found = pattern.exec(sql)?.[0]
+    i += found?.length ?? 0
+    return found
+  }
   while (i < sql.length) {
     const c = sql[i] as string
     if (/\s/.test(c)) {
@@ -71,22 +82,19 @@ const tokenize = (sql: string): Token[] => {
       i = end + 1
       continue
     }
-    const number = /^\d+(\.\d+)?/.exec(sql.slice(i))
-    if (number) {
-      tokens.push({ t: "num", v: Number(number[0]) })
-      i += number[0].length
+    const number = take(NUMBER)
+    if (number !== undefined) {
+      tokens.push({ t: "num", v: Number(number) })
       continue
     }
-    const word = /^[A-Za-z_][A-Za-z0-9_]*/.exec(sql.slice(i))
-    if (word) {
-      tokens.push({ t: "ident", v: word[0], quoted: false })
-      i += word[0].length
+    const word = take(WORD)
+    if (word !== undefined) {
+      tokens.push({ t: "ident", v: word, quoted: false })
       continue
     }
-    const op = /^(<=|>=|<>|!=|=|<|>|\(|\)|,|\*|;|\+|-)/.exec(sql.slice(i))
-    if (op) {
-      tokens.push({ t: "op", v: op[0] })
-      i += op[0].length
+    const op = take(OPERATOR)
+    if (op !== undefined) {
+      tokens.push({ t: "op", v: op })
       continue
     }
     throw new SqlError(`unexpected character ${JSON.stringify(c)}`)
@@ -110,6 +118,7 @@ export type Expr =
 export type SelectItem = { expr: Expr; alias: string | undefined; text: string }
 
 export type Query = {
+  distinct: boolean
   star: boolean
   items: SelectItem[]
   stream: string
@@ -199,7 +208,7 @@ class Parser {
 
   parse(): Query {
     this.keyword("select")
-    this.accept("distinct")
+    const distinct = this.accept("distinct")
     let star = false
     const items: SelectItem[] = []
     do {
@@ -249,7 +258,7 @@ class Parser {
     if (this.accept("offset")) offset = this.integer()
     if (this.isOp(";")) this.pos++
     if (this.pos < this.tokens.length) throw new SqlError("unexpected tokens after the query")
-    return { star, items, stream, where, groupBy, having, orderBy, limit, offset }
+    return { distinct, star, items, stream, where, groupBy, having, orderBy, limit, offset }
   }
 
   private text(from: number, to: number): string {
@@ -472,7 +481,8 @@ const compare = (a: Value, b: Value): number | null => {
     return n === undefined ? a.localeCompare(String(b)) : n - b
   }
   if (typeof a === "number" && typeof b === "number") return a - b
-  if (typeof a === "boolean" || typeof b === "boolean") return String(a) === String(b) ? 0 : 1
+  // As text, false comes before true, and a boolean equals its own name.
+  if (typeof a === "boolean" || typeof b === "boolean") return compare(String(a), String(b))
   return a < b ? -1 : a > b ? 1 : 0
 }
 
@@ -485,9 +495,26 @@ const likeRegex = (pattern: string, ci: boolean) =>
     ci ? "is" : "s",
   )
 
+/** The regular expression each part of a query last used: its pattern rarely changes by row. */
+const compiled = new WeakMap<Expr, { pattern: string; regex: RegExp }>()
+
+const matches = (
+  e: Expr,
+  pattern: string,
+  compile: (pattern: string) => RegExp,
+  value: string,
+): boolean => {
+  let last = compiled.get(e)
+  if (last?.pattern !== pattern) {
+    last = { pattern, regex: compile(pattern) }
+    compiled.set(e, last)
+  }
+  return last.regex.test(value)
+}
+
 const text = (v: Value): string | null => (v === null ? null : String(v))
 
-type Context = { row: Row; group?: Row[]; aliases?: Record<string, Value> }
+type Context = { row: Row; group?: readonly Row[]; aliases?: Record<string, Value> }
 
 const truthy = (v: Value): boolean => v === true
 
@@ -550,7 +577,7 @@ export const evaluate = (e: Expr, ctx: Context): Value => {
       const v = text(evaluate(e.e, ctx))
       const p = text(evaluate(e.pattern, ctx))
       if (v === null || p === null) return null
-      const matched = likeRegex(p, e.ci).test(v)
+      const matched = matches(e, p, (pattern) => likeRegex(pattern, e.ci), v)
       return e.not ? !matched : matched
     }
     case "between": {
@@ -608,7 +635,7 @@ const call = (e: Extract<Expr, { k: "fn" }>, ctx: Context): Value => {
     case "re_match":
       if (a === null || b === null) return false
       try {
-        return new RegExp(String(b)).test(String(a))
+        return matches(e, String(b), (pattern) => new RegExp(pattern), String(a))
       } catch {
         throw new SqlError(`invalid regular expression ${String(b)}`)
       }
@@ -637,19 +664,25 @@ const project = (query: Query, ctx: Context): Record<string, Value> => {
   return out
 }
 
-const sortBy = <T>(items: T[], keys: { desc: boolean; value: (item: T) => Value }[]): T[] =>
-  [...items].sort((x, y) => {
-    for (const key of keys) {
-      const a = key.value(x)
-      const b = key.value(y)
+const sortBy = <T>(
+  items: readonly T[],
+  keys: { desc: boolean; value: (item: T) => Value }[],
+): T[] => {
+  const ranked = items.map((item) => ({ item, values: keys.map((key) => key.value(item)) }))
+  ranked.sort((x, y) => {
+    for (let i = 0; i < keys.length; i++) {
+      const a = x.values[i] ?? null
+      const b = y.values[i] ?? null
       if (a === null && b === null) continue
       if (a === null) return 1
       if (b === null) return -1
       const c = compare(a, b) ?? 0
-      if (c !== 0) return key.desc ? -c : c
+      if (c !== 0) return keys[i]?.desc ? -c : c
     }
     return 0
   })
+  return ranked.map(({ item }) => item)
+}
 
 /** Drop null columns, as O2's JSON writer does. */
 const compact = (row: Record<string, Value>): Row => {
@@ -658,59 +691,77 @@ const compact = (row: Record<string, Value>): Row => {
   return out
 }
 
-/** Run a parsed query over rows already filtered to the stream and time window. */
-export const execute = (query: Query, rows: Row[]): Row[] => {
+/** The rows a query answers with, from what it sorted: only those asked for are built. */
+const answer = <T>(
+  { distinct, offset, limit }: Query,
+  sorted: readonly T[],
+  build: (each: T) => Record<string, Value>,
+): Row[] => {
+  const end = limit === undefined ? undefined : offset + limit
+  if (!distinct) return sorted.slice(offset, end).map((each) => compact(build(each)))
+  const different = new Map<string, Row>()
+  for (const each of sorted) {
+    const row = compact(build(each))
+    const key = JSON.stringify(Object.entries(row).sort())
+    if (!different.has(key)) different.set(key, row)
+  }
+  return [...different.values()].slice(offset, end)
+}
+
+/**
+ * Run a parsed query over rows already filtered to the stream and time window. The rows are only
+ * read, and none of them is in the answer itself.
+ */
+export const execute = (query: Query, rows: readonly Row[]): Row[] => {
   const where = query.where
   const matched = where ? rows.filter((row) => truthy(evaluate(where, { row }))) : rows
-  const aggregated = query.groupBy.length > 0 || query.items.some((item) => hasAggregate(item.expr))
-  let output: Record<string, Value>[]
-  if (aggregated) {
+  if (query.groupBy.length > 0 || query.items.some((item) => hasAggregate(item.expr))) {
     if (query.star) throw new SqlError("SELECT * cannot be combined with GROUP BY or aggregates")
-    const groups = new Map<string, Row[]>()
-    if (query.groupBy.length === 0) groups.set("", matched)
-    for (const row of query.groupBy.length > 0 ? matched : []) {
-      const key = JSON.stringify(query.groupBy.map((g) => evaluate(g, { row })))
-      groups.set(key, [...(groups.get(key) ?? []), row])
-    }
-    output = []
-    for (const group of groups.values()) {
-      const ctx: Context = { row: group[0] ?? {}, group }
-      const projected = project(query, ctx)
-      const having = query.having
-      if (having && !truthy(evaluate(having, { ...ctx, aliases: projected }))) continue
-      output.push(projected)
-    }
-    output = sortBy(
-      output,
-      query.orderBy.map((o) => ({
-        desc: o.desc,
-        value: (r) => evaluate(o.expr, { row: {}, aliases: r }),
-      })),
-    )
-  } else {
-    const aliasExprs = new Map(
-      query.items.filter((i) => i.alias).map((i) => [i.alias as string, i.expr]),
-    )
-    const order =
-      query.orderBy.length > 0
-        ? query.orderBy
-        : [{ expr: { k: "col", name: "_timestamp" } as Expr, desc: true }]
-    const sorted = sortBy(
-      matched,
-      order.map((o) => ({
-        desc: o.desc,
-        value: (row: Row) =>
-          evaluate(
-            o.expr.k === "col" && aliasExprs.has(o.expr.name)
-              ? (aliasExprs.get(o.expr.name) as Expr)
-              : o.expr,
-            { row },
-          ),
-      })),
-    )
-    output = sorted.map((row) => project(query, { row }))
+    return grouped(query, matched)
   }
-  const start = query.offset
-  const end = query.limit === undefined ? undefined : start + query.limit
-  return output.slice(start, end).map(compact)
+  const aliasExprs = new Map(
+    query.items.filter((i) => i.alias).map((i) => [i.alias as string, i.expr]),
+  )
+  const order =
+    query.orderBy.length > 0
+      ? query.orderBy
+      : [{ expr: { k: "col", name: "_timestamp" } as Expr, desc: true }]
+  const sorted = sortBy(
+    matched,
+    order.map((o) => ({
+      desc: o.desc,
+      value: (row: Row) =>
+        evaluate(
+          o.expr.k === "col" && aliasExprs.has(o.expr.name)
+            ? (aliasExprs.get(o.expr.name) as Expr)
+            : o.expr,
+          { row },
+        ),
+    })),
+  )
+  return answer(query, sorted, (row) => project(query, { row }))
+}
+
+/** One row for every group, or for all rows together when nothing says how to group them. */
+const grouped = (query: Query, rows: readonly Row[]): Row[] => {
+  const groups = new Map<string, Row[]>()
+  if (query.groupBy.length > 0)
+    for (const row of rows) {
+      const key = JSON.stringify(query.groupBy.map((g) => evaluate(g, { row })))
+      const group = groups.get(key)
+      if (group) group.push(row)
+      else groups.set(key, [row])
+    }
+  const having = query.having
+  const kept = [...(query.groupBy.length > 0 ? groups.values() : [rows])]
+    .map((group) => {
+      const context = { row: group[0] ?? {}, group }
+      return { ...context, aliases: project(query, context) }
+    })
+    .filter((context) => !having || truthy(evaluate(having, context)))
+  const sorted = sortBy(
+    kept,
+    query.orderBy.map((o) => ({ desc: o.desc, value: (context) => evaluate(o.expr, context) })),
+  )
+  return answer(query, sorted, ({ aliases }) => aliases)
 }

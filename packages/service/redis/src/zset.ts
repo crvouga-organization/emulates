@@ -5,9 +5,9 @@
  * connection's protocol: flat `member, "score"` in RESP2 (and inside scripts), `[member, double]`
  * pairs in RESP3, as Redis 7 does.
  */
-import { cmpBytes, latin1, parseI64, utf8 } from "./bytes.ts"
+import { cmpBytes, latin1, parseDouble, parseI64, utf8 } from "./bytes.ts"
+import { firstIndex, Ordered } from "./ordered.ts"
 import {
-  arityError,
   arr,
   bulk,
   err,
@@ -16,7 +16,6 @@ import {
   nil,
   notInteger,
   type Protocol,
-  queued,
   type Reply,
   syntaxError,
   wrongType,
@@ -27,7 +26,6 @@ export interface ZsetContext {
   database: Database
   /** The protocol replies are shaped for: RESP2 inside a script, else the connection's. */
   proto: Protocol
-  apply: boolean
   random(): number
   wake(key: string): void
 }
@@ -40,7 +38,7 @@ export const ZSET_WRITES = [
   "zremrangebylex",
 ] as const
 
-type Zset = Extract<Value, { kind: "zset" }>
+export type Zset = Extract<Value, { kind: "zset" }>
 
 const text = (bytes: Uint8Array | undefined): string => (bytes ? latin1(bytes) : "")
 const upper = (bytes: Uint8Array | undefined): string => text(bytes).toUpperCase()
@@ -51,17 +49,56 @@ export function scoreReply(score: number, proto: Protocol): Reply {
 }
 
 /** Members with optional scores: flat in RESP2, `[member, score]` pairs in RESP3. */
-export function scoredReply(items: ZMember[], withScores: boolean, proto: Protocol): Reply {
+export function scoredReply(
+  items: readonly ZMember[],
+  withScores: boolean,
+  proto: Protocol,
+): Reply {
   if (!withScores) return arr(items.map((item) => ({ t: "bulk", v: item.member })))
   if (proto === 3)
     return arr(items.map((item) => arr([{ t: "bulk", v: item.member }, scoreReply(item.score, 3)])))
   return arr(items.flatMap((item) => [{ t: "bulk", v: item.member }, scoreReply(item.score, 2)]))
 }
 
-export function ordered(zset: Zset): ZMember[] {
-  return [...zset.members.values()].sort((a, b) =>
-    a.score !== b.score ? a.score - b.score : cmpBytes(a.member, b.member),
-  )
+const byScore = (a: ZMember, b: ZMember): number =>
+  a.score !== b.score ? a.score - b.score : cmpBytes(a.member, b.member)
+
+const orders = new WeakMap<Zset["members"], Ordered<ZMember>>()
+
+function orderOf({ members }: Zset): Ordered<ZMember> {
+  let order = orders.get(members)
+  if (!order) {
+    order = new Ordered(byScore, () => members.values())
+    orders.set(members, order)
+  }
+  return order
+}
+
+/** The members by score, those with equal scores by their bytes. */
+export const ordered = (zset: Zset): readonly ZMember[] => orderOf(zset).read()
+
+/** The rank of a member of `zset`, counted from the lowest score. */
+export const rankOf = (zset: Zset, item: ZMember): number => orderOf(zset).position(item)
+
+/** Add a member, or change its score. */
+export function setMember(zset: Zset, member: Uint8Array, score: number): void {
+  const members = zset.members as Map<string, ZMember>
+  const id = memberKey(member)
+  const item = { member, score }
+  const former = members.get(id)
+  const order = orders.get(members)
+  if (former) order?.removed(former)
+  order?.added(item)
+  members.set(id, item)
+}
+
+export function removeMember(zset: Zset, member: Uint8Array): boolean {
+  const members = zset.members as Map<string, ZMember>
+  const id = memberKey(member)
+  const former = members.get(id)
+  if (!former) return false
+  orders.get(members)?.removed(former)
+  return members.delete(id)
 }
 
 function zsetAt(database: Database, key: string): Zset | Reply | null {
@@ -73,11 +110,11 @@ function zsetAt(database: Database, key: string): Zset | Reply | null {
 const isReply = (value: unknown): value is Reply =>
   typeof value === "object" && value !== null && "t" in value
 
-function store(ctx: ZsetContext, dest: string, items: ZMember[]): Reply {
+function store(ctx: ZsetContext, dest: string, items: readonly ZMember[]): Reply {
   ctx.database.delete(dest)
   if (items.length === 0) return int(0)
   const members = new Map<string, ZMember>()
-  for (const item of items) members.set(memberKey(item.member), { ...item })
+  for (const item of items) members.set(memberKey(item.member), item)
   ctx.database.put(dest, { kind: "zset", members })
   ctx.wake(dest)
   return int(members.size)
@@ -91,18 +128,11 @@ interface ScoreBound {
   exclusive: boolean
 }
 
-function parseFloatText(raw: string): number | null {
-  const value = raw.trim().toLowerCase()
-  if (value === "inf" || value === "+inf") return Infinity
-  if (value === "-inf") return -Infinity
-  if (!/^[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?$/.test(value)) return null
-  const parsed = Number(value)
-  return Number.isNaN(parsed) ? null : parsed
-}
-
-function parseScoreBound(raw: string): ScoreBound | null {
+export function parseScoreBound(raw: string): ScoreBound | null {
   const exclusive = raw.startsWith("(")
-  const value = parseFloatText(exclusive ? raw.slice(1) : raw)
+  const rest = exclusive ? raw.slice(1) : raw
+  // Redis reads a bound that is left empty as 0.
+  const value = rest === "" ? 0 : parseDouble(rest)
   return value === null ? null : { value, exclusive }
 }
 
@@ -135,9 +165,34 @@ function belowMax(member: Uint8Array, max: LexBound): boolean {
   return max.exclusive ? order < 0 : order <= 0
 }
 
-const inScore = (score: number, min: ScoreBound, max: ScoreBound): boolean =>
-  (min.exclusive ? score > min.value : score >= min.value) &&
-  (max.exclusive ? score < max.value : score <= max.value)
+export const notScoreRange = (): Reply => err("ERR min or max is not a float")
+
+/** Where the scores between two bounds begin and end in the order of `items`. */
+export function scoreRange(
+  items: readonly ZMember[],
+  min: ScoreBound,
+  max: ScoreBound,
+): [from: number, to: number] {
+  const from = firstIndex(items, ({ score }) =>
+    min.exclusive ? score > min.value : score >= min.value,
+  )
+  const to = firstIndex(items, ({ score }) =>
+    max.exclusive ? score >= max.value : score > max.value,
+  )
+  return [from, Math.max(from, to)]
+}
+
+/**
+ * The members between two names, in order. They lie together only where all scores are equal, as
+ * they are meant to be for these commands; otherwise every member is looked at.
+ */
+function lexRange(items: readonly ZMember[], min: LexBound, max: LexBound): readonly ZMember[] {
+  if (items[0]?.score !== items.at(-1)?.score)
+    return items.filter(({ member }) => aboveMin(member, min) && belowMax(member, max))
+  const from = firstIndex(items, ({ member }) => aboveMin(member, min))
+  const to = firstIndex(items, ({ member }) => !belowMax(member, max))
+  return items.slice(from, to)
+}
 
 type RangeCommand =
   | "zrange"
@@ -156,7 +211,7 @@ function selectRange(
   ctx: ZsetContext,
   command: RangeCommand,
   args: Uint8Array[],
-): { items: ZMember[]; withScores: boolean } | Reply {
+): { items: readonly ZMember[]; withScores: boolean } | Reply {
   let by: "rank" | "score" | "lex" = command.includes("byscore")
     ? "score"
     : command.includes("bylex")
@@ -192,7 +247,7 @@ function selectRange(
   const swap = rev && by !== "rank"
   const minArg = swap ? args[2] : args[1]
   const maxArg = swap ? args[1] : args[2]
-  let pick: (members: ZMember[]) => ZMember[]
+  let pick: (members: readonly ZMember[]) => readonly ZMember[]
   if (by === "rank") {
     const start = parseI64(minArg ?? utf8(""))
     const end = parseI64(maxArg ?? utf8(""))
@@ -204,28 +259,36 @@ function selectRange(
       if (from < 0n) from = 0n
       if (from > to || from >= length) return []
       if (to >= length) to = length - 1n
-      const source = rev ? members.slice().reverse() : members
-      return source.slice(Number(from), Number(to) + 1)
+      if (!rev) return members.slice(Number(from), Number(to) + 1)
+      return members.slice(Number(length - 1n - to), Number(length - from)).reverse()
     }
   } else {
-    let test: (item: ZMember) => boolean
+    let range: (members: readonly ZMember[]) => readonly ZMember[]
     if (by === "score") {
       const min = parseScoreBound(text(minArg))
       const max = parseScoreBound(text(maxArg))
-      if (!min || !max) return err("ERR min or max is not a float")
-      test = (item) => inScore(item.score, min, max)
+      if (!min || !max) return notScoreRange()
+      range = (members) => {
+        const [from, to] = scoreRange(members, min, max)
+        return limitTo(members, from, to)
+      }
     } else {
       const min = parseLexBound(minArg)
       const max = parseLexBound(maxArg)
       if (!min || !max) return err("ERR min or max not valid string range item")
-      test = (item) => aboveMin(item.member, min) && belowMax(item.member, max)
+      range = (members) => {
+        const found = lexRange(members, min, max)
+        return limitTo(found, 0, found.length)
+      }
     }
-    pick = (members) => {
-      if (offset < 0n) return []
-      const source = (rev ? members.slice().reverse() : members).filter(test)
-      const from = Number(offset)
-      return limit < 0n ? source.slice(from) : source.slice(from, from + Number(limit))
+    // `LIMIT` counts from the end that comes first in the reply.
+    const limitTo = (members: readonly ZMember[], from: number, to: number) => {
+      const first = Number(offset)
+      const count = limit < 0n ? to - from : Number(limit)
+      if (!rev) return members.slice(from + first, Math.min(to, from + first + count))
+      return members.slice(Math.max(from, to - first - count), Math.max(from, to - first)).reverse()
     }
+    pick = (members) => (offset < 0n ? [] : range(members))
   }
   const zset = zsetAt(ctx.database, text(args[0]))
   if (isReply(zset)) return zset
@@ -234,13 +297,10 @@ function selectRange(
 
 export function cmdZrange(ctx: ZsetContext, command: RangeCommand, args: Uint8Array[]): Reply {
   if (command === "zrangestore") {
-    if (args.length < 4) return arityError(command)
     const selected = selectRange(ctx, command, args.slice(1))
     if (isReply(selected)) return selected
-    if (!ctx.apply) return queued()
     return store(ctx, text(args[0]), selected.items)
   }
-  if (args.length < 3) return arityError(command)
   const selected = selectRange(ctx, command, args)
   if (isReply(selected)) return selected
   return scoredReply(selected.items, selected.withScores, ctx.proto)
@@ -251,7 +311,6 @@ export function cmdZlex(
   command: "zlexcount" | "zremrangebylex",
   args: Uint8Array[],
 ): Reply {
-  if (args.length !== 3) return arityError(command)
   const min = parseLexBound(args[1])
   const max = parseLexBound(args[2])
   if (!min || !max) return err("ERR min or max not valid string range item")
@@ -259,12 +318,9 @@ export function cmdZlex(
   const zset = zsetAt(ctx.database, key)
   if (isReply(zset)) return zset
   if (!zset) return int(0)
-  const matched = ordered(zset).filter(
-    (item) => aboveMin(item.member, min) && belowMax(item.member, max),
-  )
+  const matched = lexRange(ordered(zset), min, max)
   if (command === "zlexcount") return int(matched.length)
-  if (!ctx.apply) return queued()
-  for (const item of matched) zset.members.delete(memberKey(item.member))
+  for (const { member } of matched) removeMember(zset, member)
   if (matched.length > 0) {
     if (zset.members.size === 0) ctx.database.delete(key)
     else ctx.database.put(key, zset)
@@ -278,8 +334,8 @@ export function cmdZlex(
 type AlgebraCommand = "zunionstore" | "zinterstore" | "zdiffstore" | "zunion" | "zinter" | "zdiff"
 
 /** Every input's members with their scores; a plain set counts as score 1. */
-function inputs(database: Database, keys: string[]): Array<Map<string, ZMember> | null> | Reply {
-  const out: Array<Map<string, ZMember> | null> = []
+function inputs(database: Database, keys: string[]): Array<Zset["members"] | null> | Reply {
+  const out: Array<Zset["members"] | null> = []
   for (const key of keys) {
     const value = database.get(key)
     if (!value) out.push(null)
@@ -298,7 +354,6 @@ const nanToZero = (value: number): number => (Number.isNaN(value) ? 0 : value)
 export function cmdZalgebra(ctx: ZsetContext, command: AlgebraCommand, args: Uint8Array[]): Reply {
   const stored = command.endsWith("store")
   const base = stored ? 1 : 0
-  if (args.length < base + 2) return arityError(command)
   const numkeys = parseI64(args[base] ?? utf8(""))
   if (numkeys === null) return notInteger()
   if (numkeys < 1n) return err(`ERR at least 1 input key is needed for '${command}' command`)
@@ -313,7 +368,7 @@ export function cmdZalgebra(ctx: ZsetContext, command: AlgebraCommand, args: Uin
     const option = upper(args[i])
     if (option === "WEIGHTS" && !diff && i + count < args.length) {
       for (let j = 0; j < count; j++) {
-        const weight = parseFloatText(text(args[i + 1 + j]))
+        const weight = parseDouble(text(args[i + 1 + j]))
         if (weight === null) return err("ERR weight value is not a float")
         weights[j] = weight
       }
@@ -361,18 +416,14 @@ export function cmdZalgebra(ctx: ZsetContext, command: AlgebraCommand, args: Uin
   } else {
     const [first, ...rest] = sets
     for (const [id, item] of first ?? [])
-      if (!rest.some((members) => members?.has(id))) result.set(id, { ...item })
+      if (!rest.some((members) => members?.has(id))) result.set(id, item)
   }
-  const items = [...result.values()].sort((a, b) =>
-    a.score !== b.score ? a.score - b.score : cmpBytes(a.member, b.member),
-  )
+  const items = [...result.values()].sort(byScore)
   if (!stored) return scoredReply(items, withScores, ctx.proto)
-  if (!ctx.apply) return queued()
   return store(ctx, text(args[0]), items)
 }
 
 export function cmdZintercard(ctx: ZsetContext, args: Uint8Array[]): Reply {
-  if (args.length < 2) return arityError("zintercard")
   const numkeys = parseI64(args[0] ?? utf8(""))
   if (numkeys === null) return notInteger()
   if (numkeys < 1n) return err("ERR at least 1 input key is needed for 'zintercard' command")
@@ -401,10 +452,10 @@ export function cmdZintercard(ctx: ZsetContext, args: Uint8Array[]): Reply {
 // ZRANDMEMBER
 
 export function cmdZrandmember(ctx: ZsetContext, args: Uint8Array[]): Reply {
-  if (args.length < 1 || args.length > 3) return arityError("zrandmember")
-  if (args.length === 3 && upper(args[2]) !== "WITHSCORES") return syntaxError()
   const count = args.length >= 2 ? parseI64(args[1] ?? utf8("")) : null
   if (args.length >= 2 && count === null) return notInteger()
+  if (args.length > 3 || (args.length === 3 && upper(args[2]) !== "WITHSCORES"))
+    return syntaxError()
   const zset = zsetAt(ctx.database, text(args[0]))
   if (isReply(zset)) return zset
   if (count === null) {
@@ -414,7 +465,7 @@ export function cmdZrandmember(ctx: ZsetContext, args: Uint8Array[]): Reply {
     return item ? { t: "bulk", v: item.member } : nil()
   }
   if (!zset || count === 0n) return arr([])
-  const pool = ordered(zset)
+  const pool = ordered(zset).slice()
   const picked: ZMember[] = []
   if (count < 0n) {
     for (let i = 0n; i < -count; i++) {

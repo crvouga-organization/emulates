@@ -1,10 +1,10 @@
 /**
  * Keyspace, list, sorted-set and hash-field-expiry commands added after the first command table:
- * `HSCAN` `SSCAN` `ZSCAN`, `LMPOP`, `BLMOVE` `BRPOPLPUSH`, `MSETNX`, `COPY`,
+ * `HSCAN` `SSCAN` `ZSCAN`, `LMPOP`, `LMOVE` `RPOPLPUSH` `BLMOVE` `BRPOPLPUSH`, `MSETNX`, `COPY`,
  * `EXPIRETIME` `PEXPIRETIME`, and the `HEXPIRE` family. The engine routes unknown command names
  * here; every handler returns `undefined` for a name that is not its own.
  */
-import { cmpBytes, fromLatin1, globMatch, latin1, parseI64, utf8 } from "./bytes.ts"
+import { cmpBytes, globMatch, latin1, parseDouble, parseI64, utf8 } from "./bytes.ts"
 import { isCompact } from "./introspect.ts"
 import {
   arityError,
@@ -16,13 +16,12 @@ import {
   nil,
   nilArray,
   notInteger,
-  queued,
   type Reply,
   syntaxError,
   wrongType,
 } from "./protocol.ts"
-import type { Database, Value } from "./store.ts"
-import { memberKey } from "./store.ts"
+import { copyValue, type Database, memberKey, type Value } from "./store.ts"
+import { ordered } from "./zset.ts"
 
 export interface ExtraSession {
   db: number
@@ -67,7 +66,6 @@ export function extraCommand<S extends ExtraSession>(
   session: S,
   command: string,
   args: Uint8Array[],
-  apply: boolean,
 ): Reply | Promise<Reply> | undefined {
   switch (command) {
     case "hscan":
@@ -75,14 +73,16 @@ export function extraCommand<S extends ExtraSession>(
     case "zscan":
       return cmdCollectionScan(host, session, command, args)
     case "lmpop":
-      return cmdLmpop(host, session, args, apply)
+      return cmdLmpop(host, session, args)
+    case "lmove":
+    case "rpoplpush":
     case "blmove":
     case "brpoplpush":
-      return cmdBlockingMove(host, session, command, args, apply)
+      return cmdMove(host, session, command, args)
     case "msetnx":
-      return cmdMsetnx(host, session, args, apply)
+      return cmdMsetnx(host, session, args)
     case "copy":
-      return cmdCopy(host, session, args, apply)
+      return cmdCopy(host, session, args)
     case "expiretime":
     case "pexpiretime":
       return cmdExpireTime(host, session, command, args)
@@ -90,13 +90,13 @@ export function extraCommand<S extends ExtraSession>(
     case "hpexpire":
     case "hexpireat":
     case "hpexpireat":
-      return cmdHashExpire(host, session, command, args, apply)
+      return cmdHashExpire(host, session, command, args)
     case "httl":
     case "hpttl":
     case "hexpiretime":
     case "hpexpiretime":
     case "hpersist":
-      return cmdHashTtl(host, session, command, args, apply)
+      return cmdHashTtl(host, session, command, args)
     default:
       return undefined
   }
@@ -107,12 +107,20 @@ export function extraCommand<S extends ExtraSession>(
 
 const MAX_CURSOR = 18446744073709551615n
 
+/** The cursor of a `SCAN` command, or null when it is none. */
+export function parseCursor(arg: Uint8Array | undefined): number | null {
+  const raw = text(arg)
+  return /^\d+$/.test(raw) && BigInt(raw) <= MAX_CURSOR ? Number(raw) : null
+}
+
 /**
  * Best guess, not oracle-verified beyond small collections. Redis returns a compact (listpack or
  * intset) collection whole in one call whatever `COUNT` says, and walks a hash table with an
  * opaque reverse-binary cursor. The emulator returns compact collections whole with cursor `0`,
- * and pages larger ones by element offset, `COUNT` elements per call (default 10). `MATCH`
- * filters the examined page, so a page may be empty while the cursor is not `0`.
+ * and pages larger ones in the order their members were added, `COUNT` elements per call (default
+ * 10). As in Redis, a member that is there from the first call to the last is returned, whatever
+ * is added or removed in between. `MATCH` filters the examined page, so a page may be empty while
+ * the cursor is not `0`.
  */
 function cmdCollectionScan<S extends ExtraSession>(
   host: ExtraHost<S>,
@@ -120,10 +128,11 @@ function cmdCollectionScan<S extends ExtraSession>(
   command: "hscan" | "sscan" | "zscan",
   args: Uint8Array[],
 ): Reply {
-  if (args.length < 2) return arityError(command)
-  const cursorText = text(args[1])
-  if (!/^\d+$/.test(cursorText) || BigInt(cursorText) > MAX_CURSOR) return err("ERR invalid cursor")
-  const value = host.database(session.db).get(text(args[0]))
+  const cursor = parseCursor(args[1])
+  if (cursor === null) return err("ERR invalid cursor")
+  const database = host.database(session.db)
+  const key = text(args[0])
+  const value = database.get(key)
   if (!value) return arr([bulk("0"), arr([])])
   const kind = command === "hscan" ? "hash" : command === "sscan" ? "set" : "zset"
   if (value.kind !== kind) return wrongType()
@@ -146,57 +155,34 @@ function cmdCollectionScan<S extends ExtraSession>(
     } else if (option === "NOVALUES" && command === "hscan") noValues = true
     else return syntaxError()
   }
-  const entries = scanEntries(host.database(session.db), value, noValues)
-  const compact = isCompact(value)
-  const start = compact ? 0 : Math.min(entries.length, Number(BigInt(cursorText) % 0x100000000n))
-  const end = compact ? entries.length : Math.min(entries.length, start + count)
-  const page = entries.slice(start, end)
+  const page = isCompact(value)
+    ? { names: compactNames(value), next: 0 }
+    : database.scanMembers(key, cursor, count)
   const items: Reply[] = []
-  for (const entry of page) {
-    if (pattern !== null && !globMatch(pattern, entry.name)) continue
-    items.push(...entry.reply)
+  for (const name of page.names) {
+    if (pattern !== null && !globMatch(pattern, name)) continue
+    items.push(bulk(name))
+    if (value.kind === "hash" && !noValues) items.push(bulk(value.fields.get(name) ?? null))
+    if (value.kind === "zset") items.push(bulk(formatScore(value.members.get(name)?.score ?? 0)))
   }
-  return arr([bulk(end >= entries.length ? "0" : String(end)), arr(items)])
+  return arr([bulk(String(page.next)), arr(items)])
 }
 
-function scanEntries(
-  database: Database,
-  value: Value,
-  noValues: boolean,
-): Array<{ name: string; reply: Reply[] }> {
-  if (value.kind === "hash") {
-    return [...value.fields].map(([field, bytes]) => ({
-      name: field,
-      reply: noValues ? [bulk(fromLatin1(field))] : [bulk(fromLatin1(field)), bulk(bytes)],
-    }))
-  }
-  if (value.kind === "set") {
-    return [...value.members.values()]
-      .sort(cmpBytes)
-      .map((member) => ({ name: latin1(member), reply: [bulk(member)] }))
-  }
-  if (value.kind === "zset") {
-    return database.zsetOrdered(value).map((item) => ({
-      name: latin1(item.member),
-      reply: [bulk(item.member), bulk(formatScore(item.score))],
-    }))
-  }
-  return []
+/** The members of a small collection: a set's by their bytes, a sorted set's by score. */
+function compactNames(value: Value): string[] {
+  if (value.kind === "hash") return [...value.fields.keys()]
+  if (value.kind === "set") return [...value.members.values()].sort(cmpBytes).map(memberKey)
+  return value.kind === "zset" ? ordered(value).map(({ member }) => memberKey(member)) : []
 }
 
 // ---------------------------------------------------------------------------------------------
-// ZUNIONSTORE
-
-// ---------------------------------------------------------------------------------------------
-// LMPOP, BLMOVE, BRPOPLPUSH
+// LMPOP, LMOVE, RPOPLPUSH, BLMOVE, BRPOPLPUSH
 
 function cmdLmpop<S extends ExtraSession>(
   host: ExtraHost<S>,
   session: S,
   args: Uint8Array[],
-  apply: boolean,
 ): Reply {
-  if (args.length < 3) return arityError("lmpop")
   const numkeys = parseI64(args[0] ?? utf8(""))
   if (numkeys === null || numkeys < 1n) return err("ERR numkeys should be greater than 0")
   const count = Number(numkeys)
@@ -220,26 +206,22 @@ function cmdLmpop<S extends ExtraSession>(
     if (!value) continue
     if (value.kind !== "list") return wrongType()
     if (value.items.length === 0) continue
-    if (!apply) return queued()
     if (host.consumersPaused()) return nilArray()
     const popped =
       where === "LEFT" ? value.items.splice(0, take) : value.items.splice(-take).reverse()
-    database.dropIfEmpty(key)
-    if (database.has(key)) database.put(key, value)
+    database.shrunk(key)
     return arr([bulk(key), arr(popped.map((item) => bulk(item)))])
   }
-  return apply ? nilArray() : queued()
+  return nilArray()
 }
 
-function parseTimeoutSeconds(bytes: Uint8Array | undefined): number | Reply {
-  const raw = text(bytes)
-  if (!/^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$/.test(raw))
-    return err("ERR timeout is not a float or out of range")
-  const value = Number(raw)
-  if (!Number.isFinite(value) || value * 1000 > Number.MAX_SAFE_INTEGER)
-    return err("ERR timeout is out of range")
-  if (value < 0) return err("ERR timeout is negative")
-  return value
+/** The timeout of a blocking command in seconds. */
+export function parseTimeout(bytes: Uint8Array | undefined): number | Reply {
+  const seconds = parseDouble(text(bytes))
+  if (seconds === null) return err("ERR timeout is not a float or out of range")
+  if (seconds < 0) return err("ERR timeout is negative")
+  if (seconds * 1000 > Number.MAX_SAFE_INTEGER) return err("ERR timeout is out of range")
+  return seconds
 }
 
 /**
@@ -254,58 +236,47 @@ export function moveList<S extends ExtraSession>(
   from: "left" | "right",
   to: "left" | "right",
 ): Reply | null {
-  if (host.consumersPaused()) return null
   const database = host.database(dbIndex)
   const list = database.get(src)
   if (!list) return null
   if (list.kind !== "list") return wrongType()
-  const existing = src === dst ? list : database.get(dst)
-  if (existing && existing.kind !== "list") return wrongType()
+  // A list may be turned on itself: with a single item it stays the key it was.
+  const target = src === dst ? list : (database.get(dst) ?? { kind: "list", items: [] })
+  if (target.kind !== "list") return wrongType()
   const item = from === "left" ? list.items.shift() : list.items.pop()
   if (!item) return null
-  database.dropIfEmpty(src)
-  if (database.has(src)) database.put(src, list)
-  const target: Extract<Value, { kind: "list" }> =
-    database.get(dst)?.kind === "list"
-      ? (database.get(dst) as Extract<Value, { kind: "list" }>)
-      : { kind: "list", items: [] }
   if (to === "left") target.items.unshift(item)
   else target.items.push(item)
+  if (src !== dst) database.shrunk(src)
   database.put(dst, target)
   host.wake(dbIndex, dst)
   return bulk(item)
 }
 
-function cmdBlockingMove<S extends ExtraSession>(
+const SIDES = new Map<string, "left" | "right">([
+  ["LEFT", "left"],
+  ["RIGHT", "right"],
+])
+
+function cmdMove<S extends ExtraSession>(
   host: ExtraHost<S>,
   session: S,
-  command: "blmove" | "brpoplpush",
+  command: "lmove" | "rpoplpush" | "blmove" | "brpoplpush",
   args: Uint8Array[],
-  apply: boolean,
 ): Reply | Promise<Reply> {
-  if (args.length !== (command === "blmove" ? 5 : 3)) return arityError(command)
-  let from: "left" | "right" = "right"
-  let to: "left" | "right" = "left"
-  if (command === "blmove") {
-    const a = upper(args[2])
-    const b = upper(args[3])
-    if ((a !== "LEFT" && a !== "RIGHT") || (b !== "LEFT" && b !== "RIGHT")) return syntaxError()
-    from = a === "LEFT" ? "left" : "right"
-    to = b === "LEFT" ? "left" : "right"
-  }
-  const timeout = parseTimeoutSeconds(args[args.length - 1])
-  if (typeof timeout !== "number") return timeout
+  const named = command === "lmove" || command === "blmove"
+  const from = named ? SIDES.get(upper(args[2])) : "right"
+  const to = named ? SIDES.get(upper(args[3])) : "left"
+  if (!from || !to) return syntaxError()
   const src = text(args[0])
   const dst = text(args[1])
-  const database = host.database(session.db)
-  const source = database.get(src)
+  if (command === "lmove" || command === "rpoplpush")
+    return moveList(host, session.db, src, dst, from, to) ?? nil()
+  const timeout = parseTimeout(args[args.length - 1])
+  if (typeof timeout !== "number") return timeout
+  const source = host.database(session.db).get(src)
   if (source && source.kind !== "list") return wrongType()
-  if (source) {
-    const target = database.get(dst)
-    if (target && target.kind !== "list") return wrongType()
-  }
-  if (!apply) return queued()
-  const moved = moveList(host, session.db, src, dst, from, to)
+  const moved = host.consumersPaused() ? null : moveList(host, session.db, src, dst, from, to)
   if (moved) return moved
   if (session.inExec || host.scriptDepth() > 0) return nil()
   return host.block({
@@ -326,12 +297,10 @@ function cmdMsetnx<S extends ExtraSession>(
   host: ExtraHost<S>,
   session: S,
   args: Uint8Array[],
-  apply: boolean,
 ): Reply {
   if (args.length < 2 || args.length % 2 !== 0) return arityError("msetnx")
   const database = host.database(session.db)
   for (let i = 0; i < args.length; i += 2) if (database.has(text(args[i]))) return int(0)
-  if (!apply) return queued()
   for (let i = 0; i < args.length; i += 2) {
     database.put(text(args[i]), { kind: "string", bytes: args[i + 1] ?? utf8("") })
   }
@@ -342,9 +311,7 @@ function cmdCopy<S extends ExtraSession>(
   host: ExtraHost<S>,
   session: S,
   args: Uint8Array[],
-  apply: boolean,
 ): Reply {
-  if (args.length < 2) return arityError("copy")
   let destDb = session.db
   let replace = false
   for (let i = 2; i < args.length; i++) {
@@ -367,10 +334,9 @@ function cmdCopy<S extends ExtraSession>(
   const value = source.get(sourceKey)
   if (!value) return int(0)
   if (dest.has(destKey) && !replace) return int(0)
-  if (!apply) return queued()
   const expiry = source.expiry(sourceKey)
   dest.delete(destKey)
-  dest.put(destKey, structuredClone(value))
+  dest.put(destKey, copyValue(value))
   if (expiry !== null) dest.setExpiry(destKey, expiry)
   host.wake(destDb, destKey)
   return int(1)
@@ -382,7 +348,6 @@ function cmdExpireTime<S extends ExtraSession>(
   command: "expiretime" | "pexpiretime",
   args: Uint8Array[],
 ): Reply {
-  if (args.length !== 1) return arityError(command)
   const database = host.database(session.db)
   const key = text(args[0])
   if (!database.has(key)) return int(-2)
@@ -418,9 +383,7 @@ function cmdHashExpire<S extends ExtraSession>(
   session: S,
   command: "hexpire" | "hpexpire" | "hexpireat" | "hpexpireat",
   args: Uint8Array[],
-  apply: boolean,
 ): Reply {
-  if (args.length < 5) return arityError(command)
   const amount = parseI64(args[1] ?? utf8(""))
   if (amount === null) return notInteger()
   if (amount < 0n) return err("ERR invalid expire time, must be >= 0")
@@ -437,8 +400,7 @@ function cmdHashExpire<S extends ExtraSession>(
   const key = text(args[0])
   const hash = hashAt(database, key)
   if (hash !== null && !("fields" in hash)) return hash
-  if (hash === null) return apply ? arr(clause.fields.map(() => int(-2))) : queued()
-  if (!apply) return queued()
+  if (hash === null) return arr(clause.fields.map(() => int(-2)))
   const at = Number(absolute)
   const results: Reply[] = []
   for (const field of clause.fields) {
@@ -463,12 +425,10 @@ function cmdHashExpire<S extends ExtraSession>(
       results.push(int(2))
       continue
     }
-    hash.fieldExpires ??= new Map()
-    hash.fieldExpires.set(field, at)
+    database.setFieldExpiry(key, field, at)
     results.push(int(1))
   }
-  database.dropIfEmpty(key)
-  if (database.has(key)) database.put(key, hash)
+  database.shrunk(key)
   return arr(results)
 }
 
@@ -477,16 +437,13 @@ function cmdHashTtl<S extends ExtraSession>(
   session: S,
   command: "httl" | "hpttl" | "hexpiretime" | "hpexpiretime" | "hpersist",
   args: Uint8Array[],
-  apply: boolean,
 ): Reply {
-  if (args.length < 4) return arityError(command)
   const clause = fieldsClause(args, 1)
   if ("error" in clause) return clause.error
   const database = host.database(session.db)
   const key = text(args[0])
   const hash = hashAt(database, key)
   if (hash !== null && !("fields" in hash)) return hash
-  if (command === "hpersist" && !apply) return queued()
   const now = host.now()
   const results = clause.fields.map((field): Reply => {
     if (!hash?.fields.has(field)) return int(-2)

@@ -1,13 +1,30 @@
-import { type APIOptions, bootSqlite, sigV4AccessKeyId } from "@crvouga/emulates-service"
+import {
+  type APIOptions,
+  bootSqlite,
+  type CollectionIndex,
+  firstWhere,
+  sigV4AccessKeyId,
+} from "@crvouga/emulates-service"
 import { clearNamespace } from "@crvouga/emulates-sqlite"
-import { compileCondition, condition } from "./expression.js"
+import {
+  compareSortable,
+  compileCondition,
+  compileKeyCondition,
+  compileProjection,
+  condition,
+  type Sortable,
+  sortable,
+} from "./expression.js"
 import { document, operationIds, supportedOperationIds } from "./generated/openapi.js"
+import { addNumbers, DynamoNumber, plainNumber, subtractNumbers } from "./numbers.js"
 import {
   type AttributeValue,
+  type DynamoItem,
   DynamoState,
   type DynamoTable,
   type Item,
   type KeySchemaElement,
+  type StoredItem,
 } from "./state.js"
 
 export type { DynamoRuntime, DynamoRuntimeOptions } from "./runtime.js"
@@ -71,25 +88,26 @@ const set = (item: Item, path: string, value: AttributeValue, names: Names) => {
   }
   current[leaf] = clone(value)
 }
-const utf8 = new TextEncoder()
-const bytes = (value: string) => Uint8Array.from(atob(value), (char) => char.charCodeAt(0))
-const compareBytes = (left: Uint8Array, right: Uint8Array) => {
-  for (let i = 0; i < Math.min(left.length, right.length); i++)
-    if (left[i] !== right[i]) return (left[i] as number) - (right[i] as number)
-  return left.length - right.length
+/** The attributes an item is ordered by, or `undefined` when it lacks one of them. */
+const keyOf = (item: StoredItem, attributes: readonly string[]): Sortable[] | undefined => {
+  const key: Sortable[] = []
+  for (const attribute of attributes) {
+    const value = item[attribute]
+    if (value === undefined) return undefined
+    // DynamoDB takes only N, S and B in a key. Anything else has no order, only a place.
+    key.push(sortable(value) ?? JSON.stringify(value))
+  }
+  return key
 }
-/**
- * Key order as DynamoDB sorts it: N by numeric value, S by its UTF-8 bytes and B by its raw
- * bytes (unsigned). An item without the key attribute sorts after every item that has one.
- */
-const compareKeyValues = (left: AttributeValue | undefined, right: AttributeValue | undefined) => {
-  if (left === undefined || right === undefined)
-    return left === right ? 0 : left === undefined ? 1 : -1
-  if (left.N !== undefined && right.N !== undefined) return Number(left.N) - Number(right.N)
-  if (left.S !== undefined && right.S !== undefined)
-    return compareBytes(utf8.encode(left.S), utf8.encode(right.S))
-  if (left.B !== undefined && right.B !== undefined)
-    return compareBytes(bytes(left.B), bytes(right.B))
+const typeRank = (value: Sortable) =>
+  value instanceof DynamoNumber ? 0 : typeof value === "string" ? 1 : 2
+const comparePart = (left: Sortable, right: Sortable) =>
+  compareSortable(left, right) ?? typeRank(left) - typeRank(right)
+const compareKeys = (left: readonly Sortable[], right: readonly Sortable[]) => {
+  for (let at = 0; at < left.length; at++) {
+    const sign = comparePart(left[at] as Sortable, right[at] as Sortable)
+    if (sign !== 0) return sign
+  }
   return 0
 }
 const remove = (item: Item, path: string, names: Names) => {
@@ -200,8 +218,7 @@ const evaluateSetValue = (value: SetValue, item: Item, names: Names, values: Val
   if (!right) throw new SyntaxError(MISSING_ATTRIBUTE)
   if (left.N === undefined) throw operandType(value.op, left)
   if (right.N === undefined) throw operandType(value.op, right)
-  const sum = value.op === "+" ? Number(left.N) + Number(right.N) : Number(left.N) - Number(right.N)
-  return { N: String(sum) }
+  return { N: (value.op === "+" ? addNumbers : subtractNumbers)(left.N, right.N) }
 }
 const splitTop = (value: string, separator = ",") => {
   const out: string[] = []
@@ -219,23 +236,13 @@ const splitTop = (value: string, separator = ",") => {
   out.push(value.slice(start).trim())
   return out.filter(Boolean)
 }
-const project = (item: Item, expression: unknown, names: Names) =>
-  typeof expression !== "string"
-    ? clone(item)
-    : Object.fromEntries(
-        splitTop(expression)
-          .map((path) => [resolveName(path, names), get(item, path, names)])
-          .filter((entry) => entry[1] !== undefined),
-      )
-
 const OPERAND_TYPE = "An operand in the update expression has an incorrect data type"
 const SET_TYPES = ["SS", "NS", "BS"] as const
 type SetType = (typeof SET_TYPES)[number]
 const setType = (value: AttributeValue | undefined): SetType | undefined =>
   SET_TYPES.find((type) => value?.[type] !== undefined)
 /** Set members compare by value: numbers numerically ("1" = "1.0"), strings and blobs exactly. */
-const setEntryKey = (type: SetType, entry: string) =>
-  type === "NS" ? String(Number(entry)) : entry
+const setEntryKey = (type: SetType, entry: string) => (type === "NS" ? plainNumber(entry) : entry)
 
 export class DynamoAPI {
   readonly state: DynamoState
@@ -244,6 +251,10 @@ export class DynamoAPI {
   private readonly now: () => number
   private readonly region: string
   private readonly accountId: string
+  /** The items of each table and index, in key order. Made when first read. */
+  private readonly orders = new Map<string, CollectionIndex<DynamoItem, Sortable[]>>()
+  /** The items of each table with a TTL attribute, soonest to expire first. */
+  private readonly expiries = new Map<string, CollectionIndex<DynamoItem, number>>()
   constructor(private readonly options: DynamoAPIOptions = {}) {
     this.sqlite = bootSqlite(options.sqlite)
     this.namespace = options.namespace ?? DYNAMODB_NAMESPACE
@@ -302,15 +313,18 @@ export class DynamoAPI {
   private table(name: unknown) {
     return typeof name === "string" ? this.state.tables.get(name) : undefined
   }
-  private key(table: DynamoTable, item: Item) {
+  private key(table: DynamoTable, item: StoredItem) {
     const key = Object.fromEntries(
-      table.keySchema.map(({ AttributeName }) => [AttributeName, item[AttributeName]]),
+      table.keySchema.map(({ AttributeName }) => {
+        const value = item[AttributeName]
+        return [AttributeName, value?.N === undefined ? value : { N: plainNumber(value.N) }]
+      }),
     )
     if (Object.values(key).some((value) => value === undefined))
       throw new TypeError("One of the required keys was not given a value")
     return JSON.stringify(key)
   }
-  private keyItem(table: DynamoTable, item: Item) {
+  private keyItem(table: DynamoTable, item: StoredItem): Item {
     return Object.fromEntries(
       table.keySchema.map(({ AttributeName }) => [
         AttributeName,
@@ -319,25 +333,35 @@ export class DynamoAPI {
     )
   }
   /** The table key plus, when reading an index, the index key: what AWS returns as a cursor. */
-  private lastKey(table: DynamoTable, item: Item, schema: KeySchemaElement[]) {
+  private lastKey(table: DynamoTable, item: StoredItem, schema: KeySchemaElement[]) {
     const key = this.keyItem(table, item)
     for (const { AttributeName } of schema)
       key[AttributeName] = clone(item[AttributeName] as AttributeValue)
     return key
   }
-  private rows(table: DynamoTable) {
-    this.expire(table)
-    return this.state.items
-      .list({ where: (row) => row.table === table.name })
-      .map(({ value }) => value)
-      .sort((a, b) => this.compare(table, a.value, b.value))
+  /** What the items of a table, or of the index with this schema, are ordered by. */
+  private orderedBy(table: DynamoTable, schema: KeySchemaElement[]): string[] {
+    // Items that share an index key follow the table's own key.
+    return [...new Set([...schema, ...table.keySchema].map(({ AttributeName }) => AttributeName))]
   }
-  private compare(table: DynamoTable, left: Item, right: Item, schema = table.keySchema) {
-    for (const key of schema) {
-      const order = compareKeyValues(left[key.AttributeName], right[key.AttributeName])
-      if (order !== 0) return order < 0 ? -1 : 1
+  /**
+   * A table's live items in key order; with an index's schema, the items of that index. A GSI is
+   * sparse: an item missing any of the index key attributes is not in it.
+   */
+  private items(table: DynamoTable, schema = table.keySchema) {
+    this.expire(table)
+    const attributes = this.orderedBy(table, schema)
+    const id = JSON.stringify([table.name, attributes])
+    let order = this.orders.get(id)
+    if (!order) {
+      const { name } = table
+      order = this.state.items.index({
+        key: (row) => (row.table === name ? keyOf(row.value, attributes) : undefined),
+        order: compareKeys,
+      })
+      this.orders.set(id, order)
     }
-    return 0
+    return order
   }
   private store(table: DynamoTable, value: Item) {
     const key = this.key(table, value)
@@ -351,7 +375,7 @@ export class DynamoAPI {
     this.emit(table, prior ? "MODIFY" : "INSERT", prior?.value, value)
     return prior?.value
   }
-  private delete(table: DynamoTable, keyValue: Item) {
+  private delete(table: DynamoTable, keyValue: StoredItem) {
     const key = this.key(table, keyValue)
     const id = `${table.name}:${key}`
     const prior = this.state.items.get(id)
@@ -382,11 +406,24 @@ export class DynamoAPI {
     return record
   }
   private expire(table: DynamoTable) {
-    if (!table.ttlAttribute) return
-    for (const row of this.state.items.list({ where: (value) => value.table === table.name })) {
-      const expires = Number(row.value.value[table.ttlAttribute]?.N)
-      if (Number.isFinite(expires) && expires <= Math.floor(this.now() / 1000))
-        this.delete(table, row.value.value)
+    const { name, ttlAttribute } = table
+    if (!ttlAttribute) return
+    const id = JSON.stringify([name, ttlAttribute])
+    let expiries = this.expiries.get(id)
+    if (!expiries) {
+      expiries = this.state.items.index({
+        key: (row) => {
+          const expires = row.table === name ? Number(row.value[ttlAttribute]?.N) : Number.NaN
+          return Number.isFinite(expires) ? expires : undefined
+        },
+        order: (left, right) => left - right,
+      })
+      this.expiries.set(id, expiries)
+    }
+    const now = Math.floor(this.now() / 1000)
+    for (const { key, value } of expiries.all()) {
+      if (key > now) return
+      this.delete(table, value.value)
     }
   }
   private names(input: Input) {
@@ -423,7 +460,7 @@ export class DynamoAPI {
           const prior = get(item, path as string, names)
           if (value?.N !== undefined) {
             if (prior && prior.N === undefined) throw new SyntaxError(OPERAND_TYPE)
-            set(item, path as string, { N: String(Number(prior?.N ?? 0) + Number(value.N)) }, names)
+            set(item, path as string, { N: addNumbers(prior?.N ?? "0", value.N) }, names)
             continue
           }
           const type = setType(value)
@@ -456,6 +493,16 @@ export class DynamoAPI {
         }
     }
   }
+  /**
+   * Where an ExclusiveStartKey stands in the order. It names a place, not an item: the item may
+   * have been deleted since the page that ended with it.
+   */
+  private startOf(table: DynamoTable, key: Item, schema: KeySchemaElement[]): Sortable[] {
+    const stored = this.state.items.get(`${table.name}:${this.key(table, key)}`)
+    const start = keyOf({ ...stored?.value, ...key }, this.orderedBy(table, schema))
+    if (!start) throw new TypeError("The provided starting key is invalid")
+    return start
+  }
   private readPage(table: DynamoTable, input: Input, query: boolean) {
     const names = this.names(input)
     const values = this.values(input)
@@ -464,28 +511,43 @@ export class DynamoAPI {
         ? table.globalSecondaryIndexes.find((value) => value.IndexName === input.IndexName)
         : undefined
     const schema = index?.KeySchema ?? table.keySchema
-    // A GSI is sparse: an item missing any of the index key attributes is not in the index.
-    let rows = this.rows(table)
-      .filter((row) => schema.every(({ AttributeName }) => row.value[AttributeName] !== undefined))
-      .sort((a, b) => this.compare(table, a.value, b.value, schema))
-    if (query && input.ScanIndexForward === false) rows.reverse()
+    const { holds, partition } = compileKeyCondition(
+      query ? input.KeyConditionExpression : "",
+      names,
+      values,
+      schema[0]?.AttributeName,
+    )
+    const filter = compileCondition("FilterExpression", input.FilterExpression, names, values)
+    const project = compileProjection(input.ProjectionExpression, names)
+    const items = this.items(table, schema)
+    const rows =
+      partition === undefined
+        ? items.all()
+        : items.matching(([first]) => comparePart(first as Sortable, partition))
+    const backwards = query && input.ScanIndexForward === false
+    let at = backwards ? rows.length - 1 : 0
     if (input.ExclusiveStartKey && typeof input.ExclusiveStartKey === "object") {
-      const start = this.key(table, input.ExclusiveStartKey as Item)
-      const found = rows.findIndex((row) => row.key === start)
-      if (found >= 0) rows = rows.slice(found + 1)
+      const start = this.startOf(table, input.ExclusiveStartKey as Item, schema)
+      at = backwards
+        ? firstWhere(rows, ({ key }) => compareKeys(key, start) >= 0) - 1
+        : firstWhere(rows, ({ key }) => compareKeys(key, start) > 0)
     }
-    const keyCondition = compileCondition(query ? input.KeyConditionExpression : "", names, values)
-    const filter = compileCondition(input.FilterExpression, names, values)
-    const matching = rows.filter((row) => keyCondition(row.value))
-    const limit = input.Limit === undefined ? matching.length : Math.max(0, Number(input.Limit))
-    const evaluated = matching.slice(0, limit)
-    const filtered = evaluated.filter((row) => filter(row.value))
-    const last = matching.length > evaluated.length ? evaluated.at(-1) : undefined
+    const limit = input.Limit === undefined ? Number.POSITIVE_INFINITY : Number(input.Limit)
+    const evaluated: StoredItem[] = []
+    let more = false
+    for (; at >= 0 && at < rows.length && !more; at += backwards ? -1 : 1) {
+      const item = rows[at]?.value.value as StoredItem
+      if (!holds(item)) continue
+      if (evaluated.length < limit) evaluated.push(item)
+      else more = true
+    }
+    const last = more ? evaluated.at(-1) : undefined
+    const filtered = evaluated.filter(filter)
     return {
-      Items: filtered.map((row) => project(row.value, input.ProjectionExpression, names)),
+      Items: filtered.map(project),
       Count: filtered.length,
       ScannedCount: evaluated.length,
-      ...(last ? { LastEvaluatedKey: this.lastKey(table, last.value, schema) } : {}),
+      ...(last ? { LastEvaluatedKey: this.lastKey(table, last, schema) } : {}),
     }
   }
   async fetch(request: Request): Promise<Response> {
@@ -525,9 +587,8 @@ export class DynamoAPI {
         const row = this.state.items.get(
           `${table?.name}:${this.key(table as DynamoTable, input.Key as Item)}`,
         )
-        return this.response(
-          row ? { Item: project(row.value, input.ProjectionExpression, this.names(input)) } : {},
-        )
+        const project = compileProjection(input.ProjectionExpression, this.names(input))
+        return this.response(row ? { Item: project(row.value) } : {})
       }
       if (operation === "PutItem") {
         const item = input.Item as Item
@@ -590,7 +651,7 @@ export class DynamoAPI {
       TableId: table.id,
       TableStatus: "ACTIVE",
       CreationDateTime: table.createdAt / 1000,
-      ItemCount: this.rows(table).length,
+      ItemCount: this.items(table).all().length,
       TableSizeBytes: 0,
       KeySchema: table.keySchema,
       AttributeDefinitions: table.attributeDefinitions,
@@ -598,24 +659,23 @@ export class DynamoAPI {
         ...index,
         IndexArn: `${table.arn}/index/${index.IndexName}`,
         IndexStatus: "ACTIVE",
-        ItemCount: this.rows(table).filter((row) =>
-          index.KeySchema.every(({ AttributeName }) => row.value[AttributeName] !== undefined),
-        ).length,
+        ItemCount: this.items(table, index.KeySchema).all().length,
         IndexSizeBytes: 0,
       })),
     }
   }
   private batchGet(input: Input) {
-    const responses: Record<string, Item[]> = {}
+    const responses: Record<string, StoredItem[]> = {}
     for (const [name, request] of Object.entries(
       (input.RequestItems as Record<string, Input>) ?? {},
     )) {
       const table = this.table(name)
       if (!table) return this.error("ResourceNotFoundException", "Requested resource not found")
       this.expire(table)
+      const project = compileProjection(request.ProjectionExpression, this.names(request))
       responses[name] = ((request.Keys as Item[]) ?? []).flatMap((key) => {
         const row = this.state.items.get(`${name}:${this.key(table, key)}`)
-        return row ? [project(row.value, request.ProjectionExpression, this.names(request))] : []
+        return row ? [project(row.value)] : []
       })
     }
     return this.response({ Responses: responses, UnprocessedKeys: {} })
@@ -634,18 +694,15 @@ export class DynamoAPI {
     return this.response({ UnprocessedItems: {} })
   }
   private transactGet(input: Input) {
-    const responses: { Item?: Item }[] = []
+    const responses: { Item?: StoredItem }[] = []
     for (const request of (input.TransactItems as Input[]) ?? []) {
       const getInput = request.Get as Input
       const table = this.table(getInput.TableName)
       if (!table) return this.error("ResourceNotFoundException", "Requested resource not found")
       this.expire(table)
       const row = this.state.items.get(`${table.name}:${this.key(table, getInput.Key as Item)}`)
-      responses.push(
-        row
-          ? { Item: project(row.value, getInput.ProjectionExpression, this.names(getInput)) }
-          : {},
-      )
+      const project = compileProjection(getInput.ProjectionExpression, this.names(getInput))
+      responses.push(row ? { Item: project(row.value) } : {})
     }
     return this.response({ Responses: responses })
   }

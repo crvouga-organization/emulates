@@ -13,7 +13,7 @@ import {
 } from "@crvouga/emulates-core";
 import { SqliteError } from "../errors/index.ts";
 import { IndexStore } from "../indexes/index.ts";
-import { rebuildIndexFromTable, tableRowEvalContext } from "../indexes/keys.ts";
+import { rebuildIndex } from "../indexes/keys.ts";
 import { encodeDatabaseState } from "../serialization/codec.ts";
 import type { DatabaseState, TriggerInfo } from "../storage/database-state.ts";
 import type { Table } from "../storage/table.ts";
@@ -82,14 +82,14 @@ function recover(records: readonly Uint8Array[], options?: DatabaseOptions): Dat
       db = next;
     }
     if (!db) throw new Error("Missing buffered checkpoint");
+    const { engineState } = db;
     if (rebuild)
-      for (const index of db.engineState.indexes.values()) {
-        const table = db.engineState.getTable(index.tableName);
-        // Incremental captures admit only simple column indexes, so no functions execute here.
-        rebuildIndexFromTable(db.engineState.getWritableIndex(index.name), table, (row) =>
-          tableRowEvalContext(table, row),
-        );
-      }
+      db.withEnv((env) => {
+        for (const index of engineState.indexes.values()) {
+          // Incremental captures admit only simple column indexes, so no functions execute here.
+          rebuildIndex(engineState.getWritableIndex(index.name)!, engineState.getTable(index.tableName), env);
+        }
+      });
     const snap = captureSnapshot(db.engineState, db.prng, db.now, db.seed, db.randomMode, db.systemClock);
     const result = snap.open(options);
     db.close();

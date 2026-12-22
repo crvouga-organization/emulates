@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { Database } from "../../src/index.ts";
 import { expectParity } from "../harness/assert.ts";
 import { matrixBoth } from "../harness/matrix.ts";
-import type { CompareOptions } from "../harness/normalize.ts";
+import { type CompareOptions, deepCompareResults } from "../harness/normalize.ts";
 import { expectStateParity } from "../harness/state-dump.ts";
 import type { ContractDb, ErrorCategory, SqlValue } from "../harness/types.ts";
 
@@ -95,6 +95,28 @@ export function sequenceParity(
     }
     if (options?.compareFinalState) {
       expectStateParity(memory, sqlite);
+    }
+  });
+}
+
+/**
+ * Runs statements of any kind one after the other. Each has to give the same columns and rows, or
+ * fail with the same error, and leave the same counters unless `counters` is false.
+ */
+export function scriptParity(name: string, statements: string[], { counters = true } = {}): void {
+  matrixBoth(name, (memory, sqlite) => {
+    const compare = (what: string, sql: string): void => {
+      const { equal, reason } = deepCompareResults(memory.query(sql), sqlite.query(sql), {
+        ignoreErrorPhase: true,
+        ignoreSession: true,
+        ignoreWriteCounters: true,
+      });
+      expect(equal ? undefined : reason, what).toBeUndefined();
+    };
+    for (const sql of statements) {
+      compare(sql, sql);
+      if (!counters) continue;
+      compare(`after ${sql}`, "SELECT changes() AS changes, total_changes() AS total, last_insert_rowid() AS rowid");
     }
   });
 }

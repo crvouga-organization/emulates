@@ -1,10 +1,8 @@
-import type { Expr } from "../ast/nodes.ts";
 import { SqliteError } from "../errors/index.ts";
-import type { ExecutionEnv, ScopeRow } from "../executor/env.ts";
+import type { ExecutionEnv } from "../executor/env.ts";
 import { pragmaTvfColumns } from "../executor/pragma-engine.ts";
-import { evalExpr } from "../expressions/eval.ts";
 import { jsonEachRows, jsonTreeRows } from "../json/tvf.ts";
-import { toInteger } from "../types/value.ts";
+import { type SqlValue, toInteger } from "../types/value.ts";
 import { ensurePragmaTvfsRegistered } from "./pragma-tvf.ts";
 import {
   getTableValuedFunction,
@@ -19,25 +17,12 @@ export { registerTableValuedFunction };
 
 const JSON_TVF_COLUMNS = ["key", "value", "type", "atom", "id", "parent", "fullkey", "path"] as const;
 
-function jsonTvfResult(
-  alias: string | null,
-  defaultName: string,
-  rows: ReturnType<typeof jsonEachRows>,
-): TableValuedResult {
-  const table = alias ?? defaultName;
-  return {
-    columns: [...JSON_TVF_COLUMNS],
-    rows: rows.map((row) => ({
-      cells: JSON_TVF_COLUMNS.map((name) => ({
-        table,
-        name,
-        value: row[name],
-      })),
-    })),
-  };
-}
+const jsonTvfResult = (rows: ReturnType<typeof jsonEachRows>): TableValuedResult => ({
+  columns: JSON_TVF_COLUMNS,
+  rows: rows.map((row) => JSON_TVF_COLUMNS.map((name) => row[name])),
+});
 
-registerTableValuedFunction("generate_series", (args, alias) => {
+registerTableValuedFunction("generate_series", (args) => {
   if (args.length < 2 || args.length > 3) {
     throw new SqliteError("wrong number of arguments to function generate_series()", "misuse");
   }
@@ -51,36 +36,24 @@ registerTableValuedFunction("generate_series", (args, alias) => {
   const startN = typeof start === "bigint" ? start : BigInt(start);
   const stopN = typeof stop === "bigint" ? stop : BigInt(stop);
   const stepN = typeof step === "bigint" ? step : BigInt(step);
-  const table = alias ?? "generate_series";
-  const rows: ScopeRow[] = [];
-  if (stepN > 0n) {
-    for (let value = startN; value <= stopN; value += stepN) {
-      rows.push({
-        cells: [{ table, name: "value", value: safeInt(value) }],
-      });
-    }
-  } else {
-    for (let value = startN; value >= stopN; value += stepN) {
-      rows.push({
-        cells: [{ table, name: "value", value: safeInt(value) }],
-      });
-    }
-  }
+  const rows: SqlValue[][] = [];
+  if (stepN > 0n) for (let value = startN; value <= stopN; value += stepN) rows.push([safeInt(value)]);
+  else for (let value = startN; value >= stopN; value += stepN) rows.push([safeInt(value)]);
   return { columns: ["value"], rows };
 });
 
-registerTableValuedFunction("json_each", (args, alias) => {
+registerTableValuedFunction("json_each", (args) => {
   if (args.length < 1 || args.length > 2) {
     throw new SqliteError("wrong number of arguments to function json_each()", "misuse");
   }
-  return jsonTvfResult(alias, "json_each", jsonEachRows(args[0]!, args[1]));
+  return jsonTvfResult(jsonEachRows(args[0]!, args[1]));
 });
 
-registerTableValuedFunction("json_tree", (args, alias) => {
+registerTableValuedFunction("json_tree", (args) => {
   if (args.length < 1 || args.length > 2) {
     throw new SqliteError("wrong number of arguments to function json_tree()", "misuse");
   }
-  return jsonTvfResult(alias, "json_tree", jsonTreeRows(args[0]!, args[1]));
+  return jsonTvfResult(jsonTreeRows(args[0]!, args[1]));
 });
 
 function safeInt(value: bigint): number | bigint {
@@ -99,19 +72,12 @@ export function tableValuedColumns(name: string): string[] | null {
   return pragmaTvfColumns(name);
 }
 
-export function evaluateTableFunction(
-  name: string,
-  args: Expr[],
-  alias: string | null,
-  env: ExecutionEnv,
-  scope?: ScopeRow | null,
-  parent?: import("../expressions/context.ts").EvalContext,
-): TableValuedResult {
+/** The table a table-valued function gives for these arguments. */
+export function callTableFunction(name: string, args: SqlValue[], env: ExecutionEnv): TableValuedResult {
   ensurePragmaTvfsRegistered();
   const fn = getTableValuedFunction(name);
   if (!fn) throw new SqliteError(`no such table-valued function: ${name}`, "no_such_table");
-  const values = args.map((arg) => evalExpr(arg, env.createEvalContext(scope ?? null, parent)));
-  return fn(values, alias, env);
+  return fn(args, env);
 }
 
 export function listTableValuedFunctions(): string[] {

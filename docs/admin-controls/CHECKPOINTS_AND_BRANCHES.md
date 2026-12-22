@@ -16,7 +16,7 @@ The emulator keeps a checkpoint after every successful write. Read the [namespac
 
 A checkpoint holds the namespace's records, its clock and the emulator's random stream. For a named save that also holds faults and latency and can be exported, use a [snapshot](SNAPSHOT_AND_RESTORE.md).
 
-Each automatic checkpoint reads the whole namespace, so a write costs more the more the namespace holds. A long-running mock that never travels back in time can boot with `createRuntime({ checkpointMutations: false })`, or, for any service, with the boot control `adminControls: { checkpointMutations: false }` (a fleet entry's `adminControls` too): writes then record no checkpoint and carry no `x-emulates-checkpoint`, while `runtime.checkpoint()`, `POST /__admin/checkpoints`, branches and checkout still work from the checkpoints taken that way.
+An automatic checkpoint costs what the write changed, however much the namespace holds, and the rows it alone still has stay in memory until it is collected. With a SQLite client of your own that cannot report its revision (better-sqlite3, `bun:sqlite`), it reads the whole namespace instead, so there a write costs more the more the namespace holds. A long-running mock that never travels back in time can boot with `createRuntime({ checkpointMutations: false })`, or, for any service, with the boot control `adminControls: { checkpointMutations: false }` (a fleet entry's `adminControls` too): writes then record no checkpoint and carry no `x-emulates-checkpoint`, while `runtime.checkpoint()`, `POST /__admin/checkpoints`, branches and checkout still work from the checkpoints taken that way.
 
 ## Request headers
 

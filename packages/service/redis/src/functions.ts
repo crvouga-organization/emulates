@@ -19,7 +19,6 @@ import {
   map,
   nil,
   ok,
-  queued,
   type Reply,
   syntaxError,
 } from "./protocol.ts"
@@ -70,14 +69,12 @@ export class FunctionRegistry {
     this.libraries.clear()
   }
 
-  command(args: Uint8Array[], apply: boolean): Reply {
+  command(args: Uint8Array[]): Reply {
     const sub = upper(args[0])
-    if (sub === "LOAD") return this.load(args.slice(1), apply)
+    if (sub === "LOAD") return this.load(args.slice(1))
     if (sub === "LIST") return this.list(args.slice(1))
     if (sub === "DELETE") {
-      if (args.length !== 2) return arityError("function|delete")
       if (!this.libraries.has(text(args[1]))) return err("ERR Library not found")
-      if (!apply) return queued()
       this.libraries.delete(text(args[1]))
       return ok()
     }
@@ -86,7 +83,6 @@ export class FunctionRegistry {
       const mode = upper(args[1])
       if (args.length === 2 && mode !== "ASYNC" && mode !== "SYNC")
         return err("ERR FUNCTION FLUSH only supports SYNC|ASYNC option")
-      if (!apply) return queued()
       this.libraries.clear()
       return ok()
     }
@@ -111,21 +107,18 @@ export class FunctionRegistry {
     }
     // Functions run to completion inside one command, so nothing is ever running to kill.
     if (sub === "KILL") return err("NOTBUSY No scripts in execution right now.")
-    if (sub === "DUMP" || sub === "RESTORE" || sub === "HELP") return unsupported(sub)
-    if (args.length === 0) return arityError("function")
-    return err(`ERR unknown subcommand '${text(args[0])}'. Try FUNCTION HELP.`)
+    // DUMP, RESTORE and HELP
+    return unsupported(sub)
   }
 
-  private load(args: Uint8Array[], apply: boolean): Reply {
+  private load(args: Uint8Array[]): Reply {
     const replace = args.length === 2 && upper(args[0]) === "REPLACE"
-    if (args.length !== 1 && !replace)
-      return args.length === 0 ? arityError("function|load") : syntaxError()
+    if (args.length !== 1 && !replace) return syntaxError()
     const code = text(args[args.length - 1])
     const meta = metadata(code)
     if (typeof meta === "string") return err(meta)
     if (this.libraries.has(meta.name) && !replace)
       return err(`ERR Library '${meta.name}' already exists`)
-    if (!apply) return queued()
     // Blank the metadata line so Lua line numbers match Redis's (the library starts at line 2).
     const newline = code.indexOf("\n")
     const body = newline < 0 ? "" : code.slice(newline)

@@ -98,9 +98,14 @@ export function appendAddColumnToMasterSql(originalSql: string | null, alterSql:
   return `${originalSql.slice(0, close)}, ${colDef}${originalSql.slice(close)}`;
 }
 
-/** Synthesize CTAS catalog SQL: `CREATE TABLE name(col1, col2, ...)`. */
-export function synthesizeCtasMasterSql(tableName: string, columnNames: string[]): string {
-  const cols = columnNames.map(quoteIdentIfNeeded).join(",");
+/** Synthesize CTAS catalog SQL: `CREATE TABLE name(col1 INT, col2, ...)`. */
+export function synthesizeCtasMasterSql(
+  tableName: string,
+  columns: readonly { name: string; typeName: string | null }[],
+): string {
+  const cols = columns
+    .map(({ name, typeName }) => (typeName ? `${quoteIdentIfNeeded(name)} ${typeName}` : quoteIdentIfNeeded(name)))
+    .join(",");
   return `CREATE TABLE ${quoteIdentIfNeeded(tableName)}(${cols})`;
 }
 

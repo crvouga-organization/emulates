@@ -225,6 +225,19 @@ const AGGREGATE_FUNCTIONS = new Set([
   "JSONB_GROUP_OBJECT",
 ]);
 
+/** What DEFAULT takes without parentheses, besides a name. */
+const CONSTANTS: ReadonlySet<TokenKind> = new Set<TokenKind>([
+  "BLOB",
+  "CURRENT_DATE",
+  "CURRENT_TIME",
+  "CURRENT_TIMESTAMP",
+  "FALSE",
+  "NULL",
+  "NUMBER",
+  "STRING",
+  "TRUE",
+]);
+
 /** SQLite binary operator precedence (higher binds tighter). */
 const PREC = {
   OR: 10,
@@ -267,8 +280,14 @@ export class Parser {
     return this.current().kind === kind;
   }
 
-  private check(...kinds: TokenKind[]): boolean {
-    return kinds.includes(this.current().kind);
+  private check(kind: TokenKind, ...others: TokenKind[]): boolean {
+    const { kind: found } = this.current();
+    return found === kind || others.includes(found);
+  }
+
+  /** Whether a SELECT starts here, or VALUES in the place of one. */
+  private atQuery(): boolean {
+    return this.check("SELECT", "WITH") || (this.at("VALUES") && this.peek().kind === "LPAREN");
   }
 
   private advance(): Token {
@@ -277,12 +296,10 @@ export class Parser {
     return t;
   }
 
-  private match(...kinds: TokenKind[]): boolean {
-    if (this.check(...kinds)) {
-      this.advance();
-      return true;
-    }
-    return false;
+  private match(kind: TokenKind, ...others: TokenKind[]): boolean {
+    if (!this.at(kind) && !others.includes(this.current().kind)) return false;
+    this.advance();
+    return true;
   }
 
   private expect(kind: TokenKind, message?: string): Token {
@@ -298,18 +315,15 @@ export class Parser {
     throw new SqliteError(t.kind === "EOF" ? "incomplete input" : `near "${token}": syntax error`, "syntax");
   }
 
-  /** Accept IDENT or keyword tokens as identifier names. */
+  /** Whether a name may start here. It can also be in single quotes, or a keyword that SQLite does not reserve. */
+  private atName(): boolean {
+    const { kind } = this.current();
+    return kind === "IDENT" || kind === "STRING" || IDENT_KEYWORDS.has(kind);
+  }
+
   parseIdent(): string {
-    const t = this.current();
-    if (t.kind === "IDENT") {
-      this.advance();
-      return t.value;
-    }
-    if (IDENT_KEYWORDS.has(t.kind)) {
-      this.advance();
-      return t.value;
-    }
-    this.syntaxError("expected identifier");
+    if (!this.atName()) this.syntaxError("expected identifier");
+    return this.advance().value;
   }
 
   private parseQualifiedTableName(): { schema: string | null; name: string } {
@@ -344,11 +358,8 @@ export class Parser {
 
   private optionalAlias(): string | null {
     if (this.match("AS")) return this.parseIdent();
-    // Implicit aliases use only non-keyword IDENT tokens to avoid swallowing clause keywords.
-    if (this.current().kind === "IDENT") {
-      return this.parseIdent();
-    }
-    return null;
+    // Without AS, a keyword is the start of a clause.
+    return this.at("IDENT") || this.at("STRING") ? this.parseIdent() : null;
   }
 
   // ── Statements ──────────────────────────────────────────────────────────
@@ -385,13 +396,13 @@ export class Parser {
 
     if (this.at("WITH")) {
       const withClause = this.parseWithClause();
-      if (this.at("SELECT")) return this.parseSelectStmt(withClause);
+      if (this.atQuery()) return this.parseSelectStmt(withClause);
       if (this.at("INSERT") || this.at("REPLACE")) return this.parseInsertStmt(withClause);
       if (this.at("UPDATE")) return this.parseUpdateStmt(withClause);
       if (this.at("DELETE")) return this.parseDeleteStmt(withClause);
       this.syntaxError("expected SELECT, INSERT, UPDATE, or DELETE after WITH clause");
     }
-    if (this.at("SELECT")) return this.parseSelectStmt();
+    if (this.atQuery()) return this.parseSelectStmt();
 
     if (this.at("INSERT") || this.at("REPLACE")) {
       return this.parseInsertStmt();
@@ -449,7 +460,7 @@ export class Parser {
     }
     let into: string | null = null;
     if (this.match("INTO")) {
-      into = this.at("STRING") ? String(this.advance().value) : this.parseIdent();
+      into = this.parseIdent();
     }
     return { type: "vacuum", schema, into };
   }
@@ -475,11 +486,7 @@ export class Parser {
         materialized = "not_materialized";
       } else if (this.match("MATERIALIZED")) materialized = "materialized";
       this.expect("LPAREN");
-      const select = this.at("VALUES")
-        ? this.parseValuesAsSelect()
-        : this.at("WITH")
-          ? this.parseSelectStmt()
-          : this.parseSelectCore();
+      const select = this.parseSelectStmt();
       this.expect("RPAREN");
       ctes.push({ name, columns, materialized, select });
     } while (this.match("COMMA"));
@@ -498,7 +505,25 @@ export class Parser {
     return select;
   }
 
+  /** A SELECT, or VALUES in the place of one, with those that UNION, INTERSECT and EXCEPT add to it. */
   private parseSelectCore(): SelectStmt {
+    const select = this.at("VALUES") ? this.parseValuesAsSelect() : this.parseSimpleSelect();
+    if (!this.check("UNION", "INTERSECT", "EXCEPT")) return select;
+    let last = select;
+    while (last.compound) last = last.compound.select;
+    const tail = this.parseCompoundTail();
+    const early = select.orderBy.length > 0 ? "ORDER BY" : select.limit ? "LIMIT" : null;
+    if (early) throw new SqliteError(`${early} clause should come after ${tail.op} not before`, "other");
+    last.compound = tail;
+    // ORDER BY and LIMIT at the end are about the whole compound, but were parsed with the last SELECT.
+    select.orderBy = tail.select.orderBy;
+    select.limit = tail.select.limit;
+    tail.select.orderBy = [];
+    tail.select.limit = null;
+    return select;
+  }
+
+  private parseSimpleSelect(): SelectStmt {
     this.expect("SELECT");
     const distinct = this.match("DISTINCT");
     this.match("ALL");
@@ -541,7 +566,7 @@ export class Parser {
     const orderBy = this.parseOrderBy();
     const limit = this.parseLimit();
 
-    const stmt: SelectStmt = {
+    return {
       type: "select",
       with: null,
       distinct,
@@ -555,23 +580,6 @@ export class Parser {
       limit,
       compound: null,
     };
-
-    if (this.check("UNION", "INTERSECT", "EXCEPT")) {
-      stmt.compound = this.parseCompoundTail();
-      // ORDER BY and LIMIT following a compound SELECT apply to the entire
-      // compound, even though the recursive parser initially attaches them
-      // to its right-most arm.
-      if (stmt.compound.select.orderBy.length > 0) {
-        stmt.orderBy = stmt.compound.select.orderBy;
-        stmt.compound.select.orderBy = [];
-      }
-      if (stmt.compound.select.limit) {
-        stmt.limit = stmt.compound.select.limit;
-        stmt.compound.select.limit = null;
-      }
-    }
-
-    return stmt;
   }
 
   private parseCompoundTail(): CompoundTail {
@@ -590,42 +598,22 @@ export class Parser {
 
   private parseResultColumns(): ResultColumn[] {
     const cols: ResultColumn[] = [];
-    do {
-      if (this.match("STAR")) {
-        cols.push({ type: "star", table: null });
-      } else if (this.check("IDENT") || IDENT_KEYWORDS.has(this.current().kind)) {
-        const saved = this.pos;
-        const first = this.parseIdent();
-        if (this.match("DOT") && this.at("STAR")) {
-          this.advance();
-          cols.push({ type: "star", table: first });
-        } else {
-          this.pos = saved;
-          const expr = this.parseExpr();
-          let alias: string | null = null;
-          if (this.match("AS")) alias = this.parseIdent();
-          else if (
-            this.current().kind === "IDENT" ||
-            (IDENT_KEYWORDS.has(this.current().kind) && !this.isSelectClauseStart())
-          ) {
-            alias = this.parseIdent();
-          }
-          cols.push({ type: "expr", expr, alias, sourceSql: expr.sourceSql });
-        }
-      } else {
-        const expr = this.parseExpr();
-        let alias: string | null = null;
-        if (this.match("AS")) alias = this.parseIdent();
-        else if (
-          this.current().kind === "IDENT" ||
-          (IDENT_KEYWORDS.has(this.current().kind) && !this.isSelectClauseStart())
-        ) {
-          alias = this.parseIdent();
-        }
-        cols.push({ type: "expr", expr, alias, sourceSql: expr.sourceSql });
-      }
-    } while (this.match("COMMA"));
+    do cols.push(this.parseResultColumn());
+    while (this.match("COMMA"));
     return cols;
+  }
+
+  private parseResultColumn(): ResultColumn {
+    if (this.match("STAR")) return { type: "star", table: null };
+    if (this.atName() && this.peek().kind === "DOT" && this.peek(2).kind === "STAR") {
+      const table = this.parseIdent();
+      this.expect("DOT");
+      this.expect("STAR");
+      return { type: "star", table };
+    }
+    const expr = this.parseExpr();
+    const isNamed = this.match("AS") || (this.atName() && !this.isSelectClauseStart());
+    return { type: "expr", expr, alias: isNamed ? this.parseIdent() : null, sourceSql: expr.sourceSql };
   }
 
   private isSelectClauseStart(): boolean {
@@ -673,8 +661,6 @@ export class Parser {
           using.push(this.parseIdent());
         } while (this.match("COMMA"));
         this.expect("RPAREN");
-      } else if (joinInfo.type !== "CROSS" && joinInfo.type !== "INNER") {
-        this.syntaxError("expected ON or USING after JOIN");
       }
       left = this.makeJoin(left, right, joinInfo.type, on, using);
     }
@@ -714,8 +700,8 @@ export class Parser {
 
   private parseFromPrimary(): FromItem {
     if (this.match("LPAREN")) {
-      if (this.at("SELECT") || this.at("WITH") || this.at("VALUES")) {
-        const select = this.at("SELECT") || this.at("WITH") ? this.parseSelectStmt() : this.parseValuesAsSelect();
+      if (this.atQuery()) {
+        const select = this.parseSelectStmt();
         this.expect("RPAREN");
         // SQLite allows omitting the alias; invent one for the AST.
         const alias = this.optionalAlias() ?? `__subq_${this.pos}`;
@@ -730,7 +716,6 @@ export class Parser {
 
     const qname = this.parseQualifiedTableName();
     if (this.match("LPAREN")) {
-      const name = qname.name;
       const args: Expr[] = [];
       if (!this.at("RPAREN")) {
         do {
@@ -739,7 +724,7 @@ export class Parser {
       }
       this.expect("RPAREN");
       const alias = this.optionalAlias();
-      return { type: "table_func", name, args, alias };
+      return { type: "table_func", ...qname, args, alias };
     }
 
     const alias = this.optionalAlias();
@@ -784,14 +769,13 @@ export class Parser {
       limit: null,
       compound: null,
     });
-    const result = selectFor(rows[0] ?? []);
+    if (rows.some((row) => row.length !== rows[0]!.length))
+      throw new SqliteError("all VALUES must have the same number of terms", "other");
+    const result = selectFor(rows[0]!);
     let current = result;
     for (const row of rows.slice(1)) {
       current.compound = { op: "UNION ALL", select: selectFor(row) };
       current = current.compound.select;
-    }
-    if (this.check("UNION", "INTERSECT", "EXCEPT")) {
-      current.compound = this.parseCompoundTail();
     }
     return result;
   }
@@ -850,6 +834,7 @@ export class Parser {
 
     this.expect("INTO");
     const table = this.parseTableName();
+    const alias = this.match("AS") ? this.parseIdent() : null;
 
     let columns: string[] | null = null;
     if (this.match("LPAREN")) {
@@ -893,6 +878,7 @@ export class Parser {
       with: withClause,
       mode,
       table,
+      alias,
       columns,
       values,
       select,
@@ -1025,84 +1011,28 @@ export class Parser {
     const name = this.parseTableName();
     this.expect("USING");
     const module = this.parseIdent();
-    const moduleArgs: string[] = [];
-    if (this.match("LPAREN")) {
-      if (!this.at("RPAREN")) {
-        do {
-          moduleArgs.push(this.parseVirtualTableArg());
-        } while (this.match("COMMA"));
-      }
-      this.expect("RPAREN");
-    }
+    const moduleArgs = this.match("LPAREN") ? this.parseModuleArgs() : [];
     return { type: "create_virtual_table", ifNotExists, name, module, moduleArgs };
   }
 
-  /** One comma-separated CREATE VIRTUAL TABLE module argument (FTS options, columns, …). */
-  private parseVirtualTableArg(): string {
-    // STRING alone
-    if (this.at("STRING")) {
-      const value = String(this.current().literal);
-      this.advance();
-      return value;
-    }
-
-    // IDENT [UNINDEXED|NOTINDEXED] | IDENT = value
-    const start = this.parseIdentOrQuoted();
-    if (this.match("EQ") || this.match("EQEQ")) {
-      const value = this.parseVirtualTableOptionValue();
-      return `${start}=${value}`;
-    }
-    // Optional UNINDEXED / NOTINDEXED / type names
-    const extras: string[] = [];
-    while (this.at("IDENT") || this.at("STRING")) {
-      // Stop before next comma-separated arg would need peek of COMMA/RPAREN — only consume trailing idents
-      if (this.at("IDENT")) {
-        const upper = this.current().value.toUpperCase();
-        if (
-          upper === "UNINDEXED" ||
-          upper === "NOTINDEXED" ||
-          upper === "TEXT" ||
-          upper === "INTEGER" ||
-          upper === "REAL" ||
-          upper === "BLOB" ||
-          upper === "NUMERIC"
-        ) {
-          extras.push(this.current().value);
-          this.advance();
-          continue;
-        }
+  /** The arguments of a module up to the closing parenthesis, as they are written. Each module reads its own. */
+  private parseModuleArgs(): string[] {
+    const args: string[] = [];
+    for (let done = false; !done; ) {
+      const start = this.current();
+      let end: Token | null = null;
+      for (let depth = 0; depth > 0 || !(this.at("COMMA") || this.at("RPAREN")); ) {
+        if (this.at("EOF") || this.at("SEMI")) this.expect("RPAREN");
+        if (this.at("LPAREN")) depth++;
+        if (this.at("RPAREN")) depth--;
+        end = this.current();
+        this.advance();
       }
-      break;
+      if (end) args.push(this.source.slice(start.start, end.end));
+      done = this.match("RPAREN");
+      if (!done) this.expect("COMMA");
     }
-    return extras.length ? `${start} ${extras.join(" ")}` : start;
-  }
-
-  private parseIdentOrQuoted(): string {
-    if (this.at("STRING")) {
-      // quoted identifier written as string in some dialects
-      const value = String(this.current().literal);
-      this.advance();
-      return `"${value.replaceAll('"', '""')}"`;
-    }
-    return this.parseIdent();
-  }
-
-  private parseVirtualTableOptionValue(): string {
-    if (this.at("STRING")) {
-      const value = String(this.current().literal);
-      this.advance();
-      return `'${value.replaceAll("'", "''")}'`;
-    }
-    if (this.at("NUMBER")) {
-      const value = this.current().value;
-      this.advance();
-      return value;
-    }
-    if (this.at("IDENT")) {
-      return this.parseIdent();
-    }
-    // Empty string after content=
-    return "''";
+    return args;
   }
 
   private parseIfNotExists(): boolean {
@@ -1214,8 +1144,11 @@ export class Parser {
       }
     }
     const constraints: ColumnConstraint[] = [];
+    // It names all the constraints of the column that follow it, but needs none.
+    let constraintName: string | null = null;
     while (this.isColumnConstraintStart()) {
-      constraints.push(this.parseColumnConstraint());
+      if (this.match("CONSTRAINT")) constraintName = this.parseIdent();
+      else constraints.push(this.parseColumnConstraint(constraintName));
     }
     return { name, typeName, constraints };
   }
@@ -1255,21 +1188,7 @@ export class Parser {
     );
   }
 
-  private parseColumnConstraint(): ColumnConstraint {
-    this.match("CONSTRAINT");
-    if (this.current().kind === "IDENT" || IDENT_KEYWORDS.has(this.current().kind)) {
-      const next = this.peek();
-      if (
-        next.kind === "PRIMARY" ||
-        next.kind === "UNIQUE" ||
-        next.kind === "CHECK" ||
-        next.kind === "DEFAULT" ||
-        next.kind === "NOT" ||
-        next.kind === "REFERENCES"
-      ) {
-        this.parseIdent(); // constraint name, discarded for column level
-      }
-    }
+  private parseColumnConstraint(name: string | null): ColumnConstraint {
     if (this.match("PRIMARY")) {
       this.expect("KEY");
       let order: "ASC" | "DESC" | null = null;
@@ -1292,12 +1211,9 @@ export class Parser {
       this.expect("LPAREN");
       const expr = this.parseExpr();
       this.expect("RPAREN");
-      return { type: "check", expr };
+      return { type: "check", expr, name };
     }
-    if (this.match("DEFAULT")) {
-      const expr = this.parseExpr();
-      return { type: "default", expr };
-    }
+    if (this.match("DEFAULT")) return { type: "default", expr: this.withSource(() => this.parseDefault()) };
     if (this.match("COLLATE")) {
       const name = this.parseIdent();
       return { type: "collate", name };
@@ -1315,6 +1231,18 @@ export class Parser {
       return this.parseGeneratedConstraint();
     }
     this.syntaxError("expected column constraint");
+  }
+
+  /** A constant, with a sign or not, a name that stands for itself as text, or any expression in parentheses. */
+  private parseDefault(): Expr {
+    if (this.at("LPAREN")) return this.parsePrimaryExpr();
+    const signed = this.check("PLUS", "MINUS");
+    if (CONSTANTS.has((signed ? this.peek() : this.current()).kind)) return this.parseUnaryExpr();
+    if (signed) {
+      this.advance();
+      this.syntaxError("expected a constant after the sign");
+    }
+    return { type: "literal", value: this.parseIdent() };
   }
 
   private parseGeneratedConstraint(): ColumnConstraint {
@@ -1424,6 +1352,9 @@ export class Parser {
       else if (this.match("DESC")) order = "DESC";
       if (inner.type === "column" && inner.table === null) {
         cols.push({ name: inner.name, collate, order });
+      } else if (inner.type === "literal" && typeof inner.value === "string") {
+        // A name in single quotes.
+        cols.push({ name: inner.value, collate, order });
       } else {
         cols.push({ name: "", collate, order, expr: inner });
       }
@@ -1738,8 +1669,12 @@ export class Parser {
   // ── Expressions (Pratt / precedence climbing) ───────────────────────────
 
   parseExpr(): Expr {
+    return this.withSource(() => this.parseExprPrec(PREC.OR));
+  }
+
+  private withSource(parse: () => Expr): Expr {
     const start = this.current().start;
-    const expr = this.parseExprPrec(PREC.OR);
+    const expr = parse();
     if (this.source) expr.sourceSql = this.source.slice(start, this.tokens[this.pos - 1]!.end);
     return expr;
   }
@@ -1939,7 +1874,7 @@ export class Parser {
 
   private parseInRhs(left: Expr, not: boolean): InExpr {
     if (this.match("LPAREN")) {
-      if (this.at("SELECT") || this.at("WITH")) {
+      if (this.atQuery()) {
         const select = this.parseSelectStmt();
         this.expect("RPAREN");
         return { type: "in", not, expr: left, values: select };
@@ -1993,7 +1928,7 @@ export class Parser {
     if (this.match("PLUS")) return { type: "unary", op: "+", expr: this.parseUnaryExpr() };
     if (this.match("MINUS")) {
       if (this.at("NUMBER") && /^0x/i.test(this.current().value) && this.current().literal === -(1n << 63n)) {
-        throw new SqliteError(`hex literal too big: -${this.current().value}`, "syntax");
+        throw new SqliteError(`hex literal too big: -${this.current().value}`, "other");
       }
       // The one decimal magnitude just above INT64_MAX is an INTEGER under unary minus.
       if (this.at("NUMBER") && /^0*9223372036854775808$/.test(this.current().value)) {
@@ -2047,7 +1982,7 @@ export class Parser {
         forceReal: tok.forceReal || undefined,
       };
     }
-    if (this.at("STRING")) {
+    if (this.at("STRING") && this.peek().kind !== "DOT") {
       const tok = this.advance();
       return { type: "literal", value: tok.literal as string };
     }
@@ -2067,7 +2002,7 @@ export class Parser {
     }
 
     if (this.match("LPAREN")) {
-      if (this.at("SELECT") || this.at("WITH")) {
+      if (this.atQuery()) {
         const select = this.parseSelectStmt();
         this.expect("RPAREN");
         return { type: "subquery", select };
@@ -2092,9 +2027,7 @@ export class Parser {
       return { type: "column", table: null, name: "*" };
     }
 
-    if (t.kind === "IDENT" || IDENT_KEYWORDS.has(t.kind)) {
-      return this.parseIdentOrFunction();
-    }
+    if (this.atName()) return this.parseIdentOrFunction();
 
     this.syntaxError(`unexpected token ${t.kind} in expression`);
   }
@@ -2104,11 +2037,11 @@ export class Parser {
     if (this.match("LPAREN")) {
       return this.finishCall(name);
     }
-    if (this.match("DOT")) {
-      const col = this.parseIdent();
-      return { type: "column", table: name, name: col };
-    }
-    return { type: "column", table: null, name };
+    if (!this.match("DOT")) return { type: "column", table: null, name };
+    const second = this.parseIdent();
+    // `main.t.id` names the table with its schema.
+    if (this.match("DOT")) return { type: "column", table: `${name}.${second}`, name: this.parseIdent() };
+    return { type: "column", table: name, name: second };
   }
 
   private finishCall(name: string): Expr {
@@ -2171,7 +2104,7 @@ export class Parser {
     if (this.match("OVER")) {
       if (upper === "GEOPOLY_GROUP_BBOX") throw new SqliteError(`${name}() may not be used as a window function`);
       let window: WindowSpec;
-      if (this.at("IDENT") || IDENT_KEYWORDS.has(this.current().kind)) {
+      if (this.atName()) {
         const winName = this.parseIdent();
         window = { partitionBy: [], orderBy: [], frame: null, ref: winName };
       } else {
@@ -2180,13 +2113,13 @@ export class Parser {
         this.expect("RPAREN");
       }
       const func = isAgg
-        ? { type: "aggregate" as const, name: upper, distinct, args, orderBy, filter }
+        ? { type: "aggregate" as const, name, distinct, args, orderBy, filter }
         : { type: "function" as const, name, distinct, args, orderBy, filter };
       return { type: "window", func, window };
     }
 
     if (isAgg) {
-      return { type: "aggregate", name: upper, distinct, args, orderBy, filter };
+      return { type: "aggregate", name, distinct, args, orderBy, filter };
     }
     return { type: "function", name, distinct, args, orderBy, filter };
   }

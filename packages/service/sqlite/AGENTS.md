@@ -28,9 +28,14 @@ SQL string
 
 Public entry points: `Database.exec` / `query` / `prepare` in [`src/api/database.ts`](src/api/database.ts).
 
-**Planner note:** [`src/planner/index.ts`](src/planner/index.ts) `preparePlan` is an **identity stub** (`Plan === Statement`) and is unused. Runtime index/PK access paths live in [`src/planner/access.ts`](src/planner/access.ts) (`tryIndexedTableRows`, `lookupTableRows`, `tryJoinProbe`), called from the executor.
+**There is one path** for every SELECT and one for every write. No shortcut repeats the semantics of another module.
 
-SELECT has a **fast path** ([`src/executor/simple-select.ts`](src/executor/simple-select.ts)) and a **full path** ([`src/executor/select.ts`](src/executor/select.ts)). Fast paths return `null` when the shape is unsupported; then the full path runs. Changing join/WHERE/expression semantics in only one path will silently diverge.
+- A SELECT is checked and planned once ([`select.ts`](src/executor/select.ts)). Its names are bound to positions in the row ([`names.ts`](src/executor/names.ts)), and what it takes from around it is a list, its `needs`: a subquery runs again only when one of those has another value. `env.plan(node, make)` keeps what depends on the schema alone, `env.keep` what holds until the next write, `env.note` what holds for one run.
+- [`planner/access.ts`](src/planner/access.ts) decides how the rows of a source are found: by rowid, by an index (values, ranges, order), by a hash, or by reading them all. [`join.ts`](src/executor/join.ts) puts sources together and [`virtual-source.ts`](src/executor/virtual-source.ts) does the same for virtual tables, with MATCH.
+- A write checks a whole row before it changes anything ([`writer.ts`](src/executor/writer.ts)). Each change gives the journal what undoes it ([`journal.ts`](src/executor/journal.ts)); a statement that fails runs those backwards.
+- A plan must not hold a `Table` or an index store. The first write after a snapshot puts a copy in their place.
+
+`preparePlan` in [`src/planner/index.ts`](src/planner/index.ts) returns the statement as it is, and nothing calls it.
 
 ## `src/` map
 
@@ -40,23 +45,22 @@ SELECT has a **fast path** ([`src/executor/simple-select.ts`](src/executor/simpl
 | `ast/` | Discriminated-union AST (`nodes.ts`) |
 | `lexer/` | Tokenizer |
 | `parser/` | Recursive-descent parser |
-| `planner/` | Access-path helpers (not a logical plan IR) |
-| `executor/` | Statement dispatch, SELECT, DML, DDL, PRAGMA, triggers, ATTACH |
+| `planner/` | How the rows of a table are found (`access.ts`) |
+| `executor/` | Statement dispatch, SELECT, joins, grouping, windows, writes, triggers, foreign keys, DDL, PRAGMA, ATTACH |
 | `expressions/` | `evalExpr`, LIKE/GLOB, eval context |
 | `functions/` | Scalar / aggregate / window / datetime / JSON / math / TVF registries |
 | `types/` | Engine `SqlValue`, affinity, collation |
-| `storage/` | In-memory tables, rows, `DatabaseState` |
-| `indexes/` | Equality index store |
-| `schema/` | `sqlite_master` / catalog |
-| `constraints/` | NOT NULL / PK / UNIQUE / CHECK |
+| `storage/` | In-memory tables, rows and their order, `DatabaseState` |
+| `indexes/` | Index store: rows by key, and keys in order |
+| `schema/` | `sqlite_master` / catalog, constraints of a declaration, ALTER TABLE |
 | `transactions/` | BEGIN / COMMIT / SAVEPOINT (clones state + PRNG) |
 | `runtime/` | Clock, PRNG, `DatabaseOptions` |
 | `serialization/` | `SQLM` snapshot codec |
 | `json/` | JSON1 / JSONB internals |
-| `vtable/` | FTS5 and other virtual-table modules |
+| `vtable/` | FTS3/4/5 (`fts/`), R*Tree, Geopoly and the other virtual-table modules |
 | `errors/` | `SqliteError`, `unsupported()` |
 
-Hot / large files: `parser/parser.ts`, `executor/select.ts`, `executor/dml.ts`.
+Hot / large files: `parser/parser.ts`, `planner/access.ts`, `executor/join.ts`, `executor/writer.ts`, `storage/table.ts`.
 
 ## Critical conventions
 
@@ -66,8 +70,8 @@ Hot / large files: `parser/parser.ts`, `executor/select.ts`, `executor/dml.ts`.
 - **API `Statement`** vs **AST `Statement`**: the API class aliases the AST union as `AstStatement`.
 - **`Database`** (API) vs **`DatabaseState`** (engine storage).
 - Throw **`SqliteError`** with an `ErrorCategory`. Missing SQL must fail loud via `unsupported()` — the inventory gate fails if the oracle exposes an unimplemented builtin/module.
-- Fast-path helpers (`tryExecuteSimpleSelect`, `tryFastInsert`, `tryIndexedTableRows`, …): return `null` → fall through. Update **both** paths when semantics change.
-- **Dual-path invariant:** residual `WHERE` filtering is skipped on an index/hash access path only when `whereFullyCovered(where, coveredColumns, …)` is true (see [`src/planner/access.ts`](src/planner/access.ts)). Any change to WHERE/join/insert semantics requires updating both fast and full paths **and** the fast≡full property tests under `tests/fuzz/fast-path.test.ts`.
+- **An access path only reads fewer rows; it never decides which ones count.** It says which terms of WHERE it has applied in full (`Found.applied`), and the query checks all others again. `tests/fuzz/access-paths.test.ts` runs every query with the indexes, without them and on SQLite.
+- **No statement compares every row with every other** where a key can find them. `tests/contract/api/scaling.test.ts` counts the rows and values that statements read at two sizes; add yours there when it could go wrong.
 - Internal invariants use always-on asserts in [`src/runtime/assert.ts`](src/runtime/assert.ts) (`assert`, `assertUnreachable`, `assertRowShape`).
 - TypeScript: `strict` + `noUncheckedIndexedAccess`. Imports use `.ts` extensions. Biome: 2-space, double quotes, 120 columns.
 - IEEE `-0` is canonicalized to `+0` on bind, affinity, and arithmetic. Keep determinism invariants (see README).
@@ -95,6 +99,7 @@ Hot / large files: `parser/parser.ts`, `executor/select.ts`, `executor/dml.ts`.
    - `parity` — query both engines
    - `execParity` — writes
    - `sequenceParity` — multi-step (optional final-state compare)
+   - `scriptParity` — a list of statements, each compared as it runs, errors and change counters included
    - `errorParity` / `queryErrorParity` — both must fail
    - `ftsRankParity` — REAL epsilon compare
 2. Or `matrixBoth` + `expectParity` from `tests/harness/`
@@ -107,6 +112,7 @@ Hot / large files: `parser/parser.ts`, `executor/select.ts`, `executor/dml.ts`.
 | --- | --- |
 | `tests/contract/` | Differential SQL vs `bun:sqlite` (**authoritative**) |
 | `tests/fuzz/` | fast-check property tests (seeded); same two backends |
+| `tests/meta/` | Canaries: `bun run test:canaries` breaks the source on purpose and expects a test to fail |
 | `tests/harness/` | Compare/normalize helpers + harness unit tests |
 | `tests/adapters/` | Wrappers for sqlite-mem and `bun:sqlite` |
 

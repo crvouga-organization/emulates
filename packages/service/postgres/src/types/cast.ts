@@ -50,6 +50,7 @@ import {
   type TypeMod,
   tv,
   typeDisplayName,
+  UNKNOWN,
   wrapJsonb,
 } from "./value.ts";
 import { networkCastText, networkInput, networkToCidr } from "./network.ts";
@@ -768,6 +769,55 @@ export function unifyTypes(a: TypeId, b: TypeId): TypeId | null {
     return e === null ? null : `${e}[]`;
   }
   return null;
+}
+
+/** `pg_type.typcategory` of the types whose values are what PostgreSQL would give them. */
+const CATEGORIES: ReadonlyMap<TypeId, string> = new Map(
+  Object.entries({
+    B: ["bool"],
+    D: ["date", "time", "timetz", "timestamp", "timestamptz"],
+    I: ["inet", "cidr"],
+    N: ["int2", "int4", "int8", "numeric", "float4", "float8", "money"],
+    S: ["text", "varchar", "bpchar"],
+    T: ["interval"],
+    U: ["uuid", "json", "jsonb", "bytea"],
+  }).flatMap(([category, types]) => types.map((type) => [type, category] as const)),
+);
+
+/** `pg_type.typispreferred` */
+const PREFERRED: ReadonlySet<TypeId> = new Set(["bool", "text", "float8", "oid", "timestamptz", "inet", "interval"]);
+
+/** Types whose values become one another without being asked to, so that neither is the wider one. */
+const isString = (type: TypeId): boolean => CATEGORIES.get(type) === "S";
+
+/** Whether a value of type `from` can stand where its expression as a whole is of type `to`. */
+export function joinsAs(from: TypeId, to: TypeId): boolean {
+  return canImplicitCast(from, to) || (isString(from) && isString(to)) || unifyTypes(from, to) === to;
+}
+
+/**
+ * The type of an expression whose value is one of several, like a CASE (`select_common_type`): the first
+ * type, unless a later one is wider. `name` says in an error what the types are of.
+ */
+export function commonType(name: string, types: readonly TypeId[]): TypeId {
+  let common: TypeId = UNKNOWN;
+  for (const type of types) {
+    if (type === UNKNOWN || type === common) continue;
+    if (common === UNKNOWN) {
+      common = type;
+      continue;
+    }
+    const categories = [CATEGORIES.get(common), CATEGORIES.get(type)];
+    if (categories[0] !== categories[1] && categories[0] && categories[1]) {
+      throw pgError(
+        "datatype_mismatch",
+        `${name} types ${typeDisplayName(common)} and ${typeDisplayName(type)} cannot be matched`,
+      );
+    }
+    if (PREFERRED.has(common) || (isString(common) && isString(type)) || canImplicitCast(type, common)) continue;
+    common = unifyTypes(common, type) ?? common;
+  }
+  return common === UNKNOWN ? "text" : common;
 }
 
 export { unsupported };

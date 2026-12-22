@@ -200,6 +200,8 @@ describe("ReceiveMessage long polling on the emulator clock", () => {
       await real(80)
       controller.abort()
       expect(await abortable).toBe("aborted")
+      // The server hears of the disconnect on its socket, which can come after the next request.
+      await real(150)
       // The other held request is still a live waiter; release it with a message, then check
       // the aborted one did not take a second copy or hide anything.
       await post(server.url, "SendMessage", { QueueUrl, MessageBody: "one" })

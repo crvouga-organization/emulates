@@ -1,7 +1,6 @@
 import { Database as Oracle } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { Database } from "../../src/index.ts";
-import { runInternal } from "../fuzz/fast-path-helpers.ts";
 
 function selectParity(sql: string, setup: string[] = []): void {
   test(sql, () => {
@@ -12,10 +11,7 @@ function selectParity(sql: string, setup: string[] = []): void {
         oracle.exec(statement);
         memory.exec(statement);
       }
-      const expected = oracle.prepare(sql).all();
-      for (const forceFullSelect of [false, true]) {
-        expect(runInternal(memory, sql, { forceFullSelect }).rows).toEqual(expected);
-      }
+      expect(memory.prepare(sql).all() as unknown).toEqual(oracle.prepare(sql).all());
     } finally {
       oracle.close();
       memory.close();
@@ -39,9 +35,7 @@ function invalidSelect(sql: string, setup: string[] = []): void {
         message = (error as Error).message;
       }
       expect(message).not.toBe("");
-      for (const forceFullSelect of [false, true]) {
-        expect(() => runInternal(memory, sql, { forceFullSelect })).toThrow(message);
-      }
+      expect(() => memory.prepare(sql).all()).toThrow(message);
     } finally {
       oracle.close();
       memory.close();

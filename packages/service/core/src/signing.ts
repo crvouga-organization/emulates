@@ -7,22 +7,52 @@ export type HmacAlgorithm = "SHA-1" | "SHA-256" | "SHA-512"
 export type ByteEncoding = "hex" | "base64"
 
 const encoder = new TextEncoder()
+const decoder = new TextDecoder()
 
-export const toBase64 = (bytes: ArrayBuffer | Uint8Array): string => {
-  let binary = ""
-  for (const byte of bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)) {
-    binary += String.fromCharCode(byte)
+const asBytes = (bytes: ArrayBuffer | Uint8Array): Uint8Array =>
+  bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)
+
+const BASE64 = encoder.encode("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")
+const PADDING = 61
+
+export const toBase64 = (value: ArrayBuffer | Uint8Array): string => {
+  const bytes = asBytes(value)
+  // Newer engines have an encoder of their own. Object bytes pass through here, so it matters.
+  const { toBase64: own } = bytes as { toBase64?(): string }
+  if (own) return own.call(bytes)
+  const out = new Uint8Array(Math.ceil(bytes.length / 3) * 4)
+  let to = 0
+  for (let at = 0; at < bytes.length; at += 3) {
+    const second = bytes[at + 1]
+    const third = bytes[at + 2]
+    const bits = ((bytes[at] as number) << 16) | ((second ?? 0) << 8) | (third ?? 0)
+    out[to++] = BASE64[bits >> 18] as number
+    out[to++] = BASE64[(bits >> 12) & 63] as number
+    out[to++] = second === undefined ? PADDING : (BASE64[(bits >> 6) & 63] as number)
+    out[to++] = third === undefined ? PADDING : (BASE64[bits & 63] as number)
   }
-  return btoa(binary)
+  return decoder.decode(out)
 }
 
-export const fromBase64 = (value: string): Uint8Array =>
-  Uint8Array.from(atob(value), (char) => char.charCodeAt(0))
+/** Decodes what `atob` does, and throws where it does. */
+export const fromBase64 = (value: string): Uint8Array<ArrayBuffer> => {
+  const { fromBase64: own } = Uint8Array as {
+    fromBase64?(value: string): Uint8Array<ArrayBuffer>
+  }
+  if (own) return own.call(Uint8Array, value)
+  const binary = atob(value)
+  const bytes = new Uint8Array(binary.length)
+  for (let at = 0; at < binary.length; at++) bytes[at] = binary.charCodeAt(at)
+  return bytes
+}
 
-export const toHex = (bytes: ArrayBuffer | Uint8Array): string =>
-  [...(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes))]
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("")
+const HEX = Array.from({ length: 256 }, (_, byte) => byte.toString(16).padStart(2, "0"))
+
+export const toHex = (value: ArrayBuffer | Uint8Array): string => {
+  let hex = ""
+  for (const byte of asBytes(value)) hex += HEX[byte]
+  return hex
+}
 
 const keyBytes = (key: string | Uint8Array): Uint8Array =>
   typeof key === "string" ? encoder.encode(key) : key

@@ -5,7 +5,8 @@ import type { DatabaseState, FunctionData } from "../storage/database-state.ts";
 import { canImplicitCast, castTo } from "../types/cast.ts";
 import { resolveTypeName } from "../types/resolve.ts";
 import { type Datum, type TypedValue, typeDisplayName } from "../types/value.ts";
-import { beginSubtransaction, callPlpgsqlProcedure } from "./plpgsql.ts";
+import { callPlpgsqlProcedure } from "./plpgsql.ts";
+import { beginSubtransaction } from "./statement-rollback.ts";
 import { closeStatementPortals } from "./portals.ts";
 import { commandResult, type ExecEnv, type ExecResult } from "./relation.ts";
 import { evalScalar, runFunctionBody, withFunctionSettings } from "./select.ts";
@@ -33,8 +34,6 @@ export interface TxControl {
 interface TxFrame {
   /** null: atomic */
   ctl: TxControl | null;
-  /** running inside a function (statements there are mid-way through the caller's statement) */
-  inFunction: boolean;
 }
 
 const frames: TxFrame[] = [];
@@ -55,7 +54,7 @@ function withFrame<T>(frame: TxFrame, run: () => T): T {
 
 /** Run a function body: atomic, so COMMIT / ROLLBACK (also of procedures it calls) is refused. */
 export function atomicFunctionContext<T>(run: () => T): T {
-  return withFrame({ ctl: null, inFunction: true }, run);
+  return withFrame({ ctl: null }, run);
 }
 
 /**
@@ -82,7 +81,7 @@ export function runInImplicitTransaction<T>(state: DatabaseState, run: () => T):
 export function runRoutine<T>(env: ExecEnv, atomicOnly: boolean, run: (frame: TxFrame) => T): T {
   const parent = currentTxFrame();
   if (parent !== undefined) {
-    const frame = { ctl: atomicOnly ? null : parent.ctl, inFunction: parent.inFunction };
+    const frame = { ctl: atomicOnly ? null : parent.ctl };
     return withFrame(frame, () => run(frame));
   }
   const state = env.ctx.state;
@@ -106,7 +105,7 @@ export function runRoutine<T>(env: ExecEnv, atomicOnly: boolean, run: (frame: Tx
               unit = beginSubtransaction(env);
             },
           };
-    const frame = { ctl, inFunction: false };
+    const frame = { ctl };
     let value: T;
     try {
       value = withFrame(frame, () => run(frame));
@@ -129,7 +128,7 @@ export function runRoutine<T>(env: ExecEnv, atomicOnly: boolean, run: (frame: Tx
       tx.begin();
     },
   };
-  const frame = { ctl, inFunction: false };
+  const frame = { ctl };
   return withFrame(frame, () => run(frame));
 }
 
@@ -210,8 +209,8 @@ export function invokeProcedure(env: ExecEnv, bound: BoundCall): Datum[] | null 
   const { fn, args } = bound;
   const atomicOnly = Object.keys(fn.settings ?? {}).length > 0;
   return withFunctionSettings(env, fn, () =>
-    runRoutine(env, atomicOnly, (frame) => {
-      if (fn.language === "plpgsql") return callPlpgsqlProcedure(env, fn, args, !frame.inFunction);
+    runRoutine(env, atomicOnly, () => {
+      if (fn.language === "plpgsql") return callPlpgsqlProcedure(env, fn, args);
       if (fn.body?.some((s) => s.type === "transaction")) {
         const action = fn.body.find((s) => s.type === "transaction") as { action: string };
         throw pgError(

@@ -1,4 +1,4 @@
-import { fromLatin1, latin1, utf8 } from "./bytes.ts"
+import { fromLatin1, latin1, parseI64 } from "./bytes.ts"
 
 export type Protocol = 2 | 3
 
@@ -20,9 +20,10 @@ export const pong = (): Reply => ({ t: "simple", v: "PONG" })
 export const simple = (v: string): Reply => ({ t: "simple", v })
 export const err = (v: string): Reply => ({ t: "error", v })
 export const int = (v: number | bigint): Reply => ({ t: "int", v })
+/** Text is Latin-1, like keys and Lua strings: one character for each byte the client sent. */
 export const bulk = (v: Uint8Array | string | null): Reply => ({
   t: "bulk",
-  v: v === null ? null : typeof v === "string" ? utf8(v) : v,
+  v: typeof v === "string" ? fromLatin1(v) : v,
 })
 export const arr = (v: Reply[] | null): Reply => ({ t: "array", v })
 export const nil = (): Reply => ({ t: "bulk", v: null })
@@ -40,12 +41,12 @@ export function arityError(name: string): Reply {
 export const syntaxError = (): Reply => err("ERR syntax error")
 
 export function unknownCommand(name: string, args: Uint8Array[]): Reply {
-  const shown = args
-    .slice(0, 10)
-    .map((arg) => `'${latin1(arg)}'`)
-    .join(" ")
-  const extra = shown.length > 0 ? `${shown} ` : ""
-  return err(`ERR unknown command '${name}', with args beginning with: ${extra}`)
+  let shown = ""
+  for (const arg of args) {
+    if (shown.length >= 128) break
+    shown += `'${latin1(arg).slice(0, 128 - shown.length)}' `
+  }
+  return err(`ERR unknown command '${name.slice(0, 128)}', with args beginning with: ${shown}`)
 }
 
 export const invalidExpire = (command: string): Reply =>
@@ -61,11 +62,10 @@ export const busyError = (): Reply =>
 export const noAuth = (): Reply => err("NOAUTH Authentication required.")
 export const wrongPass = (): Reply =>
   err("WRONGPASS invalid username-password pair or user is disabled.")
-export function authWithoutPassword(password: string): Reply {
-  return err(
-    `ERR AUTH <${password}> called without any password configured for the default user. Are you sure your configuration is correct?`,
+export const authWithoutPassword = (): Reply =>
+  err(
+    "ERR AUTH <password> called without any password configured for the default user. Are you sure your configuration is correct?",
   )
-}
 export const clusterDisabled = (): Reply => err("ERR This instance has cluster support disabled")
 export const noSuchKey = (): Reply => err("ERR no such key")
 export const execWithoutMulti = (): Reply => err("ERR EXEC without MULTI")
@@ -86,20 +86,6 @@ export function noPerm(name: string): Reply {
   return err(`NOPERM this user has no permissions to run the '${name}' command`)
 }
 
-const CRLF = utf8("\r\n")
-
-function concat(parts: Uint8Array[]): Uint8Array {
-  let size = 0
-  for (const part of parts) size += part.length
-  const out = new Uint8Array(size)
-  let offset = 0
-  for (const part of parts) {
-    out.set(part, offset)
-    offset += part.length
-  }
-  return out
-}
-
 /** `LLONG_MAX / 2` as a double: inside it, an integral double prints as an integer. */
 const INTEGRAL_LIMIT = 2 ** 62
 
@@ -113,6 +99,8 @@ export function formatScore(value: number): string {
   if (Number.isNaN(value)) return "nan"
   if (value === Infinity) return "inf"
   if (value === -Infinity) return "-inf"
+  if (Object.is(value, -0)) return "-0"
+  if (Number.isSafeInteger(value)) return String(value)
   if (Number.isInteger(value) && Math.abs(value) <= INTEGRAL_LIMIT) return BigInt(value).toString()
   const negative = value < 0
   const [mantissa = "0", exponentText = "0"] = Math.abs(value).toExponential().split("e")
@@ -137,92 +125,150 @@ export function formatScore(value: number): string {
   return negative ? `-${out}` : out
 }
 
-export function encodeReply(reply: Reply, protocol: Protocol = 2): Uint8Array {
-  const parts: Uint8Array[] = []
-  const text = (value: string) => {
-    parts.push(utf8(value))
-  }
-  const walk = (value: Reply): void => {
-    switch (value.t) {
-      case "simple":
-        text(`+${value.v}\r\n`)
-        return
-      case "error":
-        text(`-${value.v}\r\n`)
-        return
-      case "int":
-        text(`:${value.v.toString()}\r\n`)
-        return
-      case "bulk":
-        if (value.v === null) {
-          text(protocol === 3 ? "_\r\n" : "$-1\r\n")
-          return
-        }
-        text(`$${value.v.length}\r\n`)
-        parts.push(value.v)
-        parts.push(CRLF)
-        return
-      case "array":
-        if (value.v === null) {
-          text(protocol === 3 ? "_\r\n" : "*-1\r\n")
-          return
-        }
-        text(`*${value.v.length}\r\n`)
-        for (const item of value.v) walk(item)
-        return
-      case "null":
-        text(protocol === 3 ? "_\r\n" : "$-1\r\n")
-        return
-      case "bool":
-        if (protocol === 3) text(value.v ? "#t\r\n" : "#f\r\n")
-        else text(value.v ? ":1\r\n" : ":0\r\n")
-        return
-      case "double":
-        if (protocol === 3) text(`,${formatScore(value.v)}\r\n`)
-        else walk(bulk(formatScore(value.v)))
-        return
-      case "map":
-        if (protocol === 3) {
-          text(`%${value.v.length}\r\n`)
-          for (const [key, item] of value.v) {
-            walk(key)
-            walk(item)
-          }
-          return
-        }
-        text(`*${value.v.length * 2}\r\n`)
-        for (const [key, item] of value.v) {
-          walk(key)
-          walk(item)
-        }
-        return
-      case "push":
-        text(protocol === 3 ? `>${value.v.length}\r\n` : `*${value.v.length}\r\n`)
-        for (const item of value.v) walk(item)
-        return
-      default: {
-        const never: never = value
-        throw new Error(`unknown reply ${(never as Reply).t}`)
-      }
+const EMPTY: Uint8Array = new Uint8Array(0)
+
+/** A status or error is one line, so, like Redis, a line break in it becomes a space. */
+const oneLine = (value: string): string => value.replace(/[\r\n]/g, " ")
+
+/** The line a reply starts with: all of a plain one, the count of one that has items. */
+function firstLine(reply: Reply, protocol: Protocol): string {
+  const resp3 = protocol === 3
+  switch (reply.t) {
+    case "simple":
+      return `+${oneLine(reply.v)}`
+    case "error":
+      return `-${oneLine(reply.v)}`
+    case "int":
+      return `:${reply.v}`
+    case "bulk":
+      if (reply.v) return `$${reply.v.length}`
+      return resp3 ? "_" : "$-1"
+    case "array":
+      if (reply.v) return `*${reply.v.length}`
+      return resp3 ? "_" : "*-1"
+    case "null":
+      return resp3 ? "_" : "$-1"
+    case "bool":
+      if (resp3) return reply.v ? "#t" : "#f"
+      return reply.v ? ":1" : ":0"
+    case "double": {
+      const score = formatScore(reply.v)
+      return resp3 ? `,${score}` : `$${score.length}\r\n${score}`
+    }
+    case "map":
+      return resp3 ? `%${reply.v.length}` : `*${reply.v.length * 2}`
+    case "push":
+      return `${resp3 ? ">" : "*"}${reply.v.length}`
+    default: {
+      const never: never = reply
+      throw new Error(`unknown reply ${(never as Reply).t}`)
     }
   }
-  walk(reply)
-  return concat(parts)
 }
 
-export class RespParser {
-  private buf = new Uint8Array(0)
-  private pos = 0
+/** Replies one after another as bytes, in memory that grows by doubling. */
+export class ReplyWriter {
+  private bytes = EMPTY
+  private used = 0
 
-  push(chunk: Uint8Array): Reply[] {
-    if (this.pos > 0) this.buf = this.buf.slice(this.pos)
-    this.pos = 0
-    if (chunk.length > 0) {
-      const next = new Uint8Array(this.buf.length + chunk.length)
-      next.set(this.buf)
-      next.set(chunk, this.buf.length)
-      this.buf = next
+  get size(): number {
+    return this.used
+  }
+
+  /** The bytes written so far. The writer starts anew. */
+  take(): Uint8Array {
+    const taken = this.bytes.subarray(0, this.used)
+    this.bytes = EMPTY
+    this.used = 0
+    return taken
+  }
+
+  add(reply: Reply, protocol: Protocol): void {
+    this.line(firstLine(reply, protocol))
+    if (reply.t === "bulk") {
+      if (reply.v) this.value(reply.v)
+    } else if (reply.t === "map") {
+      for (const pair of reply.v) for (const item of pair) this.add(item, protocol)
+    } else if (reply.t === "array" || reply.t === "push") {
+      for (const item of reply.v ?? []) this.add(item, protocol)
     }
+  }
+
+  private room(more: number): void {
+    const wanted = this.used + more
+    if (wanted <= this.bytes.length) return
+    const grown = new Uint8Array(Math.max(2 * this.bytes.length, wanted, 64))
+    grown.set(this.bytes.subarray(0, this.used))
+    this.bytes = grown
+  }
+
+  /** Text is Latin-1: one byte for each character. */
+  private line(text: string): void {
+    this.room(text.length + 2)
+    let at = this.used
+    for (let i = 0; i < text.length; i++) this.bytes[at++] = text.charCodeAt(i)
+    this.bytes[at++] = 13
+    this.bytes[at++] = 10
+    this.used = at
+  }
+
+  private value(value: Uint8Array): void {
+    this.room(value.length + 2)
+    this.bytes.set(value, this.used)
+    this.used += value.length
+    this.line("")
+  }
+}
+
+export function encodeReply(reply: Reply, protocol: Protocol = 2): Uint8Array {
+  const out = new ReplyWriter()
+  out.add(reply, protocol)
+  return out.take()
+}
+
+/** What has arrived of a stream and is not read yet: `buf` from `pos` on. */
+class Incoming {
+  protected buf = EMPTY
+  protected pos = 0
+  /** The memory behind `buf` while something incomplete waits for its rest. */
+  private own: Uint8Array | null = null
+
+  protected receive(chunk: Uint8Array): void {
+    if (!this.own) {
+      this.buf = chunk
+      this.pos = 0
+      return
+    }
+    const end = this.buf.length + chunk.length
+    if (end > this.own.length) {
+      // Twice what waits, so that a large value is not copied again for each piece of it.
+      const waiting = this.buf.subarray(this.pos)
+      this.own = new Uint8Array(2 * waiting.length + chunk.length)
+      this.own.set(waiting)
+      this.buf = this.own.subarray(0, waiting.length)
+      this.pos = 0
+    }
+    this.own.set(chunk, this.buf.length)
+    this.buf = this.own.subarray(0, this.buf.length + chunk.length)
+  }
+
+  /** After reading: only what is incomplete is kept, and not in the sender's memory. */
+  protected keep(): void {
+    if (this.pos === this.buf.length) {
+      this.own = null
+      this.buf = EMPTY
+      this.pos = 0
+    } else if (!this.own) {
+      this.own = this.buf.slice(this.pos)
+      this.buf = this.own
+      this.pos = 0
+    }
+  }
+}
+
+export class RespParser extends Incoming {
+  push(chunk: Uint8Array): Reply[] {
+    this.receive(chunk)
     const out: Reply[] = []
     while (this.pos < this.buf.length) {
       const saved = this.pos
@@ -233,6 +279,7 @@ export class RespParser {
       }
       out.push(reply)
     }
+    this.keep()
     return out
   }
 
@@ -400,12 +447,6 @@ const MAX_MULTIBULK_LENGTH = 2147483647
 /** Longest header or inline line Redis buffers while waiting for its newline. */
 const MAX_LINE_LENGTH = 64 * 1024
 
-/** Redis `string2ll`: canonical base-10 integers only, no sign `+`, no leading zeros. */
-function parseLength(bytes: Uint8Array): bigint | null {
-  const value = latin1(bytes)
-  return /^(?:0|-?[1-9]\d*)$/.test(value) ? BigInt(value) : null
-}
-
 const isSpace = (c: number) => c === 32 || (c >= 9 && c <= 13)
 const hexValue = (c: number | undefined): number =>
   c === undefined
@@ -483,9 +524,7 @@ export interface RequestBatch {
  * `networking.c`: a malformed frame is a fatal protocol error, `*0`, `*-1` and blank inline lines
  * are no-ops, and nothing after a protocol error is parsed.
  */
-export class RequestParser {
-  private buf = new Uint8Array(0)
-  private pos = 0
+export class RequestParser extends Incoming {
   private remaining = 0
   private bulkLength = -1
   private args: Uint8Array[] = []
@@ -494,18 +533,11 @@ export class RequestParser {
   push(chunk: Uint8Array): RequestBatch {
     const requests: Request[] = []
     if (this.failed) return { requests, error: null }
-    if (this.pos > 0) this.buf = this.buf.slice(this.pos)
-    this.pos = 0
-    if (chunk.length > 0) {
-      const next = new Uint8Array(this.buf.length + chunk.length)
-      next.set(this.buf)
-      next.set(chunk, this.buf.length)
-      this.buf = next
-    }
+    this.receive(chunk)
     const fail = (message: string): RequestBatch => {
       this.failed = true
-      this.buf = new Uint8Array(0)
-      this.pos = 0
+      this.pos = this.buf.length
+      this.keep()
       return { requests, error: message }
     }
     while (this.pos < this.buf.length) {
@@ -517,7 +549,7 @@ export class RequestParser {
               return fail("too big mbulk count string")
             break
           }
-          const count = parseLength(header.subarray(1))
+          const count = parseI64(header.subarray(1))
           if (count === null || count > BigInt(MAX_MULTIBULK_LENGTH)) {
             return fail("invalid multibulk length")
           }
@@ -551,7 +583,7 @@ export class RequestParser {
           if (this.buf.length - this.pos > MAX_LINE_LENGTH) return fail("too big bulk count string")
           break
         }
-        const length = parseLength(header.subarray(1))
+        const length = parseI64(header.subarray(1))
         if (length === null || length < 0n || length > BigInt(MAX_BULK_LENGTH)) {
           return fail("invalid bulk length")
         }
@@ -566,6 +598,7 @@ export class RequestParser {
         this.args = []
       }
     }
+    this.keep()
     return { requests, error: null }
   }
 

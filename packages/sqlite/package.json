@@ -39,6 +39,7 @@
     "pack:check": "bun ../../scripts/pack-check.ts"
   },
   "dependencies": {
+    "@crvouga/emulates-core": "workspace:*",
     "@crvouga/emulates-service-sqlite": "workspace:*"
   },
   "devDependencies": {

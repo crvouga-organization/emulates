@@ -10,7 +10,7 @@ import type { Datum } from "../types/value.ts";
 import type { ExecutionTrace } from "./execution-trace.ts";
 import type { ExecEnv, ExecResult, RelColumn } from "./relation.ts";
 import { plainTableScan } from "./scan.ts";
-import { executeSelectStmt, extractOnEquijoinKeys } from "./select.ts";
+import { equijoinKeys, executeSelectStmt } from "./select.ts";
 import { txManagerFor } from "./session.ts";
 
 type PlanValue = undefined | string | number | boolean | string[] | Plan[];
@@ -203,8 +203,7 @@ function fromPlan(
       item.kind !== "cross" &&
       (Boolean(item.using?.length) ||
         (item.natural && leftColumns.some((c) => rightColumns.some((r) => r.name === c.name))) ||
-        (item.on &&
-          extractOnEquijoinKeys(item.on, { columns: leftColumns, rows: [] }, { columns: rightColumns, rows: [] })));
+        (item.on && equijoinKeys(env, item.on, leftColumns, rightColumns)));
     const rows = hash ? Math.max(left["Plan Rows"], right["Plan Rows"]) : left["Plan Rows"] * right["Plan Rows"];
     const p = node(
       hash ? "Hash Join" : "Nested Loop",

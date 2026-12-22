@@ -116,15 +116,15 @@ function aggregateText(value: SqlValue): string {
 }
 
 class GroupConcatAccumulator implements AggregateAccumulator {
-  private readonly values: string[] = [];
-  private separator = ",";
-  step(args: SqlValue[]): void {
-    if (args[0] === null || args[0] === undefined) return;
-    if (args[1] !== undefined && args[1] !== null) this.separator = aggregateText(args[1]);
-    this.values.push(aggregateText(args[0]));
+  private text: string | null = null;
+  step([value = null, separator]: SqlValue[]): void {
+    if (value === null) return;
+    // Each value brings the separator that goes before it, and a NULL one is empty.
+    const before = separator === undefined ? "," : separator === null ? "" : aggregateText(separator);
+    this.text = this.text === null ? aggregateText(value) : this.text + before + aggregateText(value);
   }
   finalize(): SqlValue {
-    return this.values.length === 0 ? null : this.values.join(this.separator);
+    return this.text;
   }
 }
 
