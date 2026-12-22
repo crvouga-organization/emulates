@@ -3,8 +3,8 @@ info:
   title: Payload CMS REST API (emulates subset)
   description: |
     Stateful emulator subset of Payload CMS's auto-generated collection REST API: find documents
-    (with a `where` query subset, `limit`, `page`, `sort`) and find one by id. Hand-authored
-    from Payload's REST API docs.
+    (with a `where` query subset, `limit`, `page`, `sort`, `depth`) and find one by id (with
+    `depth` relationship population). Hand-authored from Payload's REST API docs.
   version: "2"
   x-emulates-upstream:
     note: https://payloadcms.com/docs/rest-api/overview
@@ -63,6 +63,14 @@ paths:
           schema:
             type: string
             enum: [createdAt, -createdAt, name, -name, id, -id]
+        - name: depth
+          in: query
+          required: false
+          description: Relationship population depth (0 = ids only; default 2 or configured defaultDepth).
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 5
       responses:
         "200":
           description: A page of documents
@@ -104,6 +112,15 @@ paths:
         parity:
           enabled: true
           safe: true
+      parameters:
+        - name: depth
+          in: query
+          required: false
+          description: Relationship population depth (0 = ids only; default 2 or configured defaultDepth).
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 5
       responses:
         "200":
           description: The document

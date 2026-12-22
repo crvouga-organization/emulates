@@ -952,16 +952,150 @@
             }
           }
         },
-        "description": "Create records with typed cells. Linked-record values are arrays of existing record IDs in the configured linked table."
+        "description": "Create records with typed cells. Supports typecast: true for best-effort string coercion and creating missing select choices. Linked-record values are arrays of existing record IDs in the configured linked table."
+      },
+      "patch": {
+        "operationId": "UpdateRecords",
+        "description": "Update up to 10 records in a batch, or upsert records when performUpsert.fieldsToMergeOn is supplied. Supports typecast: true.",
+        "x-emulates": {
+          "parity": {
+            "safe": false
+          },
+          "reason": "Batch update, performUpsert, and typecast are best guesses, not oracle-verified."
+        },
+        "parameters": [
+          {
+            "name": "baseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "appMockBase"
+            }
+          },
+          {
+            "name": "tableId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "example": "tblMockTable"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "records"
+                ],
+                "properties": {
+                  "records": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "fields"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "fields": {
+                          "type": "object",
+                          "additionalProperties": true
+                        }
+                      }
+                    }
+                  },
+                  "performUpsert": {
+                    "type": "object",
+                    "required": [
+                      "fieldsToMergeOn"
+                    ],
+                    "properties": {
+                      "fieldsToMergeOn": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 3,
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  },
+                  "typecast": {
+                    "type": "boolean"
+                  },
+                  "returnFieldsByFieldId": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "records"
+                  ],
+                  "properties": {
+                    "records": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Record"
+                      }
+                    },
+                    "createdRecords": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "updatedRecords": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/RecordError"
+          },
+          "403": {
+            "$ref": "#/components/responses/RecordError"
+          },
+          "404": {
+            "$ref": "#/components/responses/RecordError"
+          },
+          "422": {
+            "$ref": "#/components/responses/RecordError"
+          }
+        }
       },
       "get": {
         "operationId": "ListRecords",
-        "description": "List up to 100 records per page. Formula filtering supports {Field name} = \"literal\". Other formula forms return HTTP 422 (best guess, not oracle-verified).",
+        "description": "List up to 100 records per page. Formula filtering evaluates Airtable expressions (comparisons, boolean logic, string/numeric functions, BLANK(), RECORD_ID()). Unsupported functions or syntax errors return HTTP 422.",
         "x-emulates": {
           "parity": {
             "safe": true
           },
-          "reason": "String equality, local offsets, and formula errors are best guesses, not oracle-verified."
+          "reason": "Formula evaluation, local offsets, and formula errors are best guesses, not oracle-verified."
         },
         "parameters": [
           {
@@ -1395,6 +1529,9 @@
                   "fields": {
                     "type": "object",
                     "additionalProperties": true
+                  },
+                  "typecast": {
+                    "type": "boolean"
                   },
                   "returnFieldsByFieldId": {
                     "type": "boolean"

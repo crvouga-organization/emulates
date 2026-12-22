@@ -130,6 +130,26 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+  /array/{token}/array.js:
+    parameters:
+      - $ref: "#/components/parameters/TokenPath"
+    get:
+      operationId: GetArrayScript
+      security: []
+      x-emulates:
+        supported: true
+        parity:
+          enabled: true
+          safe: true
+      responses:
+        "200":
+          description: >-
+            The posthog-js array bundle (serves `posthog-js/dist/array.js` when configured via
+            `readStaticAsset`, or a snippet-compatible stub that drains queued `posthog.init` calls)
+          content:
+            application/javascript:
+              schema:
+                type: string
   /array/{token}/config:
     parameters:
       - $ref: "#/components/parameters/TokenPath"
@@ -296,7 +316,10 @@ paths:
   /s:
     post:
       operationId: CaptureRecording
-      description: Session-recording snapshots; counted, never stored.
+      description: >-
+        Session-recording snapshots (`$snapshot` batches, gzip/base64/JSON). Always counted;
+        stored per `$session_id` and readable via `GET /__admin/recordings` and
+        `GET /__admin/recordings/:sessionId` when `sessionRecording` is enabled in settings.
       security: []
       x-emulates:
         supported: true
@@ -316,6 +339,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CaptureResponse"
+        "400":
+          description: Malformed body
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
   /static/recorder.js:
     get:
       operationId: GetRecorderScript
@@ -327,11 +356,36 @@ paths:
           safe: true
       responses:
         "200":
-          description: The session recorder bundle (an inert script here)
+          description: The session recorder bundle (real file via `readStaticAsset` or stub)
           content:
             application/javascript:
               schema:
                 type: string
+  /static/{script}:
+    parameters:
+      - $ref: "#/components/parameters/StaticScript"
+    get:
+      operationId: GetStaticScript
+      security: []
+      x-emulates:
+        supported: true
+        parity:
+          enabled: true
+          safe: true
+      responses:
+        "200":
+          description: >-
+            A lazy-loaded posthog-js static script (real file via `readStaticAsset` or built-in stub)
+          content:
+            application/javascript:
+              schema:
+                type: string
+        "404":
+          description: Unknown static script
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
   /static/{version}/recorder.js:
     parameters:
       - name: version
@@ -350,11 +404,43 @@ paths:
           safe: true
       responses:
         "200":
-          description: The versioned session recorder bundle (an inert script here)
+          description: The versioned session recorder bundle (real file via `readStaticAsset` or stub)
           content:
             application/javascript:
               schema:
                 type: string
+  /static/{version}/{script}:
+    parameters:
+      - name: version
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+      - $ref: "#/components/parameters/StaticScript"
+    get:
+      operationId: GetVersionedStaticScript
+      security: []
+      x-emulates:
+        supported: true
+        parity:
+          enabled: true
+          safe: true
+      responses:
+        "200":
+          description: >-
+            A versioned lazy-loaded posthog-js static script (real file via `readStaticAsset` or
+            built-in stub)
+          content:
+            application/javascript:
+              schema:
+                type: string
+        "404":
+          description: Unknown static script
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
   /api/surveys:
     get:
       operationId: ListSurveys
@@ -758,6 +844,21 @@ components:
         type: integer
         minimum: 1
         maximum: 999999999
+    StaticScript:
+      name: script
+      in: path
+      required: true
+      schema:
+        type: string
+        enum:
+          - array.js
+          - lazy-recorder.js
+          - posthog-recorder.js
+          - surveys.js
+          - exception-autocapture.js
+          - dead-clicks-autocapture.js
+          - web-vitals.js
+          - toolbar.js
   schemas:
     ExperimentWrite:
       type: object

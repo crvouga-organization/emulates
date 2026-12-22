@@ -18,6 +18,7 @@ import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import type { Hono } from "hono"
 import { listCampaigns, listRewards } from "./campaigns.js"
 import { Commissions, type CommissionWebhook } from "./commissions.js"
+import { FprTracking } from "./fpr.js"
 import { document, type SupportedOperationId } from "./generated/openapi.js"
 import { Payouts } from "./payouts.js"
 import { listPromoters, referralLinks, referralUrl } from "./promoters.js"
@@ -165,6 +166,8 @@ export class FirstPromoterAPI implements FetchAPI {
   readonly commissions: Commissions
   /** The legacy v1 API (`X-API-KEY`) over the same store. */
   readonly v1: V1
+  /** The browser tracking script (`GET /fpr.js`) and tracking endpoints (`POST /tr`). */
+  readonly fpr: FprTracking
   private readonly service: Service
   private readonly now: () => number
   private readonly onWebhook: ((event: LeadBecomesReferralWebhook) => void) | undefined
@@ -178,7 +181,12 @@ export class FirstPromoterAPI implements FetchAPI {
     this.payouts = new Payouts(this.state, this.now)
     this.commissions = new Commissions(this.state, this.now, options.onCommissionWebhook)
     this.v1 = new V1(this)
+    this.fpr = new FprTracking(this)
     const handlers = defineOperations<SupportedOperationId>({
+      GetFprScript: (context) => this.fpr.script(context),
+      TrackBrowserEvent: (context) => this.fpr.track(context),
+      TrackRepeatClick: () => this.fpr.repeatClick(),
+      GetTrackingDetails: (context) => this.fpr.getDetails(context),
       TrackSignup: (context) => this.trackSignup(context),
       TrackSale: (context) => this.trackSale(context),
       TrackRefund: (context) => this.trackAdjustment(context, "refund"),
@@ -277,6 +285,15 @@ export class FirstPromoterAPI implements FetchAPI {
         throw thrown
       },
       before: (context) => {
+        if (
+          context.operation.path === "/fpr.js" ||
+          context.operation.path === "/tr" ||
+          context.operation.path === "/rc" ||
+          context.operation.path === "/get_details"
+        ) {
+          this.commissions.settle()
+          return undefined
+        }
         if (context.operation.path.startsWith("/v1/")) {
           // The legacy v1 API authenticates with `X-API-KEY` only (documented 401 body: a string).
           if (!context.request.headers.get("x-api-key")?.trim())

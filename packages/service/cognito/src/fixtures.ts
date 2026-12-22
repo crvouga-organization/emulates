@@ -5,6 +5,7 @@ import type {
   CognitoUser,
 } from "./state.js"
 
+export type CognitoCodeMode = "fixed" | "generated"
 export type CognitoFixtures = {
   users: readonly CognitoSeedUser[]
   appClients?: readonly CognitoAppClient[]
@@ -12,6 +13,8 @@ export type CognitoFixtures = {
   managedLoginVersion?: 1 | 2
   /** Upstream OAuth providers keyed by `identity_provider` name; see the README. */
   upstreamProviders?: Record<string, CognitoUpstreamProvider>
+  /** How verification and reset codes are produced: `"fixed"` (`123456`/`654321`, default) or `"generated"`. */
+  codes?: CognitoCodeMode
 }
 const identityFields = new Set([
   "userId",
@@ -52,10 +55,11 @@ const string = (value: unknown, path: string) => {
 export function validateCognitoFixtures(value: unknown): CognitoFixtures {
   if (!record(value)) fail("fixtures", "expected an object")
   for (const key of Object.keys(value))
-    if (!["users", "appClients", "managedLoginVersion", "upstreamProviders"].includes(key))
+    if (!["users", "appClients", "managedLoginVersion", "upstreamProviders", "codes"].includes(key))
       fail(`fixtures.${key}`, "unknown field")
   if (value.managedLoginVersion !== undefined)
     validateManagedLoginVersion(value.managedLoginVersion, "fixtures.managedLoginVersion")
+  if (value.codes !== undefined) validateCodeMode(value.codes, "fixtures.codes")
   if (value.upstreamProviders !== undefined)
     validateUpstreamProviders(value.upstreamProviders, "fixtures.upstreamProviders")
   if (value.appClients !== undefined) {
@@ -253,6 +257,11 @@ export const redactedUser = (user: CognitoUser) => ({
 /** Managed login version of the hosted UI: 1 is Classic, 2 is managed login. */
 export function validateManagedLoginVersion(value: unknown, path: string): 1 | 2 {
   if (value !== 1 && value !== 2) fail(path, "expected 1 (Classic hosted UI) or 2 (managed login)")
+  return value
+}
+/** Confirmation and reset code mode: `"fixed"` (`123456`/`654321`) or `"generated"`. */
+export function validateCodeMode(value: unknown, path: string): CognitoCodeMode {
+  if (value !== "fixed" && value !== "generated") fail(path, 'expected "fixed" or "generated"')
   return value
 }
 

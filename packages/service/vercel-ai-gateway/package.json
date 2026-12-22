@@ -1,0 +1,129 @@
+{
+  "name": "@crvouga/emulates-service-vercel-ai-gateway",
+  "version": "0.0.0-development",
+  "description": "Stateful emulator of the Vercel AI Gateway language-model and OpenAI-compatible chat completions APIs.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "DISCOVERY.md",
+    "SUPPORT.md",
+    "openapi.yaml"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "default": "./dist/server.js"
+    }
+  },
+  "bin": {
+    "emulates-vercel-ai-gateway": "./dist/cli.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/crvouga-organization/emulates.git",
+    "directory": "packages/service/vercel-ai-gateway"
+  },
+  "homepage": "https://emulates.dev/services/vercel-ai-gateway",
+  "keywords": [
+    "emulates",
+    "service",
+    "vercel",
+    "vercel-ai-gateway",
+    "ai-gateway",
+    "ai-sdk",
+    "llm",
+    "emulator",
+    "mock",
+    "fake",
+    "testing",
+    "typescript",
+    "in-memory"
+  ],
+  "emulates": {
+    "runtime": "portable",
+    "entries": {
+      "server": "node",
+      "cli": "node"
+    },
+    "layer": "service",
+    "category": "ai",
+    "displayName": "Vercel AI Gateway",
+    "status": "wip",
+    "vendor": {
+      "website": "https://vercel.com/ai-gateway",
+      "docs": "https://vercel.com/docs/ai-gateway",
+      "description": "Vercel AI Gateway provides a unified endpoint for calling language models across providers."
+    },
+    "parity": "AI SDK v3 language-model and OpenAI-compatible chat completions",
+    "parityTier": "cold",
+    "playground": {
+      "headers": {
+        "Authorization": "Bearer fake-gateway-key"
+      },
+      "operation": "CreateChatCompletion"
+    },
+    "discovery": {
+      "guide": "DISCOVERY.md",
+      "behavior": "README.md",
+      "capabilities": "SUPPORT.md",
+      "contract": "openapi.yaml",
+      "types": "dist/index.d.ts",
+      "oracle": {
+        "kind": "Official documentation and local SDK consumer",
+        "command": "bun run --cwd packages/service/vercel-ai-gateway test",
+        "note": "Live billed inference is disabled by repository policy. Wire format and error types follow @ai-sdk/gateway documentation."
+      },
+      "introspection": [
+        "GET /__admin/health",
+        "GET /__admin",
+        "GET /__admin/controls",
+        "GET /__admin/state",
+        "GET /__admin/requests",
+        "GET /__admin/metrics",
+        "GET /__admin/faults/presets",
+        "GET /__admin/ui"
+      ],
+      "reporting": "https://github.com/crvouga-organization/emulates/blob/main/docs/REPORTING_ISSUES.md"
+    }
+  },
+  "scripts": {
+    "generate": "bun ../../openapi/codegen/dist/cli.js",
+    "generate:check": "bun ../../openapi/codegen/dist/cli.js --check",
+    "openapi:check": "bun ../../openapi/codegen/dist/cli.js --validate",
+    "build": "bun ../../../scripts/bundle-service.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "biome check .",
+    "test": "bun test",
+    "parity": "bun scripts/parity.ts",
+    "portability": "bun ../../../scripts/portability.ts",
+    "pack:check": "bun ../../../scripts/pack-check.ts"
+  },
+  "dependencies": {
+    "@crvouga/emulates-runtime": "workspace:*",
+    "@crvouga/emulates-service-sqlite": "workspace:*"
+  },
+  "devDependencies": {
+    "@crvouga/emulates-testing": "workspace:*",
+    "@crvouga/emulates-parity": "workspace:*",
+    "@crvouga/emulates-credentials": "workspace:*",
+    "@crvouga/emulates-openapi-codegen": "workspace:*",
+    "@crvouga/emulates-openapi-metadata": "workspace:*",
+    "@crvouga/emulates-core": "workspace:*",
+    "@crvouga/emulates-sqlite": "workspace:*",
+    "@crvouga/emulates-openapi": "workspace:*",
+    "@crvouga/emulates-service": "workspace:*",
+    "@crvouga/emulates-adapter-node": "workspace:*"
+  },
+  "private": true,
+  "emulatesEntry": true
+}

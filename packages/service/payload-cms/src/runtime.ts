@@ -10,7 +10,7 @@ import {
 import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import { document } from "./generated/openapi.js"
 import { PAYLOAD_CMS_NAMESPACE, PayloadCmsAPI, payloadCredential } from "./index.js"
-import type { PayloadDoc, Seed } from "./state.js"
+import type { CollectionRelationships, PayloadDoc, RelationshipMap, Seed } from "./state.js"
 
 /**
  * Every Payload CMS failure our referral-content fallback handles, switched on with
@@ -94,6 +94,10 @@ export type PayloadCmsRuntimeOptions = {
   onLog?: (entry: RequestLog) => void
   /** Collections every namespace starts with. Default: the marketing collection seed. */
   collections?: Seed
+  /** Relationship/upload field definitions per collection slug for `depth` population. */
+  relationships?: RelationshipMap
+  /** Default relationship population depth when `depth` is omitted. Default: `2`. */
+  defaultDepth?: number
 }
 
 export type PayloadCmsRuntime = ServiceRuntime<PayloadCmsAPI>
@@ -128,7 +132,49 @@ const adminRoutes = (runtime: ServiceRuntime<PayloadCmsAPI>): AdminRoutes => ({
       new Date(runtime.namespaceClock(namespace).now()).toISOString(),
     )
     if (typeof docs === "string") return adminError(400, docs)
-    return json(200, runtime.instance(namespace).state.replace(params.slug as string, docs))
+    const relationships =
+      isRecord(body) && isRecord(body.relationships)
+        ? (body.relationships as CollectionRelationships)
+        : undefined
+    return json(
+      200,
+      runtime.instance(namespace).state.replace(params.slug as string, docs, relationships),
+    )
+  },
+  "GET /config": ({ namespace }) => {
+    const api = runtime.instance(namespace)
+    const relationships: RelationshipMap = {}
+    for (const row of api.state.collections.list({ order: "oldest" })) {
+      if (row.value.relationships) relationships[row.value.slug] = row.value.relationships
+    }
+    return json(200, { defaultDepth: api.defaultDepth, relationships })
+  },
+  "PUT /config": ({ body, namespace }) => {
+    if (!isRecord(body)) return adminError(400, "expected a config object")
+    const api = runtime.instance(namespace)
+    if (body.defaultDepth !== undefined) {
+      if (
+        typeof body.defaultDepth !== "number" ||
+        !Number.isInteger(body.defaultDepth) ||
+        body.defaultDepth < 0
+      ) {
+        return adminError(400, "defaultDepth must be a non-negative integer")
+      }
+      api.setDefaultDepth(body.defaultDepth)
+    }
+    if (body.relationships !== undefined) {
+      if (!isRecord(body.relationships)) {
+        return adminError(400, "relationships must be a map of collection slug to field configs")
+      }
+      for (const [slug, rels] of Object.entries(body.relationships)) {
+        if (isRecord(rels)) api.setRelationships(slug, rels as CollectionRelationships)
+      }
+    }
+    const relationships: RelationshipMap = {}
+    for (const row of api.state.collections.list({ order: "oldest" })) {
+      if (row.value.relationships) relationships[row.value.slug] = row.value.relationships
+    }
+    return json(200, { defaultDepth: api.defaultDepth, relationships })
   },
   "POST /collections/:slug/docs": ({ params, body, namespace }) => {
     if (!isRecord(body)) return adminError(400, "expected a document object")
@@ -171,6 +217,8 @@ export const createRuntime = (options: PayloadCmsRuntimeOptions = {}): PayloadCm
         namespace,
         now: clock.now,
         ...(options.collections ? { collections: options.collections } : {}),
+        ...(options.relationships ? { relationships: options.relationships } : {}),
+        ...(options.defaultDepth !== undefined ? { defaultDepth: options.defaultDepth } : {}),
       }),
     admin: adminRoutes,
   })

@@ -35,6 +35,15 @@ export const ICONS: Record<string, string> = {
   error: svg(
     '<rect x=".6" y=".6" width="22.8" height="14.8" rx="2.2" stroke="currentColor" stroke-width="1.2"/><rect x="11.1" y="3.6" width="1.8" height="5.6" rx=".9" fill="currentColor"/><circle cx="12" cy="11.6" r="1.05" fill="currentColor"/>',
   ),
+  apple_pay: svg(
+    '<rect width="24" height="16" rx="2.5" fill="#111"/><text x="12" y="10.4" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="6.4" font-weight="700" fill="#fff">Pay</text>',
+  ),
+  google_pay: svg(
+    '<rect x=".5" y=".5" width="23" height="15" rx="2" fill="#fff" stroke="#D9DCE1"/><text x="12" y="10.4" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="6.2" font-weight="700" fill="#3c4043">G Pay</text>',
+  ),
+  link: svg(
+    '<rect width="24" height="16" rx="2.5" fill="#00D66F"/><text x="12" y="10.4" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="6.2" font-weight="700" fill="#002b1b">link</text>',
+  ),
 }
 
 const SYSTEM_FONT =
@@ -112,6 +121,17 @@ export const PAYMENT_CSS = `
 %S .mbs-Condensed .mbs-Field > .mb-Error{display:none}
 %S .mbs-GroupError{display:none}
 %S .mbs-Condensed .mbs-GroupError.mbs-shown{display:block}
+%S .mbs-Tabs{display:flex;gap:calc(var(--spacingUnit) * 3);margin-bottom:var(--gridRowSpacing);flex-wrap:wrap}
+%S .mbs-Tab{all:unset;box-sizing:border-box;flex:1 1 0;min-width:92px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:calc(var(--spacingUnit) * 4) calc(var(--spacingUnit) * 5);border:1px solid var(--colorBorder);border-radius:var(--borderRadius);background:var(--colorBackground);color:var(--colorText);font-family:inherit;font-size:var(--fontSizeSm);font-weight:var(--fontWeightMedium);cursor:pointer;transition:border-color .15s ease,box-shadow .15s ease,color .15s ease}
+%S .mbs-Tab:focus-visible{box-shadow:var(--focusBoxShadow)}
+%S .mbs-Tab--active{border-color:var(--colorPrimary);color:var(--colorPrimary);box-shadow:0 0 0 1px var(--colorPrimary)}
+%S .mbs-WalletPanel{padding:calc(var(--spacingUnit) * 6);border:1px solid var(--colorBorder);border-radius:var(--borderRadius);background:var(--colorBackground);color:var(--colorTextSecondary);font-size:var(--fontSizeSm)}
+%S .mbs-Sheet{margin-top:var(--gridRowSpacing);padding:calc(var(--spacingUnit) * 6);border:1px solid var(--colorPrimary);border-radius:var(--borderRadius);background:var(--colorBackground);box-shadow:0 4px 16px rgba(0,0,0,.12)}
+%S .mbs-SheetTitle{font-weight:var(--fontWeightMedium);margin-bottom:calc(var(--spacingUnit) * 4);color:var(--colorText)}
+%S .mbs-SheetActions{display:flex;gap:calc(var(--spacingUnit) * 3);flex-wrap:wrap}
+%S .mbs-SheetBtn{all:unset;box-sizing:border-box;padding:calc(var(--spacingUnit) * 3.5) calc(var(--spacingUnit) * 6);border:1px solid var(--colorBorder);border-radius:var(--borderRadius);font-family:inherit;font-size:var(--fontSizeSm);font-weight:var(--fontWeightMedium);cursor:pointer;color:var(--colorText);background:var(--colorBackground)}
+%S .mbs-SheetBtn--primary{background:var(--colorPrimary);border-color:var(--colorPrimary);color:#fff}
+%S .mbs-SheetBtn--danger{border-color:var(--colorDanger);color:var(--colorDanger)}
 @media (prefers-reduced-motion: reduce){%S *{transition:none !important;animation:none !important}}
 `
 

@@ -2,8 +2,8 @@
 
 Generated from `openapi.yaml`; do not edit by hand.
 
-- operations in spec: **53**
-- supported by the emulator: **53**
+- operations in spec: **58**
+- supported by the emulator: **58**
 - parity enabled: **0**
 
 | operationId | route | emulator | parity | notes |
@@ -61,3 +61,8 @@ Generated from `openapi.yaml`; do not edit by hand.
 | `POST /v2/files` | `POST /v2/files` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
 | `POST /v9/projects/:idOrName/domains/:domain/verify` | `POST /v9/projects/{idOrName}/domains/{domain}/verify` | ✅ supported | ❌ disabled | Verified against a pinned package oracle; independent live vendor evidence is not available. |
 | `POST /v1/webhooks` | `POST /v1/webhooks` | ✅ supported | ❌ disabled | In-process deployment.error delivery only. Best guess, not oracle-verified. |
+| `GET /_vercel/insights/script.js` | `GET /_vercel/insights/script.js` | ✅ supported | ❌ disabled | Web Analytics browser client shim. Best guess, not oracle-verified. |
+| `POST /_vercel/insights/view` | `POST /_vercel/insights/view` | ✅ supported | ❌ disabled | Web Analytics page view beacon ingest. Best guess, not oracle-verified. |
+| `POST /_vercel/insights/event` | `POST /_vercel/insights/event` | ✅ supported | ❌ disabled | Web Analytics custom event beacon ingest. Best guess, not oracle-verified. |
+| `GET /_vercel/speed-insights/script.js` | `GET /_vercel/speed-insights/script.js` | ✅ supported | ❌ disabled | Speed Insights browser client shim. Best guess, not oracle-verified. |
+| `POST /_vercel/speed-insights/vitals` | `POST /_vercel/speed-insights/vitals` | ✅ supported | ❌ disabled | Speed Insights vitals beacon ingest. Best guess, not oracle-verified. |

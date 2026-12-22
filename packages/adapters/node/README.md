@@ -63,12 +63,18 @@ server.closeAllConnections()
 
 | Export | Signature | Description |
 | --- | --- | --- |
-| `serve` | `(api: FetchAPI, options?: NodeServeOptions) => Promise<http.Server>` | Start listening; resolves once bound, rejects on listen errors (e.g. `EADDRINUSE`). |
+| `serve` | `(api: FetchAPI, options?: NodeServeOptions) => Promise<http.Server>` | Start listening over HTTP or HTTPS (`tls`); resolves once bound, rejects on listen errors (e.g. `EADDRINUSE`). |
+| `listen` | `(api: FetchAPI, options?: ListenOptions) => Promise<Listening>` | Bind a listener and return `{ url, port, host, server, ca?, cert?, close }`; `url` uses `https:` when `tls` is enabled. |
+| `createTlsAuthority` | `(commonName?: string) => TlsAuthority` | Generate an in-memory ECDSA P-256 root CA (`{ cert, key }`) for signing local server certificates. |
+| `issueTlsCertificate` | `(authority: TlsAuthority, hosts?: readonly string[]) => TlsCertificate` | Issue a leaf certificate signed by `authority` (default hosts `["localhost", "127.0.0.1"]`). |
+| `resolveTlsCertificate` | `(tls?: TlsOptions, extraHosts?: readonly string[]) => TlsCertificate \| undefined` | Resolve `tls: true \| { cert, key, ca?, authority?, hosts? }` into PEM credentials. |
+| `resolveServeTls` | `(values: CliValues) => Promise<TlsOptions \| undefined>` | Resolve `--tls`, `--tls-cert`, `--tls-key`, `--tls-ca` and `--tls-ca-out` CLI flags. |
 
 Types:
 
-- `NodeServeOptions`: `{ port?: number; host?: string; maxBodyBytes?: number; requestTimeoutMs?: number }`. `port` defaults to `0` (ephemeral; read it
+- `NodeServeOptions`: `{ port?: number; host?: string; maxBodyBytes?: number; requestTimeoutMs?: number; tls?: TlsOptions }`. `port` defaults to `0` (ephemeral; read it
   from `server.address()`); `host` is passed to `server.listen` (Node's default when omitted).
+- `TlsOptions`: `boolean | { cert?: string; key?: string; ca?: string; authority?: TlsAuthority; hosts?: readonly string[] }`. When enabled, incoming `Request` URLs carry the `https:` scheme so emulator-generated links use `https:`.
 
 Behavior:
 

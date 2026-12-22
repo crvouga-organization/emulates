@@ -62,6 +62,7 @@ import { refundHandlers } from "./refunds.js"
 import { setupIntentHandlers } from "./setup-intents.js"
 import { shapeForEra } from "./shape.js"
 import { StripeState } from "./state.js"
+import { StripeJsSettings } from "./stripe-js-config.js"
 import { subscriptionScheduleHandlers } from "./subscription-schedules.js"
 import { subscriptionHandlers } from "./subscriptions.js"
 import { testClockHandlers } from "./test-clocks.js"
@@ -93,6 +94,14 @@ export {
   QA_TEST_PAYMENT_METHODS,
 } from "./qa-corpus.js"
 export { reshapeQaCommand } from "./reshape-qa.js"
+export type {
+  LinkOutcome,
+  StripeJsConfig,
+  StripeJsConfigPatch,
+  WalletOutcome,
+  WalletType,
+} from "./stripe-js-config.js"
+export { StripeJsSettings } from "./stripe-js-config.js"
 export { TEST_CARD_NUMBERS, TEST_PAYMENT_METHOD_IDS, TEST_TOKENS } from "./test-tokens.js"
 export {
   ACACIA_API_VERSION,
@@ -132,6 +141,12 @@ export type StripeAPIOptions = APIOptions & {
   publicNamespace?: string
   /** Public base URL for hosted pages (default: the origin the caller used). */
   publicUrl?: string
+  /** API base URL for Stripe.js `BASE` (default: `publicUrl`, then the origin the caller used). */
+  apiUrl?: string
+  /** Mount Stripe.js Elements inside cross-origin iframes by default (opt-in; default false). */
+  elementsFrameMode?: boolean
+  /** Origin serving the Elements iframe page in iframe mode (default: the Stripe.js origin). */
+  elementsFrameOrigin?: string
   /** Webhook version for accounts without an `apiVersion` (default `2024-06-20`). */
   webhookApiVersion?: string
   /** Endpoints an event would be delivered to (`pending_webhooks`); default none. */
@@ -152,7 +167,8 @@ const PUBLISHABLE_ROUTES: ReadonlyArray<{ method: string; pattern: RegExp }> = [
 ]
 
 /** Browser surfaces the mock serves without an API key. */
-const BROWSER_PATH = /^\/(?:c\/pay\/[^/]+|p\/session\/[^/]+|v3|c\/3ds\/[^/]+\/authenticate)\/?$/
+const BROWSER_PATH =
+  /^\/(?:c\/pay\/[^/]+|p\/session\/[^/]+|v3|c\/3ds\/[^/]+\/authenticate|c\/elements\/frame|(?!v1\/)[a-z0-9_-]+\/stripe\.js)\/?$/
 
 const CORS_HEADERS: Record<string, string> = {
   "access-control-allow-origin": "*",
@@ -185,6 +201,8 @@ export class StripeAPI implements FetchAPI {
   readonly adminWebhookEndpoints: Collection<WebhookEndpoint>
   /** Customers whose webhooks are held and whose lookups fail (`/__admin/payment-holds`). */
   readonly holds = new PaymentHolds()
+  /** Per-namespace Stripe.js settings (`/__admin/stripe-js`). */
+  readonly stripeJs: StripeJsSettings
   private readonly service: Service
   private readonly requestId: () => string
   private readonly state: StripeState
@@ -211,6 +229,12 @@ export class StripeAPI implements FetchAPI {
         : new AccountDirectory(options.accounts ?? [])
     const accounts = this.accounts
     const webhookVersion = options.webhookApiVersion ?? DEFAULT_WEBHOOK_API_VERSION
+    this.stripeJs = new StripeJsSettings({
+      ...(options.elementsFrameMode !== undefined ? { iframe: options.elementsFrameMode } : {}),
+      ...(options.elementsFrameOrigin !== undefined
+        ? { frameOrigin: options.elementsFrameOrigin }
+        : {}),
+    })
     const services: Services = {
       state,
       publish: options.onWebhook,
@@ -226,6 +250,8 @@ export class StripeAPI implements FetchAPI {
           ? ""
           : `${options.adminPrefix ?? "/__admin"}/ns/${encodeURIComponent(options.publicNamespace)}`,
       publicUrl: options.publicUrl,
+      apiUrl: options.apiUrl,
+      stripeJs: this.stripeJs,
       ...(options.onEndpointsChanged ? { endpointsChanged: options.onEndpointsChanged } : {}),
     }
     this.services = services
@@ -616,6 +642,7 @@ export class StripeAPI implements FetchAPI {
   resetTick(): void {
     this.lastTick = Number.NEGATIVE_INFINITY
     this.holds.clear()
+    this.stripeJs.reset()
   }
 
   async reset(): Promise<void> {

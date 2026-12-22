@@ -319,4 +319,337 @@ describe("Meta acceptance", () => {
       await server.close()
     }
   })
+
+  // Issue #1311: Meta Pixel (fbevents.js, /tr GET/POST beacons, consent queue, and
+  // browser + server 48-hour deduplication).
+  type FbqFn = ((...args: unknown[]) => void) & {
+    callMethod?: (...args: unknown[]) => void
+    queue: unknown[]
+    push: unknown
+    loaded: boolean
+    version: string
+  }
+
+  const createBrowserEnv = (fetchImpl: Fetch, href = "https://shop.example.test/checkout") => {
+    const inflight: Array<Promise<Response>> = []
+    const trackedFetch = (input: string, init?: RequestInit) => {
+      const promise = fetchImpl(input, init)
+      inflight.push(promise)
+      return promise
+    }
+    const win: Record<string, unknown> = {
+      location: { href },
+      fetch: trackedFetch,
+    }
+    const doc = { location: { href } }
+    const installSnippetStub = (): FbqFn => {
+      const fbq = function (this: unknown, ...args: unknown[]) {
+        if (fbq.callMethod) return fbq.callMethod.apply(fbq, args)
+        fbq.queue.push(args)
+      } as FbqFn
+      fbq.push = fbq
+      fbq.loaded = true
+      fbq.version = "2.0"
+      fbq.queue = []
+      win.fbq = fbq
+      win._fbq = fbq
+      return fbq
+    }
+    const loadFbevents = async () => {
+      const res = await fetchImpl(`${API}/en_US/fbevents.js`)
+      expect(res.status).toBe(200)
+      expect(res.headers.get("content-type")).toContain("application/javascript")
+      const script = await res.text()
+      new Function("window", "document", "fetch", script)(win, doc, trackedFetch)
+      return win.fbq as FbqFn
+    }
+    const flush = async () => {
+      while (inflight.length > 0) {
+        const batch = inflight.splice(0, inflight.length)
+        await Promise.all(batch)
+      }
+    }
+    return { win, installSnippetStub, loadFbevents, flush }
+  }
+
+  test("Meta Pixel fbevents.js records init + track PageView without OAuth token", async () => {
+    const { runtime, fetchImpl } = harness()
+    const browser = createBrowserEnv(fetchImpl)
+    const fbq = await browser.loadFbevents()
+    fbq("init", "pixel_browser_1")
+    fbq("track", "PageView")
+    await browser.flush()
+
+    const events = runtime.instance().events()
+    expect(events).toHaveLength(1)
+    expect(events[0]).toMatchObject({
+      pixelId: "pixel_browser_1",
+      source: "browser",
+      event_name: "PageView",
+      action_source: "website",
+      event_source_url: "https://shop.example.test/checkout",
+    })
+  })
+
+  test("Meta Pixel drains pre-load fbq.queue once in order after fbevents.js loads", async () => {
+    const { runtime, fetchImpl } = harness()
+    const browser = createBrowserEnv(fetchImpl)
+    const stub = browser.installSnippetStub()
+    stub("init", "pixel_q")
+    stub("track", "PageView")
+    stub("track", "ViewContent", { content_name: "Widget" }, { eventID: "vc_1" })
+    expect(runtime.instance().events()).toHaveLength(0)
+
+    const fbq = await browser.loadFbevents()
+    await browser.flush()
+    expect(fbq.queue).toHaveLength(0)
+    expect(
+      runtime
+        .instance()
+        .events()
+        .map((e) => e.event_name),
+    ).toEqual(["PageView", "ViewContent"])
+
+    // Subsequent calls execute directly without re-sending queued events.
+    fbq("track", "AddToCart", { value: 9.5, currency: "USD" })
+    await browser.flush()
+    expect(
+      runtime
+        .instance()
+        .events()
+        .map((e) => e.event_name),
+    ).toEqual(["PageView", "ViewContent", "AddToCart"])
+  })
+
+  test("Meta Pixel track records custom_data value, currency, and eventID", async () => {
+    const { runtime, fetchImpl } = harness()
+    const browser = createBrowserEnv(fetchImpl)
+    const fbq = await browser.loadFbevents()
+    fbq("init", "pixel_purchase")
+    fbq("track", "Purchase", { value: 12, currency: "USD" }, { eventID: "e1" })
+    await browser.flush()
+
+    const events = runtime.instance().events()
+    expect(events).toHaveLength(1)
+    expect(events[0]).toMatchObject({
+      pixelId: "pixel_purchase",
+      source: "browser",
+      event_name: "Purchase",
+      event_id: "e1",
+      custom_data: { value: 12, currency: "USD" },
+    })
+  })
+
+  test("Meta Pixel trackCustom, trackSingle, and trackSingleCustom target the right pixels", async () => {
+    const { runtime, fetchImpl } = harness()
+    const browser = createBrowserEnv(fetchImpl)
+    const fbq = await browser.loadFbevents()
+    fbq("init", "pixel_a")
+    fbq("init", "pixel_b")
+    fbq("trackCustom", "SignupCompleted", { plan: "pro" })
+    fbq("trackSingle", "pixel_a", "Lead", { value: 5 }, { eventID: "lead_1" })
+    fbq("trackSingleCustom", "pixel_b", "SpecialStep", { step: 2 })
+    await browser.flush()
+
+    const recorded = runtime
+      .instance()
+      .events()
+      .map((e) => ({
+        pixelId: e.pixelId,
+        event_name: e.event_name,
+        event_id: e.event_id,
+        custom_data: e.custom_data,
+      }))
+    expect(recorded).toEqual([
+      {
+        pixelId: "pixel_a",
+        event_name: "SignupCompleted",
+        event_id: null,
+        custom_data: { plan: "pro" },
+      },
+      {
+        pixelId: "pixel_b",
+        event_name: "SignupCompleted",
+        event_id: null,
+        custom_data: { plan: "pro" },
+      },
+      {
+        pixelId: "pixel_a",
+        event_name: "Lead",
+        event_id: "lead_1",
+        custom_data: { value: 5 },
+      },
+      {
+        pixelId: "pixel_b",
+        event_name: "SpecialStep",
+        event_id: null,
+        custom_data: { step: 2 },
+      },
+    ])
+  })
+
+  test("GET /tr?noscript=1 returns a 1x1 GIF and records the event; POST /tr accepts form and JSON", async () => {
+    const { runtime, fetchImpl } = harness()
+    const gifRes = await fetchImpl(`${API}/tr?id=pixel_img&ev=PageView&noscript=1`)
+    expect(gifRes.status).toBe(200)
+    expect(gifRes.headers.get("content-type")).toBe("image/gif")
+    const bytes = new Uint8Array(await gifRes.arrayBuffer())
+    expect(new TextDecoder().decode(bytes.slice(0, 6))).toBe("GIF89a")
+
+    const postForm = await fetchImpl(`${API}/tr`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        id: "pixel_img",
+        ev: "Purchase",
+        eid: "p_form",
+        "cd[value]": "25",
+        "cd[currency]": "EUR",
+        dl: "https://shop.example.test/thanks",
+      }).toString(),
+    })
+    expect(postForm.status).toBe(200)
+
+    const formData = new FormData()
+    formData.set("id", "pixel_img")
+    formData.set("ev", "AddToCart")
+    formData.set("eid", "p_multipart")
+    formData.set("cd[value]", "7.5")
+    const postMultipart = await fetchImpl(`${API}/tr`, {
+      method: "POST",
+      body: formData,
+    })
+    expect(postMultipart.status).toBe(200)
+
+    const events = runtime.instance().events()
+    expect(events).toHaveLength(3)
+    expect(events[0]).toMatchObject({
+      pixelId: "pixel_img",
+      source: "browser",
+      event_name: "PageView",
+    })
+    expect(events[1]).toMatchObject({
+      pixelId: "pixel_img",
+      source: "browser",
+      event_name: "Purchase",
+      event_id: "p_form",
+      custom_data: { value: 25, currency: "EUR" },
+      event_source_url: "https://shop.example.test/thanks",
+    })
+    expect(events[2]).toMatchObject({
+      pixelId: "pixel_img",
+      source: "browser",
+      event_name: "AddToCart",
+      event_id: "p_multipart",
+      custom_data: { value: 7.5 },
+    })
+  })
+
+  test("browser + CAPI deduplication merges matching pixel, name, and event_id within 48h", async () => {
+    const { runtime, fetchImpl, send } = harness()
+    const browser = createBrowserEnv(fetchImpl)
+    const fbq = await browser.loadFbevents()
+    fbq("init", "pixel_emulates")
+    // Browser Purchase e1 at NOW
+    fbq("track", "Purchase", { value: 12, currency: "USD" }, { eventID: "e1" })
+    // Browser Purchase e2 (different event_id)
+    fbq("track", "Purchase", { value: 15, currency: "USD" }, { eventID: "e2" })
+    // Browser AddToCart e3 (different name than server Purchase e3)
+    fbq("track", "AddToCart", { value: 20, currency: "USD" }, { eventID: "e3" })
+    await browser.flush()
+
+    // Server Purchase e1 within 48h (1 hour later) -> deduplicates with browser e1
+    // Server Purchase e4 (different id) -> separate
+    // Server Purchase e3 (different name from browser AddToCart e3) -> separate
+    // Server Purchase e1_old (>48h earlier) -> separate from browser e1_old
+    await fetchImpl(`${API}/tr?id=pixel_emulates&ev=Purchase&eid=e_old&ts=${NOW - 48 * 3600 - 10}`)
+    await send([
+      event({ event_name: "Purchase", event_id: "e1", event_time: NOW - 3600 }),
+      event({ event_name: "Purchase", event_id: "e4", event_time: NOW }),
+      event({ event_name: "Purchase", event_id: "e3", event_time: NOW }),
+      event({ event_name: "Purchase", event_id: "e_old", event_time: NOW }),
+    ])
+
+    const adminEventsRes = await runtime.fetch(new Request(`${API}/__admin/events`))
+    expect(adminEventsRes.status).toBe(200)
+    const adminBody = (await adminEventsRes.json()) as {
+      data: Array<{ source: string; event_name: string; event_id: string | null }>
+      deduplicated: Array<{
+        pixelId: string
+        event_name: string
+        event_id: string | null
+        sources: string[]
+        count: number
+      }>
+    }
+    // 4 browser events + 4 server events = 8 raw received events
+    expect(adminBody.data).toHaveLength(8)
+    expect(adminBody.data.filter((e) => e.source === "browser")).toHaveLength(4)
+    expect(adminBody.data.filter((e) => e.source === "server")).toHaveLength(4)
+
+    // Only e1 merges (browser + server within 48h) -> 7 deduplicated events
+    expect(adminBody.deduplicated).toHaveLength(7)
+    const mergedE1 = adminBody.deduplicated.find((e) => e.event_id === "e1")
+    expect(mergedE1).toMatchObject({
+      pixelId: "pixel_emulates",
+      event_name: "Purchase",
+      event_id: "e1",
+      sources: ["browser", "server"],
+      count: 2,
+    })
+
+    // Different names with same event_id ("e3") count twice
+    const e3Groups = adminBody.deduplicated.filter((e) => e.event_id === "e3")
+    expect(e3Groups).toHaveLength(2)
+    expect(e3Groups.map((g) => g.event_name).sort()).toEqual(["AddToCart", "Purchase"])
+
+    // Outside 48h window ("e_old") counts twice
+    const oldGroups = adminBody.deduplicated.filter((e) => e.event_id === "e_old")
+    expect(oldGroups).toHaveLength(2)
+
+    // Dedicated admin deduplicated endpoint matches
+    const dedupRes = await runtime.fetch(new Request(`${API}/__admin/events/deduplicated`))
+    expect(dedupRes.status).toBe(200)
+    const dedupBody = (await dedupRes.json()) as { data: unknown[] }
+    expect(dedupBody.data).toHaveLength(7)
+  })
+
+  test("Meta Pixel consent revoke holds events until consent grant is called", async () => {
+    const { runtime, fetchImpl } = harness()
+    const browser = createBrowserEnv(fetchImpl)
+    const fbq = await browser.loadFbevents()
+    fbq("consent", "revoke")
+    fbq("init", "pixel_consent")
+    fbq("track", "PageView")
+    fbq("track", "Purchase", { value: 30, currency: "USD" }, { eventID: "c1" })
+    await browser.flush()
+
+    // Nothing sent while consent is revoked
+    expect(runtime.instance().events()).toHaveLength(0)
+
+    // Granting consent flushes held events in order and resumes sending
+    fbq("consent", "grant")
+    await browser.flush()
+    expect(
+      runtime
+        .instance()
+        .events()
+        .map((e) => e.event_name),
+    ).toEqual(["PageView", "Purchase"])
+    expect(runtime.instance().events()[1]).toMatchObject({
+      pixelId: "pixel_consent",
+      event_id: "c1",
+      custom_data: { value: 30, currency: "USD" },
+    })
+
+    // Subsequent events send normally
+    fbq("track", "Lead")
+    await browser.flush()
+    expect(
+      runtime
+        .instance()
+        .events()
+        .map((e) => e.event_name),
+    ).toEqual(["PageView", "Purchase", "Lead"])
+  })
 })

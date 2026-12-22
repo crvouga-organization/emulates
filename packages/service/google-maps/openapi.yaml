@@ -86,7 +86,7 @@ paths:
           schema: { type: string }
         - name: X-Goog-FieldMask
           in: header
-          description: Required unless fields or $fields is supplied. Supports addressComponents, formattedAddress, id, name, or *.
+          description: Required unless fields or $fields is supplied. Supports addressComponents, formattedAddress, id, location, name, or *.
           schema: { type: string }
         - name: fields
           in: query
@@ -105,6 +105,12 @@ paths:
                   id: { type: string }
                   name: { type: string }
                   formattedAddress: { type: string }
+                  location:
+                    type: object
+                    required: [latitude, longitude]
+                    properties:
+                      latitude: { type: number }
+                      longitude: { type: number }
                   addressComponents:
                     type: array
                     items:
@@ -197,7 +203,10 @@ paths:
               - address_component
               - address_components
               - geometry
+              - geometry/location
+              - geometry.location
               - formatted_address,geometry
+              - formatted_address,geometry/location
               - place_id,name,types
               - address_component,geometry,formatted_address
         - $ref: "#/components/parameters/SessionToken"
@@ -311,8 +320,9 @@ paths:
       operationId: MapsJavaScriptApi
       description: >-
         The Maps JavaScript API loader. The emulator serves a shim defining google.maps.places
-        (AutocompleteService, PlacesService, AutocompleteSessionToken, PlacesServiceStatus) and
-        google.maps.Geocoder, backed by the REST operations above.
+        (Autocomplete, AutocompleteService, AutocompleteSuggestion, Place, PlacePrediction,
+        PlacesService, AutocompleteSessionToken, PlacesServiceStatus), google.maps.Geocoder,
+        google.maps.Circle, and google.maps.event, backed by the REST operations above.
       x-emulates:
         supported: true
         parity:
@@ -492,6 +502,17 @@ components:
           enum: [ROOFTOP, RANGE_INTERPOLATED, GEOMETRIC_CENTER, APPROXIMATE]
         viewport:
           $ref: "#/components/schemas/Viewport"
+    PlaceGeometry:
+      type: object
+      description: Geometry on Place Details / Find Place; may contain only location or viewport when nested fields are requested.
+      properties:
+        location:
+          $ref: "#/components/schemas/LatLng"
+        location_type:
+          type: string
+          enum: [ROOFTOP, RANGE_INTERPOLATED, GEOMETRIC_CENTER, APPROXIMATE]
+        viewport:
+          $ref: "#/components/schemas/Viewport"
     AddressComponent:
       type: object
       required: [long_name, short_name, types]
@@ -568,7 +589,7 @@ components:
         formatted_address:
           type: string
         geometry:
-          $ref: "#/components/schemas/Geometry"
+          $ref: "#/components/schemas/PlaceGeometry"
         name:
           type: string
         place_id:
@@ -622,7 +643,7 @@ components:
         formatted_address:
           type: string
         geometry:
-          $ref: "#/components/schemas/Geometry"
+          $ref: "#/components/schemas/PlaceGeometry"
         place_id:
           type: string
         types:

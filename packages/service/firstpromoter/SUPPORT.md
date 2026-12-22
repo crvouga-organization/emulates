@@ -2,8 +2,8 @@
 
 Generated from `openapi.yaml`; do not edit by hand.
 
-- operations in spec: **40**
-- supported by the emulator: **39**
+- operations in spec: **44**
+- supported by the emulator: **43**
 - parity enabled: **32**
 
 | operationId | route | emulator | parity | notes |
@@ -48,3 +48,7 @@ Generated from `openapi.yaml`; do not edit by hand.
 | `V1IframeLogin` | `POST /v1/promoters/iframe_login` | ❌ unsupported | — | Undocumented in the vendor's v1 API reference; use the v2 iframe_login. |
 | `V1TrackSignup` | `POST /v1/track/signup` | ✅ supported | ❌ disabled | Best guess from the vendor docs, not oracle-verified (see README). |
 | `V1CampaignsReport` | `GET /v1/reports/campaigns` | ✅ supported | ❌ disabled | Best guess from the vendor docs, not oracle-verified (see README). |
+| `GetFprScript` | `GET /fpr.js` | ✅ supported | ❌ disabled | Served from cdn.firstpromoter.com, outside the api.firstpromoter.com parity target. |
+| `TrackBrowserEvent` | `POST /tr` | ✅ supported | ❌ disabled | Served from t.firstpromoter.com, outside the api.firstpromoter.com parity target. |
+| `TrackRepeatClick` | `POST /rc` | ✅ supported | ❌ disabled | Served from t.firstpromoter.com, outside the api.firstpromoter.com parity target. |
+| `GetTrackingDetails` | `POST /get_details` | ✅ supported | ❌ disabled | Served from t.firstpromoter.com, outside the api.firstpromoter.com parity target. |

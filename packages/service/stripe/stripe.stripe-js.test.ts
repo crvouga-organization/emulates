@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { CARD_CORE } from "./src/card-input.js"
+import { createRuntime } from "./src/index.js"
 import { stripeJs } from "./src/stripe-js.js"
 
 class FakeElement {
@@ -380,5 +381,520 @@ describe("Stripe.js Payment Element", () => {
     enter(inputOf(host, "cvc"), "123")
     enter(inputOf(host, "zip"), "94107")
     expect(await elements.submit()).toEqual({})
+  })
+})
+
+type RuntimeFetch = (input: string, init?: RequestInit) => Promise<Response>
+
+const loadScript = (
+  source: string,
+  opts: {
+    fetch?: RuntimeFetch
+    navigator?: { languages?: string[]; language?: string }
+  } = {},
+) => {
+  const hosts = new Map<string, FakeElement>()
+  const windowListeners = new Map<string, Array<(event: unknown) => void>>()
+  const document = {
+    createElement: (tagName: string) => new FakeElement(tagName),
+    querySelector: (selector: string) => hosts.get(selector) ?? null,
+    getElementById: (id: string) => hosts.get(`#${id}`) ?? null,
+    documentElement: { scrollHeight: 120 },
+    body: { scrollHeight: 120 },
+  }
+  const win: Record<string, unknown> = {
+    addEventListener: (name: string, fn: (event: unknown) => void) => {
+      const list = windowListeners.get(name) ?? []
+      list.push(fn)
+      windowListeners.set(name, list)
+    },
+    removeEventListener: (name: string, fn: (event: unknown) => void) => {
+      const list = windowListeners.get(name) ?? []
+      windowListeners.set(
+        name,
+        list.filter((item) => item !== fn),
+      )
+    },
+    dispatchWindowMessage: (event: unknown) => {
+      for (const fn of windowListeners.get("message") ?? []) fn(event)
+    },
+  }
+  new Function("window", "document", "fetch", "navigator", source)(
+    win,
+    document,
+    opts.fetch ?? (() => Promise.reject(new Error("unexpected fetch"))),
+    opts.navigator ?? { languages: ["en-US"], language: "en-US" },
+  )
+  return {
+    window: win,
+    host(selector: string) {
+      const host = new FakeElement("div")
+      hosts.set(selector, host)
+      return host
+    },
+    // biome-ignore lint/suspicious/noExplicitAny: dynamic Stripe.js stand-in surface in tests
+    Stripe: win.Stripe as any,
+  }
+}
+
+const createIntent = async (
+  runtime: ReturnType<typeof createRuntime>,
+  path: "/v1/payment_intents" | "/v1/setup_intents",
+  body: string,
+) => {
+  const res = await runtime.fetch(
+    new Request(`http://emulator${path}`, {
+      method: "POST",
+      headers: {
+        authorization: "Bearer sk_test_emulates",
+        "content-type": "application/x-www-form-urlencoded",
+      },
+      body,
+    }),
+  )
+  return (await res.json()) as Record<string, unknown>
+}
+
+describe("Issue #1322: /v3/ and versioned Stripe.js addresses", () => {
+  test("serves /v3, /v3/, and release-train addresses with text/javascript without auth", async () => {
+    const runtime = createRuntime()
+    for (const path of [
+      "/v3",
+      "/v3/",
+      "/clover/stripe.js",
+      "/basil/stripe.js",
+      "/dahlia/stripe.js",
+      "/acacia/stripe.js",
+    ]) {
+      const res = await runtime.fetch(new Request(`http://emulator${path}`))
+      expect(res.status).toBe(200)
+      expect(res.headers.get("content-type")).toBe("text/javascript; charset=utf-8")
+      const text = await res.text()
+      expect(text).toContain("window.Stripe = Stripe")
+    }
+    const apiPath = await runtime.fetch(new Request("http://emulator/v1/stripe.js"))
+    expect(apiPath.status).toBe(401)
+  })
+})
+
+describe("Issue #1323: separate apiUrl and publicUrl", () => {
+  test("uses apiUrl for Stripe.js BASE while keeping publicUrl for Checkout Session URLs", async () => {
+    const runtime = createRuntime({
+      publicUrl: "https://checkout.stripe.test",
+      apiUrl: "https://api.stripe.test",
+    })
+
+    const sessionRes = await runtime.fetch(
+      new Request("http://emulator/v1/checkout/sessions", {
+        method: "POST",
+        headers: {
+          authorization: "Bearer sk_test_emulates",
+          "content-type": "application/x-www-form-urlencoded",
+        },
+        body: "mode=payment&success_url=https://app.test/ok&line_items[0][price_data][currency]=usd&line_items[0][price_data][unit_amount]=1200&line_items[0][price_data][product_data][name]=Plan&line_items[0][quantity]=1",
+      }),
+    )
+    const session = (await sessionRes.json()) as { url: string }
+    expect(session.url).toStartWith("https://checkout.stripe.test/c/pay/")
+
+    const intent = await createIntent(runtime, "/v1/payment_intents", "amount=1200&currency=usd")
+    const jsSource = await (await runtime.fetch(new Request("http://emulator/v3"))).text()
+    const calledUrls: string[] = []
+    const browser = loadScript(jsSource, {
+      fetch: async (url, init) => {
+        calledUrls.push(url)
+        const parsed = new URL(url)
+        return runtime.fetch(new Request(`http://emulator${parsed.pathname}${parsed.search}`, init))
+      },
+    })
+    const stripe = browser.Stripe("pk_test_emulates")
+    const elements = stripe.elements({ clientSecret: intent.client_secret })
+    const host = browser.host("#payment")
+    elements.create("payment").mount("#payment")
+    enter(inputOf(host, "card"), "4242424242424242")
+    enter(inputOf(host, "exp"), "1234")
+    enter(inputOf(host, "cvc"), "123")
+    enter(inputOf(host, "zip"), "94107")
+
+    const result = await stripe.confirmPayment({ elements, redirect: "if_required" })
+    expect(result.paymentIntent?.status).toBe("succeeded")
+    expect(calledUrls[0]).toStartWith("https://api.stripe.test/v1/payment_intents/")
+  })
+
+  test("defaults Stripe.js BASE to publicUrl when apiUrl is omitted", async () => {
+    const runtime = createRuntime({ publicUrl: "https://checkout.stripe.test" })
+    const jsSource = await (await runtime.fetch(new Request("http://emulator/v3"))).text()
+    expect(jsSource).toContain('var BASE = "https://checkout.stripe.test"')
+  })
+})
+
+describe("Issue #1324: honour locale in Elements", () => {
+  test("renders Spanish labels and Spanish validation messages with unchanged error codes", async () => {
+    const browser = loadScript(stripeJs("http://stripe.test"))
+    const host = browser.host("#payment")
+    const elements = browser.Stripe("pk_test_emulates").elements({ locale: "es" })
+    elements.create("payment").mount("#payment")
+
+    const labels = host.querySelectorAll("label").map((node) => node.textContent)
+    expect(labels).toEqual([
+      "Número de tarjeta",
+      "Fecha de caducidad",
+      "Código de seguridad",
+      "País",
+      "Código postal",
+    ])
+    expect(inputOf(host, "exp").placeholder).toBe("MM / AA")
+
+    const submit = await elements.submit()
+    expect(submit.error).toEqual({
+      type: "validation_error",
+      code: "incomplete_number",
+      message: "El número de tu tarjeta está incompleto.",
+    })
+  })
+
+  test("honours locale on Stripe(key, { locale }), auto via navigator.languages, and fallback", () => {
+    const fromStripeOpts = loadScript(stripeJs("http://stripe.test"))
+    const host1 = fromStripeOpts.host("#p1")
+    fromStripeOpts
+      .Stripe("pk_test_emulates", { locale: "es" })
+      .elements()
+      .create("payment")
+      .mount("#p1")
+    expect(host1.querySelectorAll("label")[0]?.textContent).toBe("Número de tarjeta")
+
+    const fromAuto = loadScript(stripeJs("http://stripe.test"), {
+      navigator: { languages: ["es-MX", "en-US"] },
+    })
+    const host2 = fromAuto.host("#p2")
+    fromAuto.Stripe("pk_test_emulates").elements({ locale: "auto" }).create("payment").mount("#p2")
+    expect(host2.querySelectorAll("label")[0]?.textContent).toBe("Número de tarjeta")
+
+    const fallback = loadScript(stripeJs("http://stripe.test"), {
+      navigator: { languages: ["xx-YY"] },
+    })
+    const host3 = fallback.host("#p3")
+    fallback.Stripe("pk_test_emulates").elements({ locale: "xx" }).create("payment").mount("#p3")
+    expect(host3.querySelectorAll("label")[0]?.textContent).toBe("Card number")
+  })
+
+  test("elements.update({ locale }) re-labels a mounted Payment Element", () => {
+    const browser = loadScript(stripeJs("http://stripe.test"))
+    const host = browser.host("#payment")
+    const elements = browser.Stripe("pk_test_emulates").elements({ locale: "en" })
+    elements.create("payment").mount("#payment")
+    expect(host.querySelectorAll("label")[0]?.textContent).toBe("Card number")
+    elements.update({ locale: "es" })
+    expect(host.querySelectorAll("label")[0]?.textContent).toBe("Número de tarjeta")
+  })
+})
+
+describe("Issue #1307: Apple Pay and Google Pay in Payment Element", () => {
+  test("hides wallets by default and respects wallets.*.never and paymentMethodOrder", async () => {
+    const runtime = createRuntime()
+    const defaultJs = await (await runtime.fetch(new Request("http://emulator/v3"))).text()
+    const defaultBrowser = loadScript(defaultJs)
+    const defaultHost = defaultBrowser.host("#default")
+    const defaultStripe = defaultBrowser.Stripe("pk_test_emulates")
+    defaultStripe.elements().create("payment").mount("#default")
+    expect(defaultHost.querySelector('[data-testid="stripe-mock-method-tabs"]')).toBeNull()
+    expect(await defaultStripe.paymentRequest().canMakePayment()).toBeNull()
+
+    const putRes = await runtime.fetch(
+      new Request("http://emulator/__admin/stripe-js", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ wallets: { applePay: true, googlePay: true } }),
+      }),
+    )
+    expect(putRes.status).toBe(200)
+
+    const walletJs = await (await runtime.fetch(new Request("http://emulator/v3"))).text()
+    const browser = loadScript(walletJs)
+    const stripe = browser.Stripe("pk_test_emulates")
+    expect(await stripe.paymentRequest().canMakePayment()).toEqual({
+      applePay: true,
+      googlePay: true,
+      link: false,
+    })
+
+    const orderedHost = browser.host("#ordered")
+    stripe
+      .elements()
+      .create("payment", { paymentMethodOrder: ["apple_pay", "google_pay", "card"] })
+      .mount("#ordered")
+    const tabs = orderedHost
+      .querySelectorAll("button")
+      .map((b) => b.attributes.get("data-payment-method"))
+    expect(tabs).toEqual(["apple_pay", "google_pay", "card"])
+
+    const neverHost = browser.host("#never")
+    stripe
+      .elements()
+      .create("payment", { wallets: { applePay: "never" } })
+      .mount("#never")
+    expect(neverHost.querySelector('[data-testid="stripe-mock-method-apple_pay"]')).toBeNull()
+    expect(neverHost.querySelector('[data-testid="stripe-mock-method-google_pay"]')).not.toBeNull()
+  })
+
+  test("interactive Apple Pay sheet supports cancel, approve with wallet details, decline, and confirmSetup", async () => {
+    const runtime = createRuntime()
+    await runtime.fetch(
+      new Request("http://emulator/__admin/stripe-js", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ wallets: { applePay: true, googlePay: true } }),
+      }),
+    )
+    const jsSource = await (await runtime.fetch(new Request("http://emulator/v3"))).text()
+    const browser = loadScript(jsSource, {
+      fetch: (url, init) => {
+        const parsed = new URL(url)
+        return runtime.fetch(new Request(`http://emulator${parsed.pathname}${parsed.search}`, init))
+      },
+    })
+    const stripe = browser.Stripe("pk_test_emulates")
+    const intent = await createIntent(runtime, "/v1/payment_intents", "amount=2500&currency=usd")
+    const elements = stripe.elements({ clientSecret: intent.client_secret })
+    const host = browser.host("#payment")
+    const payment = elements.create("payment")
+    const changes: Array<Record<string, unknown>> = []
+    payment.on("change", (ev: Record<string, unknown>) => changes.push(ev))
+    payment.mount("#payment")
+
+    const appleTab = host.querySelector('[data-testid="stripe-mock-method-apple_pay"]')
+    expect(appleTab).not.toBeNull()
+    appleTab?.dispatch("click")
+    expect(changes.at(-1)).toMatchObject({ complete: true, value: { type: "apple_pay" } })
+
+    // 1. Dismiss sheet -> error, nothing charged, intent stays requires_payment_method
+    const cancelPromise = stripe.confirmPayment({ elements, redirect: "if_required" })
+    await Promise.resolve()
+    const cancelBtn = host.querySelector('[data-testid="stripe-mock-wallet-cancel"]')
+    expect(cancelBtn).not.toBeNull()
+    cancelBtn?.dispatch("click")
+    const canceled = await cancelPromise
+    expect(canceled.error).toBeDefined()
+    const afterCancel = await stripe.retrievePaymentIntent(intent.client_secret)
+    expect(afterCancel.paymentIntent.status).toBe("requires_payment_method")
+    expect(afterCancel.paymentIntent.latest_charge).toBeNull()
+
+    // 2. Decline sheet -> card_error, same as a declined card
+    const declinePromise = stripe.confirmPayment({ elements, redirect: "if_required" })
+    await Promise.resolve()
+    host.querySelector('[data-testid="stripe-mock-wallet-decline"]')?.dispatch("click")
+    const declined = await declinePromise
+    expect(declined.error).toMatchObject({ type: "card_error", code: "card_declined" })
+
+    // 3. Second attempt approves -> succeeds with wallet.type and dynamic_last4 on Charge
+    const approvePromise = stripe.confirmPayment({ elements, redirect: "if_required" })
+    await Promise.resolve()
+    host.querySelector('[data-testid="stripe-mock-wallet-approve"]')?.dispatch("click")
+    const approved = await approvePromise
+    expect(approved.paymentIntent.status).toBe("succeeded")
+    const chargeRes = await runtime.fetch(
+      new Request(`http://emulator/__admin/charges/${approved.paymentIntent.latest_charge}`),
+    )
+    const charge = (await chargeRes.json()) as {
+      payment_method_details: { card: { wallet: { type: string; dynamic_last4: string } } }
+    }
+    expect(charge.payment_method_details.card.wallet.type).toBe("apple_pay")
+    expect(charge.payment_method_details.card.wallet.dynamic_last4).toMatch(/^\d{4}$/)
+
+    // 4. confirmSetup saves a PaymentMethod with card.wallet.type set
+    const setupIntent = await createIntent(runtime, "/v1/setup_intents", "")
+    const setupElements = stripe.elements({ clientSecret: setupIntent.client_secret })
+    const setupHost = browser.host("#setup")
+    setupElements.create("payment").mount("#setup")
+    setupHost.querySelector('[data-testid="stripe-mock-method-google_pay"]')?.dispatch("click")
+    const setupPromise = stripe.confirmSetup({ elements: setupElements, redirect: "if_required" })
+    await Promise.resolve()
+    setupHost.querySelector('[data-testid="stripe-mock-wallet-approve"]')?.dispatch("click")
+    const setupResult = await setupPromise
+    expect(setupResult.setupIntent.status).toBe("succeeded")
+    const pmRes = await runtime.fetch(
+      new Request(`http://emulator/v1/payment_methods/${setupResult.setupIntent.payment_method}`, {
+        headers: { authorization: "Bearer sk_test_emulates" },
+      }),
+    )
+    const pm = (await pmRes.json()) as { card: { wallet: { type: string; dynamic_last4: string } } }
+    expect(pm.card.wallet.type).toBe("google_pay")
+    expect(pm.card.wallet.dynamic_last4).toMatch(/^\d{4}$/)
+  })
+})
+
+describe("Issue #1325: Link in Payment Element", () => {
+  test("supports scripted accept, cancel, and OTP failure, returning a link PaymentMethod on accept", async () => {
+    const runtime = createRuntime()
+    await runtime.fetch(
+      new Request("http://emulator/__admin/stripe-js", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          wallets: { link: true },
+          linkOutcome: "approve",
+          linkEmail: "ada@example.com",
+        }),
+      }),
+    )
+    const jsSource = await (await runtime.fetch(new Request("http://emulator/v3"))).text()
+    const browser = loadScript(jsSource, {
+      fetch: (url, init) => {
+        const parsed = new URL(url)
+        return runtime.fetch(new Request(`http://emulator${parsed.pathname}${parsed.search}`, init))
+      },
+    })
+    const stripe = browser.Stripe("pk_test_emulates")
+    const intent = await createIntent(runtime, "/v1/payment_intents", "amount=1900&currency=usd")
+    const elements = stripe.elements({ clientSecret: intent.client_secret })
+    const host = browser.host("#payment")
+    const payment = elements.create("payment")
+    const changes: Array<Record<string, unknown>> = []
+    payment.on("change", (ev: Record<string, unknown>) => changes.push(ev))
+    payment.mount("#payment")
+
+    const linkTab = host.querySelector('[data-testid="stripe-mock-method-link"]')
+    expect(linkTab).not.toBeNull()
+    linkTab?.dispatch("click")
+    expect(changes.at(-1)).toMatchObject({ complete: true, value: { type: "link" } })
+
+    // Scripted cancel
+    browser.Stripe.__emulates.setLinkOutcome("cancel")
+    const canceled = await stripe.confirmPayment({ elements, redirect: "if_required" })
+    expect(canceled.error).toMatchObject({ code: "link_canceled" })
+
+    // Scripted OTP failure
+    browser.Stripe.__emulates.setLinkOutcome("otp_failed")
+    const otpFailed = await stripe.confirmPayment({ elements, redirect: "if_required" })
+    expect(otpFailed.error).toMatchObject({ code: "link_otp_failed" })
+
+    // Scripted accept -> PaymentIntent succeeds with a `link` PaymentMethod
+    browser.Stripe.__emulates.setLinkOutcome("approve", { email: "ada@example.com" })
+    const accepted = await stripe.confirmPayment({ elements, redirect: "if_required" })
+    expect(accepted.paymentIntent.status).toBe("succeeded")
+    const pmRes = await runtime.fetch(
+      new Request(`http://emulator/v1/payment_methods/${accepted.paymentIntent.payment_method}`, {
+        headers: { authorization: "Bearer sk_test_emulates" },
+      }),
+    )
+    const pm = (await pmRes.json()) as { type: string; link: { email: string } }
+    expect(pm.type).toBe("link")
+    expect(pm.link).toEqual({ email: "ada@example.com" })
+  })
+})
+
+describe("Issue #1308: Elements inside a cross-origin iframe", () => {
+  test("mounts an iframe on the configured origin, hides inputs from host DOM, and gates ready on frame boot", async () => {
+    const runtime = createRuntime({
+      elementsFrameMode: true,
+      elementsFrameOrigin: "https://js.stripe.test",
+    })
+    const jsSource = await (await runtime.fetch(new Request("http://emulator/v3"))).text()
+    const browser = loadScript(jsSource, {
+      fetch: (url, init) => {
+        const parsed = new URL(url)
+        return runtime.fetch(new Request(`http://emulator${parsed.pathname}${parsed.search}`, init))
+      },
+    })
+    const stripe = browser.Stripe("pk_test_emulates")
+    const intent = await createIntent(runtime, "/v1/payment_intents", "amount=1500&currency=usd")
+    const elements = stripe.elements({ clientSecret: intent.client_secret })
+    const host = browser.host("#payment")
+    const payment = elements.create("payment")
+    const events: string[] = []
+    payment.on("ready", () => events.push("ready"))
+    payment.on("focus", () => events.push("focus"))
+    payment.on("blur", () => events.push("blur"))
+    payment.on("change", () => events.push("change"))
+    payment.on("loaderror", () => events.push("loaderror"))
+    payment.mount("#payment")
+
+    // Inputs are NOT in host document; an iframe pointing to frameOrigin is mounted instead.
+    expect(host.querySelector('[data-testid="stripe-mock-card"]')).toBeNull()
+    expect(host.querySelectorAll("input")).toHaveLength(0)
+    const iframe = host.querySelector('[data-testid="stripe-mock-frame"]')
+    expect(iframe).not.toBeNull()
+    const src = iframe?.attributes.get("src") ?? ""
+    expect(new URL(src).origin).toBe("https://js.stripe.test")
+    expect(new URL(src).pathname).toBe("/c/elements/frame")
+
+    // Without the iframe loading (e.g. blocked by CSP frame-src), ready never fires.
+    await new Promise((resolve) => setTimeout(resolve, 15))
+    expect(events).not.toContain("ready")
+
+    // Now load the real /c/elements/frame HTML+JS in a separate document wired via postMessage.
+    const frameHtml = await (
+      await runtime.fetch(new Request("http://emulator/c/elements/frame"))
+    ).text()
+    const scriptMatch = frameHtml.match(/<script>([\s\S]*?)<\/script>/)
+    expect(scriptMatch).not.toBeNull()
+    const frameRoot = new FakeElement("div")
+    const frameListeners = new Map<string, Array<(event: unknown) => void>>()
+    const frameWindow = {
+      location: { search: new URL(src).search },
+      parent: {
+        postMessage: (data: unknown) => {
+          ;(browser.window.dispatchWindowMessage as (ev: unknown) => void)({
+            data,
+            source: frameWindow,
+          })
+        },
+      },
+      addEventListener: (name: string, fn: (event: unknown) => void) => {
+        const list = frameListeners.get(name) ?? []
+        list.push(fn)
+        frameListeners.set(name, list)
+      },
+      postMessage: (data: unknown) => {
+        for (const fn of frameListeners.get("message") ?? []) fn({ data })
+      },
+    }
+    ;(iframe as unknown as { contentWindow: typeof frameWindow }).contentWindow = frameWindow
+    const frameDocument = {
+      createElement: (tag: string) => new FakeElement(tag),
+      getElementById: (id: string) => (id === "root" ? frameRoot : null),
+      querySelector: () => null,
+      documentElement: { scrollHeight: 200 },
+      body: { scrollHeight: 200 },
+    }
+    new Function("window", "document", "URLSearchParams", scriptMatch?.[1] ?? "")(
+      frameWindow,
+      frameDocument,
+      URLSearchParams,
+    )
+
+    // Frame booted -> ready fired, and existing data-testids exist inside the iframe document.
+    expect(events).toContain("ready")
+    const cardInput = frameRoot.querySelector('[data-testid="stripe-mock-card"]')
+    const expInput = frameRoot.querySelector('[data-testid="stripe-mock-exp"]')
+    const cvcInput = frameRoot.querySelector('[data-testid="stripe-mock-cvc"]')
+    const zipInput = frameRoot.querySelector('[data-testid="stripe-mock-zip"]')
+    expect(cardInput).not.toBeNull()
+    expect(expInput).not.toBeNull()
+    expect(cvcInput).not.toBeNull()
+    expect(zipInput).not.toBeNull()
+
+    // Focus, blur, submit validation, change, and confirmPayment work across the iframe bridge.
+    cardInput?.focus()
+    cardInput?.blur()
+    expect(events).toContain("focus")
+    expect(events).toContain("blur")
+
+    const invalidSubmit = await elements.submit()
+    expect(invalidSubmit.error).toMatchObject({ code: "incomplete_number" })
+
+    enter(cardInput as FakeElement, "4242424242424242")
+    enter(expInput as FakeElement, "1234")
+    enter(cvcInput as FakeElement, "123")
+    enter(zipInput as FakeElement, "94107")
+    expect(events).toContain("change")
+    expect(await elements.submit()).toEqual({})
+
+    const confirmed = await stripe.confirmPayment({ elements, redirect: "if_required" })
+    expect(confirmed.paymentIntent.status).toBe("succeeded")
+
+    // Error on iframe emits loaderror.
+    iframe?.dispatch("error")
+    expect(events).toContain("loaderror")
   })
 })

@@ -114,16 +114,21 @@ script; the shim calls back into the emulator's REST endpoints on the same origi
 Every web-service answer is **HTTP 200** with Google's `status` (`OK`, `ZERO_RESULTS`,
 `INVALID_REQUEST`, `NOT_FOUND`, `REQUEST_DENIED`, `OVER_QUERY_LIMIT`, `UNKNOWN_ERROR`) and, for
 errors, Google's `error_message`. Responses carry `access-control-allow-origin: *` so the shim
-works from a browser.
+works from a browser. `OPTIONS` preflight requests on `/v1/*`, `/v1:validateAddress`, and
+`/maps/api/*` answer HTTP 200 with `access-control-allow-origin` (echoing `Origin` when present),
+`access-control-allow-methods: DELETE,GET,HEAD,OPTIONS,PATCH,POST,PUT`,
+`access-control-allow-headers` (echoing `Access-Control-Request-Headers`, or defaulting to
+`content-type, x-goog-api-key, x-goog-fieldmask`), and `access-control-max-age: 3600`
+(oracle-verified against `places.googleapis.com`).
 
 | Route | Behaviour |
 | --- | --- |
 | `GET /maps/api/place/autocomplete/json` | `input` (required, else `INVALID_REQUEST`), `types`, `components=country:us`, `sessiontoken`. `predictions[]` with `description`, `place_id`, `reference`, `structured_formatting{main_text, main_text_matched_substrings, secondary_text}`, `terms`, `types`, `matched_substrings`; at most 5. Matches corpus rows by token prefix (street, city, state, ZIP); `"<number> <street> <corpus city>[ <ST>][ <ZIP>]"` is **synthesized** in that row's city/state/ZIP (QA's fuzzed search). Nothing → `ZERO_RESULTS`; a non-US `components` → `ZERO_RESULTS`. |
-| `GET /maps/api/place/details/json` | `place_id` (required), `fields` (honoured: `address_component` returns only `address_components`; unknown field → `INVALID_REQUEST`), `sessiontoken`. `result` with `address_components` (`street_number`, `route`, `locality`, `administrative_area_level_2`, `administrative_area_level_1` long/short, `country`, `postal_code`), `formatted_address`, `geometry{location, viewport}`, `place_id`, `types`, `name`, `url`, `vicinity`. Unknown id → `NOT_FOUND`. |
+| `GET /maps/api/place/details/json` | `place_id` (required), `fields` (honoured, including nested `geometry/location`, `geometry/viewport`, `geometry.location`, `geometry.viewport`, returning only the requested parts; unknown field → `INVALID_REQUEST`), `sessiontoken`. `result` with `address_components` (`street_number`, `route`, `locality`, `administrative_area_level_2`, `administrative_area_level_1` long/short, `country`, `postal_code`), `formatted_address`, `geometry{location, viewport}`, `place_id`, `types`, `name`, `url`, `vicinity`. Unknown id → `NOT_FOUND`. |
 | `GET /maps/api/geocode/json` | `address`, `place_id` or `components=postal_code:…` (none → `INVALID_REQUEST`). `results[0]` with `address_components`, `formatted_address`, `geometry{location, location_type, viewport}`, `place_id`, `types`. A full address (`"line1, city, ST zip"`) resolves to its row or a synthesized address; a bare ZIP or `"City, ST"` to the ZIP centroid; a street without a locatable city is `ZERO_RESULTS`. |
-| `GET /maps/api/place/findplacefromtext/json` | `input` + `inputtype=textquery` (else `INVALID_REQUEST`), `fields` (default: `place_id` only, as Google). Geocoding first, then the looser autocomplete match, so it finds what our geocode fallback needs. |
+| `GET /maps/api/place/findplacefromtext/json` | `input` + `inputtype=textquery` (else `INVALID_REQUEST`), `fields` (default: `place_id` only, as Google; supports nested `geometry/location` and `geometry.location`). Geocoding first, then the looser autocomplete match, so it finds what our geocode fallback needs. |
 | `POST /v1:validateAddress` | Address Validation (see below). A Google Cloud API: errors are HTTP 4xx/5xx with `{"error": {code, message, status}}`, not a 200 with `status`. |
-| `GET /maps/api/js` | The shim (`text/javascript`): `google.maps.places.AutocompleteService#getPlacePredictions`, `PlacesService#getDetails` / `#findPlaceFromQuery`, `AutocompleteSessionToken`, `PlacesServiceStatus`, `google.maps.Geocoder#geocode`, `GeocoderStatus`, `LatLng` (`lat()`/`lng()`), `LatLngBounds`, `importLibrary`. Callbacks and promises (rejecting with `MapsRequestError` on errors when no callback is given). Calls `window[callback]` for `&callback=`, and `window.gm_authFailure()` when the key is refused. |
+| `GET /maps/api/js` | The shim (`text/javascript`): `google.maps.places.Autocomplete` (classic DOM dropdown widget with `.pac-container` / `.pac-item`, keyboard navigation, stale-response and blur guards), `AutocompleteService#getPlacePredictions`, `PlacesService#getDetails` / `#findPlaceFromQuery` (translating dot-path fields like `geometry.location` to `geometry/location`), `AutocompleteSuggestion.fetchAutocompleteSuggestions`, `PlacePrediction`, `Place#fetchFields`, `AutocompleteSessionToken`, `PlacesServiceStatus`, `google.maps.Geocoder#geocode`, `GeocoderStatus`, `google.maps.Circle`, `google.maps.event` (`addListener`, `addListenerOnce`, `removeListener`, `clearListeners`, `clearInstanceListeners`, `trigger`), `LatLng` (`lat()`/`lng()`), `LatLngBounds`, `importLibrary`. Callbacks and promises (rejecting with `MapsRequestError` on errors when no callback is given). Calls `window[callback]` for `&callback=`, and `window.gm_authFailure()` when the key is refused. |
 
 ### Address Validation verdicts
 
@@ -167,9 +172,9 @@ Details needs no stored state). `GET /__admin/health` reports the corpus.
 | Route | Effect |
 | --- | --- |
 | `GET /__admin/corpus` | The namespace's addresses (custom first) and the custom count. |
-| `PUT /__admin/corpus` | `{addresses: [{line1, city, state, zip, id?, county?, lat?, lng?, validation?}]}` replaces the namespace's custom addresses (on top of the built-in corpus). `validation` pins Address Validation for that row: `{granularity?, addressComplete?, possibleNextAction?, dpvConfirmation?: "Y"\|"N"\|"S"\|"D", unconfirmedComponentTypes?, uspsErrorMessage?, multiUnit?, units?}`. |
+| `PUT /__admin/corpus` | `{addresses: [{line1, city, state, zip, id?, county?, lat?, lng?, long_name?, validation?}]}` replaces the namespace's custom addresses (on top of the built-in corpus). `long_name` sets an explicit route `long_name` (and v1 `longText`), overriding `expandRouteNames`. `validation` pins Address Validation for that row: `{granularity?, addressComplete?, possibleNextAction?, dpvConfirmation?: "Y"\|"N"\|"S"\|"D", unconfirmedComponentTypes?, uspsErrorMessage?, multiUnit?, units?}`. |
 | `DELETE /__admin/corpus` | Drop the custom addresses. |
-| `GET/PUT /__admin/settings` | `{keys?: string[], publicUrl?: string \| null}`. `keys` restricts accepted API keys (others get `REQUEST_DENIED` "The provided API key is invalid."; a missing key always does). `publicUrl` is the origin the JS shim calls back to when it differs from the request's (a rewriting proxy). |
+| `GET/PUT /__admin/settings` | `{keys?: string[], publicUrl?: string \| null, expandRouteNames?: boolean}`. `keys` restricts accepted API keys (others get `REQUEST_DENIED` "The provided API key is invalid."; a missing key always does). `publicUrl` is the origin the JS shim calls back to when it differs from the request's (a rewriting proxy). `expandRouteNames` (default `false`; also passable as `createRuntime({ expandRouteNames: true })`) expands abbreviated directions and street types in route `long_name` and v1 `longText` (e.g. `N Central Ave` → `North Central Avenue`). |
 
 Fault presets (`POST /__admin/faults {"preset": "<name>", "count"?: n}`; `GET /__admin/faults/presets`):
 `over_query_limit`, `request_denied`, `unknown_error`, `zero_results` (every web service, HTTP 200
@@ -224,7 +229,8 @@ records operation, status, the resolved `placeId` and the `sessionToken`, and fo
 - Send `GET /v1/places/{id}?sessionToken=…` with the same API key and
   `X-Goog-FieldMask: addressComponents` to select an address. Details returns the masked fields
   directly, with `longText`, `shortText` and `types` on each component. Details also supports
-  `id`, `name`, `formattedAddress` and `*` over the implemented fields. Missing and unsupported
+  `id`, `name`, `formattedAddress`, `location` (`{latitude, longitude}`) and `*` over the
+  implemented fields. Missing and unsupported
   masks return HTTP 400 with a Google-style JSON error. Both operations use the existing key
   allowlist and accept the `key` query parameter. Session tokens are recorded in the journal.
 - The existing Places fault presets apply to v1. For example, `autocomplete_over_query_limit`
@@ -246,11 +252,15 @@ and [Place types](https://developers.google.com/maps/documentation/places/web-se
 
 - Addresses outside the corpus: only corpus rows and streets synthesized in corpus cities
   resolve. Add more with `PUT /__admin/corpus`.
-- Google's route expansion (`N Central Ave` → long_name `North Central Avenue`): `long_name`
-  echoes the corpus spelling so QA's line1 round-trips. Live parity will show this difference.
-- Maps rendering (`google.maps.Map`, markers, tiles, Static Maps), other Places API (New) operations and the JavaScript
-  `Place` class and `AutocompleteSuggestion`, reverse geocoding
-  (`latlng=`), `locationbias`/`radius`, and billing/quotas beyond the presets.
+- Route expansion is **off by default** (`long_name` echoes the corpus spelling so QA's line1
+  round-trips); enable `expandRouteNames: true` (documented best guess for US directions and
+  street types, not oracle-verified against every street) or set `long_name` on a corpus row.
+- Maps rendering (`google.maps.Map`, markers, tiles, Static Maps), other Places API (New)
+  operations beyond `places:autocomplete` and `places/{id}`, reverse geocoding
+  (`latlng=`), `locationbias`/`radius` (widget `bounds` is stored for API compatibility), and
+  billing/quotas beyond the presets. The Maps JS shim's `Autocomplete` widget, `Circle`, `event`,
+  `AutocompleteSuggestion`, `PlacePrediction`, and `Place` follow Google's published JS reference
+  (documented best guess, not live-browser oracle-verified).
 - Session-token billing semantics: tokens are accepted and journaled, nothing more.
 - Address Validation beyond `validateAddress`: `provideValidationFeedback`, `previousResponseId`
   chaining, `languageOptions` and `sessionToken` (accepted, ignored), `metadata`
@@ -271,6 +281,7 @@ and [Place types](https://developers.google.com/maps/documentation/places/web-se
 | `keyCredential` | function | The `key` query parameter (or `X-Goog-Api-Key` header) of a request (how API keys map to namespaces). |
 | `DEFAULT_CORPUS`, `PHOENIX_DEMO_ADDRESS`, `STATE_NAMES` | values | The address corpus, the Phoenix demo member row, and state names for `administrative_area_level_1`. |
 | `corpusPlaceId` | function | The stable place id of a corpus row. |
+| `expandRouteName` | function | Expand abbreviated directions and street types in a route name (`N Central Ave` → `North Central Avenue`). |
 | `mapsJavaScript` | function | Render the Maps JavaScript shim for `{base, key, authFailed, callback}`. |
 | `normalize` | function | The address normalization used for matching. |
 | `MISSING_KEY_MESSAGE`, `INVALID_KEY_MESSAGE` | strings | Google's `error_message` for a missing / refused key. |

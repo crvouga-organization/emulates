@@ -17,11 +17,14 @@ import {
 import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import type { Hono } from "hono"
 import { document, type SupportedOperationId } from "./generated/openapi.js"
+import { DEFAULT_DEPTH, parseDepth, populateDoc } from "./populate.js"
 import {
   type CollectionRecord,
+  type CollectionRelationships,
   MARKETING_FIELDS,
   type PayloadDoc,
   PayloadState,
+  type RelationshipMap,
   type Seed,
 } from "./state.js"
 
@@ -29,7 +32,15 @@ export type { FetchAPI } from "@crvouga/emulates-core"
 export type { SqliteClient } from "@crvouga/emulates-sqlite"
 export type { OperationId, SupportedOperationId } from "./generated/openapi.js"
 export { document, operationIds, supportedOperationIds } from "./generated/openapi.js"
-export type { CollectionRecord, PayloadDoc, Seed } from "./state.js"
+export { DEFAULT_DEPTH, MAX_DEPTH, parseDepth, populateDoc } from "./populate.js"
+export type {
+  CollectionRecord,
+  CollectionRelationships,
+  PayloadDoc,
+  RelationshipFieldConfig,
+  RelationshipMap,
+  Seed,
+} from "./state.js"
 export { DEFAULT_MARKETING_DOCS, MARKETING_FIELDS } from "./state.js"
 
 export const PAYLOAD_CMS_NAMESPACE = "payload-cms"
@@ -37,6 +48,10 @@ export const PAYLOAD_CMS_NAMESPACE = "payload-cms"
 export type PayloadCmsAPIOptions = APIOptions & {
   /** Collections every namespace starts with. Default: `{marketing: DEFAULT_MARKETING_DOCS}`. */
   collections?: Seed
+  /** Relationship/upload field definitions per collection slug for `depth` population. */
+  relationships?: RelationshipMap
+  /** Default relationship population depth when `depth` is omitted. Default: `2`. */
+  defaultDepth?: number
 }
 
 /** Payload's error envelope: `{errors: [{message}]}`. */
@@ -210,19 +225,34 @@ export class PayloadCmsAPI implements FetchAPI {
   readonly state: PayloadState
   private readonly service: Service
   private readonly now: () => number
+  private _defaultDepth: number
+  private readonly initialDefaultDepth: number
 
   constructor(options: PayloadCmsAPIOptions = {}) {
     const sqlite = bootSqlite(options.sqlite)
     const namespace = options.namespace ?? PAYLOAD_CMS_NAMESPACE
     this.now = options.now ?? (() => Date.now())
-    this.state = new PayloadState(sqlite, namespace, options.collections ?? {})
+    this.initialDefaultDepth = parseDepth(options.defaultDepth, DEFAULT_DEPTH)
+    this._defaultDepth = this.initialDefaultDepth
+    this.state = new PayloadState(
+      sqlite,
+      namespace,
+      options.collections ?? {},
+      options.relationships ?? {},
+    )
     const handlers = defineOperations<SupportedOperationId>({
       FindDocuments: (context) => this.find(context),
       FindDocumentById: (context) => {
-        const collection = this.state.get(context.params.collection ?? "")
+        const slug = context.params.collection ?? ""
+        const collection = this.state.get(slug)
         const doc = collection?.docs.find((d) => String(d.id) === context.params.id)
         if (!doc) return payloadError(404, NOT_FOUND)
-        return annotateResponse(jsonRes(200, doc), { ids: { docId: String(doc.id) } })
+        const depth = parseDepth(
+          (context.query as Record<string, unknown>).depth,
+          this._defaultDepth,
+        )
+        const populated = populateDoc(this.state, slug, doc, depth)
+        return annotateResponse(jsonRes(200, populated), { ids: { docId: String(doc.id) } })
       },
     })
     this.service = createService({
@@ -259,7 +289,21 @@ export class PayloadCmsAPI implements FetchAPI {
 
   async reset(): Promise<void> {
     await this.service.reset()
+    this._defaultDepth = this.initialDefaultDepth
     this.state.ensureSeeded()
+  }
+
+  get defaultDepth(): number {
+    return this._defaultDepth
+  }
+
+  setDefaultDepth(depth: number): void {
+    this._defaultDepth = parseDepth(depth, DEFAULT_DEPTH)
+  }
+
+  setRelationships(slug: string, relationships: CollectionRelationships): void {
+    const existing = this.state.get(slug) ?? { slug, docs: [], nextId: 1 }
+    this.state.save({ ...existing, relationships })
   }
 
   private generic(url: URL, slug: string, id: string | undefined): Response {
@@ -268,7 +312,9 @@ export class PayloadCmsAPI implements FetchAPI {
       return this.page(collection, decodeFormPairs(url.searchParams.entries()))
     }
     const doc = collection.docs.find((d) => String(d.id) === id)
-    return doc ? jsonRes(200, doc) : payloadError(404, NOT_FOUND)
+    if (!doc) return payloadError(404, NOT_FOUND)
+    const depth = parseDepth(url.searchParams.get("depth") ?? undefined, this._defaultDepth)
+    return jsonRes(200, populateDoc(this.state, slug, doc, depth))
   }
 
   private find(context: OperationContext): Response {
@@ -295,7 +341,10 @@ export class PayloadCmsAPI implements FetchAPI {
     // limit=0 turns pagination off: every match on one page.
     const size = limit === 0 ? Math.max(totalDocs, 1) : limit
     const totalPages = Math.max(1, Math.ceil(totalDocs / size))
-    const docs = matching.slice((page - 1) * size, page * size)
+    const depth = parseDepth(query.depth, this._defaultDepth)
+    const docs = matching
+      .slice((page - 1) * size, page * size)
+      .map((doc) => populateDoc(this.state, collection.slug, doc, depth))
     return annotateResponse(
       jsonRes(200, {
         docs,
@@ -315,7 +364,13 @@ export class PayloadCmsAPI implements FetchAPI {
 
   /** Add a document the way Payload's create would: next integer id, timestamps from the mock clock. */
   addDoc(slug: string, fields: Record<string, unknown>): PayloadDoc {
-    const collection = this.state.get(slug) ?? { slug, docs: [], nextId: 1 }
+    const defaultRel = this.state.defaultRelationships(slug)
+    const collection = this.state.get(slug) ?? {
+      slug,
+      docs: [],
+      nextId: 1,
+      ...(defaultRel ? { relationships: defaultRel } : {}),
+    }
     const now = new Date(this.now()).toISOString()
     const id = typeof fields.id === "number" ? fields.id : collection.nextId
     const doc: PayloadDoc = { createdAt: now, updatedAt: now, ...fields, id }

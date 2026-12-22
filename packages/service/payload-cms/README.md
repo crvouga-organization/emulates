@@ -70,8 +70,8 @@ const page = await cms.find({
 
 | Route | Behaviour |
 | --- | --- |
-| `GET /api/<collection>` | `where[<field>][<op>]=<value>` with `equals`, `not_equals`, `in` / `not_in` (comma lists), `exists`, `greater_than(_equal)`, `less_than(_equal)`, `like` (all words, case-insensitive), `contains`; nested `where[and\|or][<i>][…]`; dotted field paths. Values are cast to the document field's type (`"true"` → `true`). `sort=<field>` / `-<field>` (default `-createdAt`), `limit` (default 10; `0` = no limit), `page`. An unknown field is 400 `{errors: [{message: "The following path cannot be queried: <field>"}]}`; an unknown collection 404. `depth`, `locale`, `draft` are accepted and ignored. |
-| `GET /api/<collection>/<id>` | The document, or 404 `{errors: [{message: "The requested resource was not found."}]}`. |
+| `GET /api/<collection>` | `where[<field>][<op>]=<value>` with `equals`, `not_equals`, `in` / `not_in` (comma lists), `exists`, `greater_than(_equal)`, `less_than(_equal)`, `like` (all words, case-insensitive), `contains`; nested `where[and\|or][<i>][…]`; dotted field paths. Values are cast to the document field's type (`"true"` → `true`). `sort=<field>` / `-<field>` (default `-createdAt`), `limit` (default 10; `0` = no limit), `page`. `depth` populates relationship/upload ids (single, `hasMany`, polymorphic `{relationTo, value}`, nested groups/arrays/blocks, and Lexical rich-text internal links/relationships/uploads) down to `depth` levels (default `2` or `defaultDepth`; `depth=0` returns ids only; missing targets resolve to `null` for single / filtered out for `hasMany` / id preserved in Lexical nodes; cycles stop at `depth`). An unknown field is 400 `{errors: [{message: "The following path cannot be queried: <field>"}]}`; an unknown collection 404. `locale`, `draft` are accepted and ignored. |
+| `GET /api/<collection>/<id>` | The document (with `depth` population, default `2` or `defaultDepth`), or 404 `{errors: [{message: "The requested resource was not found."}]}`. |
 
 Only `marketing` is declared in the contract (it is what our backend reads); any collection
 seeded through the admin plane is served the same way. Ids are integers (Payload's Postgres
@@ -86,7 +86,9 @@ card, `3` an active banner.
 | --- | --- |
 | `GET /__admin/collections` | `{collections: {<slug>: <doc count>}}`. |
 | `GET /__admin/collections/:slug` | The collection's documents. |
-| `PUT /__admin/collections/:slug` | `{docs: [...]}` replaces the collection (creates it if new). |
+| `PUT /__admin/collections/:slug` | `{docs: [...], relationships?: {...}}` replaces the collection (creates it if new) and optionally sets its relationship/upload field map. |
+| `GET /__admin/config` | Returns `{defaultDepth, relationships}` for the namespace. |
+| `PUT /__admin/config` | Updates `{defaultDepth?, relationships?}` for the namespace. |
 | `POST /__admin/collections/:slug/docs` | Adds a document (next integer id, timestamps from the emulator clock). |
 | `PATCH /__admin/collections/:slug/docs/:id` | Merges fields into a document. |
 | `DELETE /__admin/collections/:slug/docs/:id` | Removes a document. |
@@ -105,20 +107,22 @@ mapped with `PUT /__admin/credentials`.
 ### Deliberately not modelled
 
 - Writes through the REST API (create/update/delete), auth endpoints, access control, drafts,
-  versions, locales, relationship population (`depth`), uploads and GraphQL.
+  versions, locales, file-binary upload endpoints and GraphQL.
 - `where` operators beyond the subset above (`near`, `within`, `intersects`, `all`).
 
 ## API
 
 | Export | Kind | Description |
 | --- | --- | --- |
-| `PayloadCmsAPI` | class | The in-process emulator: `fetch(request)`, `reset()`, `addDoc(slug, fields)`, `updateDoc(slug, id, patch)`, `deleteDoc(slug, id)`, `collections()`. Options: `sqlite`, `now`, `namespace`, `collections`. |
-| `createRuntime` | function | The emulator with the full service contract (health, admin, namespaces, presets). Options: `collections`, `clock`, `seed`, `adminKey`, `onLog`, `sqlite`. |
+| `PayloadCmsAPI` | class | The in-process emulator: `fetch(request)`, `reset()`, `addDoc(slug, fields)`, `updateDoc(slug, id, patch)`, `deleteDoc(slug, id)`, `collections()`, `setDefaultDepth(depth)`, `setRelationships(slug, relationships)`. Options: `sqlite`, `now`, `namespace`, `collections`, `relationships`, `defaultDepth`. |
+| `createRuntime` | function | The emulator with the full service contract (health, admin, namespaces, presets). Options: `collections`, `relationships`, `defaultDepth`, `clock`, `seed`, `adminKey`, `onLog`, `sqlite`. |
 | `PAYLOAD_CMS_PRESETS` | object | Every named fault preset. |
 | `PAYLOAD_CMS_NAMESPACE` | string | The service name, `"payload-cms"`. |
 | `DEFAULT_MARKETING_DOCS` | array | The marketing collection seed. |
 | `MARKETING_FIELDS` | array | The marketing collection's queryable fields. |
 | `compileWhere` | function | Compile a Payload `where` object into a predicate (or the 400 message). |
+| `DEFAULT_DEPTH`, `MAX_DEPTH` | constants | Default population depth (`2`) and maximum recursion cap (`50`). |
+| `parseDepth`, `populateDoc` | functions | Parse a `depth` query value and populate a document's relationships down to `depth` levels. |
 | `payloadCredential` | function | The API key or bearer token a request carries. |
 | `payloadError` | function | Build a Payload error response `{errors: [{message}]}`. |
 | `document`, `operationIds`, `supportedOperationIds` | values | The OpenAPI contract and its operation ids. |

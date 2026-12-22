@@ -16,6 +16,7 @@ export {
   resolveServeControls,
   resolveServeIdBase,
   resolveServeSettings,
+  resolveServeTls,
   runCli,
   serveCommand,
 } from "./cli.js"
@@ -136,3 +137,5 @@ export type { Listening, ListenOptions } from "./listen.js"
 export { listen } from "./listen.js"
 export type { NodeServeOptions } from "./serve.js"
 export { serve } from "./serve.js"
+export type { TlsAuthority, TlsCertificate, TlsOptions } from "./tls.js"
+export { createTlsAuthority, issueTlsCertificate, resolveTlsCertificate } from "./tls.js"

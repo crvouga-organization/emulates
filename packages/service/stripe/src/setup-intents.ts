@@ -170,7 +170,13 @@ export const setupIntentHandlers = (services: Services): Record<string, Operatio
       description: stringOf(params, "description"),
       metadata: (params.metadata as Record<string, string> | undefined) ?? {},
       payment_method: method?.id ?? null,
-      payment_method_types: ["card"],
+      payment_method_types: Array.isArray(params.payment_method_types)
+        ? params.payment_method_types.filter(
+            (entry): entry is string => typeof entry === "string" && entry !== "",
+          )
+        : typeof params.payment_method_types === "string" && params.payment_method_types !== ""
+          ? params.payment_method_types.split(",")
+          : ["card"],
       status: method === null ? "requires_payment_method" : "requires_confirmation",
       usage: stringOf(params, "usage") ?? "off_session",
       last_setup_error: null,

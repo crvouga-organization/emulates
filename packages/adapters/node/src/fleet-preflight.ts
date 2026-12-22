@@ -13,6 +13,7 @@ import type { FleetOptions, FleetTarget } from "./fleet.js"
 import { validateCompatibilityTags } from "./fleet-archive.js"
 import { advertisedHttpBase, supportsPublicIngress } from "./fleet-proxy.js"
 import { assertFleetConfig } from "./fleet-schema.js"
+import { validateTlsOptions } from "./tls.js"
 
 const destination = async (path: string): Promise<string> => {
   const absolute = resolve(path)
@@ -51,6 +52,8 @@ export async function preflightFleet(config: EmulatesConfig, options: FleetOptio
   resolveAdminPrefix(config.adminPrefix)
   normalizeBootControls(config.adminControls)
   validateDashboard(config.dashboard)
+  validateTlsOptions(config.tls, "tls")
+  validateTlsOptions(options.tls, "options.tls")
   if (config.idBase !== undefined) normalizeIdBase(config.idBase, "idBase")
   const targets = new Map<string, FleetTarget>()
   const ports = new Set<string>()
@@ -80,6 +83,10 @@ export async function preflightFleet(config: EmulatesConfig, options: FleetOptio
       const protocol = "protocol" in target ? target.protocol : "http"
       if (entry.protocol !== undefined && entry.protocol !== protocol)
         throw new Error("configured protocol does not match target")
+      if (entry.tls !== undefined) {
+        if (protocol !== "http") throw new Error("tls: only HTTP services support TLS")
+        validateTlsOptions(entry.tls, "tls")
+      }
       if (protocol !== "http") {
         if (
           entry.seed !== undefined &&

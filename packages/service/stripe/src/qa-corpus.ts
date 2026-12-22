@@ -5,6 +5,9 @@ const BROWSER_OPS: readonly string[] = [
   "GetCheckoutPage",
   "PostCheckoutPage",
   "GetStripeJs",
+  "GetStripeJsSlash",
+  "GetStripeJsVersioned",
+  "GetElementsFrame",
   "PostThreeDSecureAuthenticate",
 ]
 

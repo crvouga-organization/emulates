@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks"
 import { createHash, randomUUID } from "node:crypto"
 import { chmod, readFile, rename, rm, writeFile } from "node:fs/promises"
+import { request as httpsRequest } from "node:https"
 import type { FetchAPI } from "@crvouga/emulates-core"
 import type {
   Clock,
@@ -24,6 +25,7 @@ import type { EndpointManifest } from "./fleet-manifest.js"
 import { preflightFleet } from "./fleet-preflight.js"
 import { advertisedHttpBase } from "./fleet-proxy.js"
 import { type Listening, listen } from "./listen.js"
+import { createTlsAuthority, type TlsAuthority, type TlsOptions } from "./tls.js"
 
 export type { EndpointManifest } from "./fleet-manifest.js"
 
@@ -46,6 +48,10 @@ export type FleetChild = {
   packageVersion?: string
   protocol: "http" | "postgres" | "redis" | "external"
   url: string
+  /** PEM-encoded CA certificate when this child listens over TLS. */
+  ca?: string
+  /** PEM-encoded server certificate when this child listens over TLS. */
+  cert?: string
   connection?: string
   connections?: Record<string, string>
   healthUrl?: string
@@ -107,6 +113,11 @@ export type FleetOptions = ManagementOptions & {
   participants?: Record<string, FleetChild>
   load(name: string): Promise<FleetTarget>
   onLog?: CommonServeOptions["onLog"]
+  /**
+   * Serve every HTTP service in the fleet over HTTPS (`https://`), sharing one CA.
+   * Overrides `config.tls` when set.
+   */
+  tls?: TlsOptions
   readyFile?: string | undefined
   connectionsFile?: string | undefined
   onReady?(manifest: EndpointManifest): void
@@ -214,11 +225,42 @@ const removeOwned = async (path: string | undefined, id: string) => {
   }
 }
 
+const probeHttpHealth = async (url: string, ca?: string): Promise<boolean> => {
+  if (!url.startsWith("https:")) {
+    try {
+      return (await fetch(url, { signal: AbortSignal.timeout(2000) })).ok
+    } catch {
+      return false
+    }
+  }
+  return await new Promise<boolean>((resolve) => {
+    const req = httpsRequest(
+      url,
+      {
+        method: "GET",
+        timeout: 2000,
+        ...(ca ? { ca } : { rejectUnauthorized: false }),
+      },
+      (res) => {
+        res.resume()
+        resolve((res.statusCode ?? 0) >= 200 && (res.statusCode ?? 0) < 300)
+      },
+    )
+    req.on("timeout", () => {
+      req.destroy()
+      resolve(false)
+    })
+    req.on("error", () => resolve(false))
+    req.end()
+  })
+}
+
 const httpChild = async (
   name: string,
   target: FleetHttpTarget,
   entry: ConfigService,
   options: FleetOptions,
+  tls: TlsOptions | undefined,
   admission: (namespace: string, request: Request) => Response | undefined,
   generation: (namespace: string) => string | undefined,
   privateAccess: (namespace: string, request: Request) => boolean,
@@ -371,6 +413,7 @@ const httpChild = async (
       port: entry.port ?? target.defaultPort,
       host: entry.host ?? "127.0.0.1",
       ...(target.maxBodyBytes !== undefined ? { maxBodyBytes: target.maxBodyBytes } : {}),
+      ...(tls !== undefined ? { tls } : {}),
     })
     target.listening?.(server)
   } catch (error) {
@@ -385,18 +428,12 @@ const httpChild = async (
     protocol: "http",
     outboundPolicy: runtime.webhooks ? "webhook-hub" : "unsupported",
     url: server.url,
+    ...(server.ca !== undefined ? { ca: server.ca } : {}),
+    ...(server.cert !== undefined ? { cert: server.cert } : {}),
     healthUrl: `${server.url}${adminPrefix}/health`,
     adminUrl: `${server.url}${adminPrefix}`,
     namespaces: { header: "x-emulates-namespace", path: `${adminPrefix}/ns/{name}` },
-    ready: async () => {
-      try {
-        return (
-          await fetch(`${server.url}${adminPrefix}/health`, { signal: AbortSignal.timeout(2000) })
-        ).ok
-      } catch {
-        return false
-      }
-    },
+    ready: () => probeHttpHealth(`${server.url}${adminPrefix}/health`, server.ca),
     async close() {
       unobserve?.()
       runtime.stop?.()
@@ -497,6 +534,8 @@ const httpChild = async (
 export type Fleet = {
   readonly manifest: EndpointManifest
   readonly children: ReadonlyMap<string, FleetChild>
+  /** PEM-encoded CA certificate shared by the fleet's HTTPS listeners, when TLS is enabled. */
+  readonly ca?: string
   fetch(request: Request): Promise<Response>
   close(): Promise<void>
 }
@@ -964,6 +1003,33 @@ export async function startFleet(config: EmulatesConfig, options: FleetOptions):
     const adminPrefix = resolveAdminPrefix(config.adminPrefix)
     if (!isObject(config.services) || targets.size === 0)
       throw new Error("config must contain at least one service")
+    const fleetTls = options.tls !== undefined ? options.tls : config.tls
+    let sharedAuthority: TlsAuthority | undefined
+    const getSharedAuthority = (): TlsAuthority => {
+      if (!sharedAuthority) {
+        sharedAuthority =
+          typeof fleetTls === "object" &&
+          fleetTls !== null &&
+          "authority" in fleetTls &&
+          fleetTls.authority
+            ? fleetTls.authority
+            : createTlsAuthority()
+      }
+      return sharedAuthority
+    }
+    const resolveMemberTls = (entryTls: ConfigService["tls"]): TlsOptions | undefined => {
+      const effective = entryTls !== undefined ? entryTls : fleetTls
+      if (!effective) return undefined
+      if (effective === true) return { authority: getSharedAuthority() }
+      if (effective.cert && effective.key) return effective
+      return {
+        ...effective,
+        authority:
+          "authority" in effective && effective.authority
+            ? effective.authority
+            : getSharedAuthority(),
+      }
+    }
     for (const [name, target] of targets) {
       const entry = config.services[name] ?? {}
       if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) throw new Error("invalid service name")
@@ -1001,6 +1067,7 @@ export async function startFleet(config: EmulatesConfig, options: FleetOptions):
                     : {}),
                 },
                 options,
+                resolveMemberTls(entry.tls),
                 (namespace, request) => management?.admit(namespace, request),
                 (namespace) => management?.generation(namespace),
                 (namespace, request) => management?.privateRequest(namespace, request) ?? false,
@@ -1045,6 +1112,10 @@ export async function startFleet(config: EmulatesConfig, options: FleetOptions):
       port: config.control?.port ?? 0,
       host: config.control?.host ?? "127.0.0.1",
     })
+    const fleetCa =
+      sharedAuthority?.cert ??
+      (typeof fleetTls === "object" && fleetTls !== null ? fleetTls.ca : undefined) ??
+      [...children.values()].find((child) => child.ca !== undefined)?.ca
     manifest = {
       version: 1,
       capabilityVersion: 1,
@@ -1054,6 +1125,7 @@ export async function startFleet(config: EmulatesConfig, options: FleetOptions):
       startedAt,
       adminBase: `${supervisor.url}${adminPrefix}/fleet`,
       healthUrl: `${supervisor.url}${adminPrefix}/health`,
+      ...(fleetCa !== undefined ? { tls: { ca: fleetCa } } : {}),
       services: Object.fromEntries(
         [...children].map(([name, child]) => [
           name,
@@ -1111,7 +1183,13 @@ export async function startFleet(config: EmulatesConfig, options: FleetOptions):
     }
     await publish()
     if (manifest.state === "ready") options.onReady?.(manifest)
-    return { manifest, children, fetch: api.fetch, close }
+    return {
+      manifest,
+      children,
+      ...(fleetCa !== undefined ? { ca: fleetCa } : {}),
+      fetch: api.fetch,
+      close,
+    }
   } catch (error) {
     try {
       await close()

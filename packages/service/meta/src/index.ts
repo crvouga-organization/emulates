@@ -16,15 +16,38 @@ import {
 import type { SqliteClient } from "@crvouga/emulates-sqlite"
 import type { Hono } from "hono"
 import { document, type SupportedOperationId } from "./generated/openapi.js"
-import { type Insight, type MetaEvent, type MetaSettings, MetaState, OAUTH_CODES } from "./state.js"
+import { buildFbeventsScript, PIXEL_GIF, parsePixelBeacon } from "./pixel.js"
+import {
+  type DeduplicatedMetaEvent,
+  deduplicateEvents,
+  type Insight,
+  type MetaEvent,
+  type MetaSettings,
+  MetaState,
+  OAUTH_CODES,
+} from "./state.js"
 
 export type { FetchAPI } from "@crvouga/emulates-core"
 export type { SqliteClient } from "@crvouga/emulates-sqlite"
 export type { OperationId, SupportedOperationId } from "./generated/openapi.js"
 export { document, operationIds, supportedOperationIds } from "./generated/openapi.js"
+export { buildFbeventsScript, PIXEL_GIF } from "./pixel.js"
 export { createRuntime, META_PRESETS } from "./runtime.js"
-export type { Insight, MarketingObject, MetaEvent, MetaSettings } from "./state.js"
-export { DEFAULT_SETTINGS, MetaState, OAUTH_CODES } from "./state.js"
+export type {
+  DeduplicatedMetaEvent,
+  EventSource,
+  Insight,
+  MarketingObject,
+  MetaEvent,
+  MetaSettings,
+} from "./state.js"
+export {
+  DEDUPLICATION_WINDOW_SECONDS,
+  DEFAULT_SETTINGS,
+  deduplicateEvents,
+  MetaState,
+  OAUTH_CODES,
+} from "./state.js"
 
 export const META_NAMESPACE = "meta"
 
@@ -243,6 +266,9 @@ export class MetaAPI implements FetchAPI {
         PostPixelEvents: (context) => this.postEvents(context),
         GetInsights: (context) => this.getInsights(context),
         GetMarketingObject: (context) => this.getMarketingObject(context),
+        GetPixelScript: (context) => this.getPixelScript(context),
+        GetPixelTrack: (context) => this.trackPixel(context),
+        PostPixelTrack: (context) => this.trackPixel(context),
       }),
       sqlite,
       namespace,
@@ -252,6 +278,7 @@ export class MetaAPI implements FetchAPI {
         throw error
       },
       before: (context) => {
+        if (!context.operation.path.startsWith("/v26.0/")) return undefined
         const token = accessTokenCredential(context.request)
         if (!token) return this.error(401, "An active access token must be used.", 190, 463)
         const allowed = this.state.current().accessTokens
@@ -275,7 +302,53 @@ export class MetaAPI implements FetchAPI {
   }
 
   events(): MetaEvent[] {
-    return this.state.events.list().map((entry) => entry.value)
+    return this.state.events.list({ order: "oldest" }).map((entry) => entry.value)
+  }
+
+  deduplicatedEvents(): DeduplicatedMetaEvent[] {
+    return deduplicateEvents(this.events())
+  }
+
+  private getPixelScript(context: OperationContext): Response {
+    const script = buildFbeventsScript(context.url.origin)
+    return new Response(script, {
+      status: 200,
+      headers: {
+        "content-type": "application/javascript; charset=utf-8",
+        "cache-control": "public, max-age=300",
+        "access-control-allow-origin": "*",
+      },
+    })
+  }
+
+  private async trackPixel(context: OperationContext): Promise<Response> {
+    const parsed = await parsePixelBeacon(context, this.now())
+    if (parsed) {
+      const id = this.state.ids.next("evt_", 24)
+      this.state.events.insert(id, {
+        id,
+        pixelId: parsed.pixelId,
+        source: "browser",
+        event_name: parsed.eventName,
+        event_time: parsed.eventTime,
+        event_id: parsed.eventId,
+        action_source: "website",
+        event_source_url: parsed.eventSourceUrl,
+        user_data: parsed.userData,
+        custom_data: parsed.customData,
+        test_event_code: null,
+        accepted_at: Math.floor(this.now() / 1000),
+      })
+    }
+    const response = new Response(PIXEL_GIF, {
+      status: 200,
+      headers: {
+        "content-type": "image/gif",
+        "cache-control": "no-store",
+        "access-control-allow-origin": "*",
+      },
+    })
+    return parsed ? annotateResponse(response, { ids: { pixelId: parsed.pixelId } }) : response
   }
 
   private trace(): string {
@@ -336,11 +409,14 @@ export class MetaAPI implements FetchAPI {
         continue
       }
       const eventId = field(raw, "event_id")
-      const id = eventId ? `${pixelId}:${eventId}` : this.state.ids.next("evt_", 24)
+      const id = eventId
+        ? `server:${pixelId}:${eventName}:${eventId}`
+        : this.state.ids.next("evt_", 24)
       if (!this.state.events.has(id)) {
         this.state.events.insert(id, {
           id,
           pixelId,
+          source: "server",
           event_name: eventName,
           event_time: eventTime,
           event_id: eventId,

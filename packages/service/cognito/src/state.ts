@@ -18,9 +18,19 @@ export type CognitoUser = {
   groups: string[]
   identities: Record<string, unknown>[]
   confirmationCode?: string
+  /** Epoch ms when the current confirmation code was issued; codes expire after 24 hours. */
+  confirmationCodeIssuedAt?: number
+  /** Delivery medium of the current confirmation code, so ConfirmSignUp verifies that attribute. */
+  confirmationMedium?: "EMAIL" | "SMS"
   resetCode?: string
+  /** Epoch ms when the current password-reset code was issued; codes expire after 1 hour. */
+  resetCodeIssuedAt?: number
+  /** Delivery medium of the current reset code, so ConfirmForgotPassword verifies that attribute. */
+  resetMedium?: "EMAIL" | "SMS"
   /** The code UpdateUserAttributes sent for a changed email or phone, until VerifyUserAttribute. */
   attributeCode?: string
+  /** Epoch ms when the current attribute verification code was issued; expires after 24 hours. */
+  attributeCodeIssuedAt?: number
 }
 export type CognitoGroup = {
   groupName: string
@@ -155,6 +165,20 @@ export type CognitoMessage = {
   subject: string | null
   body: string
 }
+/** A pending hosted-UI account pick, scoped to a state/clientId or namespace-wide (`"next"`). */
+export type NextAccountPick = {
+  username: string
+  state?: string
+  clientId?: string
+}
+/** Storage key for a next-account pick; unscoped picks use `"next"`. */
+export const nextAccountKey = (scope: { state?: string; clientId?: string }): string => {
+  if (scope.clientId !== undefined && scope.state !== undefined)
+    return `client+state:${JSON.stringify([scope.clientId, scope.state])}`
+  if (scope.state !== undefined) return `state:${scope.state}`
+  if (scope.clientId !== undefined) return `client:${scope.clientId}`
+  return "next"
+}
 export type TokenOrigin = { originJti: string; eventId: string }
 export type CognitoSeedUser = Partial<CognitoUser> & { username: string; password: string }
 /** How usernames and sign-in aliases match: Cognito's UsernameConfiguration and alias attributes. */
@@ -173,8 +197,8 @@ export class CognitoState {
   readonly sso: Collection<SsoSession>
   /** One row, `settings`: the admin-set overrides of the runtime options. */
   readonly hostedSettings: Collection<HostedSettings>
-  /** The account the next /oauth2/authorize picks without rendering the picker. */
-  readonly nextAccount: Collection<{ username: string }>
+  /** The account the next matching /oauth2/authorize picks without rendering the picker. */
+  readonly nextAccount: Collection<NextAccountPick>
   readonly outbox: OutboxStore<CognitoMessage>
   /** Only its sequence is used: message ids sort in send order, even within one millisecond. */
   private readonly messageIds: Collection<never>
@@ -208,8 +232,14 @@ export class CognitoState {
   put(input: CognitoSeedUser): CognitoUser {
     const existing = this.users.get(input.username)
     const confirmationCode = input.confirmationCode ?? existing?.confirmationCode
+    const confirmationCodeIssuedAt =
+      input.confirmationCodeIssuedAt ?? existing?.confirmationCodeIssuedAt
+    const confirmationMedium = input.confirmationMedium ?? existing?.confirmationMedium
     const resetCode = input.resetCode ?? existing?.resetCode
+    const resetCodeIssuedAt = input.resetCodeIssuedAt ?? existing?.resetCodeIssuedAt
+    const resetMedium = input.resetMedium ?? existing?.resetMedium
     const attributeCode = input.attributeCode ?? existing?.attributeCode
+    const attributeCodeIssuedAt = input.attributeCodeIssuedAt ?? existing?.attributeCodeIssuedAt
     const modifiedAt = input.modifiedAt ?? existing?.modifiedAt
     const user: CognitoUser = {
       username: input.username,
@@ -223,8 +253,13 @@ export class CognitoState {
       groups: input.groups ?? existing?.groups ?? [],
       identities: input.identities ?? existing?.identities ?? [],
       ...(confirmationCode !== undefined ? { confirmationCode } : {}),
+      ...(confirmationCodeIssuedAt !== undefined ? { confirmationCodeIssuedAt } : {}),
+      ...(confirmationMedium !== undefined ? { confirmationMedium } : {}),
       ...(resetCode !== undefined ? { resetCode } : {}),
+      ...(resetCodeIssuedAt !== undefined ? { resetCodeIssuedAt } : {}),
+      ...(resetMedium !== undefined ? { resetMedium } : {}),
       ...(attributeCode !== undefined ? { attributeCode } : {}),
+      ...(attributeCodeIssuedAt !== undefined ? { attributeCodeIssuedAt } : {}),
       ...(modifiedAt !== undefined ? { modifiedAt } : {}),
     }
     this.users.insert(user.username, user)

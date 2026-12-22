@@ -3,11 +3,19 @@ import {
   type APIOptions,
   bootSqlite,
   Collection,
+  createRng,
+  type Rng,
   sigV4AccessKeyId,
 } from "@crvouga/emulates-service"
 import { clearNamespace } from "@crvouga/emulates-sqlite"
 import { CognitoSigner, type CognitoSigningKey } from "./crypto.js"
-import { redactedUser, validateManagedLoginVersion, validateUpstreamProviders } from "./fixtures.js"
+import {
+  type CognitoCodeMode,
+  redactedUser,
+  validateCodeMode,
+  validateManagedLoginVersion,
+  validateUpstreamProviders,
+} from "./fixtures.js"
 import { document, operationIds, supportedOperationIds } from "./generated/openapi.js"
 import {
   basicCredentials,
@@ -40,6 +48,7 @@ import {
   type CognitoUpstreamProvider,
   type CognitoUser,
   type HostedGrant,
+  nextAccountKey,
   type TokenOrigin,
 } from "./state.js"
 import {
@@ -51,7 +60,7 @@ import {
   verifiedAttributes,
 } from "./triggers.js"
 
-export type { CognitoFixtures } from "./fixtures.js"
+export type { CognitoCodeMode, CognitoFixtures } from "./fixtures.js"
 export type { CognitoRuntime, CognitoRuntimeOptions } from "./runtime.js"
 export { COGNITO_PRESETS, createRuntime } from "./runtime.js"
 export type {
@@ -65,6 +74,7 @@ export type {
   CognitoSeedUser,
   CognitoUpstreamProvider,
   CognitoUser,
+  NextAccountPick,
 } from "./state.js"
 export { document, operationIds, supportedOperationIds }
 export const COGNITO_NAMESPACE = "cognito"
@@ -95,6 +105,10 @@ export type CognitoAPIOptions = APIOptions & {
   usernameAttributes?: readonly ("email" | "phone_number")[]
   /** UsernameConfiguration.CaseSensitive; false (the default) matches usernames and aliases case-insensitively. */
   usernameCaseSensitive?: boolean
+  /** How verification and reset codes are produced: `"fixed"` (`123456`/`654321`, default) or `"generated"`. */
+  codes?: CognitoCodeMode
+  /** Seeded PRNG used for deterministic code generation; supplied by the service runtime. */
+  rng?: Rng
 }
 const headers = (requestId: string) => ({
   "content-type": "application/x-amz-json-1.1",
@@ -114,6 +128,9 @@ const verificationMessage = (code: string) => `Your verification code is ${code}
 const INVITATION_SUBJECT = "Your temporary password"
 const invitationMessage = (username: string, password: string) =>
   `Your username is ${username} and temporary password is ${password}.`
+/** Cognito sign-up and attribute-verification codes expire after 24 hours; reset codes after 1 hour. */
+const CONFIRMATION_CODE_TTL_MS = 24 * 60 * 60 * 1000
+const RESET_CODE_TTL_MS = 60 * 60 * 1000
 type Medium = "EMAIL" | "SMS"
 const ATTRIBUTE_FOR: Record<Medium, "email" | "phone_number"> = {
   EMAIL: "email",
@@ -122,6 +139,17 @@ const ATTRIBUTE_FOR: Record<Medium, "email" | "phone_number"> = {
 /** Where a verification code goes: the email address if the user has one, else the phone. */
 const verificationMedium = (user: CognitoUser): Medium | null =>
   attr(user, "email") ? "EMAIL" : attr(user, "phone_number") ? "SMS" : null
+/** Marks the attribute that received a verification code as verified (`"true"`). */
+const markVerified = (
+  attributes: CognitoAttribute[],
+  medium: Medium | null,
+): CognitoAttribute[] => {
+  if (!medium) return attributes
+  const name = ATTRIBUTE_FOR[medium]
+  if (!attributes.some(({ Name, Value }) => Name === name && Value)) return attributes
+  const verified = `${name}_verified`
+  return [...attributes.filter(({ Name }) => Name !== verified), { Name: verified, Value: "true" }]
+}
 const codeDeliveryDetails = (user: CognitoUser) => {
   const medium = verificationMedium(user)
   if (!medium)
@@ -332,6 +360,8 @@ export class CognitoAPI {
   private readonly caseSensitive: boolean
   /** Attributes that sign a user in, and so must be unique: email, plus any username attribute. */
   private readonly aliases: readonly string[]
+  private readonly codeMode: CognitoCodeMode
+  private readonly rng: Rng
   constructor(options: CognitoAPIOptions = {}) {
     this.sqlite = bootSqlite(options.sqlite)
     this.namespace = options.namespace ?? COGNITO_NAMESPACE
@@ -352,6 +382,8 @@ export class CognitoAPI {
     this.usernameAttributes = [...new Set(options.usernameAttributes ?? [])]
     this.caseSensitive = options.usernameCaseSensitive === true
     this.aliases = [...new Set(["email", ...this.usernameAttributes])]
+    this.codeMode = validateCodeMode(options.codes ?? "fixed", "codes")
+    this.rng = options.rng ?? createRng(0)
     this.publicNamespace = options.publicNamespace ?? "default"
     this.adminPrefix = options.adminPrefix ?? "/__admin"
     this.baseUrl = options.baseUrl?.replace(/\/+$/, "")
@@ -503,6 +535,14 @@ export class CognitoAPI {
       subject: email ? content.subject : null,
       body: content.body,
     })
+  }
+  private nextCode(fallback: "123456" | "654321", previous?: string): string {
+    if (this.codeMode === "fixed") return fallback
+    let code: string
+    do {
+      code = String(this.rng.int(0, 999_999)).padStart(6, "0")
+    } while (code === previous)
+    return code
   }
   private sendCode(user: CognitoUser, trigger: CognitoMessageTrigger, code: string) {
     const medium = verificationMedium(user)
@@ -1136,16 +1176,31 @@ export class CognitoAPI {
         clientId,
       })
       if (created instanceof Response) return created
+      const code = created.confirmed ? undefined : this.nextCode("123456")
+      const medium =
+        code !== undefined
+          ? created.attributes.some(({ Name, Value }) => Name === "email" && Value)
+            ? ("EMAIL" as const)
+            : created.attributes.some(({ Name, Value }) => Name === "phone_number" && Value)
+              ? ("SMS" as const)
+              : undefined
+          : undefined
       const user = this.state.put({
         ...created,
         password: body.Password as string,
         createdAt: this.now(),
-        ...(created.confirmed ? {} : { confirmationCode: "123456" }),
+        ...(code !== undefined
+          ? {
+              confirmationCode: code,
+              confirmationCodeIssuedAt: this.now(),
+              ...(medium ? { confirmationMedium: medium } : {}),
+            }
+          : {}),
       })
       return this.response({
         UserSub: user.sub,
         UserConfirmed: user.confirmed,
-        ...(user.confirmed ? {} : { CodeDeliveryDetails: this.sendCode(user, "SignUp", "123456") }),
+        ...(code !== undefined ? { CodeDeliveryDetails: this.sendCode(user, "SignUp", code) } : {}),
       })
     }
     if (target === "ConfirmSignUp" || target === "AdminConfirmSignUp") {
@@ -1162,12 +1217,38 @@ export class CognitoAPI {
           "NotAuthorizedException",
           `User cannot be confirmed. Current status is ${user.status}`,
         )
-      if (target === "ConfirmSignUp" && body.ConfirmationCode !== user.confirmationCode)
-        return this.error(
-          "CodeMismatchException",
-          "Invalid verification code provided, please try again.",
+      if (target === "ConfirmSignUp") {
+        if (body.ConfirmationCode !== user.confirmationCode)
+          return this.error(
+            "CodeMismatchException",
+            "Invalid verification code provided, please try again.",
+          )
+        if (
+          user.confirmationCodeIssuedAt !== undefined &&
+          this.now() - user.confirmationCodeIssuedAt > CONFIRMATION_CODE_TTL_MS
         )
-      this.save(user, { confirmed: true, status: "CONFIRMED" })
+          return this.error(
+            "ExpiredCodeException",
+            "Invalid code provided, please request a code again.",
+          )
+      }
+      const {
+        confirmationCode: _confirmationCode,
+        confirmationCodeIssuedAt: _confirmationCodeIssuedAt,
+        confirmationMedium: _confirmationMedium,
+        ...withoutCode
+      } = user
+      const attributes =
+        target === "ConfirmSignUp"
+          ? markVerified(user.attributes, user.confirmationMedium ?? verificationMedium(user))
+          : user.attributes
+      this.state.users.insert(user.username, {
+        ...withoutCode,
+        attributes,
+        confirmed: true,
+        status: "CONFIRMED",
+        modifiedAt: this.now(),
+      })
       return this.response({})
     }
     if (target === "ResendConfirmationCode") {
@@ -1178,9 +1259,16 @@ export class CognitoAPI {
           : this.error("UserNotFoundException", "User does not exist.")
       if (user.status !== "UNCONFIRMED")
         return this.error("InvalidParameterException", "User is already confirmed.")
-      const updated = this.state.put({ ...user, confirmationCode: "123456" })
+      const code = this.nextCode("123456", user.confirmationCode)
+      const medium = verificationMedium(user)
+      const updated = this.state.put({
+        ...user,
+        confirmationCode: code,
+        confirmationCodeIssuedAt: this.now(),
+        ...(medium ? { confirmationMedium: medium } : {}),
+      })
       return this.response({
-        CodeDeliveryDetails: this.sendCode(updated, "ResendConfirmationCode", "123456"),
+        CodeDeliveryDetails: this.sendCode(updated, "ResendConfirmationCode", code),
       })
     }
     if (target === "InitiateAuth" || target === "AdminInitiateAuth")
@@ -1198,9 +1286,16 @@ export class CognitoAPI {
         return this.preventsExistenceErrors(clientId)
           ? this.response(this.simulatedDelivery(username))
           : this.error("UserNotFoundException", "User does not exist.")
-      const updated = this.state.put({ ...user, resetCode: "654321" })
+      const code = this.nextCode("654321", user.resetCode)
+      const medium = verificationMedium(user)
+      const updated = this.state.put({
+        ...user,
+        resetCode: code,
+        resetCodeIssuedAt: this.now(),
+        ...(medium ? { resetMedium: medium } : {}),
+      })
       return this.response({
-        CodeDeliveryDetails: this.sendCode(updated, "ForgotPassword", "654321"),
+        CodeDeliveryDetails: this.sendCode(updated, "ForgotPassword", code),
       })
     }
     if (target === "ConfirmForgotPassword") {
@@ -1216,11 +1311,25 @@ export class CognitoAPI {
           "CodeMismatchException",
           "Invalid verification code provided, please try again.",
         )
+      if (
+        user.resetCodeIssuedAt !== undefined &&
+        this.now() - user.resetCodeIssuedAt > RESET_CODE_TTL_MS
+      )
+        return this.error(
+          "ExpiredCodeException",
+          "Invalid code provided, please request a code again.",
+        )
       if (!this.passwordValid(body.Password))
         return this.error("InvalidPasswordException", "Password did not conform with policy")
-      const { resetCode: _resetCode, ...withoutCode } = user
+      const {
+        resetCode: _resetCode,
+        resetCodeIssuedAt: _resetCodeIssuedAt,
+        resetMedium: _resetMedium,
+        ...withoutCode
+      } = user
       this.state.users.insert(user.username, {
         ...withoutCode,
+        attributes: markVerified(user.attributes, user.resetMedium ?? verificationMedium(user)),
         password: body.Password as string,
         modifiedAt: this.now(),
         // AdminResetUserPassword's RESET_REQUIRED ends with the new password.
@@ -1287,6 +1396,7 @@ export class CognitoAPI {
             ({ Name }) => !names.has(Name),
           )
         : []
+      const code = changed ? this.nextCode("123456", user.attributeCode) : undefined
       const updated = this.save(user, {
         attributes: [
           ...user.attributes.filter(
@@ -1295,14 +1405,15 @@ export class CognitoAPI {
           ...incoming,
           ...unverified,
         ],
-        ...(changed ? { attributeCode: "123456" } : {}),
+        ...(code !== undefined ? { attributeCode: code, attributeCodeIssuedAt: this.now() } : {}),
       })
-      if (!changed) return this.response(self ? { CodeDeliveryDetailsList: [] } : {})
+      if (!changed || code === undefined)
+        return this.response(self ? { CodeDeliveryDetailsList: [] } : {})
       const medium: Medium = changed.Name === "email" ? "EMAIL" : "SMS"
       this.deliver(updated, medium, "UpdateUserAttributes", {
-        code: "123456",
+        code,
         subject: VERIFICATION_SUBJECT,
-        body: verificationMessage("123456"),
+        body: verificationMessage(code),
       })
       return this.response({
         CodeDeliveryDetailsList: [
@@ -1321,7 +1432,15 @@ export class CognitoAPI {
           "CodeMismatchException",
           "Invalid verification code provided, please try again.",
         )
-      const { attributeCode: _code, ...rest } = user
+      if (
+        user.attributeCodeIssuedAt !== undefined &&
+        this.now() - user.attributeCodeIssuedAt > CONFIRMATION_CODE_TTL_MS
+      )
+        return this.error(
+          "ExpiredCodeException",
+          "Invalid code provided, please request a code again.",
+        )
+      const { attributeCode: _code, attributeCodeIssuedAt: _attributeCodeIssuedAt, ...rest } = user
       this.state.users.insert(user.username, {
         ...rest,
         modifiedAt: this.now(),
@@ -1406,8 +1525,15 @@ export class CognitoAPI {
     if (target === "AdminResetUserPassword") {
       const user = this.requireUser(username)
       if (!user) return this.error("UserNotFoundException", "User does not exist.")
-      const updated = this.save(user, { status: "RESET_REQUIRED", resetCode: "654321" })
-      this.sendCode(updated, "ForgotPassword", "654321")
+      const code = this.nextCode("654321", user.resetCode)
+      const medium = verificationMedium(user)
+      const updated = this.save(user, {
+        status: "RESET_REQUIRED",
+        resetCode: code,
+        resetCodeIssuedAt: this.now(),
+        ...(medium ? { resetMedium: medium } : {}),
+      })
+      this.sendCode(updated, "ForgotPassword", code)
       return this.response({})
     }
     if (target === "AdminDisableUser" || target === "AdminEnableUser") {
@@ -1785,6 +1911,7 @@ export class CognitoAPI {
     if (prompts.includes("none") && !session) return fail("login_required")
     if (session && !prompts.includes("login")) return this.issue(request, grant, session)
     const expires = this.now() + 600_000
+    const loginHint = p.get("login_hint") ?? undefined
     const upstream =
       provider === "COGNITO" ? undefined : this.hostedSettings().upstreamProviders[provider]
     if (upstream) {
@@ -1801,6 +1928,7 @@ export class CognitoAPI {
       target.searchParams.set("redirect_uri", `${base}/oauth2/idpresponse`)
       target.searchParams.set("scope", upstream.scopes ?? "openid email profile")
       target.searchParams.set("state", transaction)
+      if (loginHint) target.searchParams.set("login_hint", loginHint)
       // Managed login forwards every prompt value but `none` to the IdP; Classic sends none.
       const forwarded = prompts.filter((value) => value !== "none")
       if (forwarded.length) target.searchParams.set("prompt", forwarded.join(" "))
@@ -1813,12 +1941,44 @@ export class CognitoAPI {
       )
     const transaction = this.state.token("txn-")
     this.state.hosted.insert(transaction, { kind: "transaction", ...grant, expires })
-    const next = this.state.nextAccount.get("next")
-    if (next) {
-      this.state.nextAccount.delete("next")
-      return this.idpResponse(request, transaction, next.username, null)
-    }
+    const picked = this.consumeNextAccount(client.clientId, state, loginHint)
+    if (picked) return this.idpResponse(request, transaction, picked, null)
     return pickerPage(base, transaction, provider, this.pickableUsers())
+  }
+  /**
+   * Resolves the account for a hosted-UI authorization without rendering the picker:
+   * 1. A scoped `next-account` pick (clientId+state, state, then clientId) — consumed on match.
+   * 2. `login_hint` matching a pickable pool user (username, sub or sign-in alias).
+   * 3. An unscoped `next-account` pick (`"next"`) — consumed on match.
+   */
+  private consumeNextAccount(
+    clientId: string,
+    state: string | undefined,
+    loginHint: string | undefined,
+  ): string | undefined {
+    const scopedKeys = [
+      ...(state !== undefined
+        ? [nextAccountKey({ clientId, state }), nextAccountKey({ state })]
+        : []),
+      nextAccountKey({ clientId }),
+    ]
+    for (const key of scopedKeys) {
+      const pick = this.state.nextAccount.get(key)
+      if (pick) {
+        this.state.nextAccount.delete(key)
+        return pick.username
+      }
+    }
+    if (loginHint) {
+      const hinted = this.state.find(loginHint)
+      if (hinted && hinted.status !== "EXTERNAL_PROVIDER") return hinted.username
+    }
+    const fallback = this.state.nextAccount.get("next")
+    if (fallback) {
+      this.state.nextAccount.delete("next")
+      return fallback.username
+    }
+    return undefined
   }
   /** The user of the request's valid SSO session (the `cognito` cookie), if any. */
   private ssoUser(request: Request): CognitoUser | undefined {

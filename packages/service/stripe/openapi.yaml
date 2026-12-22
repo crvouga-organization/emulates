@@ -48029,7 +48029,7 @@ paths:
       responses:
         "200":
           content:
-            application/javascript:
+            text/javascript:
               schema:
                 type: string
           headers:
@@ -48037,7 +48037,7 @@ paths:
               schema:
                 type: string
                 enum:
-                  - application/json
+                  - text/javascript
               x-emulates-parity-header: true
         "400":
           content:
@@ -48095,6 +48095,123 @@ paths:
           enabled: false
           safe: true
           reason: the Stripe.js stand-in is JavaScript served by the emulator in place of js.stripe.com/v3
+  /v3/:
+    get:
+      operationId: GetStripeJsSlash
+      security: []
+      responses:
+        "200":
+          content:
+            text/javascript:
+              schema:
+                type: string
+          headers:
+            content-type:
+              schema:
+                type: string
+                enum:
+                  - text/javascript
+              x-emulates-parity-header: true
+        "414":
+          description: Request-URI Too Large (nginx)
+          headers:
+            content-type:
+              schema:
+                type: string
+                enum:
+                  - text/html
+              x-emulates-parity-header: true
+          content:
+            text/html:
+              schema:
+                type: string
+      x-emulates:
+        supported: true
+        reason: the Stripe.js stand-in is JavaScript served at /v3/ matching js.stripe.com/v3/
+        parity:
+          enabled: false
+          safe: true
+          reason: the Stripe.js stand-in is JavaScript served at /v3/ matching js.stripe.com/v3/
+  /{train}/stripe.js:
+    get:
+      operationId: GetStripeJsVersioned
+      security: []
+      parameters:
+        - name: train
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            text/javascript:
+              schema:
+                type: string
+          headers:
+            content-type:
+              schema:
+                type: string
+                enum:
+                  - text/javascript
+              x-emulates-parity-header: true
+        "414":
+          description: Request-URI Too Large (nginx)
+          headers:
+            content-type:
+              schema:
+                type: string
+                enum:
+                  - text/html
+              x-emulates-parity-header: true
+          content:
+            text/html:
+              schema:
+                type: string
+      x-emulates:
+        supported: true
+        reason: release-train Stripe.js addresses (/clover/stripe.js, /basil/stripe.js, /dahlia/stripe.js, etc.)
+        parity:
+          enabled: false
+          safe: true
+          reason: release-train Stripe.js addresses (/clover/stripe.js, /basil/stripe.js, /dahlia/stripe.js, etc.)
+  /c/elements/frame:
+    get:
+      operationId: GetElementsFrame
+      security: []
+      responses:
+        "200":
+          content:
+            text/html:
+              schema:
+                type: string
+          headers:
+            content-type:
+              schema:
+                type: string
+                enum:
+                  - text/html
+              x-emulates-parity-header: true
+        "414":
+          description: Request-URI Too Large (nginx)
+          headers:
+            content-type:
+              schema:
+                type: string
+                enum:
+                  - text/html
+              x-emulates-parity-header: true
+          content:
+            text/html:
+              schema:
+                type: string
+      x-emulates:
+        supported: true
+        reason: the cross-origin Elements iframe document loaded by the Stripe.js stand-in when iframe mode is enabled
+        parity:
+          enabled: false
+          safe: true
+          reason: the cross-origin Elements iframe document loaded by the Stripe.js stand-in when iframe mode is enabled
 components:
   securitySchemes:
     bearerAuth:

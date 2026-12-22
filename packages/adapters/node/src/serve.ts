@@ -1,6 +1,8 @@
-import { createServer, type Server } from "node:http"
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http"
+import { createServer as createHttpsServer } from "node:https"
 import { Readable } from "node:stream"
 import type { FetchAPI } from "@crvouga/emulates-core"
+import { resolveTlsCertificate, type TlsOptions } from "./tls.js"
 
 /** Limits apply incrementally, including chunked uploads. Bodies reach fetch as a stream. */
 export type NodeServeOptions = {
@@ -8,6 +10,11 @@ export type NodeServeOptions = {
   host?: string
   maxBodyBytes?: number
   requestTimeoutMs?: number
+  /**
+   * Serve over HTTPS (`https://`). Pass `true` to generate an in-memory CA and a certificate
+   * valid for `localhost` and `127.0.0.1`, or supply `{ cert, key, ca? }` / `{ authority }`.
+   */
+  tls?: TlsOptions
 }
 
 /** Serve a FetchAPI with bounded streaming uploads and disconnect-aware response backpressure. */
@@ -21,7 +28,11 @@ export const serve = async (api: FetchAPI, options: NodeServeOptions = {}): Prom
     timeoutMs < 1
   )
     throw new Error("invalid request limits")
-  const server = createServer(async (req, res) => {
+  const extraHosts =
+    options.host && options.host !== "0.0.0.0" && options.host !== "::" ? [options.host] : []
+  const certificate = resolveTlsCertificate(options.tls, extraHosts)
+  const scheme = certificate ? "https" : "http"
+  const handler = async (req: IncomingMessage, res: ServerResponse) => {
     const aborted = new AbortController()
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -44,7 +55,7 @@ export const serve = async (api: FetchAPI, options: NodeServeOptions = {}): Prom
       const port = typeof address === "object" && address !== null ? address.port : 80
       const url = new URL(
         (req.url ?? "/").replace(/^\/+/, "/"),
-        `http://${req.headers.host ?? `localhost:${port}`}`,
+        `${scheme}://${req.headers.host ?? `localhost:${port}`}`,
       )
       const headers = new Headers()
       for (const [name, value] of Object.entries(req.headers)) {
@@ -136,7 +147,13 @@ export const serve = async (api: FetchAPI, options: NodeServeOptions = {}): Prom
       res.off("error", abort)
       if (!req.complete) req.resume()
     }
-  })
+  }
+  const server: Server = certificate
+    ? (createHttpsServer(
+        { cert: certificate.cert, key: certificate.key },
+        handler,
+      ) as unknown as Server)
+    : createServer(handler)
   server.requestTimeout = timeoutMs
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject)
