@@ -111,16 +111,17 @@
     "@crvouga/emulates-service-sqlite": "workspace:*"
   },
   "devDependencies": {
-    "@crvouga/emulates-testing": "workspace:*",
-    "@crvouga/emulates-parity": "workspace:*",
+    "@crvouga/emulates-adapter-node": "workspace:*",
+    "@crvouga/emulates-core": "workspace:*",
     "@crvouga/emulates-credentials": "workspace:*",
+    "@crvouga/emulates-openapi": "workspace:*",
     "@crvouga/emulates-openapi-codegen": "workspace:*",
     "@crvouga/emulates-openapi-metadata": "workspace:*",
-    "@crvouga/emulates-core": "workspace:*",
-    "@crvouga/emulates-sqlite": "workspace:*",
-    "@crvouga/emulates-openapi": "workspace:*",
+    "@crvouga/emulates-parity": "workspace:*",
     "@crvouga/emulates-service": "workspace:*",
-    "@crvouga/emulates-adapter-node": "workspace:*"
+    "@crvouga/emulates-sqlite": "workspace:*",
+    "@crvouga/emulates-testing": "workspace:*",
+    "botid": "1.5.11"
   },
   "private": true,
   "emulatesEntry": true
