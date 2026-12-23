@@ -25,6 +25,7 @@ import type {
   MergeStmt,
   MergeWhenClause,
   ReturningAliases,
+  RowLockClause,
   SelectTarget,
   SequenceOptions,
   SetOp,
@@ -854,36 +855,51 @@ export class Parser {
     const body = this.parseSelectBody();
     const orderBy = this.parseOrderByClause();
     // PostgreSQL takes the locking clause on either side of LIMIT / OFFSET / FETCH (not both sides)
-    let lockingClause = this.parseLockingClauses();
+    let rowLocks = this.parseLockingClauses();
     const { limit, offset, limitWithTies } = this.parseLimitOffset();
-    if (lockingClause === null) lockingClause = this.parseLockingClauses();
-    return { type: "select", with: w, body, orderBy, limit, limitWithTies, offset, lockingClause };
+    if (rowLocks.length === 0) rowLocks = this.parseLockingClauses();
+    const lockingClause = rowLocks.at(-1)?.strength ?? null;
+    const select: SelectStmt = { type: "select", with: w, body, orderBy, limit, limitWithTies, offset, lockingClause };
+    return lockingClause === null ? select : { ...select, rowLocks };
   }
 
   /** `FOR UPDATE | NO KEY UPDATE | SHARE | KEY SHARE [OF t, ...] [NOWAIT | SKIP LOCKED]`, repeated. */
-  private parseLockingClauses(): string | null {
-    let lockingClause: string | null = null;
+  private parseLockingClauses(): RowLockClause[] {
+    const clauses: RowLockClause[] = [];
     while (this.atKw("for")) {
       this.pos++;
-      if (this.eatKw("update")) lockingClause = "update";
-      else if (this.eatKw("share")) lockingClause = "share";
+      let strength: RowLockClause["strength"];
+      if (this.eatKw("update")) strength = "update";
+      else if (this.eatKw("share")) strength = "share";
       else if (this.eatKw("no")) {
         this.expectKw("key");
         this.expectKw("update");
-        lockingClause = "no key update";
+        strength = "no key update";
       } else if (this.eatKw("key")) {
         this.expectKw("share");
-        lockingClause = "key share";
+        strength = "key share";
       } else this.errorAt(this.peek(), "expected locking strength");
+      let of: string[] | null = null;
       if (this.eatKw("of")) {
+        of = [];
         do {
-          this.qualifiedName();
+          const name = this.qualifiedName();
+          if (name.length > 1) {
+            const label = `FOR ${strength.toUpperCase()}`;
+            throw pgError("syntax", `${label} must specify unqualified relation names`, "42601");
+          }
+          of.push(name[0]!);
         } while (this.eatPunct(","));
       }
-      this.eatKw("nowait");
-      if (this.eatKw("skip")) this.expectKw("locked");
+      let wait: RowLockClause["wait"] = "wait";
+      if (this.eatKw("nowait")) wait = "nowait";
+      else if (this.eatKw("skip")) {
+        this.expectKw("locked");
+        wait = "skip locked";
+      }
+      clauses.push({ strength, of, wait });
     }
-    return lockingClause;
+    return clauses;
   }
 
   private parseSelectBody(): SelectBody {

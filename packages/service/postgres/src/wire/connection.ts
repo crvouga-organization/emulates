@@ -1,7 +1,7 @@
 import { type BindValue, bindValueToTyped } from "../api/bind.ts";
 import { Database } from "../api/database.ts";
-import type { TextResultSet } from "../api/statement.ts";
-import type { CopyStmt, Expr } from "../ast/nodes.ts";
+import { Statement, type TextResultSet } from "../api/statement.ts";
+import type { CopyStmt, Expr, RowLockClause, SelectStmt } from "../ast/nodes.ts";
 import { referencedRow, uniqueKeyOf, uniqueSpecsFor } from "../constraints/enforce.ts";
 import { isPostgresError, PostgresError } from "../errors/error.ts";
 import { runInImplicitTransaction } from "../executor/call.ts";
@@ -27,7 +27,7 @@ import { type Datum, datumText, typeOid, UTC_OUTPUT } from "../types/value.ts";
 import { binaryEncodable, binaryResult, decodeBinaryParam } from "./binary.ts";
 import { type Cluster, LockWait, type Session, type SocketAddresses } from "./cluster.ts";
 import { type DurableCommit, storageFailure } from "./durable.ts";
-import type { LockMode, RelationLockMode, RowLockMode } from "./lock-modes.ts";
+import type { LockMode, RelationLockMode } from "./lock-modes.ts";
 import { lockedMutationQuery } from "./lock-probe.ts";
 import { inferParamOids } from "./param-types.ts";
 import {
@@ -50,6 +50,7 @@ import {
   type ReplicationCommand,
   type WalSender,
 } from "./replication.ts";
+import { planRowLocks, type RowLockTarget } from "./row-locks.ts";
 import { type ScramCredentialStore, ScramServer } from "./scram.ts";
 import { applyStartupSettings, StartupError, startupSettings } from "./startup.ts";
 import type { StreamSocket } from "./stream.ts";
@@ -275,11 +276,6 @@ const RENAME_DATABASE = new RegExp(`^alter\\s+database\\s+${IDENT}\\s+rename\\s+
 
 const identifier = (quoted: string | undefined, plain: string | undefined): string =>
   quoted === undefined ? (plain as string).toLowerCase() : quoted.replaceAll('""', '"');
-const ROW_LOCK =
-  /\s+for\s+(?:no\s+key\s+update|key\s+share|update|share)(?:\s+of\s+(?:(?:"[^"]+"|[A-Za-z_][\w$]*)(?:\.(?:"[^"]+"|[A-Za-z_][\w$]*))?)(?:\s*,\s*(?:(?:"[^"]+"|[A-Za-z_][\w$]*)(?:\.(?:"[^"]+"|[A-Za-z_][\w$]*))?))*)?(?:\s+(nowait|skip\s+locked))?(?:\s+limit\s+(\d+))?(?:\s+offset\s+(\d+))?\s*$/i;
-const LIMIT = /\s+limit\s+(\d+)(?:\s+offset\s+(\d+))?\s*$/i;
-const SQL_RELATION = String.raw`(?:"[^"]+"|[A-Za-z_][\w$]*)(?:\.(?:"[^"]+"|[A-Za-z_][\w$]*))?`;
-const FROM_TABLE = new RegExp(String.raw`\bfrom\s+(${SQL_RELATION})`, "i");
 
 /** Text form of a literal or bound parameter, matching the row-lock identity. */
 const lockLiteral = (expr: Expr | undefined, params: readonly BindValue[]): string | null | undefined => {
@@ -303,6 +299,14 @@ const lockLiteral = (expr: Expr | undefined, params: readonly BindValue[]): stri
     default:
       return undefined;
   }
+};
+
+/** The rows a LIMIT or OFFSET counts: `none` without one, undefined when only the engine can tell. */
+const rowCountOf = (expr: Expr | null, params: readonly BindValue[], none: number): number | undefined => {
+  if (!expr) return none;
+  const text = lockLiteral(expr, params);
+  if (text === null) return none;
+  return text !== undefined && /^\d+$/.test(text) ? Number(text) : undefined;
 };
 
 const TYPLEN: Record<string, number> = {
@@ -1659,10 +1663,10 @@ export class Connection implements Session {
       return;
     }
     const statements = parseSql(text);
-    const visit = (node: unknown): void => {
+    const visit = (node: unknown, locksRows = false): void => {
       if (!node || typeof node !== "object") return;
       if (Array.isArray(node)) {
-        for (const child of node) visit(child);
+        for (const child of node) visit(child, locksRows);
         return;
       }
       const value = node as {
@@ -1671,12 +1675,14 @@ export class Connection implements Session {
         table?: string[];
         tables?: string[][];
         concurrently?: boolean;
+        lockingClause?: string | null;
       };
+      if (value.type === "select" && value.lockingClause) locksRows = true;
       let names: string[][] = [],
         mode: RelationLockMode = "AccessShareLock";
       if (value.type === "from_table" && Array.isArray(value.name)) {
         names = [value.name];
-        if (ROW_LOCK.test(text)) mode = "RowShareLock";
+        if (locksRows) mode = "RowShareLock";
       } else if (["insert", "update", "delete", "merge", "copy"].includes(value.type ?? "") && value.table) {
         names = [value.table];
         mode = "RowExclusiveLock";
@@ -1723,7 +1729,7 @@ export class Connection implements Session {
           }
         }
       }
-      for (const child of Object.values(node)) visit(child);
+      for (const child of Object.values(node)) visit(child, locksRows);
     };
     for (const stmt of statements) visit(stmt);
     // DROP/REINDEX targets are catalog objects rather than FROM items.
@@ -1911,132 +1917,127 @@ export class Connection implements Session {
       }
     }
     if (/^lock\s/i.test(text)) return { columns: [], columnTypes: [], rows: [], rowCount: 0, command: "LOCK TABLE" };
-    const lock = ROW_LOCK.exec(text);
-    if (!lock) {
-      const lockQuery = lockedMutationQuery(text);
-      if (lockQuery) {
-        const stmt = parseSql(text)[0];
-        const table =
-          stmt && (stmt.type === "update" || stmt.type === "delete") ? db.state.findTable(stmt.table) : null;
-        const changesKey =
-          stmt?.type === "update" &&
-          table &&
-          this.uniqueKeys(db, table).some((unique) =>
-            unique.columns.some((column) =>
-              stmt.sets.some((set) => set.columns.some((target) => target.name === column)),
-            ),
-          );
-        withoutUsageTracking(db.state, () =>
-          this.lockRows(
-            db,
-            lockQuery,
-            params,
-            "wait",
-            Infinity,
-            0,
-            stmt?.type === "delete" || changesKey ? "update" : "no_key_update",
-          ),
-        );
-      }
-      this.lockInsertedPrimaryKey(db, text, params);
-      return db.prepare(text).textResult(...params);
-    }
-
-    let query = text.slice(0, lock.index).trimEnd();
-    // the limit may follow the locking clause (`FOR UPDATE SKIP LOCKED LIMIT 1`) or precede it
-    const limitMatch = lock[2] === undefined && lock[3] === undefined ? LIMIT.exec(query) : null;
-    const limitText = lock[2] ?? limitMatch?.[1];
-    const offsetText = lock[3] ?? limitMatch?.[2];
-    const limit = limitText === undefined ? Number.POSITIVE_INFINITY : Number(limitText);
-    const offset = offsetText === undefined ? 0 : Number(offsetText);
-    if (limitMatch) query = query.slice(0, limitMatch.index).trimEnd();
-    const strength = /\bfor\s+(no\s+key\s+update|key\s+share|update|share)/i
-      .exec(lock[0])?.[1]
-      ?.toLowerCase()
-      .replace(/\s+/g, "_");
-    const mode: RowLockMode =
-      strength === "share"
-        ? "row_share"
-        : strength === "key_share"
-          ? "key_share"
-          : strength === "no_key_update"
-            ? "no_key_update"
-            : "update";
-    return this.lockRows(db, query, params, lock[1]?.toLowerCase().replace(/\s+/g, "_") ?? "wait", limit, offset, mode);
+    const stmt = /\bfor\b/i.test(text) ? parseSql(text)[0] : undefined;
+    if (stmt?.type === "select" && stmt.rowLocks) return this.lockRows(db, text, stmt, stmt.rowLocks, params);
+    this.lockMutatedRows(db, text, params);
+    this.lockInsertedPrimaryKey(db, text, params);
+    return db.prepare(text).textResult(...params);
   }
 
+  /** Lock the rows an UPDATE or DELETE is about to write. */
+  private lockMutatedRows(db: Database, text: string, params: BindValue[]): void {
+    const lockQuery = lockedMutationQuery(text);
+    if (!lockQuery) return;
+    const stmt = parseSql(text)[0];
+    const table = stmt && (stmt.type === "update" || stmt.type === "delete") ? db.state.findTable(stmt.table) : null;
+    const changesKey =
+      stmt?.type === "update" &&
+      table &&
+      this.uniqueKeys(db, table).some((unique) =>
+        unique.columns.some((column) => stmt.sets.some((set) => set.columns.some((target) => target.name === column))),
+      );
+    const probe = parseSql(lockQuery)[0] as SelectStmt;
+    if (probe.body.type !== "select_core") return;
+    // the target comes first, before the FROM / USING items
+    const target = probe.body.from[0];
+    if (target?.type !== "from_table") return;
+    // a table's rows are told apart by the columns the plan adds, a view's by all it returns
+    const body = table ? { ...probe.body, targets: [] } : probe.body;
+    const clause: RowLockClause = {
+      strength: stmt?.type === "delete" || changesKey ? "update" : "no key update",
+      of: [target.alias ?? target.name[target.name.length - 1]!],
+      wait: "wait",
+    };
+    withoutUsageTracking(db.state, () => this.lockRows(db, lockQuery, { ...probe, body }, [clause], params));
+  }
+
+  /** Run a SELECT and lock the rows its result is made of, in the order it returns them. */
   private lockRows(
     db: Database,
-    query: string,
+    text: string,
+    stmt: SelectStmt,
+    clauses: readonly RowLockClause[],
     params: BindValue[],
-    policy: string,
-    limit = Number.POSITIVE_INFINITY,
-    offset = 0,
-    mode: RowLockMode = "update",
   ): TextResultSet {
-    const result = db.prepare(query).textResult(...params);
+    // rows are counted once they are locked: the ones SKIP LOCKED passes over do not use up the LIMIT
+    const limit = stmt.limitWithTies ? undefined : rowCountOf(stmt.limit, params, Number.POSITIVE_INFINITY);
+    const offset = rowCountOf(stmt.offset, params, 0);
+    const counted = limit !== undefined && offset !== undefined;
+    const plan = planRowLocks(db.state, counted ? { ...stmt, limit: null, offset: null } : stmt, clauses);
+    const result = Statement.create(db, text, [plan.query]).textResult(...params);
+    const width = result.columns.length - plan.keys;
+    const first = counted ? offset : 0;
+    const end = counted ? (limit === 0 ? 0 : offset + limit) : Number.POSITIVE_INFINITY;
+    const overtaken = new Map<TableData, Set<string>>();
     const rows: (string | null)[][] = [];
-    if (limit === 0) return { ...result, rows, rowCount: 0 };
-    const from = FROM_TABLE.exec(query);
-    const parts = from?.[1]?.replaceAll('"', "").split(".") ?? [];
-    const table = db.state.findTable(parts);
-    // Lock identity must include the underlying key even when the projection omits it.
-    const probe =
-      table && from
-        ? withoutUsageTracking(db.state, () => db.prepare(`SELECT * ${query.slice(from.index)}`).textResult(...params))
-        : result;
-    let overtaken: Set<string> | null = null;
-    for (let index = offset; index < result.rows.length; index++) {
-      const row = result.rows[index]!;
-      const key = table
-        ? this.tableRowLockKey(table, probe.columns, probe.rows[index] ?? row)
-        : this.rowLockKey(db, query, result.columns, row);
-      if (this.cluster.tryLock(this, key, true, mode)) {
-        const tx = this.transaction;
-        if (
-          tx?.firstSnapshot &&
-          ["repeatable read", "serializable"].includes(tx.db.state.getSetting("transaction_isolation") ?? "") &&
-          table
-        ) {
-          // rows of the transaction's snapshot that somebody else has changed or removed since
-          if (!overtaken) {
-            overtaken = new Set();
-            const baseline = tx.base.schemas.get(table.schema)?.tables.get(table.name);
-            const columns = baseline?.columns ?? [];
-            const names = columns.map((column) => column.name);
-            for (const { before } of this.committedSince(tx, table)) {
-              const values = before?.map((value, at) =>
-                value === null ? null : datumText(columns[at]!.type.id, value, UTC_OUTPUT),
-              );
-              if (values) overtaken.add(this.tableRowLockKey(baseline!, names, values));
-            }
-          }
-          if (overtaken.has(key)) throw serializationFailure();
-        }
-        rows.push(row);
-        if (rows.length >= limit) break;
-        continue;
-      }
-      if (policy === "skip_locked") continue;
-      if (policy === "nowait") {
-        throw pgError("internal", "could not obtain lock on row in relation", "55P03");
+    let locked = 0;
+    for (const full of result.rows) {
+      if (locked >= end) break;
+      const row = full.slice(0, width);
+      if (!plan.targets.every((target) => this.lockRow(target, row, full.slice(width), overtaken))) continue;
+      // the rows OFFSET leaves out are locked all the same
+      if (locked++ >= first) rows.push(row);
+    }
+    return {
+      ...result,
+      columns: result.columns.slice(0, width),
+      columnTypes: result.columnTypes.slice(0, width),
+      ...(result.columnMods ? { columnMods: result.columnMods.slice(0, width) } : {}),
+      rows,
+      rowCount: rows.length,
+    };
+  }
+
+  /** Lock the row of one table that a result row is made of. False when it is locked and SKIP LOCKED passes over it. */
+  private lockRow(
+    { table, name, columns, keyed, at, mode, wait }: RowLockTarget,
+    row: (string | null)[],
+    keys: (string | null)[],
+    overtaken: Map<TableData, Set<string>>,
+  ): boolean {
+    const identity = keys.slice(at, at + columns.length);
+    // a primary key is never NULL: this is the side an outer join found no row for
+    if (keyed && identity.includes(null)) return true;
+    const key = table
+      ? this.tableRowLockKey(table, columns, identity)
+      : `row:${this.databaseName}:${name}:${JSON.stringify(row)}`;
+    if (!this.cluster.tryLock(this, key, true, mode)) {
+      if (wait === "skip locked") return false;
+      if (wait === "nowait") {
+        const relation = table?.name ?? name;
+        throw pgError("internal", `could not obtain lock on row in relation "${relation}"`, "55P03");
       }
       throw new LockWait(key);
     }
-    return { ...result, rows, rowCount: rows.length };
+    const tx = this.transaction;
+    if (
+      table &&
+      tx?.firstSnapshot &&
+      ["repeatable read", "serializable"].includes(tx.db.state.getSetting("transaction_isolation") ?? "")
+    ) {
+      let since = overtaken.get(table);
+      if (!since) overtaken.set(table, (since = this.overtakenRows(tx, table)));
+      if (since.has(key)) throw serializationFailure();
+    }
+    return true;
   }
 
-  private rowLockKey(db: Database, query: string, columns: string[], row: (string | null)[]): string {
-    const rawName = FROM_TABLE.exec(query)?.[1] ?? "query";
-    const parts = rawName
-      .split(".")
-      .map((part) => (part.startsWith('"') ? part.slice(1, -1).replaceAll('""', '"') : part.toLowerCase()));
-    const table = db.state.findTable(parts);
-    if (table) return this.tableRowLockKey(table, columns, row);
-    return `row:${this.databaseName}:${parts.join(".")}:${JSON.stringify(row)}`;
+  /** The rows of the transaction's snapshot that somebody else has changed or removed since. */
+  private overtakenRows(tx: TransactionWorkspace, table: TableData): Set<string> {
+    const keys = new Set<string>();
+    const baseline = tx.base.schemas.get(table.schema)?.tables.get(table.name);
+    if (!baseline) return keys;
+    const names = baseline.columns.map((column) => column.name);
+    for (const { before } of this.committedSince(tx, table)) {
+      const values = before?.map((value, at) =>
+        value === null ? null : datumText(baseline.columns[at]!.type.id, value, UTC_OUTPUT),
+      );
+      if (values) keys.add(this.tableRowLockKey(baseline, names, values));
+    }
+    return keys;
   }
 
-  private tableRowLockKey(table: TableData, columns: string[], row: (string | null)[]): string {
+  private tableRowLockKey(table: TableData, columns: readonly string[], row: (string | null)[]): string {
     const primary = table.constraints.find((constraint) => constraint.kind === "primary_key");
     const indexes = primary?.columns.map((column) => columns.indexOf(column)) ?? [];
     const identity = indexes.length > 0 && indexes.every((index) => index >= 0) ? indexes.map((i) => row[i]) : row;

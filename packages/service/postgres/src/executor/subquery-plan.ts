@@ -130,6 +130,9 @@ export class OuterAccessTracker extends RowScope {
     this.touched = true;
     return this.target?.lookup(parts);
   }
+  override checkOuterGrouping(parts: string[]): void {
+    this.target?.checkOuterGrouping(parts);
+  }
   override wholeRow(rangeVar: string): TypedValue | undefined {
     this.touched = true;
     return this.target?.wholeRow(rangeVar);

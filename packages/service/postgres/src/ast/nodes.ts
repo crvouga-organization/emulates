@@ -388,6 +388,14 @@ export interface FromJoin {
   readonly natural: boolean;
 }
 
+/** `FOR UPDATE | NO KEY UPDATE | SHARE | KEY SHARE [OF t, ...] [NOWAIT | SKIP LOCKED]`. */
+export interface RowLockClause {
+  readonly strength: "update" | "no key update" | "share" | "key share";
+  /** the FROM items it is limited to, null for all of them */
+  readonly of: string[] | null;
+  readonly wait: "wait" | "nowait" | "skip locked";
+}
+
 export interface SelectStmt {
   readonly type: "select";
   readonly with: WithClause | null;
@@ -397,7 +405,9 @@ export interface SelectStmt {
   /** FETCH FIRST n ROWS WITH TIES */
   readonly limitWithTies: boolean;
   readonly offset: Expr | null;
-  readonly lockingClause: string | null; // FOR UPDATE etc (accepted, no-op)
+  /** the strength of the last of {@link rowLocks}; the engine is one session and takes no lock, the wire server does */
+  readonly lockingClause: string | null;
+  readonly rowLocks?: readonly RowLockClause[];
 }
 
 // ---------------------------------------------------------------------------
