@@ -156,15 +156,18 @@ const normalizePath = (payload: Record<string, unknown>): string => {
 
 const normalizeForwardedHeaders = (raw: unknown): Record<string, string> => {
   const out: Record<string, string> = Object.create(null)
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out
-  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
-    const lower = key.toLowerCase()
-    if (typeof value === "string") {
-      out[lower] = value
-    } else if (Array.isArray(value)) {
-      const joined = value.filter((item): item is string => typeof item === "string").join(", ")
-      if (joined) out[lower] = joined
-    }
+  if (!raw || typeof raw !== "object") return out
+  // `checkBotId()` sends `Object.entries(headers)`. A header it dropped arrives as `[name, null]`.
+  const entries: unknown[] = Array.isArray(raw) ? raw : Object.entries(raw)
+  for (const entry of entries) {
+    if (!Array.isArray(entry) || typeof entry[0] !== "string") continue
+    const lower = entry[0].toLowerCase()
+    const values = (Array.isArray(entry[1]) ? entry[1] : [entry[1]]).filter(
+      (item): item is string => typeof item === "string",
+    )
+    if (values.length === 0) continue
+    const joined = values.join(", ")
+    out[lower] = out[lower] === undefined ? joined : `${out[lower]}, ${joined}`
   }
   return out
 }
@@ -197,13 +200,20 @@ const buildChallengeScript = (token: string): string => {
     '    "x-kpsdk-cd": challengeData,',
     "  };",
     '  const g = typeof globalThis !== "undefined" ? globalThis : window;',
+    // The SDK's client replaces `V_C.push` with the resolver it awaits before every
+    // protected request, then sends the challenge headers itself. A non-zero `b` tells
+    // it the visitor needs no second stage. Without the client, the array keeps the
+    // result for one that starts later.
+    '  const sdkWaiting = Boolean(g.V_C) && Object.hasOwn(g.V_C, "push");',
+    "  g.V_C = g.V_C || [];",
+    "  g.V_C.push({ b: 1 });",
     "  g.__botidChallenge = {",
     "    completed: true,",
     "    token,",
     "    headers: challengeHeaders,",
     "    getHeaders: () => ({ ...challengeHeaders }),",
     "  };",
-    '  if (typeof g.fetch === "function" && !g.__botidFetchWrapped) {',
+    '  if (typeof g.fetch === "function" && !g.__botidFetchWrapped && !sdkWaiting) {',
     "    const origFetch = g.fetch.bind(g);",
     "    g.__botidFetchWrapped = true;",
     "    g.fetch = (input, init) => {",
@@ -379,8 +389,7 @@ export class VercelBotIdAPI {
           const hasForwardedMap =
             payload.headers !== undefined &&
             payload.headers !== null &&
-            typeof payload.headers === "object" &&
-            !Array.isArray(payload.headers)
+            typeof payload.headers === "object"
           const forwardedHeaders = normalizeForwardedHeaders(payload.headers)
           const userAgent =
             typeof payload.userAgent === "string"

@@ -30,13 +30,20 @@ components:
           type: string
           examples: ["https://app.example.test/api/checkout"]
         headers:
-          type: object
-          additionalProperties:
-            oneOf:
-              - type: string
-              - type: array
+          description: The visitor's headers. The SDK sends them as `[name, value]` pairs.
+          oneOf:
+            - type: object
+              additionalProperties:
+                oneOf:
+                  - type: string
+                  - type: array
+                    items:
+                      type: string
+            - type: array
+              items:
+                type: array
                 items:
-                  type: string
+                  type: [string, "null"]
         ip:
           type: string
         userAgent:

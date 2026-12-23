@@ -48,9 +48,9 @@ The standalone CLI `emulates-vercel-botid serve` listens on port `12236` by defa
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/v1/challenge` | Serves a deterministic JS challenge shim that completes cleanly and wraps `fetch` to attach challenge headers (`x-is-human`, `x-kpsdk-ct`, `x-kpsdk-cd`). |
+| `GET` | `/v1/challenge` | Serves a deterministic JS challenge shim that completes cleanly. It answers the BotID client (`window.V_C`), which then sends `x-is-human`, `x-path` and `x-method` itself. On a page without the client it wraps `fetch` to attach challenge headers (`x-is-human`, `x-kpsdk-ct`, `x-kpsdk-cd`). |
 | `GET`, `POST`, `OPTIONS` | `/v1/proxy/*` | Proxied challenge asset, telemetry exchange, and CORS preflight endpoints. |
-| `POST` | `/v1/is-bot?v=3` | Evaluates rules and returns `{ isBot, isVerifiedBot, verifiedBotName?, verifiedBotCategory?, bypassed?, classificationReason?, responseHeadersToSet? }`. Requires `x-vercel-oidc-token`. |
+| `POST` | `/v1/is-bot?v=3` | Evaluates rules and returns `{ isBot, isVerifiedBot, verifiedBotName?, verifiedBotCategory?, bypassed?, classificationReason?, responseHeadersToSet? }`. Requires `x-vercel-oidc-token`. Reads `headers` as an object or as the `[name, value]` pairs the SDK sends. |
 
 ## Admin routes & test controls
 
