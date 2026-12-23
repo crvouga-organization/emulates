@@ -61,6 +61,8 @@ export class RowScope {
    * the aggregates that belong to this query level (PostgreSQL's agglevelsup) from here.
    */
   aggs: ReadonlyMap<object, TypedValue> | null = null;
+  /** The places in `columns` that GROUP BY fixes, when this scope represents a group. */
+  grouped: ReadonlySet<number> | null = null;
 
   constructor(
     readonly columns: RelColumn[],
@@ -72,6 +74,18 @@ export class RowScope {
 
   /** Resolve a (possibly qualified) column reference. undefined = not found. */
   lookup(parts: string[]): TypedValue | undefined {
+    const place = this.#placeOf(parts);
+    if (place !== -1) {
+      const { type, collation } = this.columns[place]!;
+      return { t: type, v: this.row[place] ?? null, collation };
+    }
+    // whole-row reference to a range variable
+    if (parts.length === 1 && this.rangeVars.has(parts[0]!)) return this.wholeRow(parts[0]!);
+    return this.parent?.lookup(parts);
+  }
+
+  /** The place of a column in this query level, -1 when it has none by that name. */
+  #placeOf(parts: string[]): number {
     if (this.#places === null) {
       this.#places = places.get(this.columns) ?? new Map();
       if (this.#places.size === 0) places.set(this.columns, this.#places);
@@ -82,13 +96,53 @@ export class RowScope {
       if (this.#places.size >= PLACES_KEPT) this.#places.clear();
       this.#places.set(parts, place);
     }
-    if (place !== -1) {
-      const { type, collation } = this.columns[place]!;
-      return { t: type, v: this.row[place] ?? null, collation };
+    return place;
+  }
+
+  /**
+   * Refuse a column that a grouped query reads outside its GROUP BY. One of this level is refused: the
+   * caller has matched the grouped ones. One of an enclosing level is a constant here (#1351), unless
+   * that level is itself grouped by something else.
+   */
+  checkGrouping(parts: string[]): void {
+    const own = this.#label(parts);
+    if (own !== null) {
+      throw pgError(
+        "grouping_error",
+        `column "${own}" must appear in the GROUP BY clause or be used in an aggregate function`,
+        "42803",
+      );
     }
-    // whole-row reference to a range variable
-    if (parts.length === 1 && this.rangeVars.has(parts[0]!)) return this.wholeRow(parts[0]!);
-    return this.parent?.lookup(parts);
+    this.parent?.checkOuterGrouping(parts);
+  }
+
+  /** {@link checkGrouping} for the subqueries of the query this scope belongs to. */
+  checkOuterGrouping(parts: string[]): void {
+    const own = this.#label(parts);
+    if (own === null) {
+      this.parent?.checkOuterGrouping(parts);
+      return;
+    }
+    const { grouped } = this;
+    if (grouped === null) return;
+    const place = this.#placeOf(parts);
+    const fixed =
+      place === -1
+        ? this.columns.every((c, i) => c.table !== parts[0] || c.system || grouped.has(i))
+        : grouped.has(place);
+    if (!fixed) {
+      throw pgError("grouping_error", `subquery uses ungrouped column "${own}" from outer query`, "42803");
+    }
+  }
+
+  /** What PostgreSQL calls a column or whole row of this query level in a grouping error, null when it has none. */
+  #label(parts: string[]): string | null {
+    const place = this.#placeOf(parts);
+    if (place !== -1) {
+      const { table, name } = this.columns[place]!;
+      return table ? `${table}.${name}` : name;
+    }
+    return parts.length === 1 && this.rangeVars.has(parts[0]!) ? `${parts[0]}.*` : null;
   }
 
   /** The same scope for a row of NULLs. */
@@ -100,6 +154,7 @@ export class RowScope {
       this.rangeVars,
     );
     scope.aggs = this.aggs;
+    scope.grouped = this.grouped;
     return scope;
   }
 

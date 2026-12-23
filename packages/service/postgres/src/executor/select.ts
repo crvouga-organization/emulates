@@ -65,6 +65,7 @@ import {
   RowScope,
   relationResult,
 } from "./relation.ts";
+import { checkRowLocking } from "./row-locks.ts";
 import { plainTableScan, scanTableRows, tableRead } from "./scan.ts";
 import { executeSearchCycleCte } from "./search-cycle.ts";
 import {
@@ -165,13 +166,7 @@ class QueryScope implements EvalScope {
 
   lookupColumn(parts: string[]): TypedValue | undefined {
     const value = this.#row?.lookup(parts);
-    if (value !== undefined && this.#extras?.strictGrouping) {
-      throw pgError(
-        "grouping_error",
-        `column "${parts.join(".")}" must appear in the GROUP BY clause or be used in an aggregate function`,
-        "42803",
-      );
-    }
+    if (value !== undefined && this.#extras?.strictGrouping) this.#row!.checkGrouping(parts);
     return value;
   }
 
@@ -1965,7 +1960,7 @@ export function buildFrom(env: ExecEnv, items: FromItem[], where: Expr | null = 
 // aggregate / grouping machinery
 // ---------------------------------------------------------------------------
 
-interface AggCollector {
+export interface AggCollector {
   aggs: FuncCall[];
   windows: FuncCall[];
   groupings: Expr[];
@@ -2026,7 +2021,7 @@ function readsLevel(agg: FuncCall, probe: RowScope): boolean {
   });
 }
 
-function collectCalls(e: Expr | null | undefined, out: AggCollector): void {
+export function collectCalls(e: Expr | null | undefined, out: AggCollector): void {
   if (!e || typeof e !== "object") return;
   if (e.type === "subquery_expr" || e.type === "array_query" || (e.type === "in_expr" && e.query)) {
     // a separate query level, but for the aggregates of this level it holds
@@ -2922,7 +2917,7 @@ function isBuiltinSrfCall(e: Expr): boolean {
 }
 
 /** The first built-in set-returning call nested in a select-list expression (not in a subquery or aggregate). */
-function findNestedSrfCall(e: unknown): FuncCall | null {
+export function findNestedSrfCall(e: unknown): FuncCall | null {
   if (!e || typeof e !== "object") return null;
   if (Array.isArray(e)) {
     for (const item of e) {
@@ -3166,6 +3161,8 @@ export function executeCore(
       groupDefs.push({ expr: { type: "colref", parts: [c.table!, c.name] }, colIdx: idx, dependent: true });
     }
 
+    const groupedColumns = new Set(groupDefs.flatMap((d) => (d.colIdx === null ? [] : [d.colIdx])));
+
     ctxs = [];
     for (const set of sets) {
       const activeSet = groupDefs.map((d) => d.dependent === true || set.some((e) => exprEq(d.expr, e)));
@@ -3208,6 +3205,7 @@ export function executeCore(
           aggMap.set(agg, computeAggregate(env, agg, groupScopes, repScope));
         }
         repScope.aggs = aggMap;
+        repScope.grouped = groupedColumns;
         ctxs.push({
           scope: repScope,
           grouped: true,
@@ -3618,6 +3616,7 @@ export function executeSelectStmt(env0: ExecEnv, stmt: SelectStmt): Relation {
   return result;
 }
 function executeSelectStmtImpl(env0: ExecEnv, stmt: SelectStmt): Relation {
+  if (stmt.rowLocks) checkRowLocking(stmt, stmt.rowLocks);
   const env = applyWith(env0, stmt.with);
   let rel: Relation;
   if (stmt.body.type === "select_core") {
