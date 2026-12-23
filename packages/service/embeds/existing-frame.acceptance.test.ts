@@ -48,7 +48,7 @@ const openPage = (runtime: ReturnType<typeof createRuntime>, ids: readonly strin
     frames: frames.map(({ frame }) => frame),
     async loadFrame(index: number) {
       const window = frames[index]?.frame.contentWindow as PageWindow
-      const script = /<script>([\s\S]*?)<\/script>/.exec(await text("/widgets/reviews.html"))
+      const script = /<script>([\s\S]*?)<\/script>/i.exec(await text("/widgets/reviews.html"))
       // The child sees its parent page as the sender, as a browser reports it.
       const child = new Proxy(window, {
         get: (target, key) =>
