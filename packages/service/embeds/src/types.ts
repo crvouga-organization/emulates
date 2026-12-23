@@ -18,7 +18,9 @@ export type EmbedDefinition = {
   targetOrigin: string
   iframeSrc: string | null
   targetSelector: string | null
+  resizeSelector: string | null
   messageType: string | null
+  messageTypeKey: string
   heightKey: string
 }
 
@@ -38,7 +40,11 @@ export type EmbedInput = {
   iframeSrc?: string | null
   iframePath?: string | null
   targetSelector?: string | null
+  /** Size this frame, which the page already has, and insert none. */
+  resizeSelector?: string | null
   messageType?: string | null
+  /** The message field compared with `messageType`. Default `type`. */
+  messageTypeKey?: string
   heightKey?: string
 }
 
@@ -202,6 +208,20 @@ export const parseEmbedInput = (raw: unknown, prefix = "embed"): EmbedDefinition
     }
   }
 
+  let resizeSelector: string | null = null
+  if (raw.resizeSelector !== undefined && raw.resizeSelector !== null) {
+    if (typeof raw.resizeSelector !== "string" || !raw.resizeSelector.trim()) {
+      throw new Error(`${prefix}.resizeSelector must be a non-empty string or null`)
+    }
+    if (kind !== "script") {
+      throw new Error(`${prefix}.resizeSelector needs kind "script"`)
+    }
+    if (targetSelector !== null) {
+      throw new Error(`${prefix}.resizeSelector inserts no iframe, so omit targetSelector`)
+    }
+    resizeSelector = raw.resizeSelector.trim()
+  }
+
   let messageType: string | null = kind === "script" ? "RESIZE_HEIGHT" : null
   if (raw.messageType !== undefined) {
     if (raw.messageType === null) {
@@ -211,6 +231,14 @@ export const parseEmbedInput = (raw: unknown, prefix = "embed"): EmbedDefinition
     } else {
       throw new Error(`${prefix}.messageType must be a non-empty string or null`)
     }
+  }
+
+  let messageTypeKey = "type"
+  if (raw.messageTypeKey !== undefined) {
+    if (typeof raw.messageTypeKey !== "string" || !raw.messageTypeKey.trim()) {
+      throw new Error(`${prefix}.messageTypeKey must be a non-empty string`)
+    }
+    messageTypeKey = raw.messageTypeKey.trim()
   }
 
   let heightKey = "height"
@@ -237,7 +265,9 @@ export const parseEmbedInput = (raw: unknown, prefix = "embed"): EmbedDefinition
     targetOrigin,
     iframeSrc,
     targetSelector,
+    resizeSelector,
     messageType,
+    messageTypeKey,
     heightKey,
   }
 }
