@@ -209,7 +209,7 @@ export const renderIframeHtml = (embed: EmbedDefinition): string => {
   const postMessageScript =
     message === null
       ? ""
-      : `<script>(function(){var payload=${safeInlineJson(message)};var origin=${safeInlineJson(targetOrigin)};function notify(){if(window.parent&&typeof window.parent.postMessage==="function"){window.parent.postMessage(payload,origin);}}if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",notify,{once:true});}else{notify();}window.addEventListener("load",notify,{once:true});window.addEventListener("message",function(event){if(event.source===window.parent&&event.data&&event.data.emulatesEmbed==="report"){notify();}});})();</script>`
+      : `<script>(function(){var payload=${safeInlineJson(message)};var origin=${safeInlineJson(targetOrigin)};function notify(){if(window.parent&&typeof window.parent.postMessage==="function"){window.parent.postMessage(payload,origin);}}if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",notify,{once:true});}else{notify();}window.addEventListener("load",notify,{once:true});window.addEventListener("message",function(event){if((!event.source||event.source===window.parent)&&event.data&&event.data.emulatesEmbed==="report"){notify();}});})();</script>`
 
   return [
     "<!doctype html>",
@@ -265,6 +265,8 @@ export const renderLoaderScript = (embed: EmbedDefinition): string => {
     // Look when a message arrives, as the page may add its frame after this script.
     var frames = function() { return Array.from(document.querySelectorAll(cfg.resizeSelector)); };
     resizeOn(function(source) {
+      // jsdom does not say who sent a message. One frame leaves no doubt.
+      if (!source) return frames().length === 1 ? frames()[0] : null;
       return frames().find(function(frame) { return frame.contentWindow && frame.contentWindow === source; });
     });
     // A frame that loaded first has already reported, so ask it to report again.

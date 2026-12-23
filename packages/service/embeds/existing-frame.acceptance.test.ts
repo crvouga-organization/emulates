@@ -100,6 +100,19 @@ describe("a script that sizes a frame the page already has (#1347)", () => {
     expect(frames.map((frame) => frame.height)).toEqual(["0", "280", "0"])
   })
 
+  test("a message with no sender, as in jsdom, sizes the frame only when there is one", async () => {
+    const message = { name: "RESIZE_HEIGHT", height: 280 }
+    const single = openPage(createWidget(), ["reviews-frame"])
+    await single.loadScript()
+    single.page.receive(message, null)
+    expect(single.frames[0]?.height).toBe("280")
+
+    const several = openPage(createWidget(), ["reviews-frame", "reviews-frame"])
+    await several.loadScript()
+    several.page.receive(message, null)
+    expect(several.frames.map((frame) => frame.height)).toEqual(["0", "0"])
+  })
+
   test("reads the message type from `type` unless told otherwise", async () => {
     const { messageTypeKey: _, ...script } = SCRIPT
     const { frames, loadFrame, loadScript } = openPage(createWidget(script), ["reviews-frame"])
