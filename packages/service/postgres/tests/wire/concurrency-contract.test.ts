@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import pg from "pg";
 import { type PostgresServer, serve } from "../../src/wire/index.ts";
 
@@ -387,3 +387,141 @@ test("#982/#984 an upsert UPDATE locks its changed row for a projected locking r
     await a.query("COMMIT");
     expect((await read).rows).toEqual([{ n: 2 }]);
   }));
+
+// #1350: the locked tables come from the parsed FROM clause and OF, not from the first FROM in the text
+describe("#1350 a locking read locks the rows of the tables it names", () => {
+  const TABLES = ["jobs", "owners", '"from ""x"'];
+  const SETUP = `
+    CREATE TABLE owners(id int PRIMARY KEY, name text); INSERT INTO owners VALUES(1,'a'),(2,'b');
+    CREATE TABLE jobs(id int PRIMARY KEY, owner int, note text); INSERT INTO jobs VALUES(1,2,'x'),(2,2,'y'),(3,1,'z');
+    CREATE TABLE "from ""x"(id int PRIMARY KEY, "from" int); INSERT INTO "from ""x" VALUES(1,5),(2,6)`;
+  const NAME = "(SELECT o.name FROM owners o WHERE o.id = j.owner)";
+
+  const cases: Array<[label: string, sql: string, rows: unknown[][], locked: string[], params?: unknown[]]> = [
+    [
+      "a subquery before the main FROM",
+      `SELECT j.id, ${NAME} AS name FROM jobs j ORDER BY j.id FOR UPDATE OF j SKIP LOCKED LIMIT 1`,
+      [[1, "b"]],
+      ["jobs 1"],
+    ],
+    [
+      "ORDER BY that subquery's alias",
+      `SELECT j.id, ${NAME} AS name FROM jobs j ORDER BY name, id FOR UPDATE LIMIT 1`,
+      [[3, "a"]],
+      ["jobs 3"],
+    ],
+    [
+      "ORDER BY an alias that hides a column",
+      "SELECT -id AS id FROM jobs ORDER BY id LIMIT 1 FOR UPDATE",
+      [[-3]],
+      ["jobs 3"],
+    ],
+    [
+      "FROM in a string",
+      "SELECT 'x from owners', id FROM jobs WHERE id = 1 FOR UPDATE",
+      [["x from owners", 1]],
+      ["jobs 1"],
+    ],
+    ["FROM in a comment", "SELECT id /* from owners */ FROM jobs WHERE id = 1 FOR UPDATE", [[1]], ["jobs 1"]],
+    [
+      "FROM in EXTRACT",
+      "SELECT extract(year FROM date '2020-01-01')::int, id FROM jobs WHERE id = 1 FOR UPDATE",
+      [[2020, 1]],
+      ["jobs 1"],
+    ],
+    ["FROM in quoted names", 'SELECT q."from" FROM "from ""x" q WHERE id = 2 FOR UPDATE OF q', [[6]], ['"from ""x" 2']],
+    [
+      "a CTE that reads another table",
+      "WITH o AS (SELECT id FROM owners) SELECT j.id FROM jobs j JOIN o ON o.id = j.owner WHERE j.id = 1 FOR UPDATE",
+      [[1]],
+      ["jobs 1"],
+    ],
+    ["a CTE named like a table", "WITH jobs AS (SELECT 7 AS id) SELECT id FROM jobs FOR UPDATE", [[7]], []],
+    [
+      "OF the second table of a join",
+      "SELECT j.id, o.name FROM owners o JOIN jobs j ON j.owner = o.id WHERE j.id = 1 FOR UPDATE OF j",
+      [[1, "b"]],
+      ["jobs 1"],
+    ],
+    [
+      "every table of a join",
+      "SELECT j.id, o.name FROM owners o JOIN jobs j ON j.owner = o.id WHERE j.id = 1 FOR UPDATE",
+      [[1, "b"]],
+      ["jobs 1", "owners 2"],
+    ],
+    [
+      "one side of a self-join",
+      "SELECT a.id, b.id FROM jobs a JOIN jobs b ON b.id = a.id + 1 WHERE a.id = 1 FOR UPDATE OF b",
+      [[1, 2]],
+      ["jobs 2"],
+    ],
+    [
+      "a clause for each table",
+      "SELECT j.id FROM jobs j, owners o WHERE j.id = 1 AND o.id = 1 FOR UPDATE OF j FOR SHARE OF o SKIP LOCKED",
+      [[1]],
+      ["jobs 1", "owners 1"],
+    ],
+    [
+      "the preserved side of an outer join",
+      "SELECT j.id, o.id FROM owners o LEFT JOIN jobs j ON j.owner = o.id AND j.id = 3 ORDER BY 2 FOR UPDATE OF o",
+      [
+        [3, 1],
+        [null, 2],
+      ],
+      ["owners 1", "owners 2"],
+    ],
+    ["renamed columns", "SELECT x.k FROM jobs AS x(k, w) WHERE x.k = 2 FOR UPDATE OF x", [[2]], ["jobs 2"]],
+    ["ONLY", "SELECT id FROM ONLY jobs WHERE id = 2 FOR UPDATE", [[2]], ["jobs 2"]],
+    ["a comment after the clause", "SELECT id FROM jobs WHERE id = 1 FOR UPDATE -- x", [[1]], ["jobs 1"]],
+    ["a clause in a comment", "SELECT id FROM jobs WHERE id = 1 -- for update", [[1]], []],
+    ["OFFSET", "SELECT id FROM jobs ORDER BY id OFFSET 1 LIMIT 1 FOR UPDATE", [[2]], ["jobs 1", "jobs 2"]],
+    ["a LIMIT parameter", "SELECT id FROM jobs ORDER BY id FOR UPDATE SKIP LOCKED LIMIT $1", [[1]], ["jobs 1"], [1]],
+  ];
+  for (const [label, sql, rows, locked, params] of cases)
+    test(label, () =>
+      sessions(async (a, b) => {
+        await a.query(SETUP);
+        await a.query("BEGIN");
+        const result = await a.query({ text: sql, values: params ?? [], rowMode: "array" });
+        expect(result.rows).toEqual(rows);
+        expect(result.fields).toHaveLength(rows[0]!.length);
+        const held: string[] = [];
+        for (const table of TABLES) {
+          const free = (await b.query(`SELECT id FROM ${table} FOR UPDATE SKIP LOCKED`)).rows.map((row) => row.id);
+          const all = (await b.query(`SELECT id FROM ${table} ORDER BY id`)).rows.map((row) => row.id);
+          held.push(...all.filter((id) => !free.includes(id)).map((id) => `${table} ${id}`));
+        }
+        expect(held).toEqual(locked);
+      }),
+    );
+
+  test("two workers claim different jobs, whichever side of LIMIT the clause is on", () =>
+    sessions(async (a, b) => {
+      await a.query(SETUP);
+      await a.query("BEGIN");
+      await b.query("BEGIN");
+      const claim = `SELECT j.id, ${NAME} AS name FROM jobs j ORDER BY j.id`;
+      expect((await a.query(`${claim} FOR UPDATE OF j SKIP LOCKED LIMIT 1`)).rows).toEqual([{ id: 1, name: "b" }]);
+      expect((await b.query(`${claim} LIMIT $1 FOR UPDATE OF j SKIP LOCKED`, [1])).rows).toEqual([
+        { id: 2, name: "b" },
+      ]);
+      await expect(b.query(`${claim} FOR UPDATE OF j NOWAIT`)).rejects.toMatchObject({
+        code: "55P03",
+        message: 'could not obtain lock on row in relation "jobs"',
+      });
+    }));
+
+  test("a read-only transaction refuses the clause", () =>
+    sessions(async (a) => {
+      await a.query(SETUP);
+      await a.query("BEGIN READ ONLY");
+      await expect(a.query("SELECT id FROM jobs FOR UPDATE")).rejects.toMatchObject({ code: "25006" });
+    }));
+
+  test("INSERT ... SELECT ... FOR UPDATE reports the rows it wrote", () =>
+    sessions(async (a) => {
+      await a.query(SETUP);
+      const insert = await a.query("INSERT INTO owners SELECT id + 10, note FROM jobs WHERE id < 3 FOR UPDATE");
+      expect(insert.rowCount).toBe(2);
+    }));
+});
