@@ -209,7 +209,7 @@ export const renderIframeHtml = (embed: EmbedDefinition): string => {
   const postMessageScript =
     message === null
       ? ""
-      : `<script>(function(){var payload=${safeInlineJson(message)};var origin=${safeInlineJson(targetOrigin)};function notify(){if(window.parent&&typeof window.parent.postMessage==="function"){window.parent.postMessage(payload,origin);}}if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",notify,{once:true});}else{notify();}window.addEventListener("load",notify,{once:true});})();</script>`
+      : `<script>(function(){var payload=${safeInlineJson(message)};var origin=${safeInlineJson(targetOrigin)};function notify(){if(window.parent&&typeof window.parent.postMessage==="function"){window.parent.postMessage(payload,origin);}}if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",notify,{once:true});}else{notify();}window.addEventListener("load",notify,{once:true});window.addEventListener("message",function(event){if(event.source===window.parent&&event.data&&event.data.emulatesEmbed==="report"){notify();}});})();</script>`
 
   return [
     "<!doctype html>",
@@ -230,19 +230,49 @@ export const renderIframeHtml = (embed: EmbedDefinition): string => {
   ].join("\n")
 }
 
-/** Render a loader script that injects an iframe and resizes it on matching postMessage events. */
+/**
+ * Render a loader script that injects an iframe, or takes the page's own (`resizeSelector`),
+ * and resizes it on matching postMessage events.
+ */
 export const renderLoaderScript = (embed: EmbedDefinition): string => {
   const config = {
     iframeSrc: embed.iframeSrc ?? "/embed/widget.html",
     targetSelector: embed.targetSelector,
+    resizeSelector: embed.resizeSelector,
     width: embed.width,
     height: embed.height,
     title: embed.text,
     messageType: embed.messageType,
+    messageTypeKey: embed.messageTypeKey,
     heightKey: embed.heightKey,
   }
   return `(function(){
   var cfg = ${JSON.stringify(config)};
+  function resizeOn(frameFor) {
+    window.addEventListener("message", function(event) {
+      var data = event && event.data;
+      if (!data || typeof data !== "object") return;
+      if (cfg.messageType && data[cfg.messageTypeKey] !== cfg.messageType) return;
+      var iframe = frameFor(event.source);
+      if (!iframe) return;
+      var nextHeight = Number(data[cfg.heightKey]);
+      if (!Number.isFinite(nextHeight) || nextHeight <= 0) return;
+      iframe.height = String(nextHeight);
+      iframe.style.height = nextHeight + "px";
+    });
+  }
+  if (cfg.resizeSelector) {
+    // Look when a message arrives, as the page may add its frame after this script.
+    var frames = function() { return Array.from(document.querySelectorAll(cfg.resizeSelector)); };
+    resizeOn(function(source) {
+      return frames().find(function(frame) { return frame.contentWindow && frame.contentWindow === source; });
+    });
+    // A frame that loaded first has already reported, so ask it to report again.
+    frames().forEach(function(frame) {
+      if (frame.contentWindow) frame.contentWindow.postMessage({ emulatesEmbed: "report" }, "*");
+    });
+    return;
+  }
   var current = document.currentScript;
   var src = cfg.iframeSrc;
   if (src && !/^https?:\\/\\//i.test(src)) {
@@ -268,15 +298,8 @@ export const renderLoaderScript = (embed: EmbedDefinition): string => {
   } else if (document.body) {
     document.body.appendChild(iframe);
   }
-  window.addEventListener("message", function(event) {
-    var data = event && event.data;
-    if (!data || typeof data !== "object") return;
-    if (cfg.messageType && data.type !== cfg.messageType) return;
-    if (iframe.contentWindow && event.source && event.source !== iframe.contentWindow) return;
-    var nextHeight = Number(data[cfg.heightKey]);
-    if (!Number.isFinite(nextHeight) || nextHeight <= 0) return;
-    iframe.height = String(nextHeight);
-    iframe.style.height = nextHeight + "px";
+  resizeOn(function(source) {
+    return iframe.contentWindow && source && source !== iframe.contentWindow ? null : iframe;
   });
 })();
 `

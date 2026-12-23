@@ -76,6 +76,32 @@ By default (`seedDefaults: true`), four example embeds are seeded so the service
 - `/embed/widget.html` — `320x240` iframe page posting `{ type: "RESIZE_HEIGHT", height: 240 }` to `window.parent`
 - `/embed/widget.js` — loader script that injects `/embed/widget.html` next to `document.currentScript` (or into `targetSelector`) and resizes the iframe on matching `postMessage` events
 
+### Size a frame the page already has
+
+Some widgets put the iframe in the site's own markup, at zero height, and load a script only to size it. Give that `script` embed a `resizeSelector`. It then inserts nothing and sizes the matching frame that sent the message. Frames served by this emulator report their height again when the script starts, so either may load first.
+
+`messageTypeKey` names the message field compared with `messageType` (default `type`):
+
+```ts
+import type { EmbedInput } from "emulates/embeds"
+
+export const embeds: EmbedInput[] = [
+  {
+    path: "/widgets/reviews.html",
+    kind: "iframe",
+    height: 280,
+    message: { name: "RESIZE_HEIGHT", height: 280 },
+  },
+  {
+    path: "/widgets/reviews.js",
+    kind: "script",
+    resizeSelector: "#reviews-frame",
+    messageType: "RESIZE_HEIGHT",
+    messageTypeKey: "name",
+  },
+]
+```
+
 Start with `--no-defaults` or `settings: { seedDefaults: false }` to begin with an empty table.
 
 ## Admin routes and namespaces
