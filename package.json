@@ -100,7 +100,6 @@
     "npm": "open https://www.npmjs.com/package/emulates",
     "health": "bun scripts/health/cli.ts",
     "secrets": "bun scripts/secrets/cli.ts",
-    "cloudflare:setup": "bun scripts/secrets/cloudflare.ts",
     "secrets:doctor": "bun scripts/secrets/doctor.ts",
     "secrets:push": "bun scripts/secrets/push-env.ts",
     "health:npm": "bun scripts/health/task.ts npm",

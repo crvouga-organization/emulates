@@ -28,8 +28,11 @@ account, or any self-hosted service.
   low-traffic side projects, free and anonymous forever, and it is not a production host.
   Changes to `sites/fleet` or `infra/tcp` follow [sites/fleet/GOALS.md](sites/fleet/GOALS.md):
   Workers paid minimum plus one small TCP droplet, no egress, and guessed URLs must not
-  spend shared pools. Deploy via `.github/workflows/publish.yml` and
-  `sites/docs/wrangler.jsonc`. Limits and health checks:
+  spend shared pools. Describe hosting in [hosting.json](hosting.json).
+  [Publish](.github/workflows/publish.yml) builds and tests the application and
+  calls the shared [personal hosting workflow](https://github.com/crvouga-organization/personal/blob/main/.github/workflows/hosting.yml).
+  Keep all provider configuration and infrastructure changes in personal’s OpenTofu roots.
+  Limits and health checks:
   [sites/fleet/README.md](sites/fleet/README.md).
 
 UI work happens in the Storybook catalog (`bun run storybook`, [README](sites/storybook/README.md)):

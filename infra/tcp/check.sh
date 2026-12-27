@@ -8,8 +8,7 @@ if [[ "${RELAY_CACHE_HIT:-}" != true || ! -x target/release/emulates-tcp ]]; the
   cargo build --release --locked
 fi
 bun install --frozen-lockfile --ignore-scripts
-bunx tsc --noEmit --strict --types bun --module ESNext --moduleResolution Bundler --target ES2022 --skipLibCheck stack.ts deploy.ts stack.test.ts check-gate.ts
-bash -n cloud-init.sh
-bun test ./stack.test.ts
+bunx tsc --noEmit --strict --types bun --module ESNext --moduleResolution Bundler --target ES2022 --skipLibCheck check-gate.ts package-edge.test.ts
+bun test ./package-edge.test.ts
 cd ../..
 FLEET_LOAD=0 bash infra/tcp/local.sh

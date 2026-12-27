@@ -23,8 +23,11 @@ failed tests. Local work incurs no hosted calls or quotas.
 
 ## Rollout checklist
 
-1. Deploy readers and the existing [transport](../../infra/tcp/README.md) through
-   the normal staged release. Preserve the Worker, its SQLite migrations, relay identity,
+1. Publish readers and the existing [transport](../../infra/tcp/README.md) together.
+   [Publish](../../.github/workflows/publish.yml) passes one tested build to the
+   [shared hosting workflow](https://github.com/crvouga-organization/personal/blob/main/.github/workflows/hosting.yml).
+   Personal owns adoption and staged rollout through OpenTofu.
+   Preserve the Worker, its SQLite migrations, relay identity,
    domain and provider usage blocks. Keep old 32-hex HTTP capabilities, their database
    passwords and the JSON image reader. New binary writes require the new reader.
    Test both directions with representative data before any rollback.
@@ -60,9 +63,9 @@ failed tests. Local work incurs no hosted calls or quotas.
    The 5,000,000-byte limit covers the fleet's combined serialized state.
 5. Publish binds the private R2 Standard archive bucket `emulates-fleet-archive`. The active
    Cloudflare zone and spending limits must pass preflight first.
-   FLEET_ARCHIVE_BUCKET overrides the name. Keep the bucket stable once in use.
-   Set ARCHIVE_MIN_BYTES to a positive byte threshold (default 524288 for `7`,
-   16384 for `45`, and 1 for `forever`). Do not configure automatic bucket expiration.
+   [hosting.json](../../hosting.json) fixes the archive binding and sets
+   `ARCHIVE_MIN_BYTES` to 1 for `forever`. Keep the bucket stable once in use.
+   Do not configure automatic bucket expiration.
    After one idle hour, non-empty fleets gzip-compress their self-contained v2
    envelope (`fleet/v2/<id>`, including admin digest, metadata, SHA-256 and optional
    HMAC tag, remaining 100% backwards-compatible with `fleet/v1/<id>`). Read-back and
@@ -89,10 +92,11 @@ The scheduled health workflow refreshes at 03:43 and 15:43 UTC and publish refre
 after deployment. CI reads [Cloudflare spend policies](https://developers.cloudflare.com/api/billing/spend-policies/methods/list/)
 and verifies both Workers and Durable Objects usage blocks. For an incomplete
 or expired balance, CI reads that policy individually and checks its identity,
-product and threshold. Run Hosted fleet health with `check_credentials_only`
-to diagnose billing and R2 access without changing allowances. The Worker has a verifier
-for a scoped control credential derived in CI. Redeploy the verifier after rotating the
-Cloudflare token. Budget updates are timestamped, limited to numeric aggregates and a
+product and threshold. With the budget credentials available, run
+`bun sites/fleet/pressure.ts check` to diagnose billing without changing allowances.
+Personal preserves the Worker’s existing `BUDGET_VERIFIER` for the scoped control
+credential derived in CI. Coordinate verifier changes with the hosting owner before
+rotating the Cloudflare token. Budget updates are timestamped, limited to numeric aggregates and a
 public account login, and recalculated on receipt. Old updates cannot overwrite newer
 snapshots. Each of 16 shards and the HTTP coordinator applies its own update atomically.
 A failed fan-out can leave mixed modes until the next successful refresh. Inspect the
@@ -163,7 +167,8 @@ account usage blocks, monitor provider invoices and leave headroom for rounding.
   Before enabling checkout, confirm the GitHub Sponsors profile accepts both
   monthly and one-time contributions. A redirect to an ordinary profile means
   checkout is unavailable. Leave SPONSORS_LOGIN unset to pause the link.
-- Set public SPONSORS_LOGIN to the sponsored user or organization. Set SPONSORS_TIERS
+- Keep the public SPONSORS_LOGIN in [hosting.json](../../hosting.json) and the Actions
+  variable of the same name aligned with the sponsored account. Set SPONSORS_TIERS
   to a comma-separated allowlist of project-exclusive GitHub tier node IDs, or
   `dedicated` for a single-project account. For shared tiers with ambiguous attribution,
   omit the mapping and supply project-only verified totals. Never assume the entire
@@ -312,7 +317,7 @@ deduplication. Avoid interpreting 1 million saved environments as daily active u
 Publish defaults to `forever` (deep-cold archival for saved fleets, `retentionDays: 0`)
 and requires FLEET_SIGNING_KEY. Verify `retentionDays: 0` (or `45`/`7`)
 and `tcpSeconds: 38400` at full allowance on `/v1/transparency`. Monitor compressed
-sizes, paid storage and duration. Set FLEET_RETENTION_DAYS to 7 or 45 to roll back new
+sizes, paid storage and duration. Set FLEET_RETENTION_DAYS in hosting.json to 7 or 45 to roll back new
 grants. The signed duration survives config changes. Limited-mode grants use three days,
 and `?ephemeral=1` forces 7-day disposable grants. Keep the signing key and
 bucket available to existing grants during rollback. This is a developer service.

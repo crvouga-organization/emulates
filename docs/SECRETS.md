@@ -19,57 +19,24 @@ seeing a value (GitHub never returns a secret's value, to anyone):
 | --- | --- | --- |
 | [Parity](../.github/workflows/parity.yml) | The selected services’ `<SERVICE>_*` keys | Run `bun run parity:remote -- <service…>` manually. See [parity tiers](TESTING.md#parity-tiers) for automatic runs. |
 | [Verify](../.github/workflows/verify.yml) | `JUNCTION_API_KEY` | manual (`gh workflow run verify.yml`) |
-| [Deploy docs](../.github/workflows/publish.yml) | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | push to `main` or manual (`gh workflow run publish.yml`) |
+| [Deploy docs](../.github/workflows/publish.yml) | The shared hosting workflow inherits Actions secrets on `main`. The runtime checks use the budget credentials below. | push to `main` or manual (`gh workflow run publish.yml --ref main`) |
+| [Hosted fleet health](../.github/workflows/hosted-fleet.yml) | Budget credentials on the twice-daily exercise | scheduled or manual public health check |
 
-## Hosted TCP gateway
+## Hosted fleets
 
-The [gateway stack](../infra/tcp/README.md) uses the GitHub Actions secret
-`DIGITALOCEAN_TOKEN` for [DigitalOcean API access](https://cloud.digitalocean.com/account/api/tokens).
-Grant Droplet read/create/delete, tag read/create, firewall read/create/update/delete
-and their required dependent scopes. The existing `CLOUDFLARE_API_TOKEN` also needs
-Zone / DNS / Edit for emulates.dev. The stack checks DNS write access before
-creating a paid machine. No provider credentials are copied to the machine.
+The [hosting manifest](../hosting.json) contains public settings and binding names.
+The [personal workflow](https://github.com/crvouga-organization/personal/blob/main/.github/workflows/hosting.yml)
+owns provider access, OpenTofu state, DNS, gateway rollout and preservation of the
+Worker settings. Keep the existing Actions credentials available for that workflow.
+Pull request validation and the application build receive no deployment secrets.
+The build artifact contains only public assets, the tested relay and Worker modules.
 
-## Cloudflare setup
-
-The existing [emulates Worker](https://dash.cloudflare.com/?to=/:account/workers/services/view/emulates/production)
-serves the docs and the fleet API. Its Fleet and Budget Durable Objects ship with it.
-The wizard needs Bun, a terminal and `gh auth login` with access to
-[repository secrets](https://github.com/crvouga-organization/emulates/settings/secrets/actions).
-
-```sh
-bun run cloudflare:setup --links    # dashboard links and required permissions
-bun run cloudflare:setup --status   # GitHub secret presence, public page and fleet health
-bun run cloudflare:setup --check    # hidden prompt or local environment, read-only
-bun run cloudflare:setup            # check existing GitHub secrets and repair one step at a time
-bun run cloudflare:setup --rotate   # explicitly replace the saved token
-```
-
-1. Edit the existing [user token](https://dash.cloudflare.com/profile/api-tokens) or
-   [account token](https://dash.cloudflare.com/?to=/:account/api-tokens).
-   If you only need to change permissions on the same token, keep the GitHub value.
-   If rotating, [create a custom token](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/).
-   Scope **Workers Scripts Edit**, **Workers R2 Storage Edit** (archive provisioning)
-   and **Billing Read** to the hosting account and
-   **Zone Read** to `emulates.dev`. The wizard discovers the account via the active zone.
-2. Check [Billing](https://dash.cloudflare.com/?to=/:account/billing) for two enabled
-   [spending limits](https://developers.cloudflare.com/billing/manage/spend-management/),
-   one for Workers and one for Durable Objects. Cloudflare alone sets the amounts for the
-   whole account. Changes require no repository update. The wizard never changes billing, DNS or deployments.
-3. Run the wizard. It checks saved credentials inside GitHub Actions, using main or
-   the pushed setup branch while the new workflow is pending merge. GitHub never returns
-   the values. Fix the permission shown and press Enter to retry the same token. A valid
-   setup requires no input or writes, including on a fresh clone. Only deployment proves
-   Workers Scripts Edit. Use `r` at a failed check or `--rotate` to replace a token.
-   The wizard validates a candidate from the local environment or hidden prompt. Type
-   `UPDATE` to write only the listed secrets over stdin and recheck them in Actions.
-   An account ID repair leaves the token untouched. A fingerprint in the shared Git
-   directory avoids repeating an identical update from this checkout.
-4. Once the shared workflow is on main, manually run
-   [Hosted fleet health](https://github.com/crvouga-organization/emulates/actions/workflows/hosted-fleet.yml)
-   on main to check stored credentials without deploying. Scheduled runs only check public
-   health. Review [Deploy docs](https://github.com/crvouga-organization/emulates/actions/workflows/publish.yml)
-   for the live SDK and browser tests before revoking a replaced token.
+The [budget refresh](../sites/fleet/pressure.ts) uses `CLOUDFLARE_API_TOKEN` and
+`CLOUDFLARE_ACCOUNT_ID` to read both usage blocks and authenticate an allowance update.
+The existing `BUDGET_VERIFIER` depends on that credential pair. Coordinate rotation
+through the hosting owner to keep refreshes working. The
+[operations guide](../sites/fleet/OPERATIONS.md#funding-controls) covers usage caps
+and optional sponsorship and payout inputs.
 
 ## Live parity
 
@@ -227,7 +194,7 @@ what `main` already built and tested. No token, no server.
 | --- | --- | --- |
 | npm Trusted Publisher (OIDC) | each package on npm | CI publish (attached by the local seed) |
 | `GITHUB_TOKEN` | built into GitHub Actions | automatic |
-| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | repo secrets | shared docs and fleet Worker deployment, including Billing Read for the spending policy check |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | repo secrets | shared hosting and Billing Read for fleet budget refreshes |
 | `<SERVICE>_*` sandbox keys | repo secrets (+ optionally your `.env.local`) | live parity only |
 | `CLAUDE_CODE_OAUTH_TOKEN` | your `.env.local` (never a repo secret) | `bun github:resolve-issues`: your Claude subscription |
 | Resolve issues GitHub App | its public client id in `.github/resolve-issues-app.json`; no private key or client secret is kept | `bun github:resolve-issues`: mints a token per run for this repo only (`setup` creates it) |
@@ -235,13 +202,13 @@ what `main` already built and tested. No token, no server.
 Inventory: [`secrets.manifest.yaml`](../secrets.manifest.yaml) (non-parity secrets and the
 Trusted Publishing checklist) and [`.env.example`](../.env.example) (every local name).
 
-### Optional hosted fleet features
+### Fleet signing and optional sponsorships
 
 Only GitHub Actions repository secrets supply credentials to the [hosted fleet workflows](../sites/fleet/OPERATIONS.md).
 Keep the high-entropy FLEET_SIGNING_KEY stable across deploys (at least 32 random bytes, text encoded).
-Changing or removing it invalidates outstanding signed capabilities. SPONSORS_WEBHOOK_SECRET
-must match the sponsored account webhook. These two values reach the Worker through Wrangler
-secret bindings. SPONSORS_READ_TOKEN is a CI-only token authorized to read that account's
+Changing or removing it without preserving the old key invalidates existing signed capabilities
+and risks losing access to archives. SPONSORS_WEBHOOK_SECRET must match the sponsored
+account webhook. The shared hosting workflow preserves these Worker secret bindings. SPONSORS_READ_TOKEN is a CI-only token authorized to read that account's
 private sponsorships. FLEET_PAYOUTS is a CI-only verified monthly net ledger without donor
 information. Never put tokens, receipts or per-person details in repository variables.
 No additional credentials are needed to build or test locally.

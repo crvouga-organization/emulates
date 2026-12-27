@@ -263,15 +263,20 @@ ordering example's browser dependencies are optimized before its first launch. T
 boundary, keep the dev server running, run `bun run docs:build`, then reload
 `/examples/medical-testing` and open the Example, Notifications and Emulators tabs.
 
-The [emulates Worker](../sites/docs/wrangler.jsonc) serves static Astro assets at
-`https://emulates.dev` and [hosted fleets](../sites/fleet/README.md) at
-`https://fleet.emulates.dev` through two SQLite Durable Object classes.
-On every push to `main`,
-[`.github/workflows/publish.yml`](../.github/workflows/publish.yml) builds the site (`bun run docs:build`,
-including `/storybook/`) and deploys `sites/docs/dist` and `sites/fleet/dist` with Wrangler using the repository's
-`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets. `www.emulates.dev` is routed to
-the same Worker, and a zone-level Cloudflare Single Redirect rule (`www_to_apex`, outside this
-repository) answers it with a 301 to the same path on `https://emulates.dev`, so search
-engines index one host.
+The [hosting manifest](../hosting.json) declares the existing `emulates` Worker, its
+static Astro assets at `https://emulates.dev`, the [fleet API](../sites/fleet/README.md)
+at `https://fleet.emulates.dev`, browser origins and the PostgreSQL relay at
+`db.emulates.dev:5432`. The same Worker serves `www.emulates.dev`, which redirects
+to the matching path on the apex domain. Preserve both SQLite classes and the
+archive binding across releases.
+
+[Publish](../.github/workflows/publish.yml) asks the shared
+[personal workflow](https://github.com/crvouga-organization/personal/blob/main/.github/workflows/hosting.yml)
+to validate pull requests without secrets. On pushes or manual runs on `main`,
+Emulates builds the Worker and docs (including Storybook), verifies backward
+compatibility and exercises the Rust relay. The only upload is `edge-build`.
+The shared workflow manages hosting through OpenTofu. After it succeeds, Emulates
+refreshes budget pressure and verifies the live revision, APIs, relay, retention,
+TCP allowance and browser flow.
 
 To build and preview locally, run `bun run docs:build && bun run --cwd sites/docs preview`.

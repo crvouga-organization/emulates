@@ -1,40 +1,42 @@
 name: Deploy docs
 
 on:
+  pull_request:
   push:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# Queue deploys per branch so an in-flight publish is never interrupted mid-upload.
+# Never interrupt a main rollout between staging the relay and the live checks.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 env:
   HUSKY: "0"
-  FLEET_RETENTION_DAYS: ${{ vars.FLEET_RETENTION_DAYS || 'forever' }}
-  FLEET_ARCHIVE_BUCKET: ${{ vars.FLEET_ARCHIVE_BUCKET || 'emulates-fleet-archive' }}
-  ARCHIVE_MIN_BYTES: ${{ vars.ARCHIVE_MIN_BYTES }}
 
 jobs:
-  deploy:
-    if: github.ref == 'refs/heads/main'
-    name: Deploy docs and hosted fleets to Cloudflare
-    # Build the relay against the same libc as the Droplet image.
+  validate:
+    if: github.event_name == 'pull_request'
+    permissions:
+      actions: read
+      contents: read
+    uses: crvouga-organization/personal/.github/workflows/hosting.yml@main
+    with:
+      validate_only: true
+
+  build:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    # Build the relay against the same libc as the gateway image.
     runs-on: ubuntu-24.04
     timeout-minutes: 50
-    env:
-      # The initial check and each Wrangler deployment run check-plan.ts.
-      ALLOW_FIRST_DEPLOY: "1"
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-
+          persist-credentials: false
       - uses: ./.github/actions/setup
 
       - name: Build and verify hosted fleets in workerd
@@ -54,93 +56,43 @@ jobs:
         with:
           path: infra/tcp/target/release/emulates-tcp
           key: tcp-linux-x64-v1-${{ hashFiles('infra/tcp/Cargo.lock', 'infra/tcp/Cargo.toml', 'infra/tcp/src/**') }}
-      - name: Verify the TCP gateway and declarative infrastructure
-        id: tcp_e2e
+      - name: Verify the TCP gateway and release gates
         env:
           RELAY_CACHE_HIT: ${{ steps.relay.outputs.cache-hit }}
         run: bash infra/tcp/check.sh
 
-      - name: Validate static asset limits
-        run: |
-          dir="sites/docs/dist"
-          [ -d "$dir" ] || { echo "::error::Missing build output at $dir"; exit 1; }
-          [ -f "$dir/_headers" ] || { echo "::error::Missing $dir/_headers"; exit 1; }
-          [ -f "$dir/_redirects" ] || { echo "::error::Missing $dir/_redirects"; exit 1; }
-          oversized=$(find "$dir" -type f -size +26214400c)
-          if [ -n "$oversized" ]; then
-            echo "::error::Files exceed Cloudflare's 25 MiB static asset limit:"
-            echo "$oversized"
-            exit 1
-          fi
-          count=$(find "$dir" -type f | wc -l)
-          if [ "$count" -gt 20000 ]; then
-            echo "::error::$count files exceed Cloudflare's 20,000 static asset limit"
-            exit 1
-          fi
-          echo "Validated $count static assets in $dir"
+      - name: Package the tested Worker, docs and relay
+        run: bash sites/fleet/package-edge.sh "$RUNNER_TEMP/edge-build"
 
-      - name: Check the target zone and spending limits
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: bun sites/fleet/check-plan.ts
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: edge-build
+          path: ${{ runner.temp }}/edge-build
+          include-hidden-files: true
+          if-no-files-found: error
 
-      - name: Stage the verified relay on the existing static site before provisioning
-        id: stage
-        if: success() && steps.tcp_e2e.outcome == 'success'
-        working-directory: sites/docs
-        env:
-          SPONSORS_LOGIN: ${{ vars.SPONSORS_LOGIN }}
-          SPONSORS_WEBHOOK_SECRET: ${{ secrets.SPONSORS_WEBHOOK_SECRET }}
-          FLEET_SIGNING_KEY: ${{ secrets.FLEET_SIGNING_KEY }}
-          HAS_GATEWAY: ${{ secrets.DIGITALOCEAN_TOKEN != '' }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          if [[ "$HAS_GATEWAY" != true ]] || ! jq -e '.state == "present"' ../../infra/tcp/lifecycle.json; then exit 0; fi
-          binary=../../infra/tcp/target/release/emulates-tcp
-          sha=$(sha256sum "$binary" | cut -d' ' -f1)
-          mkdir -p dist/tcp
-          cp "$binary" "dist/tcp/$sha.bin"
-          url="https://emulates.dev/tcp/$sha.bin"
-          verify() {
-            curl -fsS --retry 5 --retry-all-errors --max-time 20 "$url" | sha256sum -c <(echo "$sha  -")
-          }
-          # Preserve the current feature flag until the new endpoint passes TLS checks.
-          enabled=stage
-          if curl -fsS --max-time 15 -D "$RUNNER_TEMP/health" https://fleet.emulates.dev/healthz -o /dev/null; then
-            if grep -Eiq '^x-emulates-(tcp|postgres): enabled' "$RUNNER_TEMP/health"; then enabled=1; fi
-          fi
-          bash ../fleet/deploy.sh "$enabled"
-          verify
-          echo "enabled=$enabled" >> "$GITHUB_OUTPUT"
+  shared:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    permissions:
+      actions: read
+      contents: read
+    uses: crvouga-organization/personal/.github/workflows/hosting.yml@main
+    secrets: inherit
 
-      - name: Reconcile the managed TCP gateway
-        id: gateway
-        if: success() && steps.tcp_e2e.outcome == 'success'
-        env:
-          DIGITALOCEAN_TOKEN: ${{ secrets.DIGITALOCEAN_TOKEN }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: |
-          if [[ -z "$DIGITALOCEAN_TOKEN" ]]; then
-            echo "::notice::DIGITALOCEAN_TOKEN is absent. TCP hosting disabled."
-            echo 'enabled=0' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          bun infra/tcp/deploy.ts --apply
-          jq -r 'if .state == "present" then "enabled=1" else "enabled=0" end' infra/tcp/lifecycle.json >> "$GITHUB_OUTPUT"
-
-      - name: Deploy the shared emulates Worker
-        if: success() && steps.tcp_e2e.outcome == 'success' && steps.stage.outputs.enabled != steps.gateway.outputs.enabled
-        working-directory: sites/docs
-        env:
-          SPONSORS_LOGIN: ${{ vars.SPONSORS_LOGIN }}
-          SPONSORS_WEBHOOK_SECRET: ${{ secrets.SPONSORS_WEBHOOK_SECRET }}
-          FLEET_SIGNING_KEY: ${{ secrets.FLEET_SIGNING_KEY }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          TCP_ENABLED: ${{ steps.gateway.outputs.enabled }}
-        run: bash ../fleet/deploy.sh "$TCP_ENABLED"
+  smoke:
+    needs: shared
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          turbo-cache: "false"
+      - name: Install the PostgreSQL client for the live TCP test
+        run: cd infra/tcp && bun install --frozen-lockfile --ignore-scripts
 
       - name: Refresh Fleet allowances from current spend
         env:
@@ -161,13 +113,13 @@ jobs:
       - name: Exercise deployed Durable Objects over HTTPS
         env:
           EXPECTED_HOSTED_REVISION: ${{ github.sha }}
-          EXERCISE_TCP: ${{ steps.gateway.outputs.enabled }}
+          EXERCISE_TCP: "1"
         run: bun run --cwd sites/fleet smoke:live
 
       - name: Verify deployed retention and daily TCP allowance
         run: |
           curl -fsS --max-time 15 https://fleet.emulates.dev/v1/transparency |
-            jq -e --arg mode "$FLEET_RETENTION_DAYS" '
+            jq -e --arg mode "$(jq -er '.edge.env.FLEET_RETENTION_DAYS' hosting.json)" '
               (($mode == "forever" and .retentionDays == 0) or (.retentionDays == ($mode | tonumber))) and
               .tcpSeconds == (16 * (((if $mode == "45" or $mode == "forever" then 2400 else 3000 end) * .percent / 100) | floor))'
 

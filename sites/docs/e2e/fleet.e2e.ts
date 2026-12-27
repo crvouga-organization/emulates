@@ -7,8 +7,8 @@ import { chromium } from "@playwright/test"
 import { FLEETS_API, type HostedFleet } from "../src/lib/hosted-fleet.ts"
 import { startStaticDocsServer } from "./static-server.ts"
 
-// Route the production hostnames to two local Wrangler listeners, each with
-// its own --local-upstream. Keep real browser CORS, TLS and clipboard behavior.
+// Route the production hostnames to two local workerd listeners, each
+// with its own upstream. Keep real browser CORS, TLS and clipboard behavior.
 const localWorker = process.env.LOCAL_FLEET === "1"
 const live = process.env.LIVE_FLEET === "1"
 
