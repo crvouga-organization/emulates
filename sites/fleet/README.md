@@ -75,8 +75,8 @@ every page says it is a test sign-in. Cookies are host-only and `Secure`. `Locat
 pass through; everything else is filtered, nothing is indexed or cached. The OAuth emulator offers
 no password fields, persists its RS256 signing key inside the fleet snapshot across sleep and
 restarts, and redirects only to a client's exactly registered URIs. Browser origins share the
-fleet's limits and admission. They ride the `*.emulates.dev/*` route and a proxied wildcard DNS record that
-[`dns.ts`](dns.ts) keeps in place on deploy (the deploy token needs Zone DNS Edit).
+fleet's limits and admission. The wildcard in [hosting.json](../../hosting.json) requests
+the `*.emulates.dev/*` route and proxied DNS record from the shared hosting workflow.
 
 ## Scope and limits
 
@@ -218,7 +218,8 @@ From the repository root run
 bun run setup
 bunx turbo run build test typecheck lint --filter=@crvouga/emulates-hosted
 bun run docs:build
-(cd sites/docs && bunx wrangler deploy --dry-run)
+bash sites/fleet/test/rollback.sh
+bash infra/tcp/check.sh
 bun run --cwd sites/fleet smoke
 bun run --cwd sites/fleet smoke:live
 LIVE_FLEET=1 bun test ./sites/docs/e2e/fleet.e2e.ts
@@ -226,45 +227,41 @@ LIVE_FLEET=1 bun test ./sites/docs/e2e/fleet.e2e.ts
 
 A local workerd run measured 60.7 ms for three parallel first Stripe creates, 3.2 ms for a
 warm SDK retrieve, two snapshot writes (7,966 bytes) for two namespaces in the first fleet
-and no snapshot rewrite on retrieval. Wrangler reported 771.40 KiB compressed across the
-entry point and 15 split modules. These are local observations, not edge latency guarantees.
+and no snapshot rewrite on retrieval. Edge latency can differ.
 
 The last two commands use live synthetic data. The local suite runs the split production
 modules in workerd and uses test-only SQLite inspection for eviction and time boundaries.
 The [deployment workflow](../../.github/workflows/publish.yml) builds the workspace
-emulators and docs together on main. Before the live SDK and browser tests, it waits for
+emulators and docs together on main and packages them with the verified relay.
+After the shared deployment and budget refresh, the live tests wait for
 `GET /healthz` to report the deployed Git SHA in `x-emulates-revision`. Only the
 readiness GET is retried. [Scheduled checks](../../.github/workflows/hosted-fleet.yml)
-probe the page and both SQLite objects every 15 minutes without creating fleets or
+probe the page and both SQLite objects six times daily without creating fleets or
 consuming admission quota. At 03:43 and 15:43 UTC a synthetic SDK run also creates
-two fleets, exercises all six services and deletes the fleets. It checks the revision
+two fleets, exercises the API and PostgreSQL, then deletes the fleets. It checks the revision
 when the main commit is at least 30 minutes old. Inspect failed runs for outages,
 stale deployments and quota exhaustion.
 
-To run the browser test against local SQLite objects, build both bundles above and start
-these listeners in separate terminals from `sites/docs`. Use disposable local state.
+To run the browser test against local SQLite objects, build both bundles above.
+Run these commands in separate terminals from the repository root. The first starts
+two loopback HTTPS listeners in workerd with disposable storage.
 
 ```sh
-bunx wrangler dev --local --local-protocol https --port 18781 --local-upstream emulates.dev
-bunx wrangler dev --local --local-protocol https --port 18782 --inspector-port 19332 --local-upstream fleet.emulates.dev --log-level error
-LOCAL_FLEET=1 bun test ./e2e/fleet.e2e.ts
+bun sites/fleet/test/serve.ts
+LOCAL_FLEET=1 bun test ./sites/docs/e2e/fleet.e2e.ts
 ```
 
-Run `bun run cloudflare:setup` for the [guided credential checks](../../docs/SECRETS.md#cloudflare-setup).
-Deployment and the manually dispatched credential check use the two Cloudflare
-secrets. Gateway reconciliation also uses the Cloudflare API token for DNS.
-The account accepts paid CPU limits. Before publishing, the deploy
-script reads [existing spend policies](https://developers.cloudflare.com/api/billing/spend-policies/methods/list/)
-with Account Billing Read on CLOUDFLARE_API_TOKEN. Manage spending amounts only in
-[Cloudflare Billing → Spend Management](https://dash.cloudflare.com/?to=/:account/billing).
-Every deployment checks that Workers and Durable Objects each have an enabled spending
-limit. Changes to either amount require no repository update or redeployment. These limits
+[hosting.json](../../hosting.json) declares the Worker, archive, limits and gateway.
+[Personal](https://github.com/crvouga-organization/personal/tree/main/packages/infra/tofu/hosting)
+owns the OpenTofu resources and verifies the target zone and spending limits before rollout.
+Workers and Durable Objects must each have an enabled usage block. These limits
 apply across the account. Alerts alone cannot block traffic. Enforcement can lag.
-The deployment never changes billing settings.
-To stop public access, remove the fleet custom domain in Workers & Pages and from the shared Wrangler config.
-Keep the Worker for cleanup alarms. For a compatible rollback use the previous version in
-Deployments, or revert the change and deploy from main. Preserve the SQLite class names and
-migration history. A Worker rollback does not roll back persisted state.
+The [budget refresh](pressure.ts) reads spend policies and updates application
+allowances. It never changes billing settings.
+
+For a compatible rollback, revert the application change and publish through main.
+Preserve the SQLite class names, migration history, signing keys and archive binding.
+A Worker rollback does not roll back persisted state.
 
 ## Abuse resistance
 

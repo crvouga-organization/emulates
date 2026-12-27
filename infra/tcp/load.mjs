@@ -1,4 +1,4 @@
-// Local-only, with the real TLS relay, Wrangler, SQLite and node-postgres.
+// Local-only, with the real TLS relay, workerd, SQLite and node-postgres.
 import assert from "node:assert/strict"
 import { Socket } from "node:net"
 import pg from "pg"

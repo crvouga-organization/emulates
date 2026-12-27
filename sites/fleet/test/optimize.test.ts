@@ -23,7 +23,11 @@ import { admin, api, create, type Fleet, namespace, type Send } from "./smoke.js
 
 const HOUR = 3_600_000
 const DAY = 86_400_000
-const initialNow = Date.UTC(2026, 11, 15, 12, 0, 0)
+// workerd schedules alarms on its real clock even when the Worker mocks Date.now.
+// Next month keeps retries in the future and stays within the 45-day activation
+// window of grants issued outside workerd.
+const today = new Date()
+const initialNow = Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 1, 12)
 const signingKey = crypto.randomUUID() + crypto.randomUUID()
 const webhookKey = crypto.randomUUID()
 const credential = crypto.randomUUID().replaceAll("-", "").repeat(2)
@@ -1385,8 +1389,8 @@ test("cross-UTC-month Budget auto-recovery resets budget>0 pauses cleanly while 
   })
   expect((await send(`${api}/v1/fleets`, { method: "POST" })).status).toBe(429)
 
-  // Backdate public_report row 1 on global + tcp shards to previous UTC month (2026-11), evict DOs -> self-heals to 100%!
-  const prevMonthTs = Date.UTC(2026, 10, 15, 12, 0, 0)
+  // Backdate public_report row 1 on global + tcp shards to previous UTC month, evict DOs -> self-heals to 100%!
+  const prevMonthTs = initialNow - DAY
   for (const name of ["global", "tcp-0"]) {
     const s = await mf.unsafeGetDurableObjectStorage("fleet", "Budget", { name })
     await s.exec("UPDATE public_report SET updated=? WHERE id=1", prevMonthTs)
@@ -1409,22 +1413,6 @@ test("cross-UTC-month Budget auto-recovery resets budget>0 pauses cleanly while 
   ).toMatchObject({ percent: 0 })
   expect((await send(`${api}/v1/fleets`, { method: "POST" })).status).toBe(429)
 }, 30_000)
-
-test("cloud-init VM hardening bounds disk/kernel growth and stays well under 64 KB metadata limit", async () => {
-  const script = await readFile(join(import.meta.dir, "../../../infra/tcp/cloud-init.sh"), "utf8")
-  expect(Buffer.byteLength(script)).toBeLessThan(64_000)
-  for (const directive of [
-    "SystemMaxUse=64M",
-    "RuntimeMaxUse=32M",
-    "MaxRetentionSec=14day",
-    'Unattended-Upgrade::Remove-Unused-Kernel-Packages "true"',
-    'Unattended-Upgrade::Automatic-Reboot "true"',
-    "apt-get clean",
-    "kernel.panic = 10",
-    "MemoryMax=320M",
-  ])
-    expect(script).toContain(directive)
-})
 
 test("deep-sleep Postgres promotion preserves state.namespaces and handles key rotation", async () => {
   const { MAX_HEADER } = await import("../src/archive.js")

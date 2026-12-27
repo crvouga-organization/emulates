@@ -48,10 +48,10 @@ client bytes, routing headers or upstream error bodies.
 3. Register the connection URL builder and wire server in
    [tcp.ts](../../sites/fleet/src/tcp.ts). Keep protocol execution and persistence
    in the Fleet object. Exercise a stock client and verify reset and isolation.
-4. Publish on main. The same configuration drives the firewall and TLS probes.
-   Omit `starttls` for direct TLS. For a custom upgrade unsupported by OpenSSL,
-   add a probe to [deploy.ts](deploy.ts). No Rust code or VM change is needed
-   for an additional listener using this transport.
+4. Mirror the port and `starttls` mode in [hosting.json](../../hosting.json) for
+   the shared firewall and TLS checks. [The hosting test](../../sites/fleet/test/ceiling.test.ts)
+   compares the listeners with the Worker routes. Arrange any new TLS probes in
+   personal before publishing on main.
 
 ## Use with node-postgres
 
@@ -96,38 +96,17 @@ Each durable commit writes changed SQLite chunks and the SHA-256 index in one
 transaction. Preserve both readers when evolving this format. Unsupported images
 fail closed. HTTP services have independent partitions.
 
-## Infrastructure lifecycle
+## Hosting and rollout
 
-[Publish](../../.github/workflows/publish.yml) runs on main. Provider access is
-limited to Actions [credentials](../../docs/SECRETS.md#hosted-tcp-gateway).
-Without DIGITALOCEAN_TOKEN, publishing omits database URLs and skips reconciliation.
-Removing the secret does **not** stop billing. Keep credentials until teardown finishes.
-
-- Change [stack.ts](stack.ts) for region, image, size, firewall and DNS. The tag,
-  versioned name and DNS comments identify managed resources across retries.
-  No separate state backend, SSH, container registry or manual resource creation is needed.
-- The publish job caches the [relay](src/main.rs) by Rust sources and locked dependencies
-  on Ubuntu 24.04. It publishes the binary as a content-addressed static asset on
-  the existing site and verifies its SHA-256 before provisioning. Bootstrap checks
-  that same digest before installing it. No compiler, JavaScript runtime or emulator
-  runs on the VM. Changes to the binary or [cloud-init.sh](cloud-init.sh) replace
-  the VM. Boot metadata contains no provider credentials. The firewall opens listener ports and
-  TCP 80 for Let's Encrypt HTTP-01. Bootstrap accepts the Let's Encrypt subscriber
-  agreement and obtains a certificate without email. Systemd supervises the process,
-  caps `journald` disk growth to 64 MB / 14 days, prunes unused kernels/packages, enables
-  `kernel.panic=10` and scheduled `04:30` kernel-update reboots, and Certbot renews the
-  certificate automatically (restarting the gateway).
-- DNS must point to the new machine for certificate issuance. Expect a possible
-  interruption during replacement. The stack probes PostgreSQL TLS directly,
-  restores the prior DNS target on a failed cutover, and waits 90 seconds before
-  rechecking DNS and TLS and retiring the inactive VM. If rollback cannot be
-  verified, both machines remain for recovery. Retry through main CI.
-  The first rollout also discovers the legacy `emulates-postgres` tag and
-  firewall. It retires the old VM before removing that firewall. The public DNS
-  name and existing client URLs stay the same.
-- Set [lifecycle.json](lifecycle.json) to `{"state":"absent"}` through review to
-  remove the managed records, Droplets and firewall. The reusable tag remains.
-  Set it back to `present` to recreate. Fleet data follows its existing expiry policy.
+[Publish](../../.github/workflows/publish.yml) builds the relay on Ubuntu 24.04
+and caches it by Rust sources and locked dependencies. It tests the release binary
+and includes those exact bytes as `assets/tcp/<sha256>.bin` in `edge-build`.
+The [shared hosting workflow](https://github.com/crvouga-organization/personal/blob/main/.github/workflows/hosting.yml)
+owns provider access and staged rollout. It checks the binary at its public URL
+before provisioning and verifies TLS before the final cutover. Personal manages
+the gateway, DNS, firewall, bootstrap and certificates through OpenTofu.
+Keep the gateway name, hostname, and listener in [hosting.json](../../hosting.json)
+stable so existing clients can keep using their database URLs.
 
 The [512 MiB Basic Droplet](https://www.digitalocean.com/pricing/droplets) costs
 $4/month at the selected size plus any transfer overages and separate Cloudflare
@@ -137,9 +116,9 @@ both until recovery. One VM is a single point of failure.
 ## Verification
 
 On Linux with stable Rust, rustfmt, CMake and a C compiler, build the hosted
-Worker and docs and run `bash infra/tcp/check.sh`. It runs Rust and reconciliation
-tests, exercises 2,048 TLS connections, and uses stock pg against two fleets across
-a local Wrangler restart. The load harness adds direct TLS and server-first test
+Worker and run `bash infra/tcp/check.sh`. It runs Rust and release gate tests,
+exercises 2,048 TLS connections, and uses stock pg against two fleets across
+a local workerd restart. The load harness adds direct TLS and server-first test
 listeners, rejects malformed configuration and keeps existing sessions open.
 
 For the full load test, allow 32,768 file descriptors, use a fresh writable cgroup
@@ -164,21 +143,21 @@ real network latency and Cloudflare compute. They do not establish Droplet capac
 No cloud credentials are required. The deployment runs this before provisioning
 and runs [smoke.mjs](smoke.mjs) against the public service after enabling it.
 [Scheduled checks](../../.github/workflows/hosted-fleet.yml) verify the certificate
-every 15 minutes and run the full public database smoke test twice daily when
+six times daily and run the full public database smoke test twice daily when
 [healthz](https://fleet.emulates.dev/healthz) advertises PostgreSQL.
 
 ### Local hosted workload
 
 After building the hosted Worker and release relay, run
 `FLEET_LOAD=1 LOAD_FLEETS=10 LOAD_POOL=3 bash infra/tcp/local.sh` from the repo root.
-The harness uses fresh local Wrangler storage, ten loopback source addresses for
+The harness uses fresh local workerd storage, ten loopback source addresses for
 database clients and TLS with a temporary CA. It never contacts hosted fleets.
 Use pools of one or two for interactive development. Three tests the per-fleet limit.
 Each phase runs closed-loop with one outstanding operation per client. The HTTP
 phase uses one client per fleet. All phases run separately.
 
 Two local runs on a shared development host using signed URLs produced these ranges.
-The results include local Wrangler overhead and exclude Internet latency and provider billing.
+The results include local workerd overhead and exclude Internet latency and provider billing.
 Short bursts do not establish sustained production capacity.
 
 | Phase | Operations per run | Throughput per second | p95 latency |
@@ -212,11 +191,10 @@ or persistent application state is required on the gateway.
 ### Blocking preflight
 
 Both the Hosted TCP E2E PR job and the production workflow run check.sh.
-Production runs the suite on the checked-out main commit before the first
-artifact staging upload, provider reconciliation or final Worker deployment.
-Each of those steps requires the preflight's success outcome. Run
-`bun infra/tcp/check-gate.ts` to check workflow ordering and negative fixtures
-for a premature write, an unconditional write and a suppressed failure.
+Production runs the suite on the checked-out main commit before packaging
+or uploading the artifact. The shared workflow requires the successful build.
+Run `bun infra/tcp/check-gate.ts` to check ordering and negative fixtures for an
+early upload, an unconditional release, PR secret inheritance and a suppressed failure.
 The repository's desired merge rules include Hosted TCP E2E. Enforcing it
 on GitHub requires the repository operator to sync the ruleset separately.
 

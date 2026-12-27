@@ -78,9 +78,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup
       - name: Build the hosted Worker and its dependencies
-        run: |
-          bunx turbo run build --filter=@crvouga/emulates-hosted --concurrency=2
-          mkdir -p sites/docs/dist
+        run: bunx turbo run build --filter=@crvouga/emulates-hosted --concurrency=2
       - name: Exercise verified TLS through Rust, workerd and Fleet SQLite
         env:
           RELAY_SESSIONS: "256"

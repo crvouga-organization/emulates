@@ -1,0 +1,69 @@
+{
+  "$schema": "https://raw.githubusercontent.com/crvouga-organization/personal/main/packages/infra/tofu/hosting/hosting.schema.json",
+  "edge": {
+    "name": "emulates",
+    "zone": "emulates.dev",
+    "domains": ["emulates.dev", "www.emulates.dev", "fleet.emulates.dev"],
+    "wildcard": true,
+    "compatibility_date": "2026-10-01",
+    "cpu_ms": 100,
+    "assets": {
+      "binding": "ASSETS",
+      "routes": [
+        "/*",
+        "!/_astro/*",
+        "!/tcp/*",
+        "!/schemas/*",
+        "!/storybook/assets/*",
+        "!/storybook/sb-manager/*",
+        "!/storybook/sb-addons/*",
+        "!/storybook/sb-common-assets/*",
+        "!/llms.txt",
+        "!/llms-full.txt",
+        "!/catalog.json",
+        "!/brands.json",
+        "!/search.json",
+        "!/health.json",
+        "!/robots.txt",
+        "!/sitemap.xml"
+      ]
+    },
+    "objects": {
+      "FLEETS": "Fleet",
+      "BUDGET": "Budget"
+    },
+    "storage": {
+      "FLEET_ARCHIVE": "emulates-fleet-archive"
+    },
+    "limits": {
+      "SOURCE_LIMIT": {
+        "namespace": "41001",
+        "requests": 600,
+        "seconds": 60
+      },
+      "CREATE_LIMIT": {
+        "namespace": "41002",
+        "requests": 60,
+        "seconds": 60
+      }
+    },
+    "env": {
+      "FLEET_RETENTION_DAYS": "forever",
+      "ARCHIVE_MIN_BYTES": "1",
+      "TCP_ENABLED": "1",
+      "SPONSORS_LOGIN": ""
+    },
+    "revision_variable": "HOSTED_REVISION",
+    "preserve": ["BUDGET_VERIFIER", "FLEET_SIGNING_KEY", "SPONSORS_WEBHOOK_SECRET"],
+    "gateway": {
+      "name": "emulates-tcp",
+      "hostname": "db.emulates.dev",
+      "listeners": [
+        {
+          "port": 5432,
+          "starttls": "postgres"
+        }
+      ]
+    }
+  }
+}

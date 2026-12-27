@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
+import hosting from "../../hosting.json" with { type: "json" }
 import { discoverPackages, root, WORKFLOW_FILE } from "../release/lib.ts"
 import { command, inspect, pool, yamlFile } from "./io.ts"
 import { type HealthItem, report } from "./report.ts"
@@ -44,30 +45,23 @@ export async function runRepositoryHealth() {
     remedy: "Correct .github/workflows/ci.yml and keep it consistent with npm publishers.",
   })
   const publishSource = readFileSync(join(root, ".github/workflows/publish.yml"), "utf8")
-  const wrangler = JSON.parse(readFileSync(join(root, "sites/docs/wrangler.jsonc"), "utf8")) as {
-    name?: string
-    main?: string
-    assets?: { directory?: string; binding?: string; run_worker_first?: boolean }
-    durable_objects?: { bindings?: Array<{ name: string; class_name: string }> }
-    routes?: Array<{ pattern?: string; custom_domain?: boolean }>
-  }
+  const { edge } = hosting
   const publishing =
-    wrangler.name === "emulates" &&
-    wrangler.main === "../fleet/dist/index.js" &&
-    wrangler.assets?.directory === "./dist" &&
-    wrangler.assets.binding === "ASSETS" &&
-    wrangler.assets.run_worker_first === true &&
+    edge.name === "emulates" &&
+    edge.assets?.binding === "ASSETS" &&
+    edge.assets.routes?.[0] === "/*" &&
+    edge.wildcard === true &&
     ["emulates.dev", "www.emulates.dev", "fleet.emulates.dev"].every((host) =>
-      wrangler.routes?.some((route) => route.pattern === host && route.custom_domain === true),
+      edge.domains?.includes(host),
     ) &&
-    [
-      ["FLEETS", "Fleet"],
-      ["BUDGET", "Budget"],
-    ].every(([name, cls]) =>
-      wrangler.durable_objects?.bindings?.some(
-        (binding) => binding.name === name && binding.class_name === cls,
-      ),
+    edge.objects?.FLEETS === "Fleet" &&
+    edge.objects?.BUDGET === "Budget" &&
+    edge.storage?.FLEET_ARCHIVE === "emulates-fleet-archive" &&
+    publishSource.includes(
+      "uses: crvouga-organization/personal/.github/workflows/hosting.yml@main",
     ) &&
+    publishSource.includes("bash sites/fleet/package-edge.sh") &&
+    publishSource.includes("bun sites/fleet/pressure.ts refresh") &&
     publishSource.includes("bun run --cwd sites/fleet smoke") &&
     publishSource.includes("CLOUDFLARE_API_TOKEN") &&
     publishSource.includes("CLOUDFLARE_ACCOUNT_ID") &&
@@ -78,8 +72,8 @@ export async function runRepositoryHealth() {
     status: publishing ? "ok" : "fail",
     message: publishing
       ? "The emulates Worker serves docs and hosts both fleet Durable Objects."
-      : "Docs publish workflow or sites/docs/wrangler.jsonc differs from the shared Cloudflare Worker configuration.",
-    remedy: "Check .github/workflows/publish.yml and sites/docs/wrangler.jsonc.",
+      : "The publish workflow or hosting manifest differs from the shared hosting contract.",
+    remedy: "Check .github/workflows/publish.yml and hosting.json.",
   })
   for (const pkg of discoverPackages().filter((entry) => entry.isPublic)) {
     const manifest = JSON.parse(readFileSync(pkg.manifestPath, "utf8")) as {

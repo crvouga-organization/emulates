@@ -1,4 +1,4 @@
-import { createHash, createHmac } from "node:crypto"
+import { createHmac } from "node:crypto"
 import { verifyLimits } from "./limits.js"
 import { payouts, reconcile } from "./sponsors.js"
 import { billingStatus, report, totals } from "./src/report.js"
@@ -188,9 +188,7 @@ if (import.meta.main) {
   const { CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: id } = process.env
   if (!token || !id || !/^[a-f0-9]{32}$/.test(id)) throw Error("Cloudflare credentials unavailable")
   const capability = createHmac("sha256", token).update(`emulates/budget/v1/${id}`).digest("hex")
-  if (process.argv[2] === "verifier") {
-    console.log(createHash("sha256").update(capability).digest("hex"))
-  } else if (process.argv[2] === "refresh" || process.argv[2] === "check") {
+  if (process.argv[2] === "refresh" || process.argv[2] === "check") {
     const options = () => ({ redirect: "error", signal: AbortSignal.timeout(15000) }) as const
     const check = process.argv[2] === "check"
     const support = check
@@ -212,20 +210,6 @@ if (import.meta.main) {
     const snapshot = calculate(policies, ceiling, fixed, process.env, now)
     if (check) {
       if (snapshot) console.log("[PASS] Both Cloudflare balances are available.")
-      const buckets = await fetch(
-        `https://api.cloudflare.com/client/v4/accounts/${id}/r2/buckets`,
-        {
-          ...options(),
-          headers: { authorization: `Bearer ${token}` },
-        },
-      )
-      await buckets.body?.cancel()
-      if (buckets.ok)
-        console.log("[PASS] R2 bucket list accessible. Confirm R2 Edit before first deploy.")
-      else
-        console.warn(
-          `::warning::R2 bucket list HTTP ${buckets.status}. Check R2 enablement and Workers R2 Storage Edit.`,
-        )
     } else {
       const body = { ...(snapshot ?? outage(policies.result, ceiling, fixed, now)), support }
       const update = await fetch("https://fleet.emulates.dev/v1/allowance", {
@@ -245,5 +229,5 @@ if (import.meta.main) {
     const cap = usageCap(process.argv[3])
     if (cap === undefined) throw Error("Expected 0, 10, 25, 50, 100, or clear")
     await publishUsage(capability, cap)
-  } else throw Error("Expected verifier, check, refresh, or usage")
+  } else throw Error("Expected check, refresh, or usage")
 }
