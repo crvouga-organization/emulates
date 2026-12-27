@@ -31,8 +31,8 @@ export const SHARD_IRRELEVANT = [
   ".github/ISSUE_TEMPLATE/**",
   ".github/labels.json",
   ".github/pull_request_template.md",
-  // Workflows other than ci.yml do not change what the release checks run.
-  ".github/workflows/{cache-cleanup,pr,issue-labels,parity,publish,resolve-issues,verify}.yml",
+  // The hosted fleet tests read publish.yml, so release checks must run when it changes.
+  ".github/workflows/{cache-cleanup,pr,issue-labels,parity,resolve-issues,verify}.yml",
   // Read only by junction's live parity script (its `parityInputs`).
   "PARITY_FAILURE_SEED_REGISTRY.json",
   "scripts/parity-tiers.ts",
